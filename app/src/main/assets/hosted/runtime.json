@@ -3,16 +3,16 @@
   "mode": "hosted XNU, rootless (iOS 27); the engine is OneiOS's xnuhost, started in its overlay mode",
   "engine": {
     "file": "libxnuhost.so",
-    "size": 13264928,
-    "sha256": "b76afb8b8055366013450ef808966188a008cfc0c3a7277e04024e17f6b70e88",
+    "size": 13266528,
+    "sha256": "47d32315b659900e779c1adec94ede5ac81d15554eeae6f86ab5869ece20e80f",
     "session_abi": 1,
     "source": {
-      "tree": "OneiOS 0.1.82-s25 sources + the local commits in /root/asoft-rootless/oneios-k2 (branch k2-overlay, WSL ios-emu; the K0/K1 engine's 19 commits, then a base commit of the copy's untracked sources, then K2: --mode overlay, wifi=user, the review fixes, the NAT's DNS counters; then D2 in a clone of it, /root/asoft-rooted-d2/oneios-k2, branch rooted-d2: port=FILE, the phone-specific names of the bridges read from the port file, no SoC decision left in the thermal bridge; then f9b378c: a cpu-hw-trip zone is never a sensor; then d593710: the Data store's virtio-blk takes discards and gives the blocks back to the host; then 26fc59e: the log says at exit what the discards gave back, measured on the file)",
-      "commit": "26fc59e168aff0c376cea56efdecdc7cf1ba1dd4",
-      "subject": "data store: the discard report is written, with what the host really got back",
+      "tree": "OneiOS 0.1.82-s25 sources + the local commits in /root/asoft-rootless/oneios-k2 (branch k2-overlay, WSL ios-emu; the K0/K1 engine's 19 commits, then a base commit of the copy's untracked sources, then K2: --mode overlay, wifi=user, the review fixes, the NAT's DNS counters; then D2 in a clone of it, /root/asoft-rooted-d2/oneios-k2, branch rooted-d2: port=FILE, the phone-specific names of the bridges read from the port file, no SoC decision left in the thermal bridge; then f9b378c: a cpu-hw-trip zone is never a sensor; then d593710: the Data store's virtio-blk takes discards and gives the blocks back to the host; then 26fc59e: the log says at exit what the discards gave back, measured on the file; then, in a clone of that, /root/asoft-macos/engine-app branch macos-engine, f21f949: task-va=macos (the stub region in the GPU carveout, tasks up to 512 GiB, for a macOS set; ios, the default, is the layout as before) and the divert guard that stops with \"kernel stack overflow\" instead of a silent SIGSEGV)",
+      "commit": "f21f949ccf8773d9ddd7d9818bfaf6c47b11d32f",
+      "subject": "xnuhost: task-va=macos and the kernel stack overflow stop, for a macOS set",
       "pushed": false
     },
-    "build": "tmp-rooted-d2 (the same steps as D:\\asoft-android\\k2\\build-k2.sh, from the rooted-d2 clone, output D:\\asoft-android\\tmp-rooted-d2\\discard2\\jniLibs\\arm64-v8a): make build/android/xnuhost SLIRP=/root/asoft-rootless/slirp-deps/prefix (runtime/bridges/user/deps/build-deps.sh: libffi 3.4.6, pcre2 10.44, glib 2.80.5, libslirp 4.8.0 + patch 0001, static, NDK r29 API 30), llvm-strip; a clean rebuild gave the same hash",
+    "build": "macos-engine: the steps of tmp-rooted-d2 below, from /root/asoft-macos/engine-app with external/virglrenderer copied from the rooted-d2 clone (7e17c8e); its 26fc59e built so gives the earlier pin b76afb8b exactly. Earlier: tmp-rooted-d2 (the same steps as D:\\asoft-android\\k2\\build-k2.sh, from the rooted-d2 clone, output D:\\asoft-android\\tmp-rooted-d2\\discard2\\jniLibs\\arm64-v8a): make build/android/xnuhost SLIRP=/root/asoft-rootless/slirp-deps/prefix (runtime/bridges/user/deps/build-deps.sh: libffi 3.4.6, pcre2 10.44, glib 2.80.5, libslirp 4.8.0 + patch 0001, static, NDK r29 API 30), llvm-strip; a clean rebuild gave the same hash",
     "shipped_in": "every build (app/src/oneios/jniLibs, gitignored): pull-xnuhost.sh puts it there and checks this hash"
   },
   "audio_helper": {

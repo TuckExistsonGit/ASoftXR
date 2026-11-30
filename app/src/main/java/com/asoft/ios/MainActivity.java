@@ -428,6 +428,10 @@ public class MainActivity extends Activity {
         box.addView(buildPanel(p16, "iOS 16", DeviceView.HOME, new int[] {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9}),
                 top(new LinearLayout.LayoutParams(-1, -2), dp(12)));
         box.addView(buildPanel(pWatch, "watchOS", DeviceView.WATCH, null), top(new LinearLayout.LayoutParams(-1, -2), dp(12)));
+        // macOS, the hosted mode's second system: once its set's folder is on the phone (HostedMacPanel)
+        if (HostedMacPanel.shown(this)) {
+            box.addView(new HostedMacPanel(this), top(new LinearLayout.LayoutParams(-1, -2), dp(12)));
+        }
 
         heading(box, "Settings");
         LinearLayout settings = group(box, 0);

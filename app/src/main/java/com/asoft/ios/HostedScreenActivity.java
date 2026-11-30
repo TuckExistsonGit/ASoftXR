@@ -91,11 +91,12 @@ public class HostedScreenActivity extends Activity {
         setShowWhenLocked(true);
         if (!HostedService.running()) {
             // a restore from Recents after the guest ended: nothing to show, and nothing to start from here
-            Toast.makeText(this, "iOS 27 is not running", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, HostedService.system().name + " is not running", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
-        session = HostedRun.session(HostedRun.root(this));
+        // the system that runs (one hosted system at a time): iOS 27's folder or macOS's
+        session = HostedRun.session(HostedRun.root(this, HostedService.system()));
         screenView = new HostedScreenView(this, session);
         cover = makeCover();
         FrameLayout frame = new FrameLayout(this);
@@ -296,7 +297,7 @@ public class HostedScreenActivity extends Activity {
         keepDisplay();
         pollBrightness();
         if (inSmallWindow && HostedPrefs.smallWindowFirstTime(this)) {
-            Toast.makeText(this, SmallWindow.firstTimeToast("iOS 27"), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, SmallWindow.firstTimeToast(HostedService.system().name), Toast.LENGTH_LONG).show();
         }
         Log.i(TAG, "screen: " + (inSmallWindow ? "in the small window" : "back from the small window"));
     }
@@ -450,7 +451,7 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         thumbTryAt = up;
-        HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this)), () -> thumbAt = SystemClock.uptimeMillis());
+        HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
     }
 
     @Override

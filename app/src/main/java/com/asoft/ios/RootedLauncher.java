@@ -27,9 +27,11 @@ final class RootedLauncher {
     static final String APP_PATH = "app.path";
     /** The stage file with this phone's resolved port (PortConf): what the engine and the scripts read about the phone. */
     static final String PORT_CONF = "port.conf";
-    /** The five names {@code put} takes, in that order. */
+    /** The stage file naming the system whose set and store a session takes (R-14.13): HostedSystem.id and a line feed. */
+    static final String GUEST_SET = "guest.set";
+    /** The six names {@code put} takes, in that order. */
     static final List<String> PUT_NAMES =
-            Collections.unmodifiableList(Arrays.asList(SESSION_SCRIPT, RETURN_SCRIPT, BOOT_PATH, APP_PATH, PORT_CONF));
+            Collections.unmodifiableList(Arrays.asList(SESSION_SCRIPT, RETURN_SCRIPT, BOOT_PATH, APP_PATH, PORT_CONF, GUEST_SET));
     /** The only identity word {@code runtime} takes today (R-14.9). */
     static final String RUNTIME_IDENTITY = "none";
     /**
@@ -47,6 +49,7 @@ final class RootedLauncher {
     private static final int BOOT_PATH_BYTES_MAX = 512;
     private static final int APP_PATH_BYTES_MAX = 64;
     private static final int PORT_CONF_BYTES_MAX = PortConf.MAX_BYTES;
+    private static final int GUEST_SET_BYTES_MAX = 16;
     private static final String APP_DATA_PREFIX = "/data/data/";
     private static final String APP_PACKAGE = "com.asoft.ios";
     private static final String APP_PACKAGE_DEV = "com.asoft.ios.dev";
@@ -146,6 +149,11 @@ final class RootedLauncher {
      * The content of the stage file app.path (R-14.4): {@code /data/data/<package>} and an LF, for this app's package
      * ({@code com.asoft.ios} or {@code com.asoft.ios.dev}); null for any other package name.
      */
+    /** The bytes of guest.set for @s (its id and a line feed): R-14.13. */
+    static byte[] guestSetBytes(HostedSystem s) {
+        return (s.id + "\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    }
+
     static byte[] appPathBytes(String packageName) {
         if (!APP_PACKAGE.equals(packageName) && !APP_PACKAGE_DEV.equals(packageName)) {
             return null;
@@ -365,6 +373,8 @@ final class RootedLauncher {
                     max = APP_PATH_BYTES_MAX;
                 } else if (verb == Verb.PUT && PORT_CONF.equals(args.get(0))) {
                     max = PORT_CONF_BYTES_MAX;
+                } else if (verb == Verb.PUT && GUEST_SET.equals(args.get(0))) {
+                    max = GUEST_SET_BYTES_MAX;
                 }
                 return inRange(value, 1, max) ? null : "a whole number from 1 to " + max;
             case "identity":

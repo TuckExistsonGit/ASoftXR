@@ -129,8 +129,10 @@ _status_expect() {
 @@RESULT script boot.path $_bp
 @@RESULT script app.path $_ap
 @@RESULT script port.conf $_pc
+@@RESULT script guest.set none
 @@RESULT tools busybox /data/adb/ksu/bin/busybox resetprop /data/adb/ksu/bin/resetprop
 @@RESULT device SM-S938B pa3q SM8750
+@@RESULT set hosted27
 @@RESULT runtime present
 @@RESULT runtime-list $(sha_of "$STAGE/runtime.sha256")
 @@RESULT image present

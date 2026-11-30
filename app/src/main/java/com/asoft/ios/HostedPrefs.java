@@ -33,6 +33,16 @@ final class HostedPrefs {
         return clampRam(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_RAM, DEFAULT_RAM_MIB));
     }
 
+    /** @s's guest RAM: the one it fixes (HostedSystem.ramMiB), else the user's choice. */
+    static int ramMiB(Context c, HostedSystem s) {
+        return s.ramMiB > 0 ? s.ramMiB : ramMiB(c);
+    }
+
+    /** The run lines and the store size of @s live in its own preference file (iOS 27's is "hosted27"). */
+    private static android.content.SharedPreferences p(Context c, HostedSystem s) {
+        return c.getSharedPreferences(s.prefs, Context.MODE_PRIVATE);
+    }
+
     static void setRamMiB(Context c, int mib) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_RAM, clampRam(mib)).apply();
     }
@@ -41,7 +51,11 @@ final class HostedPrefs {
 
     /** The disk size a new Data store gets (HostedData.SIZES_GIB), in GiB; a store that is there keeps its own. */
     static int dataGib(Context c) {
-        return HostedData.sizeGib(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_DATA_GIB, HostedData.DEFAULT_GIB));
+        return dataGib(c, HostedSystem.IOS27);
+    }
+
+    static int dataGib(Context c, HostedSystem s) {
+        return HostedData.sizeGib(p(c, s).getInt(KEY_DATA_GIB, HostedData.DEFAULT_GIB));
     }
 
     static void setDataGib(Context c, int gib) {
@@ -55,9 +69,13 @@ final class HostedPrefs {
      * ended in the background, and the panel's line went with it.
      */
     static void setLastEnd(Context c, String text, long atMs) {
+        setLastEnd(c, HostedSystem.IOS27, text, atMs);
+    }
+
+    static void setLastEnd(Context c, HostedSystem s, String text, long atMs) {
         // commit, not apply: the run thread calls this and Android often ends the process right after, which would lose an apply;
         // the run marker goes in the same edit, so a line and a marker are never both there for one run
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST_END, text).putLong(KEY_LAST_END_AT, atMs)
+        p(c, s).edit().putString(KEY_LAST_END, text).putLong(KEY_LAST_END_AT, atMs)
                 .remove(KEY_RUN_AT).remove(KEY_RUN_LIMIT).commit();
     }
 
@@ -69,39 +87,67 @@ final class HostedPrefs {
      * seeing it (HostedService.settleUnseenEnd).
      */
     static void setRunStarted(Context c, long atMs, String limitState) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_RUN_AT, atMs).putString(KEY_RUN_LIMIT, limitState).commit();
+        setRunStarted(c, HostedSystem.IOS27, atMs, limitState);
+    }
+
+    static void setRunStarted(Context c, HostedSystem s, long atMs, String limitState) {
+        p(c, s).edit().putLong(KEY_RUN_AT, atMs).putString(KEY_RUN_LIMIT, limitState).commit();
     }
 
     /** When the marked run started (epoch ms); 0 when there is no marker. */
     static long runStartedAt(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_RUN_AT, 0);
+        return runStartedAt(c, HostedSystem.IOS27);
+    }
+
+    static long runStartedAt(Context c, HostedSystem s) {
+        return p(c, s).getLong(KEY_RUN_AT, 0);
     }
 
     /** The limit state's name the marked run started with; "" when there is none. */
     static String runLimit(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RUN_LIMIT, "");
+        return runLimit(c, HostedSystem.IOS27);
+    }
+
+    static String runLimit(Context c, HostedSystem s) {
+        return p(c, s).getString(KEY_RUN_LIMIT, "");
     }
 
     private static final String KEY_LAST_READY_S = "last-ready-s";
 
     /** How long the last start in the app took to iOS's first picture, in seconds (HostedService), for the home card's line. */
     static void setLastReadyS(Context c, int seconds) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LAST_READY_S, seconds).apply();
+        setLastReadyS(c, HostedSystem.IOS27, seconds);
+    }
+
+    static void setLastReadyS(Context c, HostedSystem s, int seconds) {
+        p(c, s).edit().putInt(KEY_LAST_READY_S, seconds).apply();
     }
 
     /** 0 when no start of this app reached its first picture yet. */
     static int lastReadyS(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LAST_READY_S, 0);
+        return lastReadyS(c, HostedSystem.IOS27);
+    }
+
+    static int lastReadyS(Context c, HostedSystem s) {
+        return p(c, s).getInt(KEY_LAST_READY_S, 0);
     }
 
     /** "" when there is none. */
     static String lastEnd(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_END, "");
+        return lastEnd(c, HostedSystem.IOS27);
+    }
+
+    static String lastEnd(Context c, HostedSystem s) {
+        return p(c, s).getString(KEY_LAST_END, "");
     }
 
     /** 0 when there is none. */
     static long lastEndAt(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_END_AT, 0);
+        return lastEndAt(c, HostedSystem.IOS27);
+    }
+
+    static long lastEndAt(Context c, HostedSystem s) {
+        return p(c, s).getLong(KEY_LAST_END_AT, 0);
     }
 
     private static final String KEY_RENDER_FAST = "render-fast";

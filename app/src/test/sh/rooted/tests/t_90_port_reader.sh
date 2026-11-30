@@ -324,7 +324,7 @@ test_T103() {
   run_root status
   assert_rc 0
   assert_out_line "@@RESULT script port.conf $(sha_of "$STAGE/bin/port.conf")"
-  assert_eq "script asoft_session.sh script asoft_return.sh script boot.path script app.path script port.conf " \
+  assert_eq "script asoft_session.sh script asoft_return.sh script boot.path script app.path script port.conf script guest.set " \
     "$(grep '^@@RESULT script ' "$OUTF" | awk '{ printf "%s %s ", $2, $3 }')" "the order of the script rows"
   chmod 660 "$STAGE/bin/port.conf"
   run_root status

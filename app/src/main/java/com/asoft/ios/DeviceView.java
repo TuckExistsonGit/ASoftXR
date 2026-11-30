@@ -15,11 +15,12 @@ import android.view.View;
  * One of the home screen's devices, drawn the way the app's logo draws its iPhone: a metal frame, a black
  * front, and on its screen what the system last showed (ScreenActivity keeps a small picture, Guest.thumbFile).
  * iOS 26 is an iPhone with the island, iOS 16 the iPhone with a Home button its 750x1334 screen belongs to, and
- * watchOS a watch with its crown and band. Without a picture yet the screen is a home screen in the logo's
- * colours (the watch: its rings); a system that is not installed is an empty, faint device with a plus.
+ * watchOS a watch with its crown and band, macOS a notebook with its lid open. Without a picture yet the screen is a home
+ * screen in the logo's colours (the watch: its rings; the notebook: a desktop with its menu bar and dock); a system that is
+ * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View {
-    static final int ISLAND = 0, HOME = 1, WATCH = 2;
+    static final int ISLAND = 0, HOME = 1, WATCH = 2, MAC = 3;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
     private static final int FRONT = 0xff0a0c11;
@@ -76,6 +77,8 @@ final class DeviceView extends View {
         }
         if (kind == WATCH) {
             watch(c, w, h);
+        } else if (kind == MAC) {
+            mac(c, w, h);
         } else {
             phone(c, w, h);
         }
@@ -166,6 +169,63 @@ final class DeviceView extends View {
         screen(c, rad - f - b);
     }
 
+    /** A notebook, its lid open: the lid's metal edge and black front with a notch, and the base below, a little wider. */
+    private void mac(Canvas c, float w, float h) {
+        float lw = w * 0.84f, lh = lw / 1.52f;
+        float baseH = Math.max(dp(3f), lw * 0.05f);
+        if (lh + baseH > h) {
+            lh = h - baseH;
+            lw = lh * 1.52f;
+        }
+        float x = (w - lw) / 2, y = (h - lh - baseH) / 2;
+        float rad = lw * 0.045f;
+        // the lid
+        metal(x, x + lw);
+        r.set(x, y, x + lw, y + lh + rad);
+        c.drawRoundRect(r, rad, rad, p);
+        float f = Math.max(dp(0.9f), lw * 0.012f);
+        flat(FRONT);
+        r.set(x + f, y + f, x + lw - f, y + lh);
+        c.drawRoundRect(r, rad - f, rad - f, p);
+        float b = Math.max(dp(1.6f), lw * 0.022f);
+        s.set(r.left + b, r.top + b, r.right - b, r.bottom - b * 0.6f);
+        screen(c, Math.max(0f, rad - f - b));
+        if (present) {
+            // the camera's notch
+            flat(FRONT);
+            float nw = s.width() * 0.13f, nh = s.height() * 0.045f;
+            c.drawRoundRect(s.centerX() - nw / 2, s.top - b, s.centerX() + nw / 2, s.top + nh, nh * 0.6f, nh * 0.6f, p);
+        }
+        // the base: wider than the lid, a lip to open it in the middle of its front
+        float over = lw * 0.045f, by = y + lh;
+        metal(x - over, x + lw + over);
+        r.set(x - over, by, x + lw + over, by + baseH);
+        c.drawRoundRect(r, baseH * 0.5f, baseH * 0.5f, p);
+        flat(0xff2a2e38);
+        float lip = lw * 0.16f;
+        c.drawRoundRect(w / 2 - lip / 2, by, w / 2 + lip / 2, by + baseH * 0.38f, baseH * 0.3f, baseH * 0.3f, p);
+    }
+
+    /** The notebook without a picture: a desktop in the tint, its menu bar along the top and a dock along the bottom. */
+    private void desktop(Canvas c) {
+        p.setShader(new LinearGradient(s.left, s.top, s.right, s.bottom, tint, new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(s, p);
+        p.setShader(null);
+        float bar = Math.max(dp(1.4f), s.height() * 0.06f);
+        p.setColor(0x33ffffff);
+        c.drawRect(s.left, s.top, s.right, s.top + bar, p);
+        float icon = s.height() * 0.13f, gap = icon * 0.32f;
+        int n = 6;
+        float dw = n * icon + (n + 1) * gap, dh = icon + gap * 1.2f, dx = s.centerX() - dw / 2, dy = s.bottom - dh - gap * 0.6f;
+        p.setColor(0x38ffffff);
+        c.drawRoundRect(dx, dy, dx + dw, dy + dh, dh * 0.3f, dh * 0.3f, p);
+        p.setColor(0x60ffffff);
+        for (int i = 0; i < n; i++) {
+            float ix = dx + gap + i * (icon + gap), iy = dy + (dh - icon) / 2;
+            c.drawRoundRect(ix, iy, ix + icon, iy + icon, icon * 0.24f, icon * 0.24f, p);
+        }
+    }
+
     /** The screen @s: the last picture, else the placeholder; dimmed while the system does not run. */
     private void screen(Canvas c, float radius) {
         clip.reset();
@@ -196,6 +256,8 @@ final class DeviceView extends View {
             c.drawBitmap(shot, src, s, p);
         } else if (kind == WATCH) {
             rings(c);
+        } else if (kind == MAC) {
+            desktop(c);
         } else {
             homeScreen(c);
         }

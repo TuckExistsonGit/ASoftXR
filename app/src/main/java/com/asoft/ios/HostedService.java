@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Keeps iOS 27 (OneiOS's xnuhost, the hosted XNU mode) alive in the foreground while it runs: the process is this
+ * Keeps iOS 27 or macOS (HostedSystem; OneiOS's xnuhost, the hosted XNU mode) alive in the foreground while it runs, one at a time: the process is this
  * app's own child (Render.spawn, like QEMU), the screen is an Activity that only looks at it (HostedScreenActivity).
  * One guest at a time: not while a QEMU guest runs or is set up (Guest.start refuses the other way round), and a
  * second start while this one runs is refused (xnuhost also holds a flock on run/data/xnuhost.lock). Stopped by the
@@ -42,11 +42,20 @@ public class HostedService extends Service {
     static final String ACTION_STOP = "stop";
     /** A start asked for from the warning on the limit's screen (a phone where the child process limit cannot be lifted). */
     static final String EXTRA_WARNED = "warned";
+    /** The system a start is for (HostedSystem.id); none: iOS 27. */
+    static final String EXTRA_SYSTEM = "system";
 
     /** idle: nothing; starting: asked for or spawned, no first frame yet; running; stopping: the stop was asked for. */
     static final String IDLE = "idle", STARTING = "starting", RUNNING = "running", STOPPING = "stopping";
     private static final Object LOCK = new Object();
     private static volatile String state = IDLE;
+    /**
+     * The system of the run that is on its way, runs or ran last (one hosted system at a time): set by a start while the state is
+     * idle, so it never changes under a run.
+     */
+    private static volatile HostedSystem system = HostedSystem.IOS27;
+    /** The system the last startError is about. */
+    private static volatile HostedSystem errorOf = HostedSystem.IOS27;
     /** True from the start command to the end of the run thread: one run thread at a time. Under LOCK. */
     private static boolean runThread;
     /** Why the last start did not happen or the last run ended on its own wrongly; null after a good start. */
@@ -72,6 +81,11 @@ public class HostedService extends Service {
      * "os" of the record and its notice) and its works report (WorksReport). Not 27: that is the watch's.
      */
     static final int OS = 127;
+    /**
+     * A system without a picture yet (macOS: no Metal plug-in, so no first frame and no "ready") counts as running once its
+     * xnuhost has lived this long, in ms: the panels then say Running instead of Starting for good.
+     */
+    private static final long HEADLESS_RUNNING_MS = 20_000;
     /** How often a run that counts for the works report updates what it kept (WorksReport.keepHosted), in ms. */
     private static final long WORKS_EVERY_MS = 60_000;
     /** The system destroyed the service while xnuhost ran and onDestroy sent it TERM: the run's end is told as that. */
@@ -104,20 +118,54 @@ public class HostedService extends Service {
         return state;
     }
 
+    /** The system of the run on its way or running (or the last one). */
+    static HostedSystem system() {
+        return system;
+    }
+
+    /** @s is up or on its way (or going down). */
+    static boolean running(HostedSystem s) {
+        return running() && system == s;
+    }
+
+    /** The state as @s's panel sees it: idle while another system has the run. */
+    static String state(HostedSystem s) {
+        String now = state;
+        return system == s ? now : IDLE;
+    }
+
+    /** Why @s's last start did not happen or its last run ended wrongly; null when that is not @s's. */
+    static String startError(HostedSystem s) {
+        String e = startError;
+        return errorOf == s ? e : null;
+    }
+
     /** An xnuhost of this app's is alive, whether or not this process follows it (after an app restart nothing here does). */
     static boolean guestAlive(Context c) {
-        return HostedRun.livePid(HostedRun.session(HostedRun.root(c)), PROC) != 0;
+        return guestAlive(c, HostedSystem.IOS27);
+    }
+
+    static boolean guestAlive(Context c, HostedSystem s) {
+        return HostedRun.livePid(HostedRun.session(HostedRun.root(c, s)), PROC) != 0;
     }
 
     /** How the last run ended: from this process when it saw one, else from what was kept (a fresh process after an app restart). */
     static String lastEnd(Context c) {
-        settleUnseenEnd(c);
-        return lastEnd.isEmpty() ? HostedPrefs.lastEnd(c) : lastEnd;
+        return lastEnd(c, HostedSystem.IOS27);
     }
 
     static long lastEndAt(Context c) {
-        settleUnseenEnd(c);
-        return lastEnd.isEmpty() ? HostedPrefs.lastEndAt(c) : lastEndAt;
+        return lastEndAt(c, HostedSystem.IOS27);
+    }
+
+    static String lastEnd(Context c, HostedSystem s) {
+        settleUnseenEnd(c, s);
+        return lastEnd.isEmpty() || system != s ? HostedPrefs.lastEnd(c, s) : lastEnd;
+    }
+
+    static long lastEndAt(Context c, HostedSystem s) {
+        settleUnseenEnd(c, s);
+        return lastEnd.isEmpty() || system != s ? HostedPrefs.lastEndAt(c, s) : lastEndAt;
     }
 
     /**
@@ -127,7 +175,11 @@ public class HostedService extends Service {
      * when there is none.
      */
     static void settleUnseenEnd(Context c) {
-        long at = HostedPrefs.runStartedAt(c);
+        settleUnseenEnd(c, HostedSystem.IOS27);
+    }
+
+    static void settleUnseenEnd(Context c, HostedSystem s) {
+        long at = HostedPrefs.runStartedAt(c, s);
         if (at == 0) {
             return;
         }
@@ -136,19 +188,27 @@ public class HostedService extends Service {
                 return;
             }
         }
-        if (guestAlive(c)) {
+        if (guestAlive(c, s)) {
             return;
         }
-        String text = HostedData.unseenEndText(HostedPrefs.runLimit(c));
-        lastEnd = text;
-        lastEndAt = at;
-        HostedPrefs.setLastEnd(c, text, at);
+        String text = HostedData.unseenEndText(HostedPrefs.runLimit(c, s));
+        if (system == s) {
+            lastEnd = text;
+            lastEndAt = at;
+        }
+        HostedPrefs.setLastEnd(c, s, text, at);
     }
 
     private void setLastEnd(String how) {
         lastEnd = how;
         lastEndAt = System.currentTimeMillis();
-        HostedPrefs.setLastEnd(this, how, lastEndAt);
+        HostedPrefs.setLastEnd(this, system, how, lastEndAt);
+    }
+
+    /** Why the start or run went wrong, for the panel of the system it is about. */
+    private static void startError(String why) {
+        errorOf = system;
+        startError = why;
     }
 
     /** Asks for a start. The state is set here, before the service runs, so a screen opened at once finds a guest on its way. */
@@ -161,20 +221,26 @@ public class HostedService extends Service {
      * where Android's child process limit cannot be lifted (HostedPhantom.mayStart). It opens nothing else.
      */
     static void start(Context c, boolean afterWarning) {
+        start(c, HostedSystem.IOS27, afterWarning);
+    }
+
+    /** As above, for @s; a start while another system has the run is refused by the service (one at a time). */
+    static void start(Context c, HostedSystem s, boolean afterWarning) {
         boolean fresh = false;
         synchronized (LOCK) {
-            if (IDLE.equals(state)) {
+            if (IDLE.equals(state) && !runThread) {
+                system = s;
                 startError = null;
                 state = STARTING;
                 fresh = true;
             }
         }
         try {
-            c.startForegroundService(new Intent(c, HostedService.class).putExtra(EXTRA_WARNED, afterWarning));
+            c.startForegroundService(new Intent(c, HostedService.class).putExtra(EXTRA_WARNED, afterWarning).putExtra(EXTRA_SYSTEM, s.id));
         } catch (RuntimeException e) {
             // the system refused the service (the app is not in the foreground, say): nothing is on its way
             if (fresh) {
-                startError = "iOS 27 could not be started: " + e.getMessage();
+                startError(s.name + " could not be started: " + e.getMessage());
                 state = IDLE;
             }
             throw e;
@@ -196,20 +262,21 @@ public class HostedService extends Service {
     private void foreground0(String text) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
+        String name = system.name;
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, HostedScreenActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, HostedService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("ASoftware iOS 27")
+                .setContentTitle("ASoftware " + name)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)
                 .setOngoing(true);
         // K0: the stop ends xnuhost the way a TERM does (its tasks end, the Data store is synced); iOS's own shutdown
         // first is K1's (plan 1.12)
-        n.addAction(new Notification.Action.Builder(null, "Stop iOS 27", stop).build());
+        n.addAction(new Notification.Action.Builder(null, "Stop " + name, stop).build());
         startForeground(NOTIFICATION, n.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
     }
 
@@ -224,7 +291,7 @@ public class HostedService extends Service {
             PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_END, new Notification.Builder(this, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_notify_error)
-                    .setContentTitle("iOS 27 was turned off")
+                    .setContentTitle(system.name + " was turned off")
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
                     .setContentIntent(open)
@@ -237,25 +304,39 @@ public class HostedService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(action)) {
-            foreground("Stopping iOS 27");
+            foreground("Stopping " + system.name);
             stopGuest();
             return START_NOT_STICKY;
         }
+        HostedSystem asked = HostedSystem.of(intent == null ? null : intent.getStringExtra(EXTRA_SYSTEM));
         synchronized (LOCK) {
             if (runThread) {
                 // a second start of the guest that runs or is on its way: refused (the screens say "Open" for it)
-                foreground(STOPPING.equals(state) ? "Stopping iOS 27" : "iOS 27 is running");
-                note("start refused: iOS 27 " + (STOPPING.equals(state) ? "is being stopped" : "runs already") + " (pid " + childPid + ")");
+                foreground(STOPPING.equals(state) ? "Stopping " + system.name : system.name + " is running");
+                note("start refused: " + system.name + " " + (STOPPING.equals(state) ? "is being stopped" : "runs already") + " (pid " + childPid + ")"
+                        + (asked != system ? ", the start was for " + (asked == null ? "an unknown system" : asked.name) : ""));
                 return START_NOT_STICKY;
             }
+            if (asked == null) {
+                state = IDLE;
+                note("start refused: an unknown system");
+                // (a service started for the foreground must call startForeground before it goes)
+                foreground("Not started");
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            system = asked;
             runThread = true;
             state = STARTING;
             warned = intent != null && intent.getBooleanExtra(EXTRA_WARNED, false);
         }
-        foreground("Starting iOS 27");
+        foreground("Starting " + system.name);
         // a new run: what the last one's end left in the shade is old news, and so is its crash notice (CrashReport)
         Quiet.run(this, "hosted end notification", () -> getSystemService(NotificationManager.class).cancel(NOTIFICATION_END));
-        CrashReport.startedAgain(this, OS);
+        if (system.ios27()) {
+            CrashReport.startedAgain(this, OS);
+        }
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "asoft:hosted");
             wakeLock.acquire();
@@ -274,16 +355,19 @@ public class HostedService extends Service {
         if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
             return "Only one iOS at a time: " + (SetupService.busy() ? "a setup is running" : Guest.osName(Guest.os(this)) + " is running");
         }
-        File root = HostedRun.root(this);
-        // (an update a kill cut short is finished before the set is read)
-        PhoneSetupHosted.settle(this);
+        File root = HostedRun.root(this, system);
+        if (system.ios27()) {
+            // (an update a kill cut short is finished before the set is read)
+            PhoneSetupHosted.settle(this);
+        }
         HostedImage.Check image = HostedImage.check(HostedRun.image(root));
         if (!image.ok) {
             return image.problem;
         }
         // a set made with other pins than this build's waits for its update, which the panel offers (an adb-driven start and a
-        // stale panel meet this; the user's "start without it" lets it through)
-        String update = PhoneSetupHosted.startRefusal(this);
+        // stale panel meet this; the user's "start without it" lets it through). iOS 27's alone: another system's set is copied
+        // in, and only its store's seed rule applies (a start that would erase the store is the panel's question first)
+        String update = system.ios27() ? PhoneSetupHosted.startRefusal(this) : HostedStoreSeed.startRefusal(root);
         if (update != null) {
             return update;
         }
@@ -322,26 +406,27 @@ public class HostedService extends Service {
 
     /** The run's thread: the checks, spawn xnuhost, follow it until it ends, then let the service go. */
     private void runGuest() {
+        final HostedSystem sys = system;
         String why = refusal();
         if (why != null) {
-            startError = why;
+            startError(why);
             note("start refused: " + why);
-            ui.post(() -> Toast.makeText(this, "iOS 27 did not start: " + why, Toast.LENGTH_LONG).show());
+            ui.post(() -> Toast.makeText(this, sys.name + " did not start: " + why, Toast.LENGTH_LONG).show());
             finishRun();
             return;
         }
-        File root = HostedRun.root(this);
+        File root = HostedRun.root(this, sys);
         int pid;
         // what a record of this run's end and the works report take from its start
         long appLogAt = new File(Guest.runDir(this), "app.txt").length();
-        int ramMiB = HostedPrefs.ramMiB(this);
+        int ramMiB = HostedPrefs.ramMiB(this, sys);
         String screen = HostedPrefs.renderLabel(HostedPrefs.renderFast(this));
         endedByDestroy = false;
         try {
             HostedRun.prepare(root);
             // a first start (or the one after Erase): the empty store of the size the user chose, before the engine makes its own
-            if (HostedData.create(HostedRun.data(root), HostedPrefs.dataGib(this))) {
-                note("data: a new store of " + HostedPrefs.dataGib(this) + " GB (sparse)");
+            if (HostedData.create(HostedRun.data(root), HostedPrefs.dataGib(this, sys))) {
+                note("data: a new store of " + HostedPrefs.dataGib(this, sys) + " GB (sparse)");
             }
             // from this start on the store's marker is the set's seed (kept or started over): the record says so (HostedStoreSeed)
             note("data: " + HostedStoreSeed.started(root));
@@ -374,28 +459,30 @@ public class HostedService extends Service {
                 cmd.addAll(HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS)));
             }
             String[] env = HostedRun.environment(System.getenv());
-            note("start: " + String.join(" ", cmd.subList(1, cmd.size())) + " | MemAvailable " + Helper.available(this) / 1_000_000
+            note("start (" + sys.name + "): " + String.join(" ", cmd.subList(1, cmd.size())) + " | MemAvailable " + Helper.available(this) / 1_000_000
                     + " MB, free " + getFilesDir().getUsableSpace() / 1_000_000 + " MB");
             pid = Render.spawn(cmd.toArray(new String[0]), env, new File(HostedRun.out(root), HostedRun.LOG).getPath(),
                     getFilesDir().getPath(), false);
         } catch (IOException | RuntimeException e) {
             note("start failed: " + e);
-            startError = "iOS 27 did not start: " + e.getMessage();
-            ui.post(() -> Toast.makeText(this, startError, Toast.LENGTH_LONG).show());
+            String text = sys.name + " did not start: " + e.getMessage();
+            startError(text);
+            ui.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
             finishRun();
             return;
         }
         if (pid <= 0) {
-            startError = "iOS 27 did not start: the process could not be made";
-            note(startError);
-            ui.post(() -> Toast.makeText(this, startError, Toast.LENGTH_LONG).show());
+            String text = sys.name + " did not start: the process could not be made";
+            startError(text);
+            note(text);
+            ui.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
             finishRun();
             return;
         }
         childPid = pid;
         long startedMs = System.currentTimeMillis();
         // the run marker (committed): if Android ends the app with this run, the next process settles the "Last run" line from it
-        HostedPrefs.setRunStarted(this, startedMs, limitState.name());
+        HostedPrefs.setRunStarted(this, sys, startedMs, limitState.name());
         long t0 = SystemClock.elapsedRealtime();
         File ready = new File(HostedRun.session(root), "ready");
         boolean sawReady = false;
@@ -415,9 +502,13 @@ public class HostedService extends Service {
                 }
                 readyS = (int) ((SystemClock.elapsedRealtime() - t0) / 1000);
                 note("first frame " + readyS + " s after the start");
-                HostedPrefs.setLastReadyS(this, readyS);       // the home card's "last start N s"
+                HostedPrefs.setLastReadyS(this, sys, readyS);  // the home card's "last start N s"
             }
             long now = SystemClock.elapsedRealtime();
+            if (!sawReady && !sys.ios27() && STARTING.equals(state) && now - t0 >= HEADLESS_RUNNING_MS) {
+                state = RUNNING;
+                note(sys.name + ": no first frame (no picture yet), alive " + (now - t0) / 1000 + " s: running");
+            }
             if (now >= nextSample) {
                 long kb = Helper.available(this) / 1024;
                 if (kb > 0 && (lowestAvailKb < 0 || kb < lowestAvailKb)) {
@@ -430,7 +521,7 @@ public class HostedService extends Service {
             }
             // the works report: a run that drew its first picture and lived WorksRun.GOOD_ALIVE_S counts (WorksRun.hosted), then
             // its figures are kept up to date
-            if (sawReady && now >= nextWorks && now - t0 >= WorksRun.GOOD_ALIVE_S * 1000L) {
+            if (sys.ios27() && sawReady && now >= nextWorks && now - t0 >= WorksRun.GOOD_ALIVE_S * 1000L) {
                 nextWorks = now + WORKS_EVERY_MS;
                 keepWorks(readyS, (int) ((now - t0) / 1000), ramMiB, screen, thermalMax, lowestAvailKb);
             }
@@ -447,12 +538,12 @@ public class HostedService extends Service {
                         ui.post(() -> Toast.makeText(this, HostedData.lowToast(free), Toast.LENGTH_LONG).show());
                     } else if (act == HostedData.Action.CLEAR) {
                         note("room: enough again, " + HostedData.size(free) + " free");
-                        foreground("iOS 27 is running");
+                        foreground(sys.name + " is running");
                     } else if (act == HostedData.Action.STOP) {
                         outOfRoom = free;
                         note("room: " + HostedData.size(free) + " free, below " + HostedData.size(HostedData.STOP_FREE_BYTES)
-                                + ": turning iOS 27 off");
-                        foreground("Turning iOS 27 off: the phone is out of room");
+                                + ": turning " + sys.name + " off");
+                        foreground("Turning " + sys.name + " off: the phone is out of room");
                         stopGuest();
                     }
                 }
@@ -472,7 +563,7 @@ public class HostedService extends Service {
         // state is only SKIPPED, LIFTED, MONITOR_OFF or NOT_APPLICABLE here, because a limit not seen lifted refuses the start,
         // or CANNOT_LIFT for a start from the warning)
         HostedPhantom.State atKill = killed ? HostedPhantom.stateForKill(atStart, HostedPhantomAccess.stateAtKill(this)) : atStart;
-        String exit = HostedRun.exitText(status, killed ? HostedPhantom.killText(Build.VERSION.SDK_INT, atStart, atKill, lowestAvailKb) : null);
+        String exit = HostedRun.exitText(status, killed ? HostedPhantom.killText(Build.VERSION.SDK_INT, atStart, atKill, lowestAvailKb) : null, sys.name);
         // the watch's own stop is told as that, whatever the exit status says (the TERM ends it cleanly or the KILL does not)
         String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom) : exit;
         setLastEnd(how);
@@ -484,10 +575,16 @@ public class HostedService extends Service {
             tellOutOfRoom(HostedData.stopNotice(outOfRoom));
         }
         if (!HostedRun.cleanExit(status) && !asked) {
-            startError = how + lastLogLines(root);
-            ui.post(() -> Toast.makeText(this, startError, Toast.LENGTH_LONG).show());
+            String text = how + lastLogLines(root);
+            startError(text);
+            ui.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
         }
         long ranMs = SystemClock.elapsedRealtime() - t0;
+        if (!sys.ios27()) {
+            // the crash records and the works report are iOS 27's (number 127): none for another system yet; its log stays in out/
+            finishRun();
+            return;
+        }
         // the works report's last figures first: a crash record written after them marks the run (WorksReport.crashed)
         if (sawReady && ranMs >= WorksRun.GOOD_ALIVE_S * 1000L) {
             keepWorks(readyS, (int) (ranMs / 1000), ramMiB, screen, thermalMax, lowestAvailKb);
@@ -554,13 +651,13 @@ public class HostedService extends Service {
                 state = STOPPING;
             }
         }
-        if (!followed && HostedRun.livePid(HostedRun.session(HostedRun.root(this)), PROC) == 0) {
+        if (!followed && HostedRun.livePid(HostedRun.session(HostedRun.root(this, system)), PROC) == 0) {
             stopForeground(STOP_FOREGROUND_REMOVE);        // nothing runs: the notification goes
             stopSelf();
             return;
         }
         new Thread(() -> {
-            String r = HostedRun.stop(HostedRun.session(HostedRun.root(this)), PROC, HostedRun.STOP_GRACE_MS);
+            String r = HostedRun.stop(HostedRun.session(HostedRun.root(this, system)), PROC, HostedRun.STOP_GRACE_MS);
             note("stop: " + r);
             if (!followed) {
                 stopForeground(STOP_FOREGROUND_REMOVE);    // an xnuhost no run thread of this process follows
@@ -573,7 +670,7 @@ public class HostedService extends Service {
     public void onDestroy() {
         // the service goes while xnuhost runs (the system ended it): the guest is not left without a stop
         int pid = childPid;
-        if (pid > 0 && HostedRun.livePid(HostedRun.session(HostedRun.root(this)), PROC) == pid) {
+        if (pid > 0 && HostedRun.livePid(HostedRun.session(HostedRun.root(this, system)), PROC) == pid) {
             endedByDestroy = true;
             Render.terminate(pid);
             note("service destroyed while xnuhost " + pid + " ran: TERM sent");

@@ -192,7 +192,7 @@ final class HostedPanel extends LinearLayout {
         works.setPadding(0, dp(10), dp(8), dp(2));
         works.setVisibility(GONE);
         col.addView(works, new LayoutParams(-2, -2));
-        apply(HostedService.state(), null);
+        apply(HostedService.state(HostedSystem.IOS27), null);
     }
 
     /** The works report's line, while its offer for iOS 27 stands (WorksReport.refresh worked it out). */
@@ -250,7 +250,8 @@ final class HostedPanel extends LinearLayout {
             HostedStoreSeed.Finding sf = HostedStoreSeed.check(root);
             HostedImage.Check image = HostedImage.check(HostedRun.image(root));
             boolean filesIn = PhoneSetupHosted.installed(activity);
-            String state = HostedService.state();
+            // (macOS's run is not this panel's: idle here, and the start's one-at-a-time check says why)
+            String state = HostedService.state(HostedSystem.IOS27);
             // the phone's checks (the engine's self-check runs once and is kept) and the limit's switch: not on the UI thread
             HostedGate.Verdict gate = HostedDevice.check(activity);
             HostedPhantom.State ls = HostedPhantomAccess.state(activity, false);
@@ -299,7 +300,7 @@ final class HostedPanel extends LinearLayout {
         }
         boolean up = !HostedService.IDLE.equals(state);
         boolean starting = HostedService.STARTING.equals(state), stopping = HostedService.STOPPING.equals(state);
-        String err = HostedService.startError;
+        String err = HostedService.startError(HostedSystem.IOS27);
         String ended = HostedService.lastEnd(activity);
         String last = err != null ? "Did not run: " + firstLines(err, 2) : ended.isEmpty() ? ""
                 : HostedData.lastRunLine(ended, HostedService.lastEndAt(activity), System.currentTimeMillis(), java.time.ZoneId.systemDefault());
@@ -468,7 +469,7 @@ final class HostedPanel extends LinearLayout {
         if (erasing) {
             return;
         }
-        if (HostedService.running()) {
+        if (HostedService.running(HostedSystem.IOS27)) {
             activity.startActivity(new Intent(activity, HostedScreenActivity.class));
             return;
         }

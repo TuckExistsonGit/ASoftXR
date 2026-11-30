@@ -32,6 +32,8 @@ public class RootedActivity extends Activity {
 
     /** Set by HostedPanel's "With root": run a fresh check and, when the state page offers Start iOS 27, ask it once. */
     static final String EXTRA_START = "com.asoft.ios.extra.ROOTED_START";
+    /** The system this screen checks, sets up and starts (HostedSystem.id; none: iOS 27). The macOS panel sets it. */
+    static final String EXTRA_SYSTEM = "com.asoft.ios.extra.ROOTED_SYSTEM";
     /**
      * Debug builds only, from adb (the activity is exported there): open "Request a port for this phone" on a phone that has
      * a port, so that the request can be tried on it. A release build ignores it.
@@ -40,6 +42,8 @@ public class RootedActivity extends Activity {
 
     private LinearLayout box;
     private RootedPrefs prefs;
+    /** From EXTRA_SYSTEM: whose set the checks list and the start takes (R-14.13). */
+    private HostedSystem sys = HostedSystem.IOS27;
     /** From EXTRA_START; survives the warnings page and a turn of the screen, cleared when the one fresh check has been answered. */
     private boolean startWanted;
     /** The fresh check for startWanted is posted or running. */
@@ -60,6 +64,8 @@ public class RootedActivity extends Activity {
         super.onCreate(saved);
         DevNight.apply(this);
         prefs = new RootedPrefs(this);
+        HostedSystem asked = HostedSystem.of(getIntent().getStringExtra(EXTRA_SYSTEM));
+        sys = asked == null ? HostedSystem.IOS27 : asked;
         if (saved == null) {
             startWanted = getIntent().getBooleanExtra(EXTRA_START, false);
         } else {
@@ -101,7 +107,7 @@ public class RootedActivity extends Activity {
         if (RootedDevice.fits(RootedDevice.here()) && RootedDevice.whyHeld(RootedDevice.here()) == null
                 && prefs.warningsRead() >= versionCode && prefs.grantedBefore()
                 && s.status == null && !s.busy() && s.message == null) {
-            RootedJob.check(this);
+            RootedJob.check(this, sys);
         }
     }
 
@@ -212,7 +218,7 @@ public class RootedActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(Ui.link(this, "‹ Home", Ui.LINK, v -> finish()));
         box.addView(top, new LinearLayout.LayoutParams(-1, -2));
-        TextView t = text("iOS 27", 25, Ui.TEXT);
+        TextView t = text(sys.name, 25, Ui.TEXT);
         t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         t.setLetterSpacing(-0.01f);
         t.setPadding(dp(4), dp(6), 0, 0);
@@ -292,7 +298,7 @@ public class RootedActivity extends Activity {
                     startChecking = now.phase == RootedJob.Phase.CHECKING;
                     return;
                 }
-                RootedJob.check(this);
+                RootedJob.check(this, sys);
             });
             return;
         }
@@ -334,7 +340,7 @@ public class RootedActivity extends Activity {
                     startWanted = false;
                     return;
                 }
-                RootedJob.setUp(this);
+                RootedJob.setUp(this, sys);
             });
             return;
         }
@@ -410,7 +416,7 @@ public class RootedActivity extends Activity {
             render(RootedJob.state());
             RootedJob.State s = RootedJob.state();
             if (prefs.grantedBefore() && s.status == null && !s.busy()) {
-                RootedJob.check(this);
+                RootedJob.check(this, sys);
             }
         });
         actions(go, Ui.link(this, "Not now", Ui.DIM, v -> finish()));
@@ -487,14 +493,14 @@ public class RootedActivity extends Activity {
             if (st.sessionOpen) {
                 primary = Ui.capsule(this, "Back to Android", false, v -> askBack());
             } else if (ready || !ck.preflightAsked && ck.mayStart() && ck.setUp()) {
-                primary = Ui.capsule(this, "Start iOS 27", false, v -> askStart());
+                primary = Ui.capsule(this, "Start " + sys.name, false, v -> askStart());
             } else if (!ck.setUp()) {
-                primary = Ui.capsule(this, "Set up", false, v -> RootedJob.setUp(this));
+                primary = Ui.capsule(this, "Set up", false, v -> RootedJob.setUp(this, sys));
             }
             if (primary != null) {
-                actions(primary, Ui.link(this, "Check again", Ui.LINK, v -> RootedJob.check(this)));
+                actions(primary, Ui.link(this, "Check again", Ui.LINK, v -> RootedJob.check(this, sys)));
             } else {
-                actions(Ui.capsule(this, "Check again", true, v -> RootedJob.check(this)));
+                actions(Ui.capsule(this, "Check again", true, v -> RootedJob.check(this, sys)));
             }
         }
 
@@ -663,7 +669,7 @@ public class RootedActivity extends Activity {
                         + "runtime this app carries into the stage and lists the iOS 27 image set (a few minutes). The image set and "
                         + "the Data store stay where the app keeps them.\n\n"
                         + "Then the preflight runs: it only reads. Android keeps running.")
-                .setPositiveButton("Set up and check", (d, w) -> RootedJob.setUp(this))
+                .setPositiveButton("Set up and check", (d, w) -> RootedJob.setUp(this, sys))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
@@ -688,15 +694,20 @@ public class RootedActivity extends Activity {
                     .show();
             return;
         }
-        // a start that would erase the iPhone is asked first (HostedStoreSeed); the start asks the same rule again
-        HostedSeedAsk.before(this, this::askStartNow);
+        // a start that would erase the iPhone is asked first (HostedStoreSeed); the start asks the same rule again. Another
+        // system's store: the start's own rule (RootedJob.startIos) refuses one that would be erased
+        if (sys.ios27()) {
+            HostedSeedAsk.before(this, this::askStartNow);
+        } else {
+            askStartNow();
+        }
     }
 
     private void askStartNow() {
         PortFlags flags = RootedDevice.flagsHere();
         String portNote = flags == null ? "" : StartChoice.portNote(flags);
         AlertDialog.Builder start = new AlertDialog.Builder(this)
-                .setTitle("Start iOS 27?")
+                .setTitle("Start " + sys.name + "?")
                 .setMessage("Android's framework stops now. Calls, SMS, alarms and notifications stop with it, emergency calls "
                         + "included, and Android's apps close without saving.\n\n"
                         + "The display shows the boot screen for a minute or more (dark if it cannot be drawn). The way back: press "
@@ -717,10 +728,10 @@ public class RootedActivity extends Activity {
             pad.setPadding(dp(20), dp(6), dp(20), 0);
             pad.addView(back);
             start.setView(pad);
-            start.setPositiveButton("Start iOS 27",
-                    (d, w) -> RootedJob.startIos(this, versionCode, back.isChecked() ? RootedDev.RETURN_FIRST : 0));
+            start.setPositiveButton("Start " + sys.name,
+                    (d, w) -> RootedJob.startIos(this, sys, versionCode, back.isChecked() ? RootedDev.RETURN_FIRST : 0));
         } else {
-            start.setPositiveButton("Start iOS 27", (d, w) -> RootedJob.startIos(this, versionCode));
+            start.setPositiveButton("Start " + sys.name, (d, w) -> RootedJob.startIos(this, sys, versionCode, 0));
         }
         start.show();
     }

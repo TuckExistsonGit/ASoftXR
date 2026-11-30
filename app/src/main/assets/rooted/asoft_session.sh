@@ -41,7 +41,7 @@ export LC_ALL
 # whether there is one at all (a script that must judge things with awk refuses when not).
 # Other variables used by callers of this block: V_RUNTIME, V_IMAGE, V_DATA (the real paths the cover
 # emulation of a_mount links to where no bind made the entry; app_load sets them, R-14.1).
-# app_load (R-14.1) sets APP_L APP PKG APP_UID APP_GID IMG_L IMG DATA_L DATA from bin/app.path.
+# app_load (R-14.1) sets APP_L APP PKG APP_UID APP_GID IMG_L IMG DATA_L DATA from bin/app.path, and SET ILIST from bin/guest.set (R-14.13).
 # port_load (R-15.1) keeps the text of a port.conf (and sets PORT_ERR when it refuses one); port_has, port_get,
 # port_list, port_dump and port_node_ok work on that text.
 
@@ -616,7 +616,9 @@ apps_chain() {
 # APP_L (the folder as the phone names it), APP (with the test prefix), PKG, the places IMG_L IMG DATA_L DATA of the
 # image set and the Data store, V_RUNTIME V_IMAGE V_DATA (for the cover emulation) and APP_UID APP_GID (the owner and
 # group of the folder; empty when it cannot be read). Fails when there is no usable app.path. Test mode: the file
-# $TD/app_uid holds a uid that stands in for the folder's.
+# $TD/app_uid holds a uid that stands in for the folder's. R-14.13: SET is the system whose set and store those are
+# (bin/guest.set, hosted27 when there is none; a guest.set that is not root's or holds another word fails as a bad
+# app.path does) and ILIST the stem of that set's image lists in the stage.
 app_load() {
   APP_L=
   APP=
@@ -633,8 +635,21 @@ app_load() {
   APP_L=$RD
   APP=$TR$APP_L
   PKG=${APP_L##*/}
-  IMG_L=$APP_L/files/hosted27/image
-  DATA_L=$APP_L/files/hosted27/run/data
+  # R-14.13: which of the app's systems: bin/guest.set (root's, one word) names its folder; none = iOS 27's (hosted27)
+  SET=hosted27
+  _al3=$STAGE/bin/guest.set
+  if [ -e "$_al3" ] || [ -L "$_al3" ]; then
+    _al4=
+    if [ -f "$_al3" ] && [ ! -L "$_al3" ] && is_roots "$_al3" && rd1 "$_al3"; then _al4=$RD; fi
+    case $_al4 in
+      hosted27|hostedmac) SET=$_al4 ;;
+      *) APP_L=; APP=; PKG=; return 1 ;;
+    esac
+  fi
+  # the image lists of that set in the stage: image.sha256/image.ids for iOS 27 (as before R-14.13), image-<set>.* else
+  if [ "$SET" = hosted27 ]; then ILIST=image; else ILIST=image-$SET; fi
+  IMG_L=$APP_L/files/$SET/image
+  DATA_L=$APP_L/files/$SET/run/data
   IMG=$TR$IMG_L
   DATA=$TR$DATA_L
   V_RUNTIME=$STAGE/runtime
@@ -1184,21 +1199,22 @@ hex_at() {
   printf '%s' "${hx_r# }"
 }
 
-# mount_hits <mountinfo file>: up to three mount points that show our stage, the old set or the app's hosted27 folder
-# (R-5.12 item 1, R-14.10: by mount point, and by root inside the filesystem as /data/<package>/...: the /data
-# filesystem names /data/data/<package> so)
+# mount_hits <mountinfo file>: up to three mount points that show our stage, the old set or one of the app's system
+# folders, hosted27 or hostedmac (R-5.12 item 1, R-14.10, R-14.13: by mount point, and by root inside the filesystem as
+# /data/<package>/...: the /data filesystem names /data/data/<package> so)
 mount_hits() {
-  awk -v st="$STAGE_L" -v se="$OLDSET_L" -v ra=/adb/asoft-ios -v rb=/local/tmp/oneios -v ap="${APP_L:+$APP_L/files/hosted27}" -v pk="$PKG" '
+  awk -v st="$STAGE_L" -v se="$OLDSET_L" -v ra=/adb/asoft-ios -v rb=/local/tmp/oneios -v al="$APP_L" -v pk="$PKG" '
     function under(p, d) { return d != "" && (p == d || index(p, d "/") == 1) }
+    function app(p, f) { return under(p, f "/files/hosted27") || under(p, f "/files/hostedmac") }
     BEGIN {
       au = ""; r1 = ""
       if (pk != "") {
-        au = "/data/user/0/" pk "/files/hosted27"
-        r1 = "/data/" pk "/files/hosted27"
+        au = "/data/user/0/" pk
+        r1 = "/data/" pk
       }
     }
-    n < 3 && (under($5, st) || index($5, se "/") == 1 || under($4, ra) || under($4, rb) || under($5, ap) || under($5, au) \
-      || under($4, r1)) { print $5; n++ }' "$1"
+    n < 3 && (under($5, st) || index($5, se "/") == 1 || under($4, ra) || under($4, rb) || (al != "" && app($5, al)) \
+      || (au != "" && app($5, au)) || (r1 != "" && app($4, r1))) { print $5; n++ }' "$1"
 }
 
 # pf_args: the arguments of --preflight and --session: xnuhost and abi in shape (usage error otherwise)
@@ -1413,9 +1429,9 @@ pf_runtime() {
 # read from the stage. With nohash no SHA-256 is recomputed (the re-check of R-6.31 step 7a); the ownership and
 # image.ids checks stay.
 pf_image() {
-  pf_list_file "$STAGE/image.sha256" image.sha256 manifest.json
-  pf_idf=$STAGE/image.ids
-  regular_roots "$pf_idf" || pf_refuse "image.ids is missing or not root's"
+  pf_list_file "$STAGE/$ILIST.sha256" "$ILIST.sha256" manifest.json
+  pf_idf=$STAGE/$ILIST.ids
+  regular_roots "$pf_idf" || pf_refuse "$ILIST.ids is missing or not root's"
   pf_x=$(awk '$1 !~ /^[0-9]+:[0-9]+:[0-9]+:[0-9]+$/ || NF < 2 { if (n < 3) out = out (n ? "; " : "") "line " NR; n++ } END { if (n) print out }' "$pf_idf")
   [ -z "$pf_x" ] || pf_refuse "image.ids has bad lines: $pf_x"
   pf_all=0

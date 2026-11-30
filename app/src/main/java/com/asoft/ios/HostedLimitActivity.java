@@ -205,13 +205,16 @@ public class HostedLimitActivity extends Activity {
             Toast.makeText(this, "Only one iOS at a time: turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
-        LowMemory.askBeforeStart(this, "iOS 27", HostedPrefs.needBytes(HostedPrefs.ramMiB(this)), () -> {
+        // the system whose Start opened this screen (HostedService.EXTRA_SYSTEM; none: iOS 27)
+        HostedSystem asked = HostedSystem.of(getIntent().getStringExtra(HostedService.EXTRA_SYSTEM));
+        final HostedSystem sys = asked == null ? HostedSystem.IOS27 : asked;
+        LowMemory.askBeforeStart(this, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(this, sys)), () -> {
             try {
-                HostedService.start(this, true);
+                HostedService.start(this, sys, true);
                 startActivity(new Intent(this, HostedScreenActivity.class));
                 finish();
             } catch (RuntimeException e) {
-                Toast.makeText(this, "iOS 27 could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                Toast.makeText(this, sys.name + " could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         });
     }

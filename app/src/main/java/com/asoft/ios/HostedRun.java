@@ -42,7 +42,12 @@ final class HostedRun {
     // -- where things are
 
     static File root(Context c) {
-        return new File(c.getFilesDir(), "hosted27");
+        return root(c, HostedSystem.IOS27);
+    }
+
+    /** The folder of @s's set, store, session and log (files/hosted27 for iOS 27, files/hostedmac for macOS). */
+    static File root(Context c, HostedSystem s) {
+        return new File(c.getFilesDir(), s.id);
     }
 
     static File image(File root) {
@@ -371,6 +376,11 @@ final class HostedRun {
      * the app)" after a SIGKILL that nobody here asked for.
      */
     static String exitText(int rawStatus, String killDetail) {
+        return exitText(rawStatus, killDetail, HostedSystem.IOS27.name);
+    }
+
+    /** As above, for the system called @name ("iOS 27", "macOS"). */
+    static String exitText(int rawStatus, String killDetail, String name) {
         if (rawStatus < 0) {
             return "xnuhost ended (how is not known)";
         }
@@ -384,13 +394,13 @@ final class HostedRun {
         int code = (rawStatus >> 8) & 0xff;
         switch (code) {
             case 0:
-                return "iOS 27 shut down";
+                return name + " shut down";
             case 2:
                 return "xnuhost did not start (exit 2: bad arguments, a failed setup, or the Data store is in use)";
             case 3:
-                return "iOS 27 asked for a restart and xnuhost could not give it (exit 3)";
+                return name + " asked for a restart and xnuhost could not give it (exit 3)";
             case 4:
-                return "the iOS 27 kernel panicked (exit 4)";
+                return "the " + name + " kernel panicked (exit 4)";
             case 5:
                 return "xnuhost itself faulted (exit 5)";
             default:

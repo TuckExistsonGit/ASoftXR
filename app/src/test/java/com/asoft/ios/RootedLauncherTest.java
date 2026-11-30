@@ -47,7 +47,7 @@ public class RootedLauncherTest {
     @Test
     public void constants() {
         assertEquals("/data/adb/asoft-ios", RootedLauncher.STAGE);
-        assertEquals(l("asoft_session.sh", "asoft_return.sh", "boot.path", "app.path", "port.conf"), RootedLauncher.PUT_NAMES);
+        assertEquals(l("asoft_session.sh", "asoft_return.sh", "boot.path", "app.path", "port.conf", "guest.set"), RootedLauncher.PUT_NAMES);
         assertEquals(l("full", "fast", "full,hz60", "fast,hz60", "full,fps", "fast,fps", "full,hz60,fps", "fast,hz60,fps",
                 "full,cell", "fast,cell", "full,hz60,cell", "fast,hz60,cell", "full,fps,cell", "fast,fps,cell", "full,hz60,fps,cell",
                 "fast,hz60,fps,cell"), RootedLauncher.RENDERS);
@@ -89,6 +89,12 @@ public class RootedLauncherTest {
         bad(RootedLauncher.Verb.PUT, "app.path", "65", HASH);
         bad(RootedLauncher.Verb.PUT, "app.path", "30", "ABC");
         bad(RootedLauncher.Verb.PUT, "other.path", "30", HASH);
+        // R-14.13: guest.set, one word and its line feed
+        ok(RootedLauncher.Verb.PUT, "guest.set", "1", HASH);
+        ok(RootedLauncher.Verb.PUT, "guest.set", "16", HASH);
+        bad(RootedLauncher.Verb.PUT, "guest.set", "17", HASH);
+        assertEquals("hostedmac\n", new String(RootedLauncher.guestSetBytes(HostedSystem.MACOS), java.nio.charset.StandardCharsets.US_ASCII));
+        assertEquals("hosted27\n", new String(RootedLauncher.guestSetBytes(HostedSystem.IOS27), java.nio.charset.StandardCharsets.US_ASCII));
         assertTrue(launch(RootedLauncher.Verb.PUT, l("app.path", "24", HASH)).contains("'put' 'app.path' '24' '" + HASH + "'"));
     }
 

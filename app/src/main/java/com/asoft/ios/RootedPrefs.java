@@ -136,10 +136,23 @@ final class RootedPrefs {
 
     /** The marker of the image set root last listed ({@link RootedRuntime#imageStamp}); "" = never kept. */
     String imageStamp() {
-        return p.getString("image_stamp", "");
+        return imageStamp(HostedSystem.IOS27);
     }
 
     void setImageStamp(String v) {
-        p.edit().putString("image_stamp", v == null ? "" : v).apply();
+        setImageStamp(HostedSystem.IOS27, v);
+    }
+
+    /** The same for @s's set: the stage keeps one pair of image lists a system (R-14.13). */
+    String imageStamp(HostedSystem s) {
+        return p.getString(stampKey(s), "");
+    }
+
+    void setImageStamp(HostedSystem s, String v) {
+        p.edit().putString(stampKey(s), v == null ? "" : v).apply();
+    }
+
+    private static String stampKey(HostedSystem s) {
+        return s.ios27() ? "image_stamp" : "image_stamp_" + s.id;
     }
 }
