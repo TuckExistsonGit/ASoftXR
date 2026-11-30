@@ -204,7 +204,7 @@ final class SetupHostedScreen {
     /** Why Set up is refused now (the same words as the other screens use), or null. */
     private String refusal() {
         if (HostedService.running()) {
-            return "Turn iOS 27 off first: the setup needs its memory and its files.";
+            return "Turn " + HostedService.system().name + " off first: the setup needs its memory and its files.";
         }
         if (Guest.running()) {
             return "Close iOS first (side bar > Saves > Save and close): the setup needs its memory.";
@@ -245,7 +245,8 @@ final class SetupHostedScreen {
 
     private void onRemove() {
         said = "";
-        String no = HostedService.running() ? "Turn iOS 27 off first: its files are in use."
+        String no = HostedService.running() ? "Turn " + HostedService.system().name + " off first: "
+                + (HostedService.system().ios27() ? "its files are in use." : "the phone runs one system at a time.")
                 : Guest.running() || SetupService.state.running ? "Another iOS or install is running: let it finish first." : null;
         if (no != null) {
             tell(no);

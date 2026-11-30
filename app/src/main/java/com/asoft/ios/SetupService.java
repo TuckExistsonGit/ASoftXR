@@ -509,7 +509,7 @@ public class SetupService extends Service {
             return;
         }
         if (HOSTED27.equals(state.target) && HostedService.running()) {
-            state.error = "Turn iOS 27 off first: the setup needs its memory and its files.";
+            state.error = "Turn " + HostedService.system().name + " off first: the setup needs its memory and its files.";
             state.record = null;
             post(state.error, -1);
             stopSelf();

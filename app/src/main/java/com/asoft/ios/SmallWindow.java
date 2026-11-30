@@ -68,6 +68,17 @@ final class SmallWindow {
      * a third as wide, so it says the state alone, in one short line each.
      */
     static String coverText(int cover, boolean small) {
+        return coverText(cover, small, HostedSystem.IOS27);
+    }
+
+    /**
+     * The cover of the system that runs. macOS draws no picture here yet (no Metal for its WindowServer): its cover says
+     * so instead of promising a first picture, and points at the card's Log.
+     */
+    static String coverText(int cover, boolean small, HostedSystem s) {
+        if (s != null && !s.ios27()) {
+            return small ? s.name + "\nno picture" : s.name + " is running without a picture\n\nthe card's Log shows its boot";
+        }
         if (cover == COVER_OFF) {
             return small ? "iOS's screen\nis off" : "iOS's screen is off\n\ntap to wake";
         }

@@ -983,7 +983,7 @@ final class HostedPanel extends LinearLayout {
             return;
         }
         if (HostedService.running()) {
-            Toast.makeText(activity, "Turn iOS 27 off first (Stop)", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "Turn " + HostedService.system().name + " off first (Stop)", Toast.LENGTH_LONG).show();
             return;
         }
         if (setupRuns()) {

@@ -222,7 +222,7 @@ public class RootedActivity extends Activity {
         t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         t.setLetterSpacing(-0.01f);
         t.setPadding(dp(4), dp(6), 0, 0);
-        TextView sub = text("Rooted mode, experimental: iOS runs on this phone's own kernel, not in an emulator.", 13.5f, Ui.DIM);
+        TextView sub = text("Rooted mode, experimental: " + sys.name + " runs on this phone's own kernel, not in an emulator.", 13.5f, Ui.DIM);
         sub.setPadding(dp(4), dp(4), dp(4), 0);
         sub.setLineSpacing(dp(1.5f), 1f);
     }
@@ -404,7 +404,7 @@ public class RootedActivity extends Activity {
     };
 
     private void warningsPage() {
-        banner(0xff241b0b, Ui.ORANGE, "Read this first. iOS 27 here is not an app of Android's: it takes the phone over.");
+        banner(0xff241b0b, Ui.ORANGE, "Read this first. " + sys.name + " here is not an app of Android's: it takes the phone over.");
         LinearLayout g = group(14);
         for (String[] w : WARNINGS) {
             row(g, w[0], w[1], "", null);
@@ -455,9 +455,10 @@ public class RootedActivity extends Activity {
         d.setCornerRadius(dp(26));
         d.setStroke(Math.max(1, dp(0.75f)), Ui.LINE);
         hero.setBackground(d);
-        DeviceView dev = new DeviceView(this, DeviceView.ISLAND, TINT);
+        // the system's own device: iOS 27's phone, macOS's notebook (as on its home card)
+        DeviceView dev = sys.ios27() ? new DeviceView(this, DeviceView.ISLAND, TINT) : new DeviceView(this, DeviceView.MAC, HostedMacPanel.TINT);
         dev.show(null, ck.image != null, st.sessionOpen);
-        hero.addView(dev, new LinearLayout.LayoutParams(dp(80), dp(164)));
+        hero.addView(dev, sys.ios27() ? new LinearLayout.LayoutParams(dp(80), dp(164)) : new LinearLayout.LayoutParams(dp(96), dp(80)));
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -474,7 +475,7 @@ public class RootedActivity extends Activity {
         Ui.text(this, line, st.sessionOpen ? "A session is open" : ready ? "Ready to start" : "Not ready", 17, Ui.TEXT)
                 .setTypeface(Ui.MEDIUM);
         col.addView(line);
-        TextView why = Ui.text(this, col, st.sessionOpen ? "iOS runs now, or a session did not return. Press both volume keys together "
+        TextView why = Ui.text(this, col, st.sessionOpen ? sys.name + " runs now, or a session did not return. Press both volume keys together "
                 + "for 3 seconds, or go back from here."
                 : ready ? "The image set and the runtime are in place, and the preflight passed."
                 : (ck.notReady() == null ? "Not set up." : ck.notReady()), 13, Ui.DIM);
@@ -517,9 +518,9 @@ public class RootedActivity extends Activity {
         if (portFlags != null) {
             row(g, "Port", StartChoice.portNote(portFlags), portFlags.port.name + ", " + portFlags.port.tier, null);
         }
-        row(g, "iOS image set", ck.image == null ? "The image set is the one the iOS 27 panel's setup made. "
+        row(g, sys.name + " image set", ck.image == null ? "The image set is the one the " + sys.name + " panel's setup made. "
                 + "Not ready: run that setup first." : "", ck.image == null ? "Not ready"
-                : "iOS " + ck.image.version + " (" + ck.image.build + ")" + (ck.image.bytes > 0 ? ", " + bytes(ck.image.bytes) : ""), null);
+                : sys.name.replaceAll(" .*", "") + " " + ck.image.version + " (" + ck.image.build + ")" + (ck.image.bytes > 0 ? ", " + bytes(ck.image.bytes) : ""), null);
         row(g, "Runtime (xnuhost)", ck.runtime == null
                 ? "The runtime comes with this app; root copies it when setting up." : "",
                 ck.runtime == null ? "Not copied yet" : ck.runtime.version, null);
@@ -543,7 +544,7 @@ public class RootedActivity extends Activity {
      * the frame rate, the frame counter and the mobile network. A tap flips one; not while a session is open.
      */
     private void startSettings(boolean sessionOpen) {
-        TextView h = text("When iOS 27 starts", 13, Ui.DIM);
+        TextView h = text("When " + sys.name + " starts", 13, Ui.DIM);
         h.setTypeface(Ui.MEDIUM);
         h.setPadding(dp(18), dp(26), dp(18), dp(10));
         LinearLayout g = group(0);
@@ -563,7 +564,7 @@ public class RootedActivity extends Activity {
         row(g, "Mobile network", "On gives iOS the phone's modem and SIM while it runs: the signal, and what this phone's "
                 + "port carries of calls, SMS and mobile data. Off: iOS has no mobile network (Wi-Fi is not affected).",
                 cell ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setCell(!cell)));
-        TextView n = text(sessionOpen ? "Used from the next start on: iOS runs now." : "Used from the next start on.", 12.5f,
+        TextView n = text(sessionOpen ? "Used from the next start on: " + sys.name + " runs now." : "Used from the next start on.", 12.5f,
                 Ui.FAINT);
         n.setPadding(dp(18), dp(8), dp(18), 0);
     }
@@ -666,7 +667,7 @@ public class RootedActivity extends Activity {
                 .setTitle("Put this build's scripts in the stage?")
                 .setMessage("The stage " + RootedLauncher.STAGE + " is created when it does not exist. Where the session scripts or the "
                         + "path to the boot screen differ from the ones this app carries, they are overwritten. Root also copies the "
-                        + "runtime this app carries into the stage and lists the iOS 27 image set (a few minutes). The image set and "
+                        + "runtime this app carries into the stage and lists the " + sys.name + " image set (a few minutes). The image set and "
                         + "the Data store stay where the app keeps them.\n\n"
                         + "Then the preflight runs: it only reads. Android keeps running.")
                 .setPositiveButton("Set up and check", (d, w) -> RootedJob.setUp(this, sys))
@@ -722,7 +723,7 @@ public class RootedActivity extends Activity {
         if (RootedDev.on(this)) {
             // a first switch test: unchecked every time, so that it never sticks to a later start
             final CheckBox back = new CheckBox(this);
-            back.setText("Return on its own " + RootedDev.RETURN_FIRST + " s after the start unless iOS is up (first switch test)");
+            back.setText("Return on its own " + RootedDev.RETURN_FIRST + " s after the start unless " + sys.name + " is up (first switch test)");
             back.setTextColor(Ui.TEXT);
             LinearLayout pad = new LinearLayout(this);
             pad.setPadding(dp(20), dp(6), dp(20), 0);

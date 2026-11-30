@@ -148,7 +148,7 @@ public class HostedScreenActivity extends Activity {
         c.setTextColor(Color.rgb(110, 110, 110));
         c.setTextSize(SmallWindow.textSize(false, 16));
         c.setGravity(Gravity.CENTER);
-        c.setText(SmallWindow.coverText(COVER_STARTING, false));
+        c.setText(SmallWindow.coverText(COVER_STARTING, false, HostedService.system()));
         c.setVisibility(View.GONE);
         c.setClickable(true);                 // it swallows the touches while it is up, whatever it says
         c.setOnClickListener(v -> {
@@ -184,7 +184,7 @@ public class HostedScreenActivity extends Activity {
         }
         if (coverState != COVER_NONE) {
             cover.setTextSize(SmallWindow.textSize(small, 16));
-            cover.setText(SmallWindow.coverText(coverState, small));
+            cover.setText(SmallWindow.coverText(coverState, small, HostedService.system()));
         }
         cover.setVisibility(coverState == COVER_NONE ? View.GONE : View.VISIBLE);
     }

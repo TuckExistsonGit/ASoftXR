@@ -48,6 +48,21 @@ public class HostedSystemTest {
     }
 
     @Test
+    public void macCoverPromisesNoPicture() {
+        for (int state : new int[] {SmallWindow.COVER_OFF, SmallWindow.COVER_STARTING}) {
+            String full = SmallWindow.coverText(state, false, HostedSystem.MACOS);
+            assertTrue(full, full.startsWith("macOS"));
+            assertTrue(full, !full.contains("first picture") && !full.contains("tap"));
+            for (String line : SmallWindow.coverText(state, true, HostedSystem.MACOS).split("\n")) {
+                assertTrue(line, line.length() <= 14);
+            }
+        }
+        // iOS 27's words stay as they were
+        assertEquals(SmallWindow.coverText(SmallWindow.COVER_STARTING, false),
+                SmallWindow.coverText(SmallWindow.COVER_STARTING, false, HostedSystem.IOS27));
+    }
+
+    @Test
     public void bothSetsUseOneCommandLine() {
         // the set carries what makes it macOS (task-va=macos, its kernel and device tree): the app's argv is iOS 27's
         java.io.File root = new java.io.File("/data/user/0/com.asoft.ios/files/hostedmac");
