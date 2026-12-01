@@ -131,6 +131,24 @@ final class HostedTouch {
         endFrame();
     }
 
+    /**
+     * A mouse as a pointer (xnuhost's mouse=1): its position in the frame's pixels, the buttons that changed (@changed,
+     * 1 left, 2 right, 4 middle) with their state in @buttons, and the wheel's steps: one frame.
+     */
+    void pointer(int x, int y, int buttons, int changed, int wheel) {
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_X, x);
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_Y, y);
+        for (int b = 0; b < 3; b++) {
+            if ((changed & 1 << b) != 0) {
+                add(HostedInputLink.EV_KEY, HostedInputLink.BTN_LEFT + b, buttons >> b & 1);
+            }
+        }
+        if (wheel != 0) {
+            add(HostedInputLink.EV_REL, HostedInputLink.REL_WHEEL, wheel);
+        }
+        endFrame();
+    }
+
     /** A view coordinate in the frame's pixels, clamped to the frame (the view shows the whole frame). */
     static int map(float v, int frameSize, int viewSize) {
         int vs = Math.max(1, viewSize);

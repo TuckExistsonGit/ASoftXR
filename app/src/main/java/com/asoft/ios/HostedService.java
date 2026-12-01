@@ -450,6 +450,10 @@ public class HostedService extends Service {
             // the overlay mode's network: the host's nameservers for xnuhost's wifi=user (HostedNet)
             List<String> sets = new java.util.ArrayList<>(HostedPrefs.extraSets(HostedPrefs.renderFast(this)));
             sets.addAll(HostedNet.sets(this));
+            // a hardware keyboard and mouse (HostedHardware): the guest's keyboard and pointer devices
+            String facts = runtimeJson();
+            sets.addAll(HostedHardware.sets(HostedRun.engineHas(facts, "keyboard"), HostedRun.engineHas(facts, "mouse"),
+                    sys == HostedSystem.MACOS, HostedKeyboards.attached()));
             note(HostedNet.startNote(sets));
             List<String> cmd = HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                     HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
