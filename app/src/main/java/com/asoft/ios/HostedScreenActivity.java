@@ -97,7 +97,7 @@ public class HostedScreenActivity extends Activity {
         }
         // the system that runs (one hosted system at a time): iOS 27's folder or macOS's
         session = HostedRun.session(HostedRun.root(this, HostedService.system()));
-        screenView = new HostedScreenView(this, session);
+        screenView = new HostedScreenView(this, session, HostedService.system() == HostedSystem.MACOS);
         cover = makeCover();
         FrameLayout frame = new FrameLayout(this);
         frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -382,6 +382,9 @@ public class HostedScreenActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && screenView != null) {
+            screenView.releaseKeys();       // a key let go while another window has the keyboard is never seen here
+        }
         if (hasFocus && screenView != null) {
             applySystemBars();
             if (bar != null) {
@@ -395,6 +398,20 @@ public class HostedScreenActivity extends Activity {
     private static int guestKey(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_VOLUME_UP ? HostedInputLink.KEY_VOLUMEUP
                 : keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? HostedInputLink.KEY_VOLUMEDOWN : 0;
+    }
+
+    // A hardware keyboard (USB, or Bluetooth paired in Android): its keys are the guest's, by their Linux key codes,
+    // before Android gives them a meaning of its own (Escape as Back, and the like; some Meta shortcuts the system
+    // takes first). The phone's own keys are no alphabetic keyboard and go the way below.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int action = event.getAction();
+        if (screenView != null && !small && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP)
+                && HostedKeyboards.isKeyboard(event.getDevice())
+                && screenView.hardwareKey(event.getScanCode(), action == KeyEvent.ACTION_DOWN, event.getRepeatCount())) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

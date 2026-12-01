@@ -3,6 +3,7 @@ package com.asoft.ios;
 import android.content.Context;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.SurfaceControl;
 import android.view.SurfaceHolder;
@@ -24,14 +25,18 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private final HostedScreen screen;
     private final HostedInputLink input;
     private final HostedTouch touch;
+    private final HostedHardware hardware;
     private boolean touchLocked;
+    /** The mouse's right button is down: its events are not touches (HostedHardware made the right click). */
+    private boolean secondaryDown;
 
-    HostedScreenView(Context context, File sessionFolder) {
+    HostedScreenView(Context context, File sessionFolder, boolean mac) {
         super(context);
         sessionDir = sessionFolder.getPath();
         screen = new HostedScreen(new File(sessionFolder, "display.sock").getPath());
         input = new HostedInputLink(new File(sessionFolder, "input.sock").getPath());
         touch = new HostedTouch(input);
+        hardware = new HostedHardware(touch, (step, delay) -> postDelayed(step, delay), mac);
         setFocusable(false);
         // no alpha in the layer: the guest's X byte is not an opacity
         getHolder().setFormat(PixelFormat.RGBX_8888);
@@ -110,9 +115,51 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return HostedTouch.map(y, screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H, getHeight());
     }
 
+    // A mouse's wheel and right button at the frame position under it (HostedHardware).
+    private void wheel(MotionEvent e) {
+        hardware.scroll(mapX(e.getX()), mapY(e.getY()), e.getAxisValue(MotionEvent.AXIS_VSCROLL), pictureWidth(),
+                pictureHeight());
+    }
+
+    private int pictureWidth() {
+        return screen.frameWidth() > 0 ? screen.frameWidth() : DEFAULT_W;
+    }
+
+    private int pictureHeight() {
+        return screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H;
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent e) {
+        if (e.isFromSource(InputDevice.SOURCE_MOUSE) && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+            if (!touchLocked) {
+                wheel(e);
+            }
+            return true;
+        }
+        return super.onGenericMotionEvent(e);
+    }
+
+    /** True when @e belongs to a right click: from the right button going down to the end of that press. */
+    private boolean secondary(MotionEvent e) {
+        int action = e.getActionMasked();
+        if (!secondaryDown) {
+            if (action != MotionEvent.ACTION_DOWN || e.getToolType(0) != MotionEvent.TOOL_TYPE_MOUSE
+                    || (e.getButtonState() & MotionEvent.BUTTON_SECONDARY) == 0) {
+                return false;
+            }
+            secondaryDown = true;
+            hardware.rightClick(mapX(e.getX()), mapY(e.getY()), pictureWidth(), pictureHeight());
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            secondaryDown = false;
+        }
+        return true;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (touchLocked) {
+        if (touchLocked || secondary(e)) {
             return true;
         }
         switch (e.getActionMasked()) {
@@ -151,6 +198,16 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     /** A key (KEY_VOLUMEDOWN / KEY_VOLUMEUP / KEY_HOMEPAGE / KEY_POWER): press or release, each its own frame. */
     void sendKey(int code, boolean press) {
         touch.key(code, press);
+    }
+
+    /** A hardware keyboard's key by its Linux key code (HostedHardware.key): true when it is the guest's. */
+    boolean hardwareKey(int scanCode, boolean press, int repeat) {
+        return hardware.key(scanCode, press, repeat);
+    }
+
+    /** Releases the hardware keys the guest still holds. */
+    void releaseKeys() {
+        hardware.releaseKeys();
     }
 
     /** The bar's touch lock: touches on the picture stay away from iOS (the fingers down are lifted). */

@@ -153,6 +153,13 @@ final class HostedRun {
 
     // -- the engine
 
+    /** Whether runtime.json's engine says it takes keyboard=1 (a keyboard device for a hardware keyboard's keys). */
+    static boolean engineHasKeyboard(String runtimeJson) {
+        Object root = MiniJson.parse(runtimeJson);
+        Object e = root instanceof Map ? ((Map<?, ?>) root).get("engine") : null;
+        return e instanceof Map && MiniJson.bool((Map<?, ?>) e, "keyboard");
+    }
+
     /**
      * Why @engine is not the engine runtime.json records (null: it is): missing, another size, another SHA-256. The size
      * is told first (cheap); the hash reads 12 MB.
