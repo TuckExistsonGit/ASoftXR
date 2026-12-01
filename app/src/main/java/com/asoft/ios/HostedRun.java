@@ -153,11 +153,14 @@ final class HostedRun {
 
     // -- the engine
 
-    /** Whether runtime.json's engine says it takes keyboard=1 (a keyboard device for a hardware keyboard's keys). */
-    static boolean engineHasKeyboard(String runtimeJson) {
+    /**
+     * Whether runtime.json's engine says it has @feature: "keyboard" (keyboard=1, a keyboard device for a hardware
+     * keyboard's keys) or "mouse" (mouse=1, a pointer device).
+     */
+    static boolean engineHas(String runtimeJson, String feature) {
         Object root = MiniJson.parse(runtimeJson);
         Object e = root instanceof Map ? ((Map<?, ?>) root).get("engine") : null;
-        return e instanceof Map && MiniJson.bool((Map<?, ?>) e, "keyboard");
+        return e instanceof Map && MiniJson.bool((Map<?, ?>) e, feature);
     }
 
     /**

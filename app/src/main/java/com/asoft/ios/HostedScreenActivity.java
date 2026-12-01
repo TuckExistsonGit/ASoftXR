@@ -76,10 +76,16 @@ public class HostedScreenActivity extends Activity {
             pollBrightness();
             pollSmallWindow();
             pollGuest();
+            pollPointer();
             keepThumb(false);
             ui.postDelayed(this, POLL_MS);
         }
     };
+
+    // session/mouse: the guest drives xnuhost's pointer device (mouse=1), so a mouse goes as a pointer
+    private void pollPointer() {
+        screenView.setPointerReady(session != null && new File(session, "mouse").exists());
+    }
 
     @Override
     protected void onCreate(Bundle b) {

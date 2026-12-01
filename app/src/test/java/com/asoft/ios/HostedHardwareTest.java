@@ -174,11 +174,51 @@ public class HostedHardwareTest {
 
     @Test
     public void theKeyboardDeviceIsAskedForOnlyWhenTheEngineHasIt() {
-        assertTrue(HostedHardware.sets(false, true, true).isEmpty());
-        assertEquals(Arrays.asList("keyboard=1"), HostedHardware.sets(true, true, false));
-        assertTrue(HostedHardware.sets(true, false, false).isEmpty());
-        assertEquals(Arrays.asList("keyboard=1"), HostedHardware.sets(true, false, true));
-        assertFalse(HostedRun.engineHasKeyboard("{\"engine\":{\"file\":\"libxnuhost.so\"}}"));
-        assertTrue(HostedRun.engineHasKeyboard("{\"engine\":{\"keyboard\":true}}"));
+        assertTrue(HostedHardware.sets(false, false, true, true).isEmpty());
+        assertEquals(Arrays.asList("keyboard=1"), HostedHardware.sets(true, false, true, false));
+        assertTrue(HostedHardware.sets(true, true, false, false).isEmpty());
+        assertEquals(Arrays.asList("keyboard=1"), HostedHardware.sets(true, true, false, true));
+        assertEquals(Arrays.asList("keyboard=1", "mouse=1"), HostedHardware.sets(true, true, true, false));
+        assertEquals(Arrays.asList("mouse=1"), HostedHardware.sets(false, true, true, false));
+        assertFalse(HostedRun.engineHas("{\"engine\":{\"file\":\"libxnuhost.so\"}}", "keyboard"));
+        assertTrue(HostedRun.engineHas("{\"engine\":{\"keyboard\":true}}", "keyboard"));
+        assertFalse(HostedRun.engineHas("{\"engine\":{\"keyboard\":true}}", "mouse"));
+    }
+
+    @Test
+    public void aPointerSendsPositionChangedButtonsAndWholeWheelSteps() {
+        HostedHardware h = hardware(true);
+        h.setPointer(true);
+        h.point(10, 20, 0, 0);
+        assertEquals(Arrays.asList("3/0=10", "3/1=20"), sent);
+        sent.clear();
+        h.point(10, 20, 0, 0);              // nothing new: nothing sent
+        assertTrue(sent.isEmpty());
+        h.point(11, 20, 2, 0);
+        assertEquals(Arrays.asList("3/0=11", "3/1=20", "1/273=1"), sent);
+        sent.clear();
+        h.point(12, 20, 2, 0.5f);           // half a step: held back; the button unchanged: not sent again
+        h.point(12, 20, 2, 0.6f);
+        assertEquals(Arrays.asList("3/0=12", "3/1=20", "3/0=12", "3/1=20", "2/8=1"), sent);
+        sent.clear();
+        h.point(12, 20, 3, -1f);            // the rest 0.1 and one back: 0 whole steps
+        assertEquals(Arrays.asList("3/0=12", "3/1=20", "1/272=1"), sent);
+        sent.clear();
+        h.releaseKeys();
+        assertEquals(Arrays.asList("3/0=12", "3/1=20", "1/272=0", "1/273=0"), sent);
+        sent.clear();
+        h.releaseKeys();
+        assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    public void losingThePointerReleasesItsButtons() {
+        HostedHardware h = hardware(true);
+        h.setPointer(true);
+        h.point(5, 6, 4, 0);
+        sent.clear();
+        h.setPointer(false);
+        assertEquals(Arrays.asList("3/0=5", "3/1=6", "1/274=0"), sent);
+        assertFalse(h.pointer());
     }
 }

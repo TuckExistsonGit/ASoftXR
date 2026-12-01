@@ -5,6 +5,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.view.InputDevice;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.SurfaceControl;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -115,6 +116,29 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return HostedTouch.map(y, screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H, getHeight());
     }
 
+    /**
+     * The guest drives the pointer device (or no longer): a mouse then moves the guest's own cursor, so Android's is
+     * hidden over the picture.
+     */
+    void setPointerReady(boolean ready) {
+        if (ready != hardware.pointer()) {
+            hardware.setPointer(ready);
+            setPointerIcon(ready ? PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL) : null);
+        }
+    }
+
+    // The mouse as a pointer: its position, buttons and wheel steps (HostedHardware.point).
+    private void point(MotionEvent e, int buttons) {
+        hardware.point(mapX(e.getX()), mapY(e.getY()), buttons, e.getActionMasked() == MotionEvent.ACTION_SCROLL
+                ? e.getAxisValue(MotionEvent.AXIS_VSCROLL) : 0);
+    }
+
+    private static int buttons(MotionEvent e) {
+        int s = e.getButtonState();
+        return ((s & MotionEvent.BUTTON_PRIMARY) != 0 ? 1 : 0) | ((s & MotionEvent.BUTTON_SECONDARY) != 0 ? 2 : 0)
+                | ((s & MotionEvent.BUTTON_TERTIARY) != 0 ? 4 : 0);
+    }
+
     // A mouse's wheel and right button at the frame position under it (HostedHardware).
     private void wheel(MotionEvent e) {
         hardware.scroll(mapX(e.getX()), mapY(e.getY()), e.getAxisValue(MotionEvent.AXIS_VSCROLL), pictureWidth(),
@@ -130,7 +154,26 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     }
 
     @Override
+    public boolean onHoverEvent(MotionEvent e) {
+        if (hardware.pointer() && e.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            if (!touchLocked) {
+                point(e, buttons(e));
+            }
+            return true;
+        }
+        return super.onHoverEvent(e);
+    }
+
+    @Override
     public boolean onGenericMotionEvent(MotionEvent e) {
+        if (hardware.pointer() && e.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            int action = e.getActionMasked();
+            if (!touchLocked && (action == MotionEvent.ACTION_SCROLL || action == MotionEvent.ACTION_BUTTON_PRESS
+                    || action == MotionEvent.ACTION_BUTTON_RELEASE)) {
+                point(e, buttons(e));
+            }
+            return true;
+        }
         if (e.isFromSource(InputDevice.SOURCE_MOUSE) && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
             if (!touchLocked) {
                 wheel(e);
@@ -159,7 +202,20 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (touchLocked || secondary(e)) {
+        if (touchLocked) {
+            return true;
+        }
+        if (hardware.pointer() && e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
+            int action = e.getActionMasked(), held = buttons(e);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                held = 0;
+            } else if (held == 0) {
+                held = 1;       // a press that names no button (some pads): the left one
+            }
+            point(e, held);
+            return true;
+        }
+        if (secondary(e)) {
             return true;
         }
         switch (e.getActionMasked()) {

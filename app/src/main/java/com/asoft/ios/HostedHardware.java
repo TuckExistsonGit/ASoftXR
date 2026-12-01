@@ -8,10 +8,11 @@ import java.util.List;
  * A hardware keyboard and mouse on the phone (USB, or Bluetooth paired in Android) for the guest of the rootless hosted
  * mode: while Android runs, its own stack owns the device, so the app passes on what it gets through input.sock.
  * Keys go as their Linux key codes (the scan code Android keeps) to the guest's keyboard device (xnuhost's keyboard=1).
- * A mouse's left button is a touch already (HostedScreenView.onTouchEvent). The right button and the wheel become the
- * fingers the guest reads them from: on macOS the tablet's two-finger tap (a right click) and two-finger drag (a scroll,
- * OneiOSMacHid's gestures in oneios-mac-touch=0); on iOS a wheel step is a one-finger drag. No Android in here, so the
- * JVM tests run it. UI thread only.
+ * A mouse goes as a pointer (position, buttons, wheel: hover too) once the guest drives xnuhost's pointer device
+ * (mouse=1; session/mouse). Without it its left button is a touch already (HostedScreenView.onTouchEvent), and the right
+ * button and the wheel become the fingers the guest reads them from: on macOS the tablet's two-finger tap (a right
+ * click) and two-finger drag (a scroll, OneiOSMacHid's gestures); on iOS a wheel step is a one-finger drag. No Android
+ * in here, so the JVM tests run it. UI thread only.
  */
 final class HostedHardware {
     /** Runs @step after @delayMs (the view's postDelayed). */
@@ -35,6 +36,9 @@ final class HostedHardware {
     private boolean gesture;
     private float scrollRest;
     private int scrollX, scrollY, frameW, frameH;
+    private boolean pointer;
+    private int pointerButtons, pointerX, pointerY;
+    private float wheelRest;
 
     HostedHardware(HostedTouch touch, Later later, boolean mac) {
         this.touch = touch;
@@ -70,8 +74,47 @@ final class HostedHardware {
         return true;
     }
 
-    /** The screen lost the keyboard (another window, the small window, the end): every key still held is released. */
+    /** Whether a mouse goes as a pointer (the guest drives xnuhost's pointer device). */
+    boolean pointer() {
+        return pointer;
+    }
+
+    void setPointer(boolean ready) {
+        if (pointer && !ready) {
+            releaseButtons();
+        }
+        pointer = ready;
+    }
+
+    /**
+     * The mouse at frame pixels (x, y) with @buttons held (1 left, 2 right, 4 middle) and @notches of the wheel
+     * (Android's AXIS_VSCROLL, positive away from the user; parts add up). Nothing changed: nothing sent.
+     */
+    void point(int x, int y, int buttons, float notches) {
+        wheelRest = Math.max(-127f, Math.min(127f, wheelRest + notches));
+        int wheel = (int) wheelRest;
+        wheelRest -= wheel;
+        int changed = (buttons ^ pointerButtons) & 7;
+        if (changed == 0 && wheel == 0 && x == pointerX && y == pointerY) {
+            return;
+        }
+        pointerButtons = buttons & 7;
+        pointerX = x;
+        pointerY = y;
+        touch.pointer(x, y, pointerButtons, changed, wheel);
+    }
+
+    private void releaseButtons() {
+        if (pointerButtons != 0) {
+            int changed = pointerButtons;
+            pointerButtons = 0;
+            touch.pointer(pointerX, pointerY, 0, changed, 0);
+        }
+    }
+
+    /** The screen lost the keyboard (another window, the small window, the end): every key and button held is released. */
     void releaseKeys() {
+        releaseButtons();
         for (int code = held.nextSetBit(0); code >= 0; code = held.nextSetBit(code + 1)) {
             held.clear(code);
             touch.key(code, false);
@@ -185,12 +228,18 @@ final class HostedHardware {
         return gesture;
     }
 
-    /** The settings xnuhost needs for this: the keyboard device, for macOS always, for iOS when a keyboard is there. */
-    static List<String> sets(boolean engineHasKeyboard, boolean mac, boolean keyboardAttached) {
+    /**
+     * The settings xnuhost needs for this: the keyboard device, for macOS always, for iOS when a keyboard is there; the
+     * pointer device for macOS (iOS's kernel has no pointer sink).
+     */
+    static List<String> sets(boolean engineHasKeyboard, boolean engineHasMouse, boolean mac, boolean keyboardAttached) {
         List<String> sets = new ArrayList<>();
         // iOS hides its on-screen keyboard while a keyboard is attached: only when the phone has one at the start
         if (engineHasKeyboard && (mac || keyboardAttached)) {
             sets.add("keyboard=1");
+        }
+        if (engineHasMouse && mac) {
+            sets.add("mouse=1");
         }
         return sets;
     }
