@@ -6,7 +6,7 @@
 # records (engine, audio_helper). The files are gitignored: no commit carries them, every APK does (app/build.gradle).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=${1:-/d/asoft-android/tmp-k2/jniLibs/arm64-v8a/libxnuhost.so}
+SRC=${1:-/d/asoft-android/tmp-macos-app/btland-083f1d7/jniLibs/arm64-v8a/libxnuhost.so}
 HELPER=$(dirname "$SRC")/liboneiosaudio.so
 OUT=$HERE/app/src/oneios/jniLibs/arm64-v8a
 JSON=$HERE/app/src/main/assets/hosted/runtime.json
