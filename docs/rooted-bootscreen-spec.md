@@ -366,3 +366,48 @@ The `Ruler` for `fold` is the paint's own text measure at the size the text is d
 What you wrote (files, line counts), the result of the JDK build, of the test (the JUnit summary line) and of the
 Android check, every choice you made where this file was silent (also in `../NOTES-JC.md`), and anything here you
 found unclear, contradictory or doubtful about the platform.
+
+---
+
+## 3. macOS (added 2026-12-01, not part of the clean-room description above)
+
+The hosted mode's second system, macOS (the stage's `bin/guest.set` is `hostedmac`, R-14.13), has a picture of its own.
+iOS 27's picture, texts and stages are unchanged; everything below applies only when `guest.set` says `hostedmac`,
+except the display helper's turn, which every system follows (no iOS 27 set turns today).
+
+- **The system**: `RootedBootFrame.guest(word(<stage>/bin/guest.set))`: `Guest.MAC` for `hostedmac`, else `Guest.IOS`.
+  Title `macOS 27`; the texts that name iOS name macOS (`Ending macOS`, `Making sure nothing of macOS is left
+  running`, `The macOS kernel panicked: ...`, `macOS ended: ...`, the leave reason `macOS draws`).
+- **Its stages** (`RootedBootStage.follow(lines, stage, true)`, `caption(stage, true)`): 1 to 7 and 10 as iOS's;
+  8 = the console line `exec: pid <digits> WindowServer` (exactly that process), 9 = the console line starting with
+  `oneios-display: framebuffer opened by WindowServer[`. iOS's backboardd and SpringBoard markers are not read for
+  macOS, macOS's are not read for iOS. On the S25 (rooted, 2026-12-01) these came 28 s and 30 s after the engine started,
+  the ready sign at 40 s.
+- **The set's turn**: `rotate=0|90|180|270` read as the engine reads its settings (one `key=value` per trimmed line,
+  `#` lines skipped, the last wins, other values ignored): `<stage>/runtime/xnuhost.conf` wins, then the set's
+  `overlay/userland/xnuhost.conf`, then the set's `xnuhost.conf`, in `<app>/files/<set>/image` where `<app>` is
+  `bin/app.path` (one of the two package folders). 90 is Android's ROTATION_90: the phone turned a quarter
+  counter-clockwise, its top to the left.
+- **The layer's own turn**: before the display helper sets the panel's projection, Android's display rotation (read with
+  the logical size; it stays when Android's display service is gone); after `display projection set to the active
+  mode`, 0; after the helper's line `oneios-display: display turned by <degrees> degrees`, that turn, and the buffer is
+  the panel's mode turned (3120x1440 on the S25). The return's screen reads that line from the start of
+  `control/display.log` (the turned projection stays until the return restarts the display). While a macOS set's turn is
+  due (from the projection line, at most 5 s) the files are read every frame, so the picture turns with the panel.
+- **The placement** (`RootedBootFrame.place`): the picture is drawn upright for the set's turn; when the layer lies
+  otherwise, the canvas is moved and turned by the difference in quarter turns. iOS's picture is never turned.
+- **The picture** (`RootedBootScreen.paintMac`, chosen by the user 2026-12-02 as "A2" from the drawings in
+  `notes/patches/macos-bootscreen-2026-12-01`): black ground and the edge light as iOS's; a notebook drawn as the home
+  card draws it (metal edge, black front, notch, base with its lip) whose black screen shows iOS's ring (the same parts,
+  colours and motion, its line 1/28 of its radius, the radius 0.30 of the screen's height) with the logo arriving in it;
+  the title, the line (at most 3 lines) and the seconds in iOS's sizes and colours; the way back at the bottom. Places
+  from `RootedBootFrame.MacPlace(width, height)`: wide, the notebook (lid at most 300u) and a text column (0.40 of the
+  width, at most 320u) side by side, centred as a pair, texts left-aligned at the notebook's middle height; otherwise
+  the notebook (lid at most 272u, 0.8 of the width) at a third of the height and the texts centred under it. Room is
+  kept for three lines and two lines of the way back. When macOS has drawn, the notebook's screen becomes an opening in
+  the layer that grows into the whole panel (macOS's own picture shows through it); the return's screen starts with the
+  whole panel open and closes it into the notebook's screen, whose ring then empties.
+- **Log lines**: `macOS: its own picture, upright for a turn of <degrees> degrees (the set's rotate=)`, `the picture
+  is turned by <degrees> degrees in a layer turned by <degrees>` (at most 10), `opening onto macOS's picture`.
+- **Tests**: `RootedBootMacTest` (stages from the S25's log lines, texts, conf reading and precedence, the helper's turn,
+  the placement checked against xnuhost's touch turn, `MacPlace` on ten panel sizes both ways).

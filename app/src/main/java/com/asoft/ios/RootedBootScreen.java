@@ -4,11 +4,13 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Matrix;
+import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.content.res.Resources;
 import android.graphics.RectF;
@@ -36,6 +38,12 @@ import java.util.zip.ZipFile;
  * return restarts the display". It needs only the display compositor, not Android's framework. It is optional:
  * whatever fails here ends this process and nothing else. All decisions live in {@link RootedBootFrame}; this class
  * only talks to the platform.
+ *
+ * <p>macOS (the stage's {@code bin/guest.set} is {@code hostedmac}) gets a picture of its own: the home card's notebook
+ * whose black screen shows the boot ring and the logo, the texts beside it (or under it in portrait), and the
+ * notebook's screen grows into the whole panel when macOS draws. It is drawn upright for the
+ * way the set turns the guest's picture ({@code rotate=} in its xnuhost.conf): before the display helper turns the
+ * display's projection the picture is turned inside the buffer, after the turn it is drawn as it is.
  */
 public final class RootedBootScreen {
     private static final String TAG = "rooted-bootscreen: ";
@@ -50,6 +58,8 @@ public final class RootedBootScreen {
     private static final long FRAME_MS = 33;
     private static final int MAX_SIZE_LINES = 10;
     private static final int MAX_FAILED_DRAWS = 20;
+    /** How long after the panel's own projection the display helper's turn is looked for every frame. */
+    private static final long TURN_WAIT_MS = 5000;
 
     /** Messages already logged, so a failure that repeats every round is written once. */
     private static final Set<String> LOGGED = new HashSet<>();
@@ -115,13 +125,18 @@ public final class RootedBootScreen {
         if (order.back) {
             log("back: the return's screen, following return.log");
         }
+        RootedBootFrame.Guest guest = RootedBootFrame.guest(RootedBootFrame.word(new File(order.stage, "bin/guest.set")));
+        int setTurn = guest.mac ? RootedBootFrame.setTurn(new File(order.stage), "") : 0;
+        if (guest.mac) {
+            log("macOS: its own picture, upright for a turn of " + setTurn * 90 + " degrees (the set's rotate=)");
+        }
         Bitmap logo = loadLogo(order.apk);
         try {
             SurfaceControl layer = buildLayer();
             Buffers buffers = new Buffers();
             try {
                 showLayer(layer);
-                drawOnLayer(order, startMs, layer, logo, buffers);
+                drawOnLayer(order, startMs, layer, logo, buffers, guest, setTurn);
             } finally {
                 // The layer goes first, so the black picture leaves the panel even if freeing the buffers hangs.
                 dropLayer(layer);
@@ -137,7 +152,7 @@ public final class RootedBootScreen {
 
     /** Size, buffers, fonts and the loop. What it makes is left in {@code buffers} for the caller to free. */
     private static void drawOnLayer(RootedBootFrame.Order order, long startMs, SurfaceControl layer, Bitmap logo,
-            Buffers buffers) throws Exception {
+            Buffers buffers, RootedBootFrame.Guest guest, int setTurn) throws Exception {
         int[] size = logicalSize();
         if (size == null) {
             size = physicalSize();
@@ -153,14 +168,14 @@ public final class RootedBootScreen {
             throw new IllegalStateException("the buffer queue gave no surface");
         }
         loadFonts();
-        loop(order, startMs, layer, buffers, logo, size);
+        loop(order, startMs, layer, buffers, logo, size, guest, setTurn);
     }
 
     private static void loop(RootedBootFrame.Order order, long startMs, SurfaceControl layer, Buffers buffers,
-            Bitmap logo, int[] first) throws Exception {
+            Bitmap logo, int[] first, RootedBootFrame.Guest guest, int setTurn) throws Exception {
         RootedBootFrame.Watch watch = order.alone
-                ? new RootedBootFrame.Watch(startMs, order.boundSeconds * 1000)
-                : order.back ? RootedBootFrame.Watch.forReturn(startMs) : new RootedBootFrame.Watch(startMs);
+                ? new RootedBootFrame.Watch(startMs, order.boundSeconds * 1000, guest)
+                : order.back ? RootedBootFrame.Watch.forReturn(startMs, guest) : new RootedBootFrame.Watch(startMs, guest);
         // The return's screen reads only what the return writes from now on; the boot screen the engine's whole log.
         File followedLog = order.back ? new File(order.stage, "return.log")
                 : new File(order.stage, "session/xnuhost.log");
@@ -184,6 +199,12 @@ public final class RootedBootScreen {
         long shownSinceMs = SystemClock.elapsedRealtime();
         long lastRoundMs = 0;
         boolean openingLogged = false;
+        int drawnQuarters = 0;
+        int turnLines = 0;
+        // macOS with a turned set: from the panel's own projection on, the display helper turns it within a second
+        // or so; until its line is read, the files are read every frame, so the picture turns with the panel.
+        long nativeSinceMs = 0;
+        boolean awaitingTurn = false;
         while (true) {
             long now = SystemClock.elapsedRealtime();
             if (now > deadline) {
@@ -191,7 +212,7 @@ public final class RootedBootScreen {
                 return;
             }
             // The files are read once a round; between two rounds only the picture moves.
-            boolean round = lastRoundMs == 0 || now - lastRoundMs >= ROUND_MS;
+            boolean round = lastRoundMs == 0 || now - lastRoundMs >= ROUND_MS || awaitingTurn;
             if (round) {
                 lastRoundMs = now;
             }
@@ -203,7 +224,10 @@ public final class RootedBootScreen {
                 List<String> lines = new ArrayList<>();
                 position = RootedBootFrame.take(followedLog, position, lines);
                 watch.lines(lines);
-                watch.look(now, RootedBootFrame.word(stateFile), RootedBootFrame.end(displayLog),
+                // The return's screen looks only for the display helper's turn, which is near the log's beginning
+                // (the helper adds a line every 10 s for as long as the session ran).
+                watch.look(now, RootedBootFrame.word(stateFile),
+                        order.back ? RootedBootFrame.head(displayLog) : RootedBootFrame.end(displayLog),
                         readyFile.exists());
                 String reason = watch.leave(now);
                 if (reason != null) {
@@ -216,6 +240,13 @@ public final class RootedBootScreen {
                 size = watch.panelIsNative() ? physicalSize() : null;
                 if (size == null) {
                     size = logicalSize();
+                }
+                // The display helper turned the projection for xnuhost's rotate=: the layer space is the panel turned.
+                if (watch.panelTurn() % 2 == 1) {
+                    int[] panel = physicalSize();
+                    if (panel != null) {
+                        size = new int[] {panel[1], panel[0]};
+                    }
                 }
             }
             if (size != null && (size[0] != width || size[1] != height)) {
@@ -243,13 +274,29 @@ public final class RootedBootScreen {
             boolean fast = motion.moving() || shownMs < lead + RootedBootMotion.POP_MS + FRAME_MS
                     || shownMs < RootedBootMotion.FADE_IN_MS + FRAME_MS || edge > 0f
                     || RootedBootMotion.revealing(drawsForMs);
+            if (watch.panelIsNative() && nativeSinceMs == 0) {
+                nativeSinceMs = now;
+            }
+            awaitingTurn = guest.mac && setTurn != 0 && watch.panelTurn() == 0 && nativeSinceMs != 0
+                    && now - nativeSinceMs < TURN_WAIT_MS;
+            fast = fast || awaitingTurn;
             if (opening > 0f && !openingLogged) {
                 openingLogged = true;
-                log("opening onto iOS's picture");
+                log("opening onto " + guest.name + "'s picture");
+            }
+            // How the layer's space lies against the panel: the display helper's turn, the panel's own way once the
+            // helper set the projection, else Android's rotation. iOS's picture is drawn in it as it is.
+            int layerTurn = watch.panelTurn() > 0 ? watch.panelTurn() : watch.panelIsNative() ? 0 : logicalRotation;
+            RootedBootFrame.Placement place = RootedBootFrame.place(width, height, guest.mac ? setTurn : layerTurn,
+                    layerTurn);
+            if (place.quarters != drawnQuarters && turnLines < MAX_SIZE_LINES) {
+                turnLines++;
+                log("the picture is turned by " + place.quarters * 90 + " degrees in a layer turned by "
+                        + layerTurn * 90);
             }
             // The slow filling of a part moves a pixel in seconds: it is drawn in steps of 1/400 of a part.
             String key = picture.key() + "|" + Math.round(ring * 400f) + "|" + (opening >= 1f ? "open" : "")
-                    + (fast ? "|moving" : "|still");
+                    + (fast ? "|moving" : "|still") + "|" + place.quarters;
             if (fast || !key.equals(drawnKey) || width != drawnWidth || height != drawnHeight) {
                 try {
                     Motion m = new Motion();
@@ -263,11 +310,12 @@ public final class RootedBootScreen {
                     m.arrive = order.back ? 1f : RootedBootMotion.arrive(shownMs);
                     m.turn = (now % 9000) * 360f / 9000f;
                     m.corner = RootedBootMotion.corner(Math.min(width, height), systemCorner[0], systemCorner[1]);
-                    draw(buffers.surface, width, height, logo, picture, m);
+                    draw(buffers.surface, place, guest, logo, picture, m);
                     failedDraws = 0;
                     drawnKey = key;
                     drawnWidth = width;
                     drawnHeight = height;
+                    drawnQuarters = place.quarters;
                     if (!posted) {
                         posted = true;
                         log("first frame after " + (SystemClock.elapsedRealtime() - startMs) + " ms");
@@ -384,6 +432,12 @@ public final class RootedBootScreen {
         return width < 1 || height < 1 ? null : new int[] {width, height};
     }
 
+    /**
+     * Android's display rotation (Surface.ROTATION_*) as last read with the logical size; it stays when Android's
+     * display service is gone, and so does the projection Android left.
+     */
+    private static int logicalRotation;
+
     /** The size Android's windows use (follows rotation and resolution), or null. */
     private static int[] logicalSize() {
         try {
@@ -396,7 +450,15 @@ public final class RootedBootScreen {
             if (info == null) {
                 return null;
             }
-            return usable(intField(info, "logicalWidth"), intField(info, "logicalHeight"));
+            int[] size = usable(intField(info, "logicalWidth"), intField(info, "logicalHeight"));
+            if (size != null) {
+                try {
+                    logicalRotation = intField(info, "rotation") & 3;
+                } catch (Exception e) {
+                    logOnce("display rotation unavailable: " + describe(e));
+                }
+            }
+            return size;
         } catch (Exception e) {
             logOnce("logical panel size unavailable: " + describe(e));
             return null;
@@ -510,11 +572,19 @@ public final class RootedBootScreen {
         }
     }
 
-    private static void draw(Surface surface, int width, int height, Bitmap logo, RootedBootFrame.Picture picture,
-            Motion m) {
+    private static void draw(Surface surface, RootedBootFrame.Placement place, RootedBootFrame.Guest guest, Bitmap logo,
+            RootedBootFrame.Picture picture, Motion m) {
         Canvas page = surface.lockCanvas(null);
         try {
-            paint(page, width, height, logo, picture, m);
+            if (place.quarters != 0) {
+                page.translate(place.dx, place.dy);
+                page.rotate(place.degrees);
+            }
+            if (guest.mac) {
+                paintMac(page, place.width, place.height, logo, picture, m);
+            } else {
+                paint(page, place.width, place.height, logo, picture, m);
+            }
         } finally {
             surface.unlockCanvasAndPost(page);
         }
@@ -564,54 +634,13 @@ public final class RootedBootScreen {
         // While the opening grows, the ring and the texts go and the logo grows a little and goes too.
         float staying = (1f - Math.min(1f, opening * 2f)) * m.arrive;
 
-        if (m.edge > 0f) {
-            // The light along the panel's edges: the brand's colours on two opposite sides, turning slowly, as a
-            // sharp line with two wide faint ones under it. It follows the panel's own corner radius.
-            float inset = 2f * u;
-            RectF frame = new RectF(inset, inset, width - inset, height - inset);
-            float corner = Math.max(0f, m.corner - inset);
-            SweepGradient light = new SweepGradient(width / 2f, height / 2f,
-                    new int[] {BRAND_A, 0x0038C6F4, BRAND_C, 0x007A7CFF, BRAND_A},
-                    new float[] {0f, 0.25f, 0.5f, 0.75f, 1f});
-            Matrix turned = new Matrix();
-            turned.setRotate(m.turn, width / 2f, height / 2f);
-            light.setLocalMatrix(turned);
-            Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-            line.setStyle(Paint.Style.STROKE);
-            line.setShader(light);
-            float[][] layers = {{14f, 0.10f}, {8f, 0.18f}, {3f, 0.9f}};
-            for (float[] layer : layers) {
-                line.setStrokeWidth(layer[0] * u);
-                line.setAlpha(Math.round(255f * Math.min(1f, m.edge * layer[1])));
-                canvas.drawRoundRect(frame, corner, corner, line);
-            }
-        }
+        edgeLight(canvas, width, height, u, m);
 
         float radius = Math.min(0.4f * width, 112f * u);
         float stroke = Math.max(2f, 4f * u);
         if (staying > 0f) {
-            RectF circle = new RectF(middle - radius, centreY - radius, middle + radius, centreY + radius);
-            Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
-            track.setStyle(Paint.Style.STROKE);
-            track.setStrokeWidth(stroke);
-            track.setStrokeCap(Paint.Cap.ROUND);
-            track.setColor(faded(0xFF2A2A2A, staying));
-            Paint lit = new Paint(track);
-            lit.setColor(0xFFFFFFFF);
-            lit.setShader(brandRound(middle, centreY, staying));
-            int parts = RootedBootStage.TOP;
-            float part = 360f / parts;
-            float gap = 3f;
-            float filled = picture.emptying ? parts - m.ring : m.ring;
-            for (int i = 0; i < parts; i++) {
-                float from = -90f + i * part + gap;
-                float sweep = part - 2f * gap;
-                canvas.drawArc(circle, from, sweep, false, track);
-                float share = Math.max(0f, Math.min(1f, filled - i));
-                if (share > 0f) {
-                    canvas.drawArc(circle, from, sweep * share, false, lit);
-                }
-            }
+            drawRing(canvas, middle, centreY, radius, stroke,
+                    picture.emptying ? RootedBootStage.TOP - m.ring : m.ring, staying);
         }
 
         float logoShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
@@ -673,6 +702,207 @@ public final class RootedBootScreen {
                 canvas.drawCircle(middle, centreY, hole, rim);
             }
         }
+    }
+
+    /**
+     * The ring: one part per stage round ({@code x}, {@code y}), each a track with the brand's colours over it as far as
+     * {@code filled} (in parts) has come; {@code share} scales the opacity.
+     */
+    private static void drawRing(Canvas canvas, float x, float y, float radius, float stroke, float filled,
+            float share) {
+        RectF circle = new RectF(x - radius, y - radius, x + radius, y + radius);
+        Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        track.setStyle(Paint.Style.STROKE);
+        track.setStrokeWidth(stroke);
+        track.setStrokeCap(Paint.Cap.ROUND);
+        track.setColor(faded(0xFF2A2A2A, share));
+        Paint lit = new Paint(track);
+        lit.setColor(0xFFFFFFFF);
+        lit.setShader(brandRound(x, y, share));
+        int parts = RootedBootStage.TOP;
+        float part = 360f / parts;
+        float gap = 3f;
+        for (int i = 0; i < parts; i++) {
+            float from = -90f + i * part + gap;
+            float sweep = part - 2f * gap;
+            canvas.drawArc(circle, from, sweep, false, track);
+            float done = Math.max(0f, Math.min(1f, filled - i));
+            if (done > 0f) {
+                canvas.drawArc(circle, from, sweep * done, false, lit);
+            }
+        }
+    }
+
+    /**
+     * The light along the panel's edges: the brand's colours on two opposite sides, turning slowly, as a sharp line
+     * with two wide faint ones under it. It follows the panel's own corner radius.
+     */
+    private static void edgeLight(Canvas canvas, int width, int height, float u, Motion m) {
+        if (m.edge <= 0f) {
+            return;
+        }
+        float inset = 2f * u;
+        RectF frame = new RectF(inset, inset, width - inset, height - inset);
+        float corner = Math.max(0f, m.corner - inset);
+        SweepGradient light = new SweepGradient(width / 2f, height / 2f,
+                new int[] {BRAND_A, 0x0038C6F4, BRAND_C, 0x007A7CFF, BRAND_A},
+                new float[] {0f, 0.25f, 0.5f, 0.75f, 1f});
+        Matrix turned = new Matrix();
+        turned.setRotate(m.turn, width / 2f, height / 2f);
+        light.setLocalMatrix(turned);
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setStyle(Paint.Style.STROKE);
+        line.setShader(light);
+        float[][] layers = {{14f, 0.10f}, {8f, 0.18f}, {3f, 0.9f}};
+        for (float[] layer : layers) {
+            line.setStrokeWidth(layer[0] * u);
+            line.setAlpha(Math.round(255f * Math.min(1f, m.edge * layer[1])));
+            canvas.drawRoundRect(frame, corner, corner, line);
+        }
+    }
+
+    // ------------------------------------------------------------ macOS's picture
+
+    // The notebook as the home card draws it (DeviceView): a metal edge, a black front, the base a little wider.
+    private static final int[] METAL = {0xFF8A909D, 0xFF3A3F4B, 0xFF2A2E38, 0xFF737986};
+    private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
+    private static final int FRONT = 0xFF0A0C11;
+
+    private static Paint metal(float from, float to, float share) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int[] colours = new int[METAL.length];
+        for (int i = 0; i < METAL.length; i++) {
+            colours[i] = faded(METAL[i], share);
+        }
+        p.setShader(new LinearGradient(from, 0f, to, 0f, colours, METAL_AT, Shader.TileMode.CLAMP));
+        return p;
+    }
+
+    private static Paint flat(int colour, float share) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(faded(colour, share));
+        return p;
+    }
+
+    /** A rectangle between {@code a} (at 0) and {@code b} (at 1). */
+    private static RectF between(RectF a, RectF b, float t) {
+        return new RectF(a.left + (b.left - a.left) * t, a.top + (b.top - a.top) * t, a.right + (b.right - a.right) * t,
+                a.bottom + (b.bottom - a.bottom) * t);
+    }
+
+    /**
+     * macOS's picture: the home card's notebook whose black screen shows the boot ring and the logo (the Mac shows this
+     * boot screen), the title, the stage's line and the seconds beside it when the picture is wide and under it when it
+     * is not, the way back at the bottom; places from {@link RootedBootFrame.MacPlace}. The ring, the logo's arrival,
+     * the edge light and the colours are iOS's picture's. When macOS has drawn its first picture, the notebook's screen
+     * grows into the whole panel and is clear, so macOS's own picture shows through it; the return's screen starts as
+     * the whole panel open and closes into the notebook's screen, whose ring then empties.
+     */
+    private static void paintMac(Canvas canvas, int width, int height, Bitmap logo, RootedBootFrame.Picture picture,
+            Motion m) {
+        RootedBootFrame.MacPlace at = new RootedBootFrame.MacPlace(width, height);
+        float u = at.u;
+        float opening = m.opening;
+        canvas.drawColor(faded(Color.BLACK, m.black), PorterDuff.Mode.SRC);
+        float staying = (1f - Math.min(1f, opening * 2f)) * m.arrive;
+
+        edgeLight(canvas, width, height, u, m);
+
+        RectF screen = new RectF(at.screenLeft, at.screenTop, at.screenRight, at.screenBottom);
+        if (staying > 0f) {
+            notebook(canvas, at, screen, staying);
+            drawRing(canvas, at.ringX, at.ringY, at.ringRadius, at.ringStroke,
+                    picture.emptying ? RootedBootStage.TOP - m.ring : m.ring, staying);
+        }
+
+        // the logo in the ring, arriving as on iOS's picture
+        float logoShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
+        if (logo != null && logoShare > 0f && m.logoScale > 0f) {
+            float side = at.ringRadius * 150f / 112f * m.logoScale * (1f + 0.3f * opening);
+            RectF square = new RectF(at.ringX - side / 2f, at.ringY - side / 2f, at.ringX + side / 2f,
+                    at.ringY + side / 2f);
+            Paint filtered = new Paint(Paint.FILTER_BITMAP_FLAG);
+            filtered.setAlpha(Math.round(255f * Math.min(1f, logoShare)));
+            canvas.drawBitmap(logo, null, square, filtered);
+        }
+
+        if (staying > 0f) {
+            Paint.Align align = at.wide ? Paint.Align.LEFT : Paint.Align.CENTER;
+            Paint title = text(faded(0xFFFFFFFF, staying), 22f * u, true);
+            title.setTextAlign(align);
+            canvas.drawText(picture.title, at.textX, at.titleBase, title);
+            float lastBase = at.lineStart;
+            if (!picture.line.isEmpty()) {
+                Paint p = text(faded(picture.warn ? 0xFFFFB454 : 0xFFB8BCC4, staying), 16.5f * u, false);
+                p.setTextAlign(align);
+                List<String> lines = RootedBootFrame.fold(picture.line, at.foldWidth, 3, ruler(p));
+                for (int i = 0; i < lines.size(); i++) {
+                    lastBase = at.lineStart + 23f * u * i;
+                    canvas.drawText(lines.get(i), at.textX, lastBase, p);
+                }
+            }
+            if (picture.bar > 0 && picture.seconds > 0) {
+                Paint seconds = text(faded(0xFF666B73, staying), 12f * u, false);
+                seconds.setTextAlign(align);
+                canvas.drawText(picture.seconds + " s", at.textX, lastBase + 22f * u, seconds);
+            }
+            if (picture.hint) {
+                Paint hint = text(faded(0xFF8A8F98, staying), 14f * u, false);
+                List<String> hintLines = RootedBootFrame.fold(RootedBootFrame.HINT, at.hintWidth, 2, ruler(hint));
+                for (int i = 0; i < hintLines.size(); i++) {
+                    float base = at.hintBase - 21f * u * (hintLines.size() - 1 - i);
+                    canvas.drawText(hintLines.get(i), width / 2f, base, hint);
+                }
+            }
+        }
+
+        // The notebook's screen as an opening in this layer: it grows from the notebook into the whole panel when
+        // macOS has drawn (macOS's picture is under this layer), and on the return's screen it closes from the whole
+        // panel into the notebook.
+        float open = Math.max(opening, m.closing);
+        if (open > 0f) {
+            RectF panel = new RectF(0f, 0f, width, height);
+            RectF hole = between(screen, panel, open);
+            float holeRadius = at.screenCorner + (m.corner - at.screenCorner) * open;
+            Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+            clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+            canvas.drawRoundRect(hole, holeRadius, holeRadius, clear);
+            float rimShare = m.closing > 0f ? 1f - m.closing : 1f - Math.min(1f, opening / 0.6f);
+            if (rimShare > 0f) {
+                Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+                rim.setStyle(Paint.Style.STROKE);
+                rim.setStrokeWidth(Math.max(2f, 5f * u));
+                rim.setColor(0xFFFFFFFF);
+                rim.setShader(brandRound(hole.centerX(), hole.centerY(), rimShare));
+                canvas.drawRoundRect(hole, holeRadius, holeRadius, rim);
+            }
+        }
+    }
+
+    /** The notebook: the metal lid, its black front, the black screen, the camera's notch, the base with its lip. */
+    private static void notebook(Canvas canvas, RootedBootFrame.MacPlace at, RectF screen, float share) {
+        float x = at.lidLeft;
+        float top = at.lidTop;
+        float lw = at.lidWidth;
+        float lh = at.lidHeight;
+        float rad = at.corner;
+        float f = at.edge;
+        float middle = x + lw / 2f;
+        canvas.drawRoundRect(new RectF(x, top, x + lw, top + lh + rad), rad, rad, metal(x, x + lw, share));
+        canvas.drawRoundRect(new RectF(x + f, top + f, x + lw - f, top + lh), rad - f, rad - f, flat(FRONT, share));
+        canvas.drawRoundRect(screen, at.screenCorner, at.screenCorner, flat(Color.BLACK, share));
+        float nw = screen.width() * 0.13f;
+        float nh = screen.height() * 0.045f;
+        canvas.drawRoundRect(new RectF(middle - nw / 2f, screen.top - at.border, middle + nw / 2f, screen.top + nh),
+                nh * 0.6f, nh * 0.6f, flat(FRONT, share));
+        float over = lw * RootedBootFrame.MacPlace.BASE_OVER;
+        float by = top + lh;
+        float bh = at.baseHeight;
+        canvas.drawRoundRect(new RectF(x - over, by, x + lw + over, by + bh), bh * 0.5f, bh * 0.5f,
+                metal(x - over, x + lw + over, share));
+        float lip = lw * 0.16f;
+        canvas.drawRoundRect(new RectF(middle - lip / 2f, by, middle + lip / 2f, by + bh * 0.38f), bh * 0.3f, bh * 0.3f,
+                flat(0xFF2A2E38, share));
     }
 
     /** The paint's own measure, at the size the paint draws with. */

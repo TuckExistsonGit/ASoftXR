@@ -7,6 +7,11 @@ import java.util.List;
  * How far iOS's boot has got, read from the engine's log lines (R-8.2): the stage, how the boot ended when it did,
  * and the words for the boot screen. It is pure (no files, no Android, no processes). Covered by
  * {@code RootedBootStageTest}.
+ *
+ * <p>macOS (the hosted mode's second system) boots through the same kernel stages; its stages 8 and 9 are its window
+ * server, as the S25's rooted macOS logs show them (2026-12-01): {@code exec: pid N WindowServer} about 28 s after the
+ * engine started, {@code oneios-display: framebuffer opened by WindowServer[N]} at about 30 s, the ready sign at about
+ * 40 s. macOS has no backboardd and no SpringBoard, so the iOS markers of those stages are not read for it.
  */
 final class RootedBootStage {
     private RootedBootStage() {}
@@ -29,6 +34,9 @@ final class RootedBootStage {
     private static final String MARK_DISPLAY_SERVER = "backboardd[";
     private static final String MARK_HOME_SCREEN = "SpringBoard[";
     private static final String SPRINGBOARD_CRASH = "crashed: SpringBoard.";
+    private static final String EXEC = "exec: pid ";
+    private static final String WINDOW_SERVER = "WindowServer";
+    private static final String WINDOW_SERVER_DISPLAY = "oneios-display: framebuffer opened by WindowServer[";
 
     /** What was read. */
     static final class Reading {
@@ -44,14 +52,16 @@ final class RootedBootStage {
         String exitCode = "";
         /** The engine's last error line; "" = none. */
         String lastFault = "";
+        /** The system's name in the texts below. */
+        String guest = "iOS";
 
         /** One line for the screen; "" while nothing ended. */
         String howEnded() {
             if (!panic.isEmpty()) {
-                return "The iOS kernel panicked: " + panic;
+                return "The " + guest + " kernel panicked: " + panic;
             }
             if (!cause.isEmpty()) {
-                return "iOS ended: " + cause + (exitCode.isEmpty() ? "" : " (engine exit code " + exitCode + ")");
+                return guest + " ended: " + cause + (exitCode.isEmpty() ? "" : " (engine exit code " + exitCode + ")");
             }
             if (!exitCode.isEmpty()) {
                 return "The engine ended with exit code " + exitCode + (lastFault.isEmpty() ? "" : ": " + lastFault);
@@ -66,14 +76,22 @@ final class RootedBootStage {
      * last fault) of its earlier readings itself.
      */
     static Reading follow(List<String> newLines, int stageSoFar) {
+        return follow(newLines, stageSoFar, false);
+    }
+
+    /** {@link #follow(List, int)} for iOS, or for macOS with {@code mac}: its own markers of stages 8 and 9. */
+    static Reading follow(List<String> newLines, int stageSoFar, boolean mac) {
         Reading r = new Reading();
+        if (mac) {
+            r.guest = "macOS";
+        }
         r.stage = Math.max(0, Math.min(TOP, stageSoFar));
         if (newLines == null) {
             return r;
         }
         for (String line : newLines) {
             if (line != null) {
-                readLine(r, withoutStamp(withoutLineEnd(line)));
+                readLine(r, withoutStamp(withoutLineEnd(line)), mac);
             }
         }
         return r;
@@ -81,6 +99,14 @@ final class RootedBootStage {
 
     /** The boot screen's line for a stage; stage 0 and anything out of range is the first thing that happens. */
     static String caption(int stage) {
+        return caption(stage, false);
+    }
+
+    /** {@link #caption(int)} for iOS, or for macOS with {@code mac}. */
+    static String caption(int stage, boolean mac) {
+        if (mac) {
+            return macCaption(stage);
+        }
         switch (stage) {
             case 1:
                 return "Reading the kernel";
@@ -102,6 +128,33 @@ final class RootedBootStage {
                 return "The home screen (SpringBoard) is starting";
             case 10:
                 return "iOS runs; its first picture is still to come";
+            default:
+                return "Stopping Android's framework";
+        }
+    }
+
+    private static String macCaption(int stage) {
+        switch (stage) {
+            case 1:
+                return "Reading the kernel";
+            case 2:
+                return "Starting the kernel";
+            case 3:
+                return "The kernel is running";
+            case 4:
+                return "macOS's system volume is mounted";
+            case 5:
+                return "Making macOS's data: the first start takes a few minutes";
+            case 6:
+                return "Starting launchd";
+            case 7:
+                return "launchd is up";
+            case 8:
+                return "The window server is starting";
+            case 9:
+                return "The window server has the display";
+            case 10:
+                return "macOS runs; its first picture is still to come";
             default:
                 return "Stopping Android's framework";
         }
@@ -138,9 +191,9 @@ final class RootedBootStage {
         return new Sample(0, "", true);
     }
 
-    private static void readLine(Reading r, String line) {
+    private static void readLine(Reading r, String line, boolean mac) {
         if (line.startsWith(CONSOLE)) {
-            readConsole(r, afterSpaces(line, CONSOLE.length()));
+            readConsole(r, afterSpaces(line, CONSOLE.length()), mac);
         } else if (line.startsWith(ENGINE_INFO)) {
             readInfo(r, line.substring(ENGINE_INFO.length()));
         } else if (line.startsWith(ENGINE_ERROR)) {
@@ -148,7 +201,7 @@ final class RootedBootStage {
         }
     }
 
-    private static void readConsole(Reading r, String text) {
+    private static void readConsole(Reading r, String text, boolean mac) {
         int marked = markerStage(text);
         if (marked > 0) {
             raise(r, marked);
@@ -158,12 +211,31 @@ final class RootedBootStage {
                 r.panic = panicText;
             }
         }
+        if (mac) {
+            if (isExecOf(text, WINDOW_SERVER)) {
+                raise(r, 8);
+            }
+            if (text.startsWith(WINDOW_SERVER_DISPLAY)) {
+                raise(r, 9);
+            }
+            return;
+        }
         if (text.contains(MARK_DISPLAY_SERVER)) {
             raise(r, 8);
         }
         if (text.contains(MARK_HOME_SCREEN) || text.contains(SPRINGBOARD_CRASH)) {
             raise(r, 9);
         }
+    }
+
+    /** True for the kernel's line {@code exec: pid <digits> <name>} of a process named exactly {@code name}. */
+    private static boolean isExecOf(String text, String name) {
+        if (!text.startsWith(EXEC)) {
+            return false;
+        }
+        int end = digitsEnd(text, EXEC.length());
+        return end > EXEC.length() && text.length() == end + 1 + name.length() && text.charAt(end) == ' '
+                && text.endsWith(name);
     }
 
     private static void readInfo(Reading r, String text) {
