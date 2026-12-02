@@ -48,6 +48,19 @@ public class PortConfTest {
         fail("no problem with \"" + part + "\" in " + p);
     }
 
+    // ---- the Bluetooth HAL: the S25 has only the AIDL one (Android 17), so the port names it ----
+
+    @Test
+    public void theBluetoothHalMayBeAidlHidlOrAuto() throws IOException {
+        assertEquals("the S25's port file says aidl", "aidl", PortFiles.text(S25).contains("hal = \"aidl\"") ? "aidl" : "other");
+        for (String hal : new String[] {"hidl", "aidl", "auto"}) {
+            PortFile.Result r = PortFiles.parse(S25, PortFiles.s25With("hal = \"aidl\"", "hal = \"" + hal + "\""));
+            assertEquals(hal + " " + r.problems, 0, r.problems.size());
+            assertEquals(hal, r.port.conf.values.get("bluetooth.hal"));
+        }
+        assertEquals("a phone that says nothing keeps the default", "hidl", port(S24).conf.values.get("bluetooth.hal"));
+    }
+
     // ---- the criterion: the S25 resolves to what the code had built in ----
 
     @Test
@@ -75,6 +88,7 @@ public class PortConfTest {
         want.put("thermal.soc_hyst", "50");
         want.put("thermal.step_util", "100,100,100,100");
         want.put("thermal.heat", "");
+        want.put("bluetooth.hal", "hidl");      // the S25 registers only the AIDL HAL and says so; the S24 keeps the default
         Map<String, String> got = port(S24).conf.values;
         for (Map.Entry<String, String> e : want.entrySet()) {
             assertEquals("key " + e.getKey(), e.getValue(), got.get(e.getKey()));
@@ -311,7 +325,7 @@ public class PortConfTest {
             {"[back]\ncomposer = [\"My Composer\"]\n", "[back] composer"},
             {"[back]\nlauncher = \"launcher\"\n", "[back] launcher"},
             {"[bluetooth]\naddress_file = \"/etc/bt\"\n", "[bluetooth] address_file"},
-            {"[bluetooth]\nhal = \"aidl\"\n", "[bluetooth] hal: \"aidl\" is not one of hidl"},
+            {"[bluetooth]\nhal = \"usb\"\n", "[bluetooth] hal: \"usb\" is not one of hidl"},
             {"[wifi]\ninterface = \"wlan 0\"\n", "[wifi] interface"},
             {"[wifi]\nsupplicant = \"hidl\"\n", "[wifi] supplicant"},
             {"[thermal]\nzone_cpu = [\"CPU-\"]\n", "[thermal] zone_cpu"},

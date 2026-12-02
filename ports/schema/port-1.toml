@@ -671,11 +671,13 @@ role     = "read-node"
 default  = ""
 pattern  = "((/mnt|/vendor|/data|/sys)/[A-Za-z0-9_./-]{3,120})?"
 
+# which HAL the controller is reached through: "hidl" (android.hardware.bluetooth@1.x), "aidl"
+# (android.hardware.bluetooth.IBluetoothHci/<instance>, what Android 17 on the S25 registers) or "auto" (AIDL first, then HIDL)
 [bluetooth.hal]
 type     = "string"
 role     = "hal-select"
 default  = "hidl"
-values   = ["hidl"]
+values   = ["hidl", "aidl", "auto"]
 
 [bluetooth.hidl_max]
 type     = "string"

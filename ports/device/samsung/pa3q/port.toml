@@ -65,3 +65,9 @@ bind_voice = 68
 bind_wms   = 76
 bind_pbm   = 26
 bind_wds   = 175
+
+# Android 17 on this phone registers only the AIDL Bluetooth HAL (android.hardware.bluetooth.IBluetoothHci/default,
+# the Qualcomm service; no HIDL one): the engine asks that one. Read on the phone 2026-12-01 (service list, then a
+# scan through it: HCI 5.4, manufacturer 0x001d).
+[bluetooth]
+hal = "aidl"
