@@ -2,6 +2,7 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -75,6 +76,10 @@ final class HostedPanel extends LinearLayout {
     /** What the last check found about the Data store: what it takes on the phone (-1: not read yet), whether a file is there, and the phone's free room. */
     private long dataBytes = -1, freeBytes = -1;
     private boolean dataThere;
+    /** What the last check found: iOS 27's set is on the phone (it starts, or its setup steps are all done), so it can be removed. */
+    private boolean setThere;
+    /** The set is being removed (off the UI thread). */
+    private boolean removingSet;
     /** The Data store is being erased (off the UI thread): the button and the menu leave it alone. */
     private boolean erasing;
     private static final HostedData.Sizer SIZER = PhoneSetup::allocated;
@@ -271,6 +276,7 @@ final class HostedPanel extends LinearLayout {
                 limit = ls;
                 dataBytes = data;
                 dataThere = there;
+                setThere = image.ok || filesIn;
                 freeBytes = free;
                 update = us;
                 seedFinding = sf;
@@ -907,6 +913,10 @@ final class HostedPanel extends LinearLayout {
         if (dataThere && !setupRuns()) {
             m.getMenu().add(0, 1, 0, "Erase the iPhone…");
         }
+        // last: what the setup screen's Remove does (the set's files, not the iPhone's data)
+        if (setThere && !setupRuns() && !removingSet) {
+            m.getMenu().add(0, 11, 0, "Remove from this phone…");
+        }
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 2: chooseRender(); break;
@@ -914,6 +924,7 @@ final class HostedPanel extends LinearLayout {
                 case 4: switchMode(kept); break;
                 case 5: activity.startActivity(new Intent(activity, RootedActivity.class)); break;
                 case 6: chooseDataSize(); break;
+                case 11: askRemoveSet(); break;
                 default: askErase();
             }
             return true;
@@ -977,6 +988,40 @@ final class HostedPanel extends LinearLayout {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /**
+     * "Remove iOS 27's files?", as the setup screen asks it (SetupHostedScreen): the same refusals, the same dialog and the same
+     * removal. When a rooted copy is recorded the dialog adds a line that it stays.
+     */
+    private void askRemoveSet() {
+        if (removingSet) {
+            return;
+        }
+        String no = SetupHostedScreen.removeRefusal(HostedSystem.IOS27);
+        if (no != null) {
+            Toast.makeText(activity, no, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final Context c = activity.getApplicationContext();
+        // what the set takes is a walk over its folders: off the UI thread
+        new Thread(() -> {
+            long bytes = Installer.freedBytes(SetupHostedScreen.removable(c, HostedSystem.IOS27));
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                SetupHostedScreen.askRemove(activity, HostedSystem.IOS27, bytes, RootedRemove.panelExtra(new RootedPrefs(c).stageKnown()), this::removeSet);
+            });
+        }, "hosted-panel-size").start();
+    }
+
+    private void removeSet() {
+        removingSet = true;
+        SetupHostedScreen.removeFiles(activity.getApplicationContext(), HostedSystem.IOS27, () -> activity.runOnUiThread(() -> {
+            removingSet = false;
+            check();
+        }));
     }
 
     /** Deletes the Data store (HostedData.erase): iOS 27 starts as new, its image set stays. Not while it runs. */

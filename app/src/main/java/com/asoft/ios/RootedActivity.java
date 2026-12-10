@@ -3,13 +3,16 @@ package com.asoft.ios;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -218,6 +221,28 @@ public class RootedActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(Ui.link(this, "‹ Home", Ui.LINK, v -> finish()));
+        if (RootedRemove.menuEntry(prefs.grantedBefore(), prefs.lastStartAt(), prefs.stageKnown())) {
+            // the corner menu, as the cards' on home: the rooted copy can be removed once root was allowed (the app cannot see
+            // the stage without asking root)
+            top.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1f));
+            TextView more = new TextView(this);
+            more.setText("⋯");
+            more.setTextSize(22);
+            more.setTextColor(Ui.DIM);
+            more.setGravity(Gravity.CENTER);
+            more.setContentDescription("More");
+            more.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, Ui.round(this, Color.WHITE, 20)));
+            more.setOnClickListener(v -> {
+                PopupMenu m = new PopupMenu(this, more, Gravity.END);
+                m.getMenu().add(0, 2, 1, RootedRemove.MENU_ITEM);
+                m.setOnMenuItemClickListener(i -> {
+                    askRemove();
+                    return true;
+                });
+                m.show();
+            });
+            top.addView(more, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        }
         box.addView(top, new LinearLayout.LayoutParams(-1, -2));
         TextView t = text(sys.name, 25, Ui.TEXT);
         t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -226,6 +251,19 @@ public class RootedActivity extends Activity {
         TextView sub = text("Rooted mode, experimental: " + sys.name + " runs on this phone's own kernel, not in an emulator.", 13.5f, Ui.DIM);
         sub.setPadding(dp(4), dp(4), dp(4), 0);
         sub.setLineSpacing(dp(1.5f), 1f);
+    }
+
+    /** "Remove the rooted copy?": root is asked only when the user confirms, and the job runs off the UI thread. */
+    private void askRemove() {
+        if (RootedJob.state().busy()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(RootedRemove.TITLE)
+                .setMessage(RootedRemove.TEXT)
+                .setPositiveButton(RootedRemove.YES, (d, w) -> RootedJob.removeStage(this))
+                .setNegativeButton(RootedRemove.KEEP, null)
+                .show();
     }
 
     private void actions(View... views) {
