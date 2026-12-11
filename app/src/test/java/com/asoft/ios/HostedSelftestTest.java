@@ -250,4 +250,47 @@ public class HostedSelftestTest {
         assertFalse(s.contains("\n"));
         assertEquals("did not start, end unknown, verdict none", HostedSelftest.parse("", -1, false).summary());
     }
+
+    /** The engine's probe line of the GPU driver (kgsl_import.c): one import of a memfd mapping with its descriptor open, in place and from a thread. */
+    private static String withProbe(String probe) {
+        return S25_APP.replace("[ 15544.990] xnuhost E memory", "[ 15544.990] xnuhost I selftest: kgsl import: " + probe + "\n[ 15544.990] xnuhost E memory");
+    }
+
+    @Test
+    public void theKgslProbeLineIsReadForItsVariantAndWhatEachWayAnswered() {
+        HostedSelftest.Result r = HostedSelftest.parse(withProbe("variant=direct direct=ok thread=ok node=/dev/kgsl-3d0"), exit(0), false);
+        assertEquals("direct", r.kgslImport);
+        assertEquals("ok", r.kgslDirect);
+        assertEquals("ok", r.kgslThread);
+        assertTrue(r.ok());                                     // the probe is no part of the engine's verdict
+        r = HostedSelftest.parse(withProbe("variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0"), exit(0), false);
+        assertEquals("thread", r.kgslImport);
+        assertEquals("EINVAL", r.kgslDirect);
+        assertEquals("ok", r.kgslThread);
+        r = HostedSelftest.parse(withProbe("variant=none direct=EINVAL thread=EPERM node=/dev/kgsl-3d0"), exit(0), false);
+        assertEquals("none", r.kgslImport);
+        assertEquals("EPERM", r.kgslThread);
+        r = HostedSelftest.parse(withProbe("variant=absent node=/dev/kgsl-3d0 error=No such file or directory"), exit(0), false);
+        assertEquals("absent", r.kgslImport);
+        assertNull(r.kgslDirect);
+        assertNull(r.kgslThread);
+        assertTrue(r.summary().endsWith("kgsl import absent (?/?), verdict ok") || r.summary().contains("kgsl import absent"));
+    }
+
+    @Test
+    public void noProbeLineOrAnUnknownVariantIsNoAnswer() {
+        assertNull(HostedSelftest.parse(S25_APP, exit(0), false).kgslImport);
+        assertNull(HostedSelftest.parse(withProbe("variant=maybe direct=ok"), exit(0), false).kgslImport);
+        assertFalse(HostedSelftest.parse(S25_APP, exit(0), false).summary().contains("kgsl"));
+    }
+
+    @Test
+    public void theProbeLineSurvivesTheDigest() {
+        String out = withProbe("variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0");
+        HostedSelftest.Result whole = HostedSelftest.parse(out, exit(0), false);
+        HostedSelftest.Result kept = HostedSelftest.parse(HostedSelftest.digest(out), exit(0), false);
+        assertEquals(whole.kgslImport, kept.kgslImport);
+        assertEquals(whole.kgslDirect, kept.kgslDirect);
+        assertEquals(whole.summary(), kept.summary());
+    }
 }

@@ -17,7 +17,7 @@ import java.util.HashSet;
  * The phone gate of the hosted XNU mode (iOS 27 without root): what this phone can be asked to run. OneiOS's engine is
  * MIT (its LICENSE of 2026-11-29; the notice is in CREDITS.md). What decides is capabilities,
  * not a model name: 64-bit ARM, an Android the screen can draw on, the engine's own --selftest of the CPU and the kernel
- * (once per app version and engine, kept), an Adreno GPU with a kernel driver of 5.10 or newer, and memory. The decisions
+ * (once per app version and engine, kept), an Adreno GPU whose driver takes the engine's memory (the engine's own probe, the kernel number when it is missing), and memory. The decisions
  * and their words are HostedGate (pure, tested); this class reads the facts off the phone. A phone that passes everything but is
  * not the S25 Ultra, the one it ran on, still starts, with a visible "not tested on this phone model yet" note.
  * <p>
