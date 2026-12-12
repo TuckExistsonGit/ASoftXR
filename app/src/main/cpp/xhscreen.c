@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include "xhd.h"
 #include <android/hardware_buffer.h>
+#include <android/looper.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -533,6 +534,99 @@ static int ring_wait_answer(struct context *c, uint32_t *count)
   }
 }
 
+// ---- frame pacing: the panel's vsync times for xnuhost (asoft-pacing) -----------------------------------------------------
+// xnuhost asks for them (XHDW, only with asoft-pacing on; an engine without it never does) and holds a frame that would share a
+// panel refresh with the one before it until the next refresh's window. It needs to know where the panel's refreshes are: a thread of
+// its own with a Looper asks Choreographer's frame timeline (Android 13) every interval for the expected present time of the frame
+// it is about to produce, which is a point of the panel's present grid, and sends it as { "XHDV", low, high of CLOCK_MONOTONIC ns, 0, 0 }.
+// One Choreographer callback every 100 ms is cheap: it does not keep the app on the vsync cadence. The same message gives the panel's
+// rate, which the layer then votes for (setFrameRate), so that the panel does not settle on a lower mode while the guest draws.
+typedef struct AChoreographerFrameCallbackData_ AChoreographerFrameCallbackData_;
+typedef void (*pace_vsync_cb)(const AChoreographerFrameCallbackData_ *, void *);
+static struct {
+  pthread_t thread;
+  bool running;
+  volatile int stop, done;
+  int interval_ms;
+  uint32_t gen;
+  unsigned long sent;
+  void *(*choreographer)(void);
+  void (*post)(void *, pace_vsync_cb, void *);
+  size_t (*preferred)(const AChoreographerFrameCallbackData_ *);
+  int64_t (*present)(const AChoreographerFrameCallbackData_ *, size_t);
+} g_pace;
+
+static void pace_on_vsync(const AChoreographerFrameCallbackData_ *data, void *arg)
+{
+  (void)arg;
+  const int64_t t = g_pace.present(data, g_pace.preferred(data));
+  struct xhd_message m = { { 'X', 'H', 'D', 'V' }, (uint32_t)(uint64_t)t, (uint32_t)((uint64_t)t >> 32), 0, 0 };
+  pthread_mutex_lock(&g_ring.lock);
+  if (g_ring.fd >= 0 && (g_ring.gen & 0xffff) == (g_pace.gen & 0xffff) && t > 0) {
+    if (send(g_ring.fd, &m, sizeof m, MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)sizeof m) g_pace.sent++;
+    if (g_pace.sent == 1) LOGI("screen: pacing: the first vsync time sent to xnuhost: %lld ns (CLOCK_MONOTONIC; now %llu)", (long long)t, (unsigned long long)now_ns());
+  }
+  pthread_mutex_unlock(&g_ring.lock);
+  g_pace.done = 1;
+}
+
+static void *pace_main(void *arg)
+{
+  (void)arg;
+  ALooper_prepare(0);
+  void *choreographer = g_pace.choreographer();
+  if (!choreographer) { LOGE("screen: pacing: no Choreographer on the pacing thread"); return NULL; }
+  while (!g_pace.stop) {
+    uint64_t t0 = now_ns();
+    g_pace.done = 0;
+    g_pace.post(choreographer, pace_on_vsync, NULL);
+    while (!g_pace.done && !g_pace.stop && now_ns() - t0 < 1000000000ull) ALooper_pollOnce(20, NULL, NULL, NULL);
+    while (!g_pace.stop && now_ns() - t0 < (uint64_t)g_pace.interval_ms * 1000000ull) usleep(5000);
+  }
+  return NULL;
+}
+
+// The vote for the panel's rate on the layer, and the vsync thread. Once per ring (a second XHDW is ignored).
+static void pace_start(ASurfaceControl *layer, uint32_t gen, uint32_t interval_ms, uint32_t hz)
+{
+  if (g_pace.running) return;
+  typedef void (*set_rate_fn)(ASurfaceTransaction *, ASurfaceControl *, float, int8_t, int8_t);
+  set_rate_fn set_rate = (set_rate_fn)dlsym(RTLD_DEFAULT, "ASurfaceTransaction_setFrameRateWithChangeStrategy");
+  if (set_rate && hz >= 24 && hz <= 240) {
+    ASurfaceTransaction *t = ASurfaceTransaction_create();
+    if (t) {
+      set_rate(t, layer, (float)hz, 0 /* ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT */, 0 /* only if seamless */);
+      ASurfaceTransaction_apply(t);
+      ASurfaceTransaction_delete(t);
+      LOGI("screen: pacing: the layer votes for %u Hz", hz);
+    }
+  } else LOGI("screen: pacing: no frame rate vote (%s)", set_rate ? "no rate" : "ASurfaceTransaction_setFrameRateWithChangeStrategy is missing");
+  g_pace.choreographer = (void *(*)(void))dlsym(RTLD_DEFAULT, "AChoreographer_getInstance");
+  g_pace.post = (void (*)(void *, pace_vsync_cb, void *))dlsym(RTLD_DEFAULT, "AChoreographer_postVsyncCallback");
+  g_pace.preferred = (size_t (*)(const AChoreographerFrameCallbackData_ *))dlsym(RTLD_DEFAULT, "AChoreographerFrameCallbackData_getPreferredFrameTimelineIndex");
+  g_pace.present = (int64_t (*)(const AChoreographerFrameCallbackData_ *, size_t))dlsym(RTLD_DEFAULT, "AChoreographerFrameCallbackData_getFrameTimelineExpectedPresentationTimeNanos");
+  if (!g_pace.choreographer || !g_pace.post || !g_pace.preferred || !g_pace.present) {
+    LOGI("screen: pacing: Choreographer's frame timeline is not in this Android (13 and later have it): no vsync times, xnuhost names every frame at once");
+    return;
+  }
+  g_pace.stop = 0;
+  g_pace.gen = gen;
+  g_pace.sent = 0;
+  g_pace.interval_ms = interval_ms >= 20 && interval_ms <= 2000 ? (int)interval_ms : 100;
+  if (pthread_create(&g_pace.thread, NULL, pace_main, NULL)) { LOGE("screen: pacing: the vsync thread: %s", strerror(errno)); return; }
+  g_pace.running = true;
+  LOGI("screen: pacing: vsync times every %d ms for xnuhost", g_pace.interval_ms);
+}
+
+static void pace_stop(void)
+{
+  if (!g_pace.running) return;
+  g_pace.stop = 1;
+  pthread_join(g_pace.thread, NULL);
+  g_pace.running = false;
+  LOGI("screen: pacing: %lu vsync times were sent", g_pace.sent);
+}
+
 // RING_UNSUPPORTED (nothing of the ring is left behind, the socket is still good for nRun), else as nRun.
 JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jclass type, jlong handle, jobject surface, jobject surface_control)
 {
@@ -657,6 +751,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     ssize_t n = recv(c->fd, &m, sizeof m, MSG_DONTWAIT);
     if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
     if (n <= 0) { result = 0; break; }
+    if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHDW", 4)) { pace_start(layer, gen, m.a, m.b); continue; }
     if (n != (ssize_t)sizeof m || memcmp(m.magic, "XHDS", 4) || m.a >= made) continue;          // flushes: the memfd's, not shown now
     unsigned index = m.a;
     uint32_t seq = m.b;
@@ -694,6 +789,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
   }
 
   // Late callbacks send nothing from here on; releasing the layer removes it from the view's.
+  pace_stop();
   pthread_mutex_lock(&g_ring.lock);
   g_ring.fd = -1;
   g_ring.layer = NULL;
