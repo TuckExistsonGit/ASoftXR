@@ -25,6 +25,11 @@ import java.util.Set;
  * xnuhost reads the manifest with a small scanner (runtime/xnuhost/src/imageset.c): format 1, name oneios-image, a build,
  * the data block, at most 64 files, each with a path of at most 95 characters of [A-Za-z0-9._+-] in plain segments, a
  * size, a SHA-256, a role, an optional hash list and the first APFS volume's uuid. problems() checks those first.
+ *
+ * A plan whose manifest has "kernel": null (macOS, ManifestPins.referenceStyle) is written as the PC's reference set of that system
+ * was (D:\macos27\phone-setup1\manifest.json): json.dumps(indent=1) with no newline at the end, the kernel's entry without a hash list,
+ * "tweaks": null, the files the IPSW makes sorted by path and after them the kernel and the files that are not an IPSW member's (the
+ * GPU add-on, the device tree's payload, xnuhost.conf, the owner trust list) in the order the PC wrote them (TAIL_ROLES).
  */
 final class HostedManifest {
     private HostedManifest() {}
@@ -45,6 +50,9 @@ final class HostedManifest {
         }
     }
 
+    /** The roles after the sorted files of a reference-style manifest, in the order the PC's reference lists them. */
+    static final String[] TAIL_ROLES = {"kernel", "kernel-addon", "identity", "config", "owner-trust"};
+
     /** What the setup measured and the job reported: everything in the manifest that is not a constant of the plan. */
     static final class Facts {
         /** data.seed. */
@@ -63,6 +71,11 @@ final class HostedManifest {
          * says which hook made that seed, and the plan of a later build names another.
          */
         final Map<String, Object> tweaks;
+        /**
+         * The files the kernel step copied into the set from the kernel kit or from import/ (macOS: HostedSetupPlan.KernelKit.place), as
+         * measured; their role and format come from the plan. Empty for iOS 27, whose overlay is the seed job's.
+         */
+        final List<FileFact> placed;
 
         Facts(FileFact seed, Map<String, Object> seedInfo, FileFact kernel, FileFact kernelList, List<FileFact> overlay,
                 Map<String, Object> hookInfo) {
@@ -71,6 +84,12 @@ final class HostedManifest {
 
         Facts(FileFact seed, Map<String, Object> seedInfo, FileFact kernel, FileFact kernelList, List<FileFact> overlay,
                 Map<String, Object> hookInfo, Map<String, Object> tweaks) {
+            this(seed, seedInfo, kernel, kernelList, overlay, hookInfo, tweaks, new ArrayList<>());
+        }
+
+        Facts(FileFact seed, Map<String, Object> seedInfo, FileFact kernel, FileFact kernelList, List<FileFact> overlay,
+                Map<String, Object> hookInfo, Map<String, Object> tweaks, List<FileFact> placed) {
+            this.placed = placed;
             this.seed = seed;
             this.seedInfo = seedInfo;
             this.kernel = kernel;
@@ -147,16 +166,21 @@ final class HostedManifest {
             return out;
         }
         HostedSetupPlan.ManifestPins pins = plan.manifest;
+        String kernelPath = pins.kernelPath();
         fact(out, facts.seed, pins.dataSeed);
-        fact(out, facts.kernel, pins.kernel);
-        fact(out, facts.kernelList, pins.kernel + ".hashes");
+        fact(out, facts.kernel, kernelPath);
+        if (pins.kernelList()) {
+            fact(out, facts.kernelList, kernelPath + ".hashes");
+        } else if (facts.kernelList != null) {
+            add(out, "the kernel has a hash list, and the set of " + plan.system.name + " has none");
+        }
         if (facts.seed != null && !pins.dataSeed.equals(facts.seed.path)) {
             add(out, "the seed is named " + facts.seed.path + ", the pins say " + pins.dataSeed);
         }
-        if (facts.kernel != null && !pins.kernel.equals(facts.kernel.path)) {
-            add(out, "the kernel is named " + facts.kernel.path + ", the pins say " + pins.kernel);
+        if (facts.kernel != null && !kernelPath.equals(facts.kernel.path)) {
+            add(out, "the kernel is named " + facts.kernel.path + ", the pins say " + kernelPath);
         }
-        if (facts.kernelList != null && !(pins.kernel + ".hashes").equals(facts.kernelList.path)) {
+        if (facts.kernelList != null && pins.kernelList() && !(kernelPath + ".hashes").equals(facts.kernelList.path)) {
             add(out, "the kernel's hash list is named " + facts.kernelList.path);
         }
         Map<String, Object> info = facts.seedInfo;
@@ -171,12 +195,19 @@ final class HostedManifest {
                 }
             }
         }
-        if (facts.hookInfo == null) {
-            add(out, "the hook's hook-info.json is missing");
-        } else if (!plan.build.equals(facts.hookInfo.get("build"))) {
-            add(out, "the hook ran for build " + facts.hookInfo.get("build") + ", the plan is for " + plan.build);
+        if (pins.hooked()) {
+            if (facts.hookInfo == null) {
+                add(out, "the hook's hook-info.json is missing");
+            } else if (!plan.build.equals(facts.hookInfo.get("build"))) {
+                add(out, "the hook ran for build " + facts.hookInfo.get("build") + ", the plan is for " + plan.build);
+            }
         }
-        if (facts.overlay == null || facts.overlay.isEmpty()) {
+        if (!pins.hooked()) {
+            // (no hook: the seed job has no overlay, and what the kernel step placed is listed by the plan's own rows)
+            if (facts.overlay != null && !facts.overlay.isEmpty()) {
+                add(out, "the overlay has files, and the set of " + plan.system.name + " has none from the seed job");
+            }
+        } else if (facts.overlay == null || facts.overlay.isEmpty()) {
             add(out, "the overlay has no files");
         } else {
             for (FileFact f : facts.overlay) {
@@ -184,6 +215,22 @@ final class HostedManifest {
                     add(out, f.path + " is not under overlay/");
                 }
                 fact(out, f, f.path);
+            }
+        }
+        List<HostedSetupPlan.Place> places = plan.kernelKit == null ? new ArrayList<>() : plan.kernelKit.place;
+        Set<String> placedNames = new HashSet<>();
+        if (facts.placed != null) {
+            for (FileFact f : facts.placed) {
+                placedNames.add(f.path);
+                if (plan.kernelKit == null || plan.kernelKit.placeFor(f.path) == null) {
+                    add(out, f.path + " is placed but the plan does not place it");
+                }
+                fact(out, f, f.path);
+            }
+        }
+        for (HostedSetupPlan.Place p : places) {
+            if (!placedNames.contains(p.to)) {
+                add(out, p.to + " was not placed");
             }
         }
         // the whole file list: unique, xnuhost's paths, at most its 64
@@ -197,10 +244,17 @@ final class HostedManifest {
             }
         }
         names.add(pins.dataSeed);
-        names.add(pins.kernel);
-        names.add(pins.kernel + ".hashes");
+        names.add(kernelPath);
+        if (pins.kernelList()) {
+            names.add(kernelPath + ".hashes");
+        }
         if (facts.overlay != null) {
             for (FileFact f : facts.overlay) {
+                names.add(f.path);
+            }
+        }
+        if (facts.placed != null) {
+            for (FileFact f : facts.placed) {
                 names.add(f.path);
             }
         }
@@ -248,12 +302,14 @@ final class HostedManifest {
             throw new IOException("manifest.json cannot be made: " + String.join("; ", bad));
         }
         HostedSetupPlan.ManifestPins pins = plan.manifest;
-        List<Map<String, Object>> files = new ArrayList<>();
+        boolean reference = pins.referenceStyle();
+        List<Map<String, Object>> files = new ArrayList<>(), tail = new ArrayList<>();
         for (HostedSetupPlan.FileSpec f : plan.files) {
             Map<String, Object> e = entry(f.path, f.size, f.sha256);
             e.put("role", f.role);
             e.putAll(f.entry);
-            files.add(e);
+            // (the reference lists what no IPSW member goes to after the kernel, not among the sorted files)
+            (reference && f.from != null ? tail : files).add(e);
             if (f.hashes != null) {
                 files.add(hashEntry(f.hashes.path, f.hashes.size, f.hashes.sha256));
             }
@@ -265,31 +321,60 @@ final class HostedManifest {
         Map<String, Object> kernel = entry(facts.kernel.path, facts.kernel.size, facts.kernel.sha256);
         kernel.put("role", "kernel");
         kernel.put("format", "kernel-collection");
-        kernel.put("read_only", Boolean.TRUE);
-        kernel.put("hashes", facts.kernelList.path);
-        files.add(kernel);
-        files.add(hashEntry(facts.kernelList.path, facts.kernelList.size, facts.kernelList.sha256));
+        if (pins.kernelList()) {
+            kernel.put("read_only", Boolean.TRUE);
+            kernel.put("hashes", facts.kernelList.path);
+        }
+        (reference ? tail : files).add(kernel);
+        if (pins.kernelList()) {
+            files.add(hashEntry(facts.kernelList.path, facts.kernelList.size, facts.kernelList.sha256));
+        }
         for (FileFact f : facts.overlay) {
             Map<String, Object> e = entry(f.path, f.size, f.sha256);
             e.put("role", "overlay");
             files.add(e);
         }
-        Collections.sort(files, (a, b) -> compareBytes((String) a.get("path"), (String) b.get("path")));
-
-        Map<String, Object> tweaks = new LinkedHashMap<>();
-        if (facts.tweaks != null) {
-            tweaks.putAll(facts.tweaks);
-        } else {
-            tweaks.put("hook", pins.hook);
-            tweaks.put("hook_sha256", pins.hookSha256);
-            tweaks.put("commit", pins.commit);
-            tweaks.put("dirty", pins.dirty);
-            tweaks.put("info", facts.hookInfo);
+        for (FileFact f : facts.placed) {
+            HostedSetupPlan.Place p = plan.kernelKit.placeFor(f.path);
+            Map<String, Object> e = entry(f.path, f.size, f.sha256);
+            e.put("role", p.role);
+            if (p.format != null) {
+                e.put("format", p.format);
+            }
+            (reference ? tail : files).add(e);
         }
+        Collections.sort(files, (a, b) -> compareBytes((String) a.get("path"), (String) b.get("path")));
+        // (a stable sort: files of one role keep the plan's order)
+        Collections.sort(tail, (a, b) -> Integer.compare(tailRank((String) a.get("role")), tailRank((String) b.get("role"))));
+        files.addAll(tail);
+
         Map<String, Object> doc = new LinkedHashMap<>(pins.head);
-        doc.put("tweaks", tweaks);
+        if (!pins.hooked()) {
+            doc.put("tweaks", MiniJson.JNULL);
+        } else {
+            Map<String, Object> tweaks = new LinkedHashMap<>();
+            if (facts.tweaks != null) {
+                tweaks.putAll(facts.tweaks);
+            } else {
+                tweaks.put("hook", pins.hook);
+                tweaks.put("hook_sha256", pins.hookSha256);
+                tweaks.put("commit", pins.commit);
+                tweaks.put("dirty", pins.dirty);
+                tweaks.put("info", facts.hookInfo);
+            }
+            doc.put("tweaks", tweaks);
+        }
         doc.put("files", files);
         return doc;
+    }
+
+    private static int tailRank(String role) {
+        for (int i = 0; i < TAIL_ROLES.length; i++) {
+            if (TAIL_ROLES[i].equals(role)) {
+                return i;
+            }
+        }
+        return TAIL_ROLES.length;
     }
 
     /** Python sorts strings by code point; for the ASCII paths of a set that is the UTF-8 byte order. */
@@ -304,26 +389,35 @@ final class HostedManifest {
         return x.length - y.length;
     }
 
-    /** manifest.json's bytes: json.dumps(manifest, indent=2) + "\n". */
+    /**
+     * manifest.json's bytes: json.dumps(manifest, indent=2) + "\n", or for a reference-style plan (ManifestPins.referenceStyle)
+     * json.dumps(manifest, indent=1) with nothing after it.
+     */
     static byte[] build(HostedSetupPlan plan, Facts facts) throws IOException {
-        return (dumps(document(plan, facts)) + "\n").getBytes(StandardCharsets.UTF_8);
+        Map<String, Object> doc = document(plan, facts);
+        return (plan.manifest.referenceStyle() ? dumps(doc, 1) : dumps(doc) + "\n").getBytes(StandardCharsets.UTF_8);
     }
 
     // -- Python's json.dumps(obj, indent=2) ----------------------------------------------------------------
 
     static String dumps(Object v) {
+        return dumps(v, 2);
+    }
+
+    /** json.dumps(@v, indent=@step). */
+    static String dumps(Object v, int step) {
         StringBuilder b = new StringBuilder();
-        write(b, v, 0);
+        write(b, v, 0, step);
         return b.toString();
     }
 
-    private static void indent(StringBuilder b, int level) {
-        for (int i = 0; i < level; i++) {
-            b.append("  ");
+    private static void indent(StringBuilder b, int level, int step) {
+        for (int i = 0; i < level * step; i++) {
+            b.append(' ');
         }
     }
 
-    private static void write(StringBuilder b, Object v, int level) {
+    private static void write(StringBuilder b, Object v, int level, int step) {
         if (v == null || v == MiniJson.JNULL) {
             b.append("null");
         } else if (v instanceof Boolean) {
@@ -349,13 +443,13 @@ final class HostedManifest {
             b.append("{\n");
             int i = 0;
             for (Map.Entry<?, ?> e : m.entrySet()) {
-                indent(b, level + 1);
+                indent(b, level + 1, step);
                 quote(b, String.valueOf(e.getKey()));
                 b.append(": ");
-                write(b, e.getValue(), level + 1);
+                write(b, e.getValue(), level + 1, step);
                 b.append(++i < m.size() ? ",\n" : "\n");
             }
-            indent(b, level);
+            indent(b, level, step);
             b.append('}');
         } else if (v instanceof List) {
             List<?> l = (List<?>) v;
@@ -365,11 +459,11 @@ final class HostedManifest {
             }
             b.append("[\n");
             for (int i = 0; i < l.size(); i++) {
-                indent(b, level + 1);
-                write(b, l.get(i), level + 1);
+                indent(b, level + 1, step);
+                write(b, l.get(i), level + 1, step);
                 b.append(i + 1 < l.size() ? ",\n" : "\n");
             }
-            indent(b, level);
+            indent(b, level, step);
             b.append(']');
         } else {
             throw new IllegalArgumentException("cannot write a " + v.getClass().getName() + " as JSON");

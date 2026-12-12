@@ -58,12 +58,23 @@ import com.asoft.ios.HostedSetupPlan.Member;
  *
  * An update (HostedUpdate.run) uses two of these steps on a folder that is not the set: the kernel made into its stage
  * (kernelFromKit) and the manifest written for the set as it will be (updateManifest).
+ *
+ * The steps are the same for every system (Env.plan.system: files/hosted27 or files/hostedmac). What a plan says differs shows in a few
+ * places only: its step ids and words (step), a file made from an input's IM4P payload at the start of the decrypt (fromInputs), the
+ * kernel step's files that are copied from the kernel kit or import/ into the set after the kernel (placeFiles), a kernel with no hash
+ * list, and the manifest of a plan with no hook (see HostedManifest). The kernel.made record beside kernel.own keeps the SHA-256 of the
+ * kernel this phone made, for a system whose other kernels all count as the user's own (macOS: HostedCurrency).
  */
 final class HostedSetupCore {
     private HostedSetupCore() {}
 
-    /** Step ids as the screens and the shell know them. */
+    /** Step ids as the screens and the shell know them (iOS 27's; step() is any plan's). */
     static final String FETCH = "hosted27:fetch", DECRYPT = "hosted27:decrypt", HASHES = "hosted27:hashes", VERIFY = "hosted27:verify";
+
+    /** The id of @plan's step @mark ("fetch", "kit", ...): the system's id, a colon and the mark ("hostedmac:fetch"). */
+    static String step(HostedSetupPlan plan, String mark) {
+        return plan.system.id + ":" + mark;
+    }
 
     /** The marker names Env.clearDone takes (the shell's steps without the group). */
     static final String FETCH_MARK = "fetch", DECRYPT_MARK = "decrypt", HASHES_MARK = "hashes", VERIFY_MARK = "verify";
@@ -293,7 +304,7 @@ final class HostedSetupCore {
         List<Member> want = new ArrayList<>(small);
         want.addAll(big);
         if (!want.isEmpty()) {
-            e.progress.step(FETCH, -1, "Reading Apple's file list");
+            e.progress.step(step(plan, "fetch"), -1, "Reading Apple's file list");
             download(e, want);
             int placedCount = 0;
             for (Member m : want) {
@@ -302,7 +313,7 @@ final class HostedSetupCore {
                 }
                 stopCheck(e);
                 File out = new File(ipsw, m.leaf());
-                e.progress.step(FETCH, 100 * placedCount++ / Math.max(1, small.size()), "Checking " + m.leaf());
+                e.progress.step(step(plan, "fetch"), 100 * placedCount++ / Math.max(1, small.size()), "Checking " + m.leaf());
                 String got = digest(out, m.algorithm());
                 if (!got.equalsIgnoreCase(m.digest())) {
                     out.delete();
@@ -350,7 +361,7 @@ final class HostedSetupCore {
                     break;
                 }
             }
-        }, "hosted27-fetch-watch");
+        }, e.plan.system.id + "-fetch-watch");
         watch.setDaemon(true);
         watch.start();
         try {
@@ -420,6 +431,7 @@ final class HostedSetupCore {
      * the bar does not run to the end twice.
      */
     static void decrypt(Env e) throws IOException {
+        fromInputs(e);
         List<Member> aeas = new ArrayList<>();
         for (Member m : e.plan.members) {
             if (m.aea) {
@@ -437,8 +449,46 @@ final class HostedSetupCore {
             decryptOne(e, m, base, total);
             base += e.plan.file(m.to).size;
         }
-        e.progress.step(DECRYPT, 100, "Both images are decrypted");
+        e.progress.step(step(e.plan, "decrypt"), 100, "Both images are decrypted");
         tidy(e);
+    }
+
+    /**
+     * The files that are an input member's IM4P payload (FileSpec.from: macOS's identity.adt, from the device tree), made into image/
+     * from inputs/ and checked against their pins. One that is there at its size and SHA-256 is left. An input that is gone is fetched
+     * again (a Refetch); a payload that is not the pinned file is an error that says so (Apple changed the member). Not a step of its
+     * own: it is the first thing the decrypt does, and verify checks the file like any other.
+     */
+    static void fromInputs(Env e) throws IOException {
+        for (HostedSetupPlan.FileSpec f : e.plan.files) {
+            if (f.from == null) {
+                continue;
+            }
+            stopCheck(e);
+            Member m = e.plan.memberByRole(f.from);
+            File out = new File(image(e.root), f.path), in = new File(inputs(e.root), m.leaf());
+            if (out.isFile() && out.length() == f.size && digest(out, "SHA-256").equals(f.sha256)) {
+                continue;
+            }
+            out.delete();
+            if (!in.isFile() || in.length() != m.bytes) {
+                e.clearDone.accept(FETCH_MARK);
+                in.delete();
+                throw new Refetch(m.leaf() + " is not there at its size any more: it is downloaded again");
+            }
+            e.progress.step(step(e.plan, "decrypt"), -1, "Making " + f.path + " from " + m.leaf());
+            out.getParentFile().mkdirs();
+            String how = Unpack.im4p(in, out);
+            String got = digest(out, "SHA-256");
+            if (out.length() != f.size || !got.equals(f.sha256)) {
+                long size = out.length();
+                out.delete();
+                throw new IOException(f.path + ", the payload of " + m.leaf() + " (" + how + "), is " + size + " bytes with SHA-256 "
+                        + got.substring(0, 16) + "..., not the " + f.size + " bytes with SHA-256 " + f.sha256.substring(0, 16)
+                        + "... that this build pins: Apple's " + e.plan.os + " " + e.plan.version + " is not the one it was made for");
+            }
+            e.progress.log(f.path + ": " + f.size + " bytes, the " + how + " payload of " + m.leaf());
+        }
     }
 
     private static void decryptOne(Env e, Member m, long base, long total) throws IOException {
@@ -469,7 +519,7 @@ final class HostedSetupCore {
         String name = plain.getName();
         Unpack.decryptAea(aea, plain, key, e.hole, done -> {
             int pct = (int) Math.min(99, 100 * (base + done) / Math.max(1, total));
-            e.progress.step(DECRYPT, pct, String.format(Locale.ROOT, "Decrypting %s: %s of %s GB", name, gb(base + done), gb(total)));
+            e.progress.step(step(e.plan, "decrypt"), pct, String.format(Locale.ROOT, "Decrypting %s: %s of %s GB", name, gb(base + done), gb(total)));
             Runnable hold = e.hold;
             if (hold != null) {
                 hold.run();
@@ -514,7 +564,7 @@ final class HostedSetupCore {
             if (pct != lastPct || now - lastStepNs > 500_000_000L) {
                 lastPct = pct;
                 lastStepNs = now;
-                e.progress.step(HASHES, pct, String.format(Locale.ROOT, "Hashing the images: %s of %s GB", gb(sum), gb(total)));
+                e.progress.step(step(e.plan, "hashes"), pct, String.format(Locale.ROOT, "Hashing the images: %s of %s GB", gb(sum), gb(total)));
             }
             Runnable hold = e.hold;
             if (hold != null && now - lastHoldNs > 2_000_000_000L) {
@@ -552,7 +602,7 @@ final class HostedSetupCore {
                         abort.set(true);
                     }
                 }
-            }, "hosted27-hash-" + spec.path);
+            }, e.plan.system.id + "-hash-" + spec.path);
             threads.add(t);
             t.start();
         }
@@ -568,7 +618,7 @@ final class HostedSetupCore {
         if (failure.get() != null) {
             throw failure.get();
         }
-        e.progress.step(HASHES, 100, "The images' hash lists are made and match the pins");
+        e.progress.step(step(e.plan, "hashes"), 100, "The images' hash lists are made and match the pins");
     }
 
     private static void hashOne(Env e, HostedSetupPlan.FileSpec spec, LongConsumer progress, BooleanSupplier stop)
@@ -578,12 +628,12 @@ final class HostedSetupCore {
             // the fetch or the decrypt left something else behind: both come again
             String had = img.isFile() ? img.length() + " bytes" : "missing";
             dropImage(e, img, list);
-            throw new Refetch(spec.path + " is " + had + ", Apple's iOS " + e.plan.version + " has " + spec.size + " bytes: it is made again");
+            throw new Refetch(spec.path + " is " + had + ", Apple's " + e.plan.os + " " + e.plan.version + " has " + spec.size + " bytes: it is made again");
         }
         HostedHashList.Result r = HostedHashList.write(img, list, e.plan.chunk, progress, stop);
         if (!r.fileSha256.equals(spec.sha256)) {
             dropImage(e, img, list);
-            throw new Refetch(spec.path + " is not the one Apple's iOS " + e.plan.version + " (" + e.plan.build + ") gives: its SHA-256 is "
+            throw new Refetch(spec.path + " is not the one Apple's " + e.plan.os + " " + e.plan.version + " (" + e.plan.build + ") gives: its SHA-256 is "
                     + r.fileSha256.substring(0, 16) + "..., not " + spec.sha256.substring(0, 16) + "...; it is made again");
         }
         if (list.length() != spec.hashes.size || !r.listSha256.equals(spec.hashes.sha256)) {
@@ -607,8 +657,11 @@ final class HostedSetupCore {
 
     private static final int MAX_PROBLEMS = 12;
 
-    /** Names a later step adds to image/ that this one has no pin for. */
-    private static boolean laterFile(String rel) {
+    /** Names a later step adds to image/ that this one has no pin for (the kernel step's placed files too). */
+    private static boolean laterFile(HostedSetupPlan plan, String rel) {
+        if (plan.kernelKit != null && plan.kernelKit.placeFor(rel) != null) {
+            return true;
+        }
         return rel.equals("manifest.json") || rel.equals("data.seed") || rel.equals("kernel.kc") || rel.equals("kernel.kc.hashes")
                 || rel.startsWith("overlay/");
     }
@@ -628,7 +681,7 @@ final class HostedSetupCore {
         int i = 0;
         for (HostedSetupPlan.FileSpec s : e.plan.files) {
             stopCheck(e);
-            e.progress.step(VERIFY, 100 * i++ / e.plan.files.size(), "Checking " + s.path);
+            e.progress.step(step(e.plan, "verify"), 100 * i++ / e.plan.files.size(), "Checking " + s.path);
             listed.add(s.path);
             File f = new File(image, s.path);
             if (!Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS)) {
@@ -681,16 +734,16 @@ final class HostedSetupCore {
             }
         }
         // what else is in image/: a step that did not finish, or a file nobody listed
-        walk(image, "", listed, problems);
+        walk(e.plan, image, "", listed, problems);
         if (!problems.isEmpty()) {
             throw new IOException("The image set is not whole: " + String.join("; ", problems));
         }
         e.progress.log("verified " + checked + " files");
-        e.progress.step(VERIFY, 100, "The image set matches the pins (" + checked + " files)");
+        e.progress.step(step(e.plan, "verify"), 100, "The image set matches the pins (" + checked + " files)");
         tidy(e);
     }
 
-    private static void walk(File dir, String rel, Set<String> listed, List<String> problems) {
+    private static void walk(HostedSetupPlan plan, File dir, String rel, Set<String> listed, List<String> problems) {
         File[] all = dir.listFiles();
         if (all == null) {
             return;
@@ -700,11 +753,11 @@ final class HostedSetupCore {
             String name = rel + f.getName();
             if (f.isDirectory()) {
                 if (!name.equals("overlay")) {
-                    walk(f, name + "/", listed, problems);
+                    walk(plan, f, name + "/", listed, problems);
                 }
             } else if (name.endsWith(".progress") || name.endsWith(".part")) {
                 problem(problems, name + " is left from a step that did not finish");
-            } else if (!listed.contains(name) && !laterFile(name)) {
+            } else if (!listed.contains(name) && !laterFile(plan, name)) {
                 problem(problems, name + " is not a file of the set");
             }
         }
@@ -714,21 +767,29 @@ final class HostedSetupCore {
 
     static final String KERNEL = "hosted27:kernel", MANIFEST = "hosted27:manifest";
 
+    /** The set of @plan's system has a chunk hash list for its kernel (iOS 27's; not macOS's). */
+    static boolean kernelList(HostedSetupPlan plan) {
+        return plan.manifest == null || plan.manifest.kernelList();
+    }
+
     /**
      * Why the kernel.kc and kernel.kc.hashes in @image cannot be used (the first thing wrong), null when they can: the
      * kernel collection of this build, and a hash list that matches every chunk of it. A stop is an IOException.
      */
     static String kernelProblem(Env e, File image) throws IOException {
         File k = new File(image, HostedKernelImport.KERNEL), l = new File(image, HostedKernelImport.HASHES);
-        String why = HostedKernelImport.problem(k, e.plan.build, e.cancelled);
+        String why = HostedKernelImport.problem(k, e.plan.build, e.cancelled, e.plan.system);
         if (why != null) {
             return why;
+        }
+        if (!kernelList(e.plan)) {
+            return null;
         }
         if (!l.isFile()) {
             return l.getName() + " is missing";
         }
         try {
-            HostedHashList.verify(l, k, done -> e.progress.step(KERNEL, (int) Math.min(99, 100 * done / Math.max(1, k.length())),
+            HostedHashList.verify(l, k, done -> e.progress.step(step(e.plan, "kernel"), (int) Math.min(99, 100 * done / Math.max(1, k.length())),
                     "Checking the kernel"), e.cancelled);
         } catch (IOException ex) {
             if ("stopped".equals(ex.getMessage())) {
@@ -752,19 +813,22 @@ final class HostedSetupCore {
         File imp = HostedKernelImport.importDir(e.root);
         File ik = new File(imp, HostedKernelImport.KERNEL), il = new File(imp, HostedKernelImport.HASHES);
         File k = new File(image, HostedKernelImport.KERNEL), l = new File(image, HostedKernelImport.HASHES);
+        String kernelStep = step(e.plan, "kernel");
         stopCheck(e);
-        e.progress.step(KERNEL, -1, "Checking the kernel");
+        e.progress.step(kernelStep, -1, "Checking the kernel");
         String unusable = null;
-        if (k.exists() || l.exists()) {
+        if (k.exists() || kernelList(e.plan) && l.exists()) {
             unusable = kernelProblem(e, image);
             if (unusable == null) {
                 // the one in the image folder is good (an earlier run, or a set copied in by hand): the import copies are not needed,
-                // nor anything of the kernel job that an earlier run left (the user's kit tar in import/ stays: it is theirs)
+                // nor anything of the kernel job that an earlier run left (the user's kit tar in import/ stays: it is theirs).
+                // The files placed beside it stay too, when they are there (placeFiles).
+                placeFiles(e, image, true, true);
                 ik.delete();
                 il.delete();
                 imp.delete();
                 dropKernelJob(e);
-                e.progress.step(KERNEL, 100, "The kernel is in place");
+                e.progress.step(kernelStep, 100, "The kernel is in place");
                 return;
             }
         }
@@ -779,15 +843,102 @@ final class HostedSetupCore {
         }
         long size = Math.max(1, ik.length());
         HostedKernelImport.Taken t = HostedKernelImport.take(ik, il.isFile() ? il : null, image, e.plan.chunk, e.plan.build,
-                done -> e.progress.step(KERNEL, (int) Math.min(99, 100 * done / size), "Taking in the kernel"), e.cancelled);
+                done -> e.progress.step(kernelStep, (int) Math.min(99, 100 * done / size), "Taking in the kernel"), e.cancelled,
+                e.plan.system, kernelList(e.plan));
         // (before the copies go: a kill in between leaves the record with the kernel it is of)
         recordOwnKernel(e.root, t.sha256);
+        madeKernelFile(e.root).delete();
+        placeFiles(e, image, false, true);
         ik.delete();
         il.delete();
         imp.delete();
         dropKernelJob(e);
         e.progress.log("kernel.kc: " + t.size + " bytes, SHA-256 " + t.sha256 + (t.listChecked ? "; the hash list you brought matches" : ""));
-        e.progress.step(KERNEL, 100, "The kernel is in place");
+        e.progress.step(kernelStep, 100, "The kernel is in place");
+    }
+
+    /**
+     * files/hostedmac/kernel.made: the SHA-256 of the kernel this phone made (beside kernel.own, not in the set). A system whose
+     * other kernels all count as the user's own (macOS) tells its made kernel from a brought one by it; iOS 27's pins say it without
+     * (HostedCurrency), so it keeps none.
+     */
+    static File madeKernelFile(File root) {
+        return new File(root, "kernel.made");
+    }
+
+    static void recordMadeKernel(File root, String sha256) throws IOException {
+        Files.write(madeKernelFile(root).toPath(), (sha256 + "\n").getBytes(StandardCharsets.US_ASCII));
+    }
+
+    /** The SHA-256 of the kernel this phone made, or null when there is no such record. */
+    static String madeKernel(File root) {
+        return readSha(madeKernelFile(root));
+    }
+
+    private static String readSha(File f) {
+        try {
+            if (!f.isFile() || f.length() > 200) {
+                return null;
+            }
+            String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.US_ASCII).trim();
+            return s.matches("[0-9a-f]{64}") ? s : null;
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * The files of the kernel kit that go into the set beside the kernel (HostedSetupPlan.KernelKit.place: macOS's GPU add-on,
+     * xnuhost.conf and owner trust list), into @image. For each: @kernelStays and it is already there: it stays (it belongs to the kernel
+     * that stays, and may be the user's own); else a file of that name in import/ wins (the user brought it, as they bring a kernel);
+     * else the kernel kit's, whose files are pinned (the kit is made and checked only when one is needed). @consume: the copies in import/
+     * go once they are used or not needed (the setup's own run; an update leaves them). No place in the plan: nothing happens.
+     */
+    static void placeFiles(Env e, File image, boolean kernelStays, boolean consume) throws IOException {
+        HostedSetupPlan.KernelKit kk = e.plan.kernelKit;
+        if (kk == null || kk.place.isEmpty()) {
+            return;
+        }
+        File imp = HostedKernelImport.importDir(e.root);
+        List<HostedSetupPlan.Place> fromKit = new ArrayList<>();
+        for (HostedSetupPlan.Place p : kk.place) {
+            stopCheck(e);
+            File to = new File(image, p.to), brought = new File(imp, p.to.substring(p.to.lastIndexOf('/') + 1));
+            if (kernelStays && to.isFile()) {
+                if (consume) {
+                    brought.delete();
+                }
+            } else if (brought.isFile()) {
+                copyFile(brought, to);
+                e.progress.log(p.to + ": taken from the file you brought (" + brought.length() + " bytes)");
+                if (consume) {
+                    brought.delete();
+                }
+            } else {
+                fromKit.add(p);
+            }
+        }
+        if (fromKit.isEmpty()) {
+            return;
+        }
+        HostedKit.run(e, HostedKit.kernel(e, 100));
+        for (HostedSetupPlan.Place p : fromKit) {
+            File from = new File(HostedKit.kernelDir(e.root), p.file), to = new File(image, p.to);
+            copyFile(from, to);
+            e.progress.log(p.to + ": " + to.length() + " bytes, from the kernel kit's " + p.file);
+        }
+    }
+
+    /** @from copied to @to through a .part file, so that a stop leaves the old file or the new one. */
+    private static void copyFile(File from, File to) throws IOException {
+        to.getParentFile().mkdirs();
+        File part = new File(to.getPath() + ".part");
+        try {
+            Files.copy(from.toPath(), part.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            part.delete();
+        }
     }
 
     /** files/hosted27/kernel.own: beside the set, not in it (the set's files are listed) nor in setup/ (a Cancel empties that and keeps the kernel). */
@@ -805,16 +956,7 @@ final class HostedSetupCore {
      * kernel is this one is the user's own and no update replaces it.
      */
     static String ownKernel(File root) {
-        File f = ownKernelFile(root);
-        try {
-            if (!f.isFile() || f.length() > 200) {
-                return null;
-            }
-            String s = new String(Files.readAllBytes(f.toPath()), StandardCharsets.US_ASCII).trim();
-            return s.matches("[0-9a-f]{64}") ? s : null;
-        } catch (IOException ex) {
-            return null;
-        }
+        return readSha(ownKernelFile(root));
     }
 
     /** What the kernel job leaves between runs: the unpacked kit, its tar and the checked result waiting to be taken in. Not the user's tar in import/. */
@@ -843,11 +985,12 @@ final class HostedSetupCore {
     static void kernelFromKit(Env e, File image, boolean finish) throws IOException {
         File made = HostedKernelJob.made(e.root);
         File mk = new File(made, HostedKernelImport.KERNEL), ml = new File(made, HostedKernelImport.HASHES);
-        boolean checked = false;
-        if (mk.isFile() && ml.isFile()) {
-            e.progress.step(KERNEL, HostedKernelJob.pctCheck(0), "Checking the kernel made before");
+        String kernelStep = step(e.plan, "kernel");
+        boolean list = kernelList(e.plan), checked = false;
+        if (mk.isFile() && (ml.isFile() || !list)) {
+            e.progress.step(kernelStep, HostedKernelJob.pctCheck(0), "Checking the kernel made before");
             try {
-                HostedKernelJob.checkPins(e.plan, mk, ml, p -> e.progress.step(KERNEL, HostedKernelJob.pctCheck(p), "Checking the kernel made before"),
+                HostedKernelJob.checkPins(e.plan, mk, ml, p -> e.progress.step(kernelStep, HostedKernelJob.pctCheck(p), "Checking the kernel made before"),
                         e.cancelled);
                 checked = true;
                 e.progress.log("the kernel made by an earlier run is the pinned one: it is taken in without making it again");
@@ -865,9 +1008,9 @@ final class HostedSetupCore {
                 HostedKit.run(e, HostedKit.kernel(e, 25));
                 stopCheck(e);
                 e.kernelJob.make(e, HostedKit.kernelDir(e.root), made);
-                e.progress.step(KERNEL, HostedKernelJob.pctCheck(0), "Checking the kernel against what this build expects");
+                e.progress.step(kernelStep, HostedKernelJob.pctCheck(0), "Checking the kernel against what this build expects");
                 HostedKernelJob.checkPins(e.plan, mk, ml,
-                        p -> e.progress.step(KERNEL, HostedKernelJob.pctCheck(p), "Checking the kernel against what this build expects"), e.cancelled);
+                        p -> e.progress.step(kernelStep, HostedKernelJob.pctCheck(p), "Checking the kernel against what this build expects"), e.cancelled);
             } catch (IOException ex) {
                 deleteTree(made);
                 throw ex;
@@ -880,18 +1023,23 @@ final class HostedSetupCore {
             int pct = HostedKernelJob.pctTake(done, size);
             if (pct > shown[0]) {
                 shown[0] = pct;
-                e.progress.step(KERNEL, pct, "Taking in the kernel");
+                e.progress.step(kernelStep, pct, "Taking in the kernel");
             }
-        }, e.cancelled);
+        }, e.cancelled, e.plan.system, list);
         e.progress.log("kernel.kc: " + t.size + " bytes, SHA-256 " + t.sha256 + "; made on this phone from Apple's kernelcache"
                 + (t.listChecked ? ", its hash list matches" : ""));
+        // the files that go with a kernel are made again with it (an update puts them in place with it: HostedUpdate)
+        placeFiles(e, image, false, finish);
         if (!finish) {
             return;
         }
         // the set's kernel is the phone's own make now, whatever was brought before
         ownKernelFile(e.root).delete();
+        if (!e.plan.system.ios27()) {
+            recordMadeKernel(e.root, t.sha256);
+        }
         dropKernelJob(e);
-        e.progress.step(KERNEL, 100, "The kernel is in place");
+        e.progress.step(kernelStep, 100, "The kernel is in place");
     }
 
     // -- manifest ---------------------------------------------------------------------------------------------
@@ -956,7 +1104,7 @@ final class HostedSetupCore {
                     long now = System.nanoTime();
                     if (now - lastNs > 500_000_000L) {
                         lastNs = now;
-                        e.progress.step(MANIFEST, (int) Math.min(95, 95 * done / total), String.format(Locale.ROOT,
+                        e.progress.step(step(e.plan, "manifest"), (int) Math.min(95, 95 * done / total), String.format(Locale.ROOT,
                                 "Checking the files for the manifest: %s of %s GB", gb(done), gb(total)));
                     }
                     Runnable hold = e.hold;
@@ -983,15 +1131,25 @@ final class HostedSetupCore {
     static void manifest(Env e) throws IOException {
         HostedSetupPlan.ManifestPins pins = e.plan.needManifest();
         File image = image(e.root), seedDir = new File(e.root, "setup/seed");
+        String manifestStep = step(e.plan, "manifest");
         stopCheck(e);
-        e.progress.step(MANIFEST, 0, "Reading the seed job's report");
-        Map<String, Object> seedInfo = readObject(new File(seedDir, "seed.json")), hookInfo = readObject(new File(seedDir, "hook-info.json"));
-        File seed = new File(image, pins.dataSeed), kernel = new File(image, pins.kernel), list = new File(image, pins.kernel + ".hashes");
+        e.progress.step(manifestStep, 0, "Reading the seed job's report");
+        Map<String, Object> seedInfo = readObject(new File(seedDir, "seed.json")),
+                hookInfo = pins.hooked() ? readObject(new File(seedDir, "hook-info.json")) : null;
+        File seed = new File(image, pins.dataSeed), kernel = new File(image, pins.kernelPath());
+        File list = pins.kernelList() ? new File(image, pins.kernel + ".hashes") : null;
         List<File> overlay = new ArrayList<>();
-        listFiles(image, new File(image, "overlay"), overlay);
+        if (pins.hooked()) {
+            listFiles(image, new File(image, "overlay"), overlay);
+        }
+        List<File> placed = placedFiles(e.plan, image, image);
         long total = 0;
-        List<File> all = new ArrayList<>(Arrays.asList(seed, kernel, list));
+        List<File> all = new ArrayList<>(Arrays.asList(seed, kernel));
+        if (list != null) {
+            all.add(list);
+        }
         all.addAll(overlay);
+        all.addAll(placed);
         for (File f : all) {
             if (!f.isFile()) {
                 throw new IOException(image.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/')
@@ -1000,12 +1158,16 @@ final class HostedSetupCore {
             total += f.length();
         }
         Hashed h = new Hashed(e, total);
-        HostedManifest.FileFact seedFact = h.fact(image, seed), kernelFact = h.fact(image, kernel), listFact = h.fact(image, list);
-        List<HostedManifest.FileFact> overlayFacts = new ArrayList<>();
+        HostedManifest.FileFact seedFact = h.fact(image, seed), kernelFact = h.fact(image, kernel), listFact = list == null ? null : h.fact(image, list);
+        List<HostedManifest.FileFact> overlayFacts = new ArrayList<>(), placedFacts = new ArrayList<>();
         for (File f : overlay) {
             overlayFacts.add(h.fact(image, f));
         }
-        byte[] text = HostedManifest.build(e.plan, new HostedManifest.Facts(seedFact, seedInfo, kernelFact, listFact, overlayFacts, hookInfo));
+        for (File f : placed) {
+            placedFacts.add(h.fact(image, f));
+        }
+        byte[] text = HostedManifest.build(e.plan,
+                new HostedManifest.Facts(seedFact, seedInfo, kernelFact, listFact, overlayFacts, hookInfo, null, placedFacts));
         File out = new File(image, HostedImage.MANIFEST), part = new File(image, HostedImage.MANIFEST + ".part");
         try (FileOutputStream o = new FileOutputStream(part)) {
             o.write(text);
@@ -1018,7 +1180,22 @@ final class HostedSetupCore {
             throw new IOException("The image set is not whole: " + c.problem);
         }
         e.progress.log("manifest.json: " + text.length + " bytes, " + c.files + " files, " + HostedImage.gb(c.bytes));
-        e.progress.step(MANIFEST, 100, "The image set is whole (" + c.files + " files)");
+        e.progress.step(manifestStep, 100, "The image set is whole (" + c.files + " files)");
+    }
+
+    /**
+     * The files the plan's kernel step places (KernelKit.place) as they are in the set to come: each from @stage when the stage has it
+     * (an update made it again), else from @image. A file that is in neither is still named (under @image): the caller says it is missing.
+     */
+    private static List<File> placedFiles(HostedSetupPlan plan, File image, File stage) {
+        List<File> out = new ArrayList<>();
+        if (plan.kernelKit != null) {
+            for (HostedSetupPlan.Place p : plan.kernelKit.place) {
+                File s = new File(stage, p.to);
+                out.add(s.isFile() ? s : new File(image, p.to));
+            }
+        }
+        return out;
     }
 
     /**
@@ -1036,15 +1213,25 @@ final class HostedSetupCore {
     static void updateManifest(Env e, File stage, File stageKeep) throws IOException {
         HostedSetupPlan.ManifestPins pins = e.plan.needManifest();
         File image = image(e.root);
+        String manifestStep = step(e.plan, "manifest");
         stopCheck(e);
-        e.progress.step(MANIFEST, 0, "Reading what the set is made of");
-        boolean newSeed = new File(stage, pins.dataSeed).isFile(), newKernel = new File(stage, pins.kernel).isFile();
+        e.progress.step(manifestStep, 0, "Reading what the set is made of");
+        boolean newSeed = new File(stage, pins.dataSeed).isFile(), newKernel = new File(stage, pins.kernelPath()).isFile();
         File seedBase = newSeed ? stage : image, kernelBase = newKernel ? stage : image;
-        File seed = new File(seedBase, pins.dataSeed), kernel = new File(kernelBase, pins.kernel), list = new File(kernelBase, pins.kernel + ".hashes");
+        File seed = new File(seedBase, pins.dataSeed), kernel = new File(kernelBase, pins.kernelPath());
+        File list = pins.kernelList() ? new File(kernelBase, pins.kernel + ".hashes") : null;
         List<File> overlay = new ArrayList<>();
-        listFiles(seedBase, new File(seedBase, "overlay"), overlay);
+        if (pins.hooked()) {
+            listFiles(seedBase, new File(seedBase, "overlay"), overlay);
+        }
+        List<File> placed = placedFiles(e.plan, image, stage);
         long total = 0;
-        for (File f : new File[] {seed, kernel, list}) {
+        List<File> must = new ArrayList<>(Arrays.asList(seed, kernel));
+        if (list != null) {
+            must.add(list);
+        }
+        must.addAll(placed);
+        for (File f : must) {
             if (!f.isFile()) {
                 throw new IOException(f.getName() + " is missing from " + (f.getParentFile().equals(image) ? "the image set" : "what the update made"));
             }
@@ -1054,18 +1241,21 @@ final class HostedSetupCore {
             total += f.length();
         }
         Hashed h = new Hashed(e, total);
-        HostedManifest.FileFact seedFact = h.fact(seedBase, seed), kernelFact = h.fact(kernelBase, kernel), listFact = h.fact(kernelBase, list);
-        List<HostedManifest.FileFact> overlayFacts = new ArrayList<>();
+        HostedManifest.FileFact seedFact = h.fact(seedBase, seed), kernelFact = h.fact(kernelBase, kernel), listFact = list == null ? null : h.fact(kernelBase, list);
+        List<HostedManifest.FileFact> overlayFacts = new ArrayList<>(), placedFacts = new ArrayList<>();
         for (File f : overlay) {
             overlayFacts.add(h.fact(seedBase, f));
+        }
+        for (File f : placed) {
+            placedFacts.add(h.fact(f.getPath().startsWith(stage.getPath() + File.separator) ? stage : image, f));
         }
         Map<String, Object> seedInfo, hookInfo, tweaks = null;
         if (newSeed) {
             seedInfo = readObject(new File(stageKeep, "seed.json"));
-            hookInfo = readObject(new File(stageKeep, "hook-info.json"));
+            hookInfo = pins.hooked() ? readObject(new File(stageKeep, "hook-info.json")) : null;
         } else {
             HostedCurrency.SetFacts old = HostedCurrency.read(image);
-            if (old.problem != null || old.seed == null || old.seedInfo == null || old.tweaks == null) {
+            if (old.problem != null || old.seed == null || old.seedInfo == null || pins.hooked() && old.tweaks == null) {
                 throw new IOException("The set's own manifest does not say what its Data seed is ("
                         + (old.problem != null ? old.problem : "no usable entry for the seed or its hook")
                         + "): the update cannot keep that seed, and nothing was changed");
@@ -1073,12 +1263,13 @@ final class HostedSetupCore {
             if (old.seed.size != seedFact.size || !old.seed.sha256.equals(seedFact.sha256)) {
                 throw new IOException("data.seed is not the file the set's manifest lists (" + seedFact.size + " bytes, SHA-256 "
                         + seedFact.sha256.substring(0, 16) + "...; listed " + old.seed.size + " bytes, " + old.seed.sha256.substring(0, 16)
-                        + "...): nothing was changed. iOS 27 starts an iPhone over when its seed is another one.");
+                        + "...): nothing was changed. " + e.plan.system.name + " starts " + (e.plan.system.ios27() ? "an " : "a ")
+                        + e.plan.system.device + " over when its seed is another one.");
             }
             seedInfo = old.seedInfo;
             tweaks = old.tweaks;
             hookInfo = null;
-            Object info = tweaks.get("info");
+            Object info = tweaks == null ? null : tweaks.get("info");
             if (info instanceof Map) {
                 hookInfo = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> en : ((Map<?, ?>) info).entrySet()) {
@@ -1087,7 +1278,7 @@ final class HostedSetupCore {
             }
         }
         byte[] text = HostedManifest.build(e.plan,
-                new HostedManifest.Facts(seedFact, seedInfo, kernelFact, listFact, overlayFacts, hookInfo, tweaks));
+                new HostedManifest.Facts(seedFact, seedInfo, kernelFact, listFact, overlayFacts, hookInfo, tweaks, placedFacts));
         File out = new File(stage, HostedImage.MANIFEST), part = new File(stage, HostedImage.MANIFEST + ".part");
         try (FileOutputStream o = new FileOutputStream(part)) {
             o.write(text);
@@ -1096,6 +1287,6 @@ final class HostedSetupCore {
         Files.move(part.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
         e.progress.log("the updated manifest.json: " + text.length + " bytes; kernel SHA-256 " + kernelFact.sha256 + (newKernel ? " (made again)" : " (kept)")
                 + ", seed SHA-256 " + seedFact.sha256 + (newSeed ? " (made again)" : " (kept)"));
-        e.progress.step(MANIFEST, 96, "The new manifest is written");
+        e.progress.step(manifestStep, 96, "The new manifest is written");
     }
 }

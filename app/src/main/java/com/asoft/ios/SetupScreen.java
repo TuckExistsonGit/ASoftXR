@@ -267,7 +267,7 @@ final class SetupScreen {
         if (complete) {
             info = "Start it from the home screen: it comes up in about 10 s.";
         } else if (other) {
-            info = ("a26".equals(s.target) ? "iOS 26 or watchOS" : "iOS 27") + " is being set up: one install at a time.";
+            info = HostedSetupWords.installName(s.target) + " is being set up: one install at a time.";
         } else if (running && s.held && s.holdNote != null) {
             info = s.holdNote;      // a hot or flat phone holds the build: say so (HoldRule)
         } else if (running && s.slowNote != null) {

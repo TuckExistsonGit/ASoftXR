@@ -34,12 +34,24 @@ import java.util.regex.Pattern;
  * The pure parts (placeholders, the in.tar's files, the check of what the VM hands back, the pins) are static and tested
  * without Android (HostedKernelJobTest); only run() needs the app. The job hands back, in kwork/: kernel.kc, kernel.kc.hashes,
  * kernel.kc.binds.summary (the audit's counts) and sums.txt (sha256sum of the three). The pins say what those bytes are.
+ *
+ * For a plan whose set has no kernel hash list (macOS, hostedmac-kernel.sh) the job hands back kernel.kc and sums.txt, and the hash list
+ * and the audit line only when the plan's result pins them: the files are the plan's, not the iOS 27 three.
  */
 final class HostedKernelJob {
     private HostedKernelJob() {}
 
     static final String STEP = HostedSetupCore.KERNEL;
     static final String JOB = "hosted27-kernel";
+
+    /** The step id and the job's name of @plan's system ("hostedmac:kernel", "hostedmac-kernel"). */
+    static String step(HostedSetupPlan plan) {
+        return HostedSetupCore.step(plan, "kernel");
+    }
+
+    static String job(HostedSetupPlan plan) {
+        return plan.system.id + "-kernel";
+    }
     /** The folder the job works and answers in (a scratch folder on its own disk: the decoded kernelcache and the collection are too big for RAM). */
     static final String KWORK = "kwork";
     /** Where the kernelcache's IM4P is in the job's in.tar (the script reads this name whatever the IPSW calls the member). */
@@ -95,6 +107,21 @@ final class HostedKernelJob {
     /** What the job writes out for the host to read, as .job/out lists it. */
     static final String[] OUT = {KWORK + "/" + KERNEL, KWORK + "/" + HASHES, KWORK + "/" + SUMMARY, KWORK + "/" + SUMS};
 
+    /** The files the job of @plan hands back, as paths under the job's folder: the kernel, the list and the audit when the plan pins them, sums.txt. */
+    static List<String> out(HostedSetupPlan plan) throws IOException {
+        HostedSetupPlan.KernelKit kk = plan.needKernelKit();
+        List<String> out = new ArrayList<>();
+        out.add(KWORK + "/" + KERNEL);
+        if (kk.hashes != null) {
+            out.add(KWORK + "/" + HASHES);
+        }
+        if (kk.summary != null) {
+            out.add(KWORK + "/" + SUMMARY);
+        }
+        out.add(KWORK + "/" + SUMS);
+        return out;
+    }
+
     /**
      * The files of the job's in.tar, in the order they are written (TarIo.write, ustar: names of at most 100 bytes): the
      * job's control files (no disks of its own: the inputs are in the tar), run.sh (the prelude, then the script with its
@@ -108,7 +135,7 @@ final class HostedKernelJob {
         files.put(".job/run", "run.sh\n");
         files.put(".job/disks", "");
         StringBuilder out = new StringBuilder();
-        for (String o : OUT) {
+        for (String o : out(plan)) {
             out.append(o).append('\n');
         }
         files.put(".job/out", out.toString());
@@ -132,15 +159,21 @@ final class HostedKernelJob {
      * @fallback (Helper.Result.failure). An input that is not what the pins say (exit 3) is said as that.
      */
     static String failureText(int rc, String failLine, String fallback) {
+        return failureText(HostedSystem.IOS27, rc, failLine, fallback);
+    }
+
+    /** As above for @system's job: its lines start with "<id>-fail". */
+    static String failureText(HostedSystem system, int rc, String failLine, String fallback) {
         if (failLine == null || failLine.isEmpty()) {
             return "the helper VM's kernel job failed: " + fallback;
         }
-        String why = failLine.startsWith("hosted27-fail ") ? failLine.substring("hosted27-fail ".length()) : failLine;
+        String head = system.id + "-fail ";
+        String why = failLine.startsWith(head) ? failLine.substring(head.length()) : failLine;
         if (HostedSeedJob.kitDamaged(why)) {
             return HostedSeedJob.KIT_DAMAGED + " (" + why + ")";
         }
         if (rc == EXIT_INPUT) {
-            return "iOS 27's files are not what this build expects (" + why + ")";
+            return system.name + "'s files are not what this build expects (" + why + ")";
         }
         return "the helper VM's kernel job failed (" + why + ")";
     }
@@ -211,7 +244,7 @@ final class HostedKernelJob {
     static void checkPins(HostedSetupPlan plan, File kernel, File hashes, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
         HostedSetupPlan.KernelKit kk = plan.needKernelKit();
         String why = pinProblem(kernel, kk.kernel, progress, cancelled);
-        if (why == null) {
+        if (why == null && kk.hashes != null) {
             why = pinProblem(hashes, kk.hashes, p -> { }, cancelled);
         }
         if (why != null) {
@@ -231,15 +264,22 @@ final class HostedKernelJob {
         if (!kw.isDirectory()) {
             throw wrong("it handed back no " + KWORK + " folder");
         }
-        for (String n : new String[] {KERNEL, HASHES, SUMMARY, SUMS}) {
+        List<String> made = new ArrayList<>();
+        for (String o : out(plan)) {
+            made.add(o.substring(KWORK.length() + 1));
+        }
+        for (String n : made) {
             if (!new File(kw, n).isFile()) {
                 throw wrong(n + " is missing");
             }
         }
         Map<String, String> sums = parseSums(new String(Files.readAllBytes(new File(kw, SUMS).toPath()), StandardCharsets.UTF_8));
         List<String> named = new ArrayList<>(sums.keySet());
-        if (named.size() != 3 || !named.contains(KERNEL) || !named.contains(HASHES) || !named.contains(SUMMARY)) {
-            throw wrong("sums.txt names " + named + ", not the three files the job writes");
+        List<String> hashed = new ArrayList<>(made);
+        hashed.remove(SUMS);
+        if (named.size() != hashed.size() || !named.containsAll(hashed)) {
+            throw wrong("sums.txt names " + named + ", not the " + (hashed.size() == 3 ? "three" : String.valueOf(hashed.size()))
+                    + " files the job writes");
         }
         // the answer as it came out of the VM
         for (Map.Entry<String, String> e : sums.entrySet()) {
@@ -251,12 +291,14 @@ final class HostedKernelJob {
         }
         // and the bytes this build was made for: the sums have just said they are what the VM made, so the file's pin is a size check
         // and a comparison of the sums' own hashes
-        String sumPin = pinProblem(new File(kw, SUMMARY), kk.summary, p -> { }, cancelled);
-        if (sumPin != null) {
-            throw new IOException("the kernel job's audit is not the one this build expects: " + sumPin);
+        if (kk.summary != null) {
+            String sumPin = pinProblem(new File(kw, SUMMARY), kk.summary, p -> { }, cancelled);
+            if (sumPin != null) {
+                throw new IOException("the kernel job's audit is not the one this build expects: " + sumPin);
+            }
         }
         String why = sumProblem(sums.get(KERNEL), new File(kw, KERNEL).length(), kk.kernel);
-        if (why == null) {
+        if (why == null && kk.hashes != null) {
             why = sumProblem(sums.get(HASHES), new File(kw, HASHES).length(), kk.hashes);
         }
         if (why != null) {
@@ -278,7 +320,10 @@ final class HostedKernelJob {
     static void place(File dir, File to) throws IOException {
         File kw = new File(dir, KWORK);
         to.mkdirs();
-        Files.move(new File(kw, HASHES).toPath(), new File(to, HASHES).toPath(), StandardCopyOption.REPLACE_EXISTING);
+        // (a job that made no hash list leaves none to place)
+        if (new File(kw, HASHES).exists()) {
+            Files.move(new File(kw, HASHES).toPath(), new File(to, HASHES).toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
         Files.move(new File(kw, KERNEL).toPath(), new File(to, KERNEL).toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
@@ -317,6 +362,7 @@ final class HostedKernelJob {
     static void run(Context c, HostedSetupCore.Env e, int cpus, File kitDir, File to) throws IOException {
         HostedSetupPlan plan = e.plan;
         plan.needKernelKit();
+        String step = step(plan), job = job(plan), life = plan.system.id;
         File im4p = kernelcache(e.root, plan);
         if (im4p == null) {
             for (String m : new String[] {HostedSetupCore.FETCH_MARK, HostedSetupCore.DECRYPT_MARK, HostedSetupCore.HASHES_MARK,
@@ -332,7 +378,7 @@ final class HostedKernelJob {
         File inTar = new File(jd, "in.tar"), outRaw = new File(jd, "out.raw"), scratch = new File(jd, "scratch.qcow2");
         File unpacked = new File(jd, "out");
         try {
-            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), asset(c, "setup/phone/jobs/" + JOB + ".sh"), plan, kitDir, im4p));
+            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), asset(c, "setup/phone/jobs/" + job + ".sh"), plan, kitDir, im4p));
             try (RandomAccessFile r = new RandomAccessFile(outRaw, "rw")) {
                 r.setLength(OUT_BYTES);
             }
@@ -346,15 +392,15 @@ final class HostedKernelJob {
                 @Override
                 public void progress(int pct, String text) {
                     // the job's own 0-100 is the middle of the kernel step (the kit came before it, the taking-in comes after)
-                    e.progress.step(STEP, pctJob(pct), text);
+                    e.progress.step(step, pctJob(pct), text);
                 }
 
                 @Override
                 public void line(String text) {
                     e.progress.log(text);
-                    if (text.startsWith("hosted27")) {
+                    if (text.startsWith(life)) {
                         AppLog.note(c, "setup-hosted: kernel job: " + text);
-                        if (text.startsWith("hosted27-fail")) {
+                        if (text.startsWith(life + "-fail")) {
                             fail[0] = text;
                         }
                     }
@@ -372,7 +418,7 @@ final class HostedKernelJob {
                 r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, false, again);
             }
             if (r.rc != 0) {
-                throw new IOException(failureText(r.rc, fail[0], r.failure()));
+                throw new IOException(failureText(plan.system, r.rc, fail[0], r.failure()));
             }
             if (r.outBytes <= 0) {
                 throw new IOException("the helper VM's kernel job handed nothing back");
@@ -380,25 +426,25 @@ final class HostedKernelJob {
             AppLog.note(c, "setup-hosted: kernel job rc 0 in " + r.seconds + " s" + (r.nat ? " (native)" : " (TCG)") + ", " + r.outBytes + " bytes out");
             scratch.delete();
             inTar.delete();
-            e.progress.step(STEP, PCT_UNPACK, "Unpacking the kernel");
+            e.progress.step(step, PCT_UNPACK, "Unpacking the kernel");
             TarIo.read(outRaw, r.outBytes, unpacked);
             outRaw.delete();
-            e.progress.step(STEP, pctVerify(0), "Checking the kernel");
-            verifyOut(unpacked, plan, p -> e.progress.step(STEP, pctVerify(p), "Checking the kernel"), e.cancelled);
+            e.progress.step(step, pctVerify(0), "Checking the kernel");
+            verifyOut(unpacked, plan, p -> e.progress.step(step, pctVerify(p), "Checking the kernel"), e.cancelled);
             place(unpacked, to);
         } finally {
             // (on a failure too: the first runs of a new job are read from it)
-            keepConsole(c, e, jd);
+            keepConsole(c, e, jd, job);
             HostedSetupCore.deleteTree(jd);
         }
     }
 
     /** The job's console (what its script printed) stays in setup/phone/logs for later questions, as the seed job's does. */
-    private static void keepConsole(Context c, HostedSetupCore.Env e, File jd) {
+    private static void keepConsole(Context c, HostedSetupCore.Env e, File jd, String job) {
         File logs = new File(e.root, "setup/phone/logs");
         logs.mkdirs();
         File serial = new File(jd, "serial.txt");
-        if (serial.isFile() && !serial.renameTo(new File(logs, JOB + ".txt"))) {
+        if (serial.isFile() && !serial.renameTo(new File(logs, job + ".txt"))) {
             AppLog.note(c, "setup-hosted: could not keep " + serial);
         }
     }

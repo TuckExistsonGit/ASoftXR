@@ -27,6 +27,10 @@ import java.util.function.LongConsumer;
  * header (64-bit ARM, an MH_FILESET collection) and that the build the set is for (24A446) is named inside it; the hash
  * list is made here with the same writer as the images' (HostedHashList) and, when the user brought theirs, has to be
  * byte for byte the same. Plain facts, unit-tested (HostedKernelImportTest).
+ *
+ * A system whose set has no kernel hash list (macOS: the reference set has none, and its manifest lists the kernel with no "hashes")
+ * takes the same file with the same checks and leaves no list in the set: the list is still made, to give the kernel's SHA-256 in one
+ * read, and then dropped.
  */
 final class HostedKernelImport {
     private HostedKernelImport() {}
@@ -49,20 +53,29 @@ final class HostedKernelImport {
      * a plan that has the kernel kit it names the kit's file (the release's name) as the first way, and the PC-built kernel as the other.
      */
     static String neededText(File dir, HostedSetupPlan plan) {
-        if (plan == null || plan.kernelKit == null) {
+        if (plan == null) {
             return neededText(dir);
+        }
+        if (plan.kernelKit == null) {
+            return neededTextOf(dir, plan.system);
         }
         String url = plan.kernelKit.kit.url;
         String name = url.substring(url.lastIndexOf('/') + 1);
-        return NEEDED + " the setup makes iOS 27's kernel on this phone from Apple's kernelcache and a helper file, " + name + " (about "
-                + Math.round(plan.kernelKit.kit.size / 1e6) + " MB, downloaded by the setup once it is published, or copied to " + dir.getPath()
-                + " as it is); or choose a kernel.kc that was built on a PC (OneiOS's kernel/build-hosted.sh, then kernel/prelink/build.sh), or "
-                + "copy kernel.kc (and kernel.kc.hashes) to " + dir.getPath() + ". Then tap Resume.";
+        return NEEDED + " the setup makes " + plan.system.name + "'s kernel on this phone from Apple's kernelcache and a helper file, " + name
+                + " (about " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB, downloaded by the setup once it is published, or copied to "
+                + dir.getPath() + " as it is); or choose a kernel.kc that was built on a PC (OneiOS's kernel/build-hosted.sh, then "
+                + "kernel/prelink/build.sh), or copy kernel.kc" + (plan.manifest != null && !plan.manifest.kernelList() ? "" : " (and kernel.kc.hashes)")
+                + " to " + dir.getPath() + ". Then tap Resume.";
     }
 
     /** What the setup says when no kernel has been brought: how to bring one, in words for the screen. */
     static String neededText(File dir) {
-        return NEEDED + " iOS 27's kernel (kernel.kc) is built on a PC, because it contains Apple's corecrypto, which may not be "
+        return neededTextOf(dir, HostedSystem.IOS27);
+    }
+
+    /** The same for @system's kernel. */
+    static String neededTextOf(File dir, HostedSystem system) {
+        return NEEDED + " " + system.name + "'s kernel (kernel.kc) is built on a PC, because it contains Apple's corecrypto, which may not be "
                 + "shipped. Build it there once (OneiOS's kernel/build-hosted.sh, then kernel/prelink/build.sh) and choose the "
                 + "file here, or copy kernel.kc (and kernel.kc.hashes) to " + dir.getPath() + ", then tap Resume.";
     }
@@ -90,6 +103,11 @@ final class HostedKernelImport {
      * Reads the file once, 4 MiB at a time, for the build string.
      */
     static String problem(File kernel, String build, BooleanSupplier cancelled) throws IOException {
+        return problem(kernel, build, cancelled, HostedSystem.IOS27);
+    }
+
+    /** As above, for @system's build (the words name it). */
+    static String problem(File kernel, String build, BooleanSupplier cancelled, HostedSystem system) throws IOException {
         String n = kernel.getName() + " ";
         if (!kernel.isFile()) {
             return n + "is not a file";
@@ -107,7 +125,7 @@ final class HostedKernelImport {
             return n + h;
         }
         if (!contains(kernel, build.getBytes(StandardCharsets.US_ASCII), cancelled)) {
-            return n + "does not name the build " + build + ": it was made for another iOS 27 build";
+            return n + "does not name the build " + build + ": it was made for another " + system.name + " build";
         }
         return null;
     }
@@ -171,7 +189,16 @@ final class HostedKernelImport {
      */
     static Taken take(File kernel, File hashes, File imageDir, int chunk, String build, LongConsumer progress, BooleanSupplier cancelled)
             throws IOException {
-        String why = problem(kernel, build, cancelled);
+        return take(kernel, hashes, imageDir, chunk, build, progress, cancelled, HostedSystem.IOS27, true);
+    }
+
+    /**
+     * As above for @system's set. @list false: the set has no kernel hash list, so none is put in @imageDir (and a list the user
+     * brought is not compared: it is not part of this system's set).
+     */
+    static Taken take(File kernel, File hashes, File imageDir, int chunk, String build, LongConsumer progress, BooleanSupplier cancelled,
+            HostedSystem system, boolean list) throws IOException {
+        String why = problem(kernel, build, cancelled, system);
         if (why != null) {
             throw new IOException(why);
         }
@@ -182,7 +209,7 @@ final class HostedKernelImport {
             copy(kernel, kPart, progress, cancelled);
             HostedHashList.Result r = HostedHashList.write(kPart, lPart, chunk, progress, cancelled);
             boolean checked = false;
-            if (hashes != null && hashes.isFile()) {
+            if (list && hashes != null && hashes.isFile()) {
                 if (!Arrays.equals(Files.readAllBytes(hashes.toPath()), Files.readAllBytes(lPart.toPath()))) {
                     throw new IOException(hashes.getName() + " is not the hash list of " + kernel.getName()
                             + ": the copy is damaged, or the two files are of different builds. Copy both again.");
@@ -190,7 +217,11 @@ final class HostedKernelImport {
                 checked = true;
             }
             Files.move(kPart.toPath(), k.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            Files.move(lPart.toPath(), l.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (list) {
+                Files.move(lPart.toPath(), l.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                l.delete();
+            }
             return new Taken(r.size, r.fileSha256, r.listSha256, checked);
         } finally {
             kPart.delete();

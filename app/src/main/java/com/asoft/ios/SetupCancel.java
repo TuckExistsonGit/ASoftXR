@@ -14,6 +14,8 @@ final class SetupCancel {
     static final String A26 = "a26";
     /** iOS 27's setup for the mode without root (SetupService.HOSTED27; the same word). */
     static final String HOSTED27 = "hosted27";
+    /** macOS's setup (SetupService.HOSTEDMAC; the same word). */
+    static final String HOSTEDMAC = "hostedmac";
 
     private SetupCancel() {
     }
@@ -28,7 +30,7 @@ final class SetupCancel {
      * the three, else the one the service runs (@last, State.target). An unknown extra never reaches a Cancel, only a question.
      */
     static String askTarget(String extra, String last) {
-        return IOS16.equals(extra) || A26.equals(extra) || HOSTED27.equals(extra) ? extra : last;
+        return IOS16.equals(extra) || A26.equals(extra) || HOSTED27.equals(extra) || HOSTEDMAC.equals(extra) ? extra : last;
     }
 
     /**

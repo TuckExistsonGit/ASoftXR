@@ -35,6 +35,10 @@ import java.util.function.IntUnaryOperator;
  * so a build always finds the tar it pins, however many kits came after it (HostedSetupPlanTest and HostedKernelKitPlanTest
  * hold the real pins to that).
  *
+ * The plan's system (HostedSetupPlan.system) gives the words and the step ids: "iOS 27 helper files" or "macOS helper files", under
+ * "hosted27:kit" or "hostedmac:kit". A macOS plan's helper kit is the OneiOS image tool and the seed script, small enough to be an
+ * asset of every build.
+ *
  * The kernel job's kit (HostedSetupPlan.KernelKit, setup/kernelkit/) is the same thing with other pins, words and folders:
  * the code here is written for a Spec, which says which kit, where it goes, what it is called to the user and what source it
  * has. run(Env) is the helper kit's; run(Env, Spec) takes any. The kernel kit holds the hosted kernel (xnu.macho), which is
@@ -55,9 +59,27 @@ final class HostedKit {
      * What a 404 from the release says. The kit is published by the app's owner and a build may be made before that: the
      * message is its own answer (OwnAnswer), a stop with no record to share.
      */
-    static final String NOT_PUBLISHED = "The iOS 27 helper files are not published yet";
+    static final String NOT_PUBLISHED = notPublished(HostedSystem.IOS27);
     /** The same for the kernel kit (its stop is an own answer too). */
-    static final String KERNEL_NOT_PUBLISHED = "The iOS 27 kernel files are not published yet";
+    static final String KERNEL_NOT_PUBLISHED = kernelNotPublished(HostedSystem.IOS27);
+
+    static String notPublished(HostedSystem s) {
+        return "The " + s.name + " helper files are not published yet";
+    }
+
+    static String kernelNotPublished(HostedSystem s) {
+        return "The " + s.name + " kernel files are not published yet";
+    }
+
+    /** Whether @message is a 404 of one of the systems' kits (OwnAnswer: no record is kept for it). */
+    static boolean isNotPublished(String message) {
+        for (HostedSystem s : HostedSystem.ALL) {
+            if (message.contains(notPublished(s)) || message.contains(kernelNotPublished(s))) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     static File tar(File root) {
         return new File(root, "setup/kit.tar");
@@ -80,7 +102,7 @@ final class HostedKit {
     static final class Spec {
         /** The progress step id the lines are reported under. */
         final String step;
-        /** What the screens call the files: "iOS 27 helper files". */
+        /** What the screens call the files: "iOS 27 helper files", "macOS helper files". */
         final String noun;
         /** What the text of a 404 starts with, and what it says after it. */
         final String notPublished, notPublishedTail;
@@ -95,9 +117,17 @@ final class HostedKit {
         final HostedSetupCore.KitStream stream;
         /** Maps this class's 0-100 of progress into the caller's own (the kernel step shows the kit as its first part). */
         final IntUnaryOperator pct;
+        /** The system the kit is for (the words of a failed download say it, the User-Agent too). */
+        final HostedSystem system;
 
         Spec(String step, String noun, String notPublished, String notPublishedTail, HostedSetupPlan.Kit kit, File tar, File dir,
                 File tmp, String url, HostedSetupCore.KitStream stream, IntUnaryOperator pct) {
+            this(step, noun, notPublished, notPublishedTail, kit, tar, dir, tmp, url, stream, pct, HostedSystem.IOS27);
+        }
+
+        Spec(String step, String noun, String notPublished, String notPublishedTail, HostedSetupPlan.Kit kit, File tar, File dir,
+                File tmp, String url, HostedSetupCore.KitStream stream, IntUnaryOperator pct, HostedSystem system) {
+            this.system = system;
             this.step = step;
             this.noun = noun;
             this.notPublished = notPublished;
@@ -114,9 +144,10 @@ final class HostedKit {
 
     /** The helper kit of @e: setup/kit, the plan's "kit", the url or stream the shell gave. */
     static Spec helper(HostedSetupCore.Env e) throws IOException {
-        return new Spec(STEP, "iOS 27 helper files", NOT_PUBLISHED,
+        HostedSystem s = e.plan.system;
+        return new Spec(HostedSetupCore.step(e.plan, "kit"), s.name + " helper files", notPublished(s),
                 " This build knows where they will be, but nobody has uploaded them yet.", e.plan.needKit(), tar(e.root), dir(e.root),
-                new File(e.root, "setup/kit.tmp"), e.kitUrl, e.kitStream, p -> p);
+                new File(e.root, "setup/kit.tmp"), e.kitUrl, e.kitStream, p -> p, s);
     }
 
     /**
@@ -124,15 +155,90 @@ final class HostedKit {
      * percent goes to 0-@top of the kernel step, so that the job after it has the rest.
      */
     static Spec kernel(HostedSetupCore.Env e, int top) throws IOException {
-        return new Spec(HostedSetupCore.KERNEL, "iOS 27 kernel files", KERNEL_NOT_PUBLISHED,
+        HostedSystem s = e.plan.system;
+        return new Spec(HostedSetupCore.step(e.plan, "kernel"), s.name + " kernel files", kernelNotPublished(s),
                 " This build knows where they will be, but nobody has uploaded them yet. Until then, choose a kernel.kc that was built "
                         + "on a PC, or copy the file under that name to the import folder and tap Resume.",
                 e.plan.needKernelKit().kit, kernelTar(e.root), kernelDir(e.root), new File(e.root, "setup/kernelkit.tmp"), e.kernelKitUrl,
-                e.kernelKitStream, p -> p * top / 100);
+                e.kernelKitStream, p -> p * top / 100, s);
     }
 
     private static String mb(long bytes) {
         return String.format(Locale.ROOT, "%.1f", bytes / 1e6);
+    }
+
+    // -- before the big download ----------------------------------------------------------------------------
+
+    /**
+     * Whether @s's kit can be had without a download that fails: it is unpacked and whole, its tar is whole, a file under the release's name
+     * is in import/ (Spec.url), the build carries it (Spec.stream), or the release's address answers (a HEAD). Only a 404 or 410 says no
+     * (the kit is not published): any other answer, or none, leaves the fetch to say what is wrong in its own words.
+     */
+    private static String missing(HostedSetupCore.Env e, Spec s) throws IOException {
+        if (problem(s.dir, s.kit, e.cancelled) == null || tarWhole(s.tar, s.kit) || s.stream != null) {
+            return null;
+        }
+        boolean httpUrl = s.url != null && (s.url.startsWith("https://") || s.url.startsWith("http://"));
+        if (s.url != null && !httpUrl && new File(s.url).isFile()) {
+            return null;
+        }
+        String url = s.kit.url;
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            return new File(url).isFile() ? null : s.notPublished + " (" + new File(url).getName() + " is not there)." + s.notPublishedTail;
+        }
+        try {
+            for (int hop = 0; hop < 6; hop++) {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                c.setRequestMethod("HEAD");
+                c.setConnectTimeout(10_000);
+                c.setReadTimeout(10_000);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("User-Agent", "ASoftware-" + s.system.shortName + "-setup");
+                int code = c.getResponseCode();
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (code / 100 == 3 && loc != null) {
+                    url = hop(url, loc, s.noun);
+                    continue;
+                }
+                if (code == 404 || code == 410) {
+                    return s.notPublished + " (the server answers " + code + " for " + url.substring(url.lastIndexOf('/') + 1) + ")." + s.notPublishedTail;
+                }
+                return null;
+            }
+        } catch (IOException ex) {
+            // (no network, a refusing server: the real download says it)
+        }
+        return null;
+    }
+
+    /**
+     * Asks for the kits a setup will need before it fetches anything big (macOS's 13.7 GB): the helper kit, and the kernel kit unless the
+     * kernel and every file placed beside it are already in the set or in import/. A kit that is not published stops the setup here, at once,
+     * with the same words the kit step would use after the download (an own answer: HostedKit.isNotPublished).
+     */
+    static void preflight(HostedSetupCore.Env e) throws IOException {
+        String why = missing(e, helper(e));
+        if (why == null && e.plan.kernelKit != null && kernelKitNeeded(e)) {
+            why = missing(e, kernel(e, 100));
+        }
+        if (why != null) {
+            throw new IOException(why);
+        }
+    }
+
+    /** The kernel kit is needed: no good kernel is in the set or in import/, or a file that goes beside it is neither. */
+    private static boolean kernelKitNeeded(HostedSetupCore.Env e) {
+        File image = HostedSetupCore.image(e.root), imp = HostedKernelImport.importDir(e.root);
+        if (!new File(image, HostedKernelImport.KERNEL).isFile() && !new File(imp, HostedKernelImport.KERNEL).isFile()) {
+            return true;
+        }
+        for (HostedSetupPlan.Place p : e.plan.kernelKit.place) {
+            if (!new File(image, p.to).isFile() && !new File(imp, p.to.substring(p.to.lastIndexOf('/') + 1)).isFile()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // -- the check ------------------------------------------------------------------------------------------
@@ -400,7 +506,7 @@ final class HostedKit {
             c.setConnectTimeout(20_000);
             c.setReadTimeout(30_000);
             c.setInstanceFollowRedirects(false);
-            c.setRequestProperty("User-Agent", "ASoftware-iOS-setup");
+            c.setRequestProperty("User-Agent", "ASoftware-" + s.system.shortName + "-setup");
             int code = c.getResponseCode();
             if (code / 100 == 3) {
                 String loc = c.getHeaderField("Location");

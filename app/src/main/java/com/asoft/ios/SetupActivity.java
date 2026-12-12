@@ -1,6 +1,7 @@
 package com.asoft.ios;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
@@ -30,6 +31,8 @@ public class SetupActivity extends Activity {
     private static final int PICK = 1;
     /** The hosted setup's kernel file and its hash list (SetupHostedScreen.takePicked). */
     static final int PICK_KERNEL = 2, PICK_KERNEL_HASHES = 3;
+    /** The same two for macOS's section (SetupHostedScreen.pickKernel says which it asks). */
+    static final int PICK_KERNEL_MAC = 4, PICK_KERNEL_HASHES_MAC = 5;
     private LinearLayout box;
     private TextView status;
     private ProgressBar bar;
@@ -38,6 +41,8 @@ public class SetupActivity extends Activity {
     private Setup26Screen from26;
     /** iOS 27's section (a build that carries its engine, HostedDevice.panelShown), null elsewhere. */
     private SetupHostedScreen hosted;
+    /** macOS's section, under iOS 27's (same rule). */
+    private SetupHostedScreen hostedMac;
     private View section26;
     /** "iOS 26 is set up" with its one action, home: shown when a setup (or an import) has finished. */
     private LinearLayout doneBanner;
@@ -92,8 +97,8 @@ public class SetupActivity extends Activity {
         }
         // the home screen's "Set up iOS 26 or watchOS" (and iOS 27's panel): open at that part, not at iOS 16's. The parts
         // above it change size after the first layout, so it follows that part's place for 3 s, until the first touch
-        boolean toHosted = getIntent().getBooleanExtra(EXTRA_HOSTED, false);
-        if (state == null && (getIntent().getBooleanExtra(EXTRA_IOS26, false) || toHosted)) {
+        boolean toHosted = getIntent().getBooleanExtra(EXTRA_HOSTED, false), toMac = getIntent().getBooleanExtra(EXTRA_HOSTEDMAC, false);
+        if (state == null && (getIntent().getBooleanExtra(EXTRA_IOS26, false) || toHosted || toMac)) {
             long until = android.os.SystemClock.uptimeMillis() + 3000;
             boolean[] touched = {false};
             scroll.setOnTouchListener((v, e) -> {
@@ -109,7 +114,7 @@ public class SetupActivity extends Activity {
                     }
                     // (the section sits inside Setup26Screen's column: its place in the page is the sum up to the page)
                     int y = 0;
-                    View target = toHosted && hosted != null ? hosted.section() : section26;
+                    View target = toMac && hostedMac != null ? hostedMac.section() : toHosted && hosted != null ? hosted.section() : section26;
                     for (View v = target; v != null && v != box && v.getParent() instanceof View; v = (View) v.getParent()) {
                         y += v.getTop();
                     }
@@ -123,6 +128,13 @@ public class SetupActivity extends Activity {
     static final String EXTRA_IOS26 = "ios26";
     /** Intent extra: open at iOS 27 (the hosted mode's section, where it is shown). */
     static final String EXTRA_HOSTED = "hosted27";
+    /** Intent extra: open at macOS (its section, where it is shown). */
+    static final String EXTRA_HOSTEDMAC = "hostedmac";
+
+    /** The intent that opens this page at @system's section (EXTRA_HOSTED for iOS 27, as it was). */
+    static Intent openAt(Context c, HostedSystem system) {
+        return new Intent(c, SetupActivity.class).putExtra(system.ios27() ? EXTRA_HOSTED : EXTRA_HOSTEDMAC, true);
+    }
     /** Intent action of the setup notification's Cancel: this page asks the question first, as its own Cancel does. */
     static final String ACTION_ASK_CANCEL = "com.asoft.ios.ASK_CANCEL";
     /** Intent extra with it: which setup the notification belongs to (SetupCancel.IOS16 or A26). */
@@ -158,6 +170,8 @@ public class SetupActivity extends Activity {
                 from26.askCancel();
             } else if (SetupCancel.HOSTED27.equals(target) && hosted != null) {
                 hosted.askCancel();
+            } else if (SetupCancel.HOSTEDMAC.equals(target) && hostedMac != null) {
+                hostedMac.askCancel();
             } else if (SetupCancel.IOS16.equals(target) && fromApple != null) {
                 fromApple.askCancel();
             }
@@ -273,8 +287,8 @@ public class SetupActivity extends Activity {
     /** "step 3 of 12, 42%" of the setup that runs now, as the page's sections say it; null when there is none. */
     private String progressNow() {
         SetupService.State s = SetupService.state;
-        if (SetupService.HOSTED27.equals(s.target)) {
-            return SetupState.runningHosted(this);
+        if (SetupService.hostedTarget(s.target) != null) {
+            return SetupState.runningHosted(this, SetupService.hostedTarget(s.target));
         }
         if (!"a26".equals(s.target)) {
             return SetupState.running(this, Guest.IOS16);
@@ -399,12 +413,14 @@ public class SetupActivity extends Activity {
         String text = importDone;
         String tail = " Start it from the home screen.";
         if (text == null && s.finished && !s.running && s.error == null) {
+            HostedSystem done = SetupService.hostedTarget(s.target);
             if (SetupService.hostedUpdate()) {
                 // an update of the finished set (the home panel ran it)
-                text = HostedUpdate.doneText(new RootedPrefs(this).grantedBefore());
-            } else if (SetupService.HOSTED27.equals(s.target)) {
+                text = HostedUpdate.doneText(done, new RootedPrefs(this).grantedBefore());
+            } else if (done != null) {
                 // (iOS 27 starts only from a whole set: the four setup steps alone leave out the Data seed and the kernel)
-                text = HostedSetupText.banner(hosted != null && hosted.setOk());
+                SetupHostedScreen screen = done.ios27() ? hosted : hostedMac;
+                text = HostedSetupText.banner(done, screen != null && screen.setOk());
                 tail = "";
             } else {
                 text = "a26".equals(s.target) ? setUpNames() : "iOS 16 is set up.";
@@ -514,9 +530,15 @@ public class SetupActivity extends Activity {
         Ui.line(this, box, 22, 22);
         if (HostedDevice.panelShown(this)) {
             if (hosted == null) {
-                hosted = new SetupHostedScreen(this);
+                hosted = new SetupHostedScreen(this, HostedSystem.IOS27);
             }
             box.addView(hosted.view());
+            Ui.line(this, box, 22, 22);
+            // macOS under it, the same section for the second system
+            if (hostedMac == null) {
+                hostedMac = new SetupHostedScreen(this, HostedSystem.MACOS);
+            }
+            box.addView(hostedMac.view());
             Ui.line(this, box, 22, 22);
         }
         pcSection();
@@ -565,9 +587,10 @@ public class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == PICK_KERNEL || req == PICK_KERNEL_HASHES) {
-            if (hosted != null && res == RESULT_OK && data != null && data.getData() != null) {
-                hosted.takePicked(data.getData(), req == PICK_KERNEL_HASHES);
+        if (req == PICK_KERNEL || req == PICK_KERNEL_HASHES || req == PICK_KERNEL_MAC || req == PICK_KERNEL_HASHES_MAC) {
+            SetupHostedScreen to = req == PICK_KERNEL || req == PICK_KERNEL_HASHES ? hosted : hostedMac;
+            if (to != null && res == RESULT_OK && data != null && data.getData() != null) {
+                to.takePicked(data.getData(), req == PICK_KERNEL_HASHES || req == PICK_KERNEL_HASHES_MAC);
             }
             return;
         }

@@ -37,12 +37,29 @@ import java.util.regex.Pattern;
  * Android (HostedSeedJobTest); only run() needs the app. What the job hands back, in seedwork/: data.seed, seed.json (the
  * seed's report: format, root, entries, added, changed), hook-info.json (the hook's own, which becomes tweaks.info of the
  * manifest), sums.txt (sha256sum of data.seed and every overlay file) and overlay/ (a folder).
+ *
+ * macOS's seed job (hostedmac-seed.sh, from a plan whose system is macOS) is the same job with the Mac's own parts: it copies
+ * /private/var out of the Templates/Data of os.img, makes the account of the setup skip (the plan's user and password) and packs
+ * it. It hands back data.seed, seed.json and sums.txt, no hook-info.json and no overlay; seed.json must say what the plan's
+ * counts the plan pins for the account (seed.counts: with or without the automatic login). The account is the user's
+ * (HostedMacAccount): account.json goes into in.tar beside run.sh and nothing of it is a placeholder, a log line or an exception text.
+ * Its lines start with "hostedmac-fail". A Mac's Data store is never replaced by a seed that is not the one the store was started
+ * from (resultRefusal), and account.seed is written after the seed is placed.
  */
 final class HostedSeedJob {
     private HostedSeedJob() {}
 
     static final String STEP = "hosted27:seed";
     static final String JOB = "hosted27-seed";
+
+    /** The step id and the job's name of @plan's system ("hostedmac:seed", "hostedmac-seed"). */
+    static String step(HostedSetupPlan plan) {
+        return HostedSetupCore.step(plan, "seed");
+    }
+
+    static String job(HostedSetupPlan plan) {
+        return plan.system.id + "-seed";
+    }
     /** The folder the job works and answers in (a scratch folder on its own disk: the copy and the seed are too big for RAM). */
     static final String SEEDWORK = "seedwork";
     /** The script's exit codes that no second run can change: its input is not what the pins say (3) or the job is not set up right (2). */
@@ -71,7 +88,7 @@ final class HostedSeedJob {
      */
     static String recipe(String script, HostedSetupPlan plan) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
-        String text = "asoft hosted27 seed recipe 1\n" + fill(script, vars(plan)) + "\n-- kit\n" + kitSums(kit) + "-- os\n"
+        String text = "asoft " + plan.system.id + " seed recipe 1\n" + fill(script, vars(plan)) + "\n-- kit\n" + kitSums(kit) + "-- os\n"
                 + plan.file("os.img").sha256 + "\n";
         try {
             return HostedHashList.hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
@@ -102,6 +119,12 @@ final class HostedSeedJob {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("BUILD", plan.build);
         v.put("EPOCH", String.valueOf(seed.epoch));
+        if (!plan.system.ios27()) {
+            // (no UI scale, no SpringBoard keys, no hook's commit; the account is a file of the job's, never a placeholder)
+            v.put("ENTRIES", String.valueOf(seed.entries));
+            v.put("PLAIN_SHA256", seed.plainSha256);
+            return v;
+        }
         v.put("SCALE", String.valueOf(seed.scale));
         v.put("ROOTTWEAK_ARGS", seed.roottweakArgs);
         v.put("ENTRIES", String.valueOf(seed.entries));
@@ -129,6 +152,12 @@ final class HostedSeedJob {
     /** What the job writes out for the host to read, as .job/out lists it. */
     static final String[] OUT = {SEEDWORK + "/data.seed", SEEDWORK + "/seed.json", SEEDWORK + "/hook-info.json", SEEDWORK + "/sums.txt",
             SEEDWORK + "/overlay"};
+    /** The same for a system whose seed has no hook and no overlay (macOS). */
+    static final String[] OUT_PLAIN = {SEEDWORK + "/data.seed", SEEDWORK + "/seed.json", SEEDWORK + "/sums.txt"};
+
+    static String[] out(HostedSetupPlan plan) {
+        return plan.system.ios27() ? OUT : OUT_PLAIN;
+    }
 
     /**
      * The files of the job's in.tar, in the order they are written (TarIo.write, ustar: names of at most 100 bytes): the
@@ -136,18 +165,27 @@ final class HostedSeedJob {
      * files under kit/. None of the iOS 26 setup's steps or scripts: the job needs none of them.
      */
     static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir) throws IOException {
+        return inFiles(prelude, script, plan, kitDir, null);
+    }
+
+    /** As above with the Mac's account (account.json beside run.sh); null for iOS 27. */
+    static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir, HostedMacAccount account)
+            throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
         Map<String, String> v = vars(plan);
         Map<String, Object> files = new LinkedHashMap<>();
         files.put(".job/run", "run.sh\n");
         files.put(".job/disks", "d0 os.img\n");
         StringBuilder out = new StringBuilder();
-        for (String o : OUT) {
+        for (String o : out(plan)) {
             out.append(o).append('\n');
         }
         files.put(".job/out", out.toString());
         files.put(".job/scratch", SEEDWORK + "\n");
         files.put("run.sh", "export ASOFT_S=scripts\n" + prelude + "\n" + fill(script, v));
+        if (account != null) {
+            files.put("account.json", account.toJson());
+        }
         files.put("kit.sums", kitSums(kit));
         for (HostedSetupPlan.KitFile f : kit.files) {
             files.put("kit/" + f.path, new File(kitDir, f.path));
@@ -165,15 +203,21 @@ final class HostedSeedJob {
      * else @fallback (Helper.Result.failure). An input that is not what the pins say (exit 3) is said as that.
      */
     static String failureText(int rc, String failLine, String fallback) {
+        return failureText(HostedSystem.IOS27, rc, failLine, fallback);
+    }
+
+    /** As above for @system's job: its lines start with "<id>-fail" and its files are named after it. */
+    static String failureText(HostedSystem system, int rc, String failLine, String fallback) {
         if (failLine == null || failLine.isEmpty()) {
             return "the helper VM's seed job failed: " + fallback;
         }
-        String why = failLine.startsWith("hosted27-fail ") ? failLine.substring("hosted27-fail ".length()) : failLine;
+        String head = system.id + "-fail ";
+        String why = failLine.startsWith(head) ? failLine.substring(head.length()) : failLine;
         if (kitDamaged(why)) {
             return KIT_DAMAGED + " (" + why + ")";
         }
         if (rc == EXIT_INPUT) {
-            return "iOS 27's files are not what this build expects (" + why + ")";
+            return system.name + "'s files are not what this build expects (" + why + ")";
         }
         return "the helper VM's seed job failed (" + why + ")";
     }
@@ -249,13 +293,21 @@ final class HostedSeedJob {
      * IOException that names the first thing wrong; returns what was checked (for compareWithReference).
      */
     static Answer verifyOut(File dir, HostedSetupPlan plan, IntConsumer progress, BooleanSupplier cancelled) throws IOException {
+        return verifyOut(dir, plan, progress, cancelled, null);
+    }
+
+    /** As above; @account is the Mac's (its login decides the counts seed.json must say), null for iOS 27 (macOS then counts with the login). */
+    static Answer verifyOut(File dir, HostedSetupPlan plan, IntConsumer progress, BooleanSupplier cancelled, HostedMacAccount account)
+            throws IOException {
         HostedSetupPlan.Seed seed = plan.needSeed();
         File sw = new File(dir, SEEDWORK);
         if (!sw.isDirectory()) {
             throw wrong("it handed back no " + SEEDWORK + " folder");
         }
+        boolean ios = plan.system.ios27();
         File data = new File(sw, "data.seed");
-        for (String n : new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}) {
+        for (String n : ios ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}
+                : new String[] {"data.seed", "seed.json", "sums.txt"}) {
             if (!new File(sw, n).isFile()) {
                 throw wrong(n + " is missing");
             }
@@ -277,13 +329,22 @@ final class HostedSeedJob {
                 throw wrong("seed.json has no whole number \"" + keys[i] + "\"");
             }
         }
-        // what the copy had (ENTRIES) is in the seed unless the hook took some away, and the hook added some
-        if (n[0] < seed.entries - 100 || n[1] <= 0 || n[0] < n[1]) {
+        long[] pinned = ios ? null : seed.counts(account == null || account.autoLogin());
+        if (pinned != null) {
+            // the Mac's seed is pinned by counts (the account is the user's, so its bytes are not): the plain copy plus what the skip adds
+            if (n[0] != pinned[0] || n[1] != pinned[1] || n[2] != pinned[2]) {
+                throw wrong("seed.json says " + (long) n[0] + " entries, " + (long) n[1] + " added, " + (long) n[2] + " changed; the pins say "
+                        + pinned[0] + ", " + pinned[1] + ", " + pinned[2]);
+            }
+        } else if (n[0] < seed.entries - 100 || n[1] <= 0 || n[0] < n[1]) {
+            // what the copy had (ENTRIES) is in the seed unless the hook took some away, and the hook added some
             throw wrong("seed.json says " + (long) n[0] + " entries, " + (long) n[1] + " added; the copy of /private/var has " + seed.entries);
         }
-        Map<String, Object> hook = report(new File(sw, "hook-info.json"));
-        if (!plan.build.equals(hook.get("build"))) {
-            throw wrong("hook-info.json is for build " + hook.get("build") + ", not " + plan.build);
+        if (ios) {
+            Map<String, Object> hook = report(new File(sw, "hook-info.json"));
+            if (!plan.build.equals(hook.get("build"))) {
+                throw wrong("hook-info.json is for build " + hook.get("build") + ", not " + plan.build);
+            }
         }
 
         // sums.txt against what was unpacked
@@ -311,10 +372,13 @@ final class HostedSeedJob {
         if (!named.isEmpty()) {
             throw wrong("sums.txt names " + named.iterator().next() + ", which did not come back");
         }
-        for (String need : new String[] {"overlay/userland/owner-trust.json", "overlay/userland/xnuhost.conf"}) {
+        for (String need : ios ? new String[] {"overlay/userland/owner-trust.json", "overlay/userland/xnuhost.conf"} : new String[0]) {
             if (!overlay.contains(need)) {
                 throw wrong("the hook left no " + need + " (xnuhost reads it)");
             }
+        }
+        if (!ios && !overlay.isEmpty()) {
+            throw wrong("it handed back " + overlay.get(0) + ", and " + plan.system.name + "'s seed has no overlay");
         }
         for (Map.Entry<String, String> e : sums.entrySet()) {
             File f = new File(sw, e.getKey());
@@ -352,9 +416,21 @@ final class HostedSeedJob {
      * that nobody explained yet is for the log, never a reason to stop the setup.
      */
     static String compareWithReference(HostedSetupPlan plan, String seedSha256, long seedBytes, List<HostedManifest.FileFact> overlay) {
+        return compareWithReference(plan, seedSha256, seedBytes, overlay, true);
+    }
+
+    /**
+     * As above; @referenceUsed false (macOS, an account the user wrote): the seed is not the reference's by design, so it is said and not
+     * compared. iOS 27 passes true.
+     */
+    static String compareWithReference(HostedSetupPlan plan, String seedSha256, long seedBytes, List<HostedManifest.FileFact> overlay,
+            boolean referenceUsed) {
+        if (!referenceUsed) {
+            return "made for the account chosen at Set up: not compared with the PC build's reference";
+        }
         HostedSetupPlan.Seed seed = plan.seed;
         String args = seed == null ? "" : seed.roottweakArgs;
-        String label = args.isEmpty() ? "awake on" : args;
+        String label = !plan.system.ios27() ? plan.system.name : args.isEmpty() ? "awake on" : args;
         HostedSetupPlan.Expect x = seed == null ? null : seed.expectFor(args);
         if (x == null) {
             return "no reference for these arguments (" + label + ")";
@@ -411,22 +487,49 @@ final class HostedSeedJob {
         File sw = new File(dir, SEEDWORK);
         keep.mkdirs();
         new File(keep, RECIPE).delete();
+        // (a seed with no hook, macOS's, has no hook-info.json and no overlay: what the kernel step placed in overlay/ stays)
         for (String n : new String[] {"seed.json", "hook-info.json"}) {
-            Files.move(new File(sw, n).toPath(), new File(keep, n).toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (n.equals("seed.json") || new File(sw, n).exists()) {
+                Files.move(new File(sw, n).toPath(), new File(keep, n).toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
         if (recipe != null) {
             Files.write(new File(keep, RECIPE).toPath(), (recipe + "\n").getBytes(StandardCharsets.US_ASCII));
         }
         image.mkdirs();
-        File overlay = new File(image, "overlay");
-        HostedSetupCore.deleteTree(overlay);
-        Files.move(new File(sw, "overlay").toPath(), overlay.toPath());
+        if (new File(sw, "overlay").exists()) {
+            File overlay = new File(image, "overlay");
+            HostedSetupCore.deleteTree(overlay);
+            Files.move(new File(sw, "overlay").toPath(), overlay.toPath());
+        }
         Files.move(new File(sw, "data.seed").toPath(), new File(image, "data.seed").toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
     /** The same with no recipe to keep. */
     static void place(File dir, File image, File keep) throws IOException {
         place(dir, image, keep, null);
+    }
+
+    // -- a Data store and the seed ----------------------------------------------------------------------------
+
+    /**
+     * Why a seed that was made must not be put in place, null when it may: the Mac's rule on the result. A Data store in run/data
+     * (HostedData.exists) was started from one seed, which the store's record (data.img.seed, HostedStoreSeed) names; any other seed
+     * makes the guest start the Mac over (the store's first 64 MiB are zeroed). So with a store there the result's SHA-256 has to be
+     * the record, and a store with no record takes none. Nothing here erases or replaces anything. iOS 27's own rule is
+     * HostedStoreSeed's, asked at the start: null here.
+     */
+    static String resultRefusal(File root, HostedSetupPlan plan, String resultSha256) {
+        if (plan.system.ios27() || !HostedData.exists(HostedRun.data(root))) {
+            return null;
+        }
+        String recorded = HostedStoreSeed.recorded(HostedRun.data(root));
+        if (recorded != null && recorded.equalsIgnoreCase(resultSha256)) {
+            return null;
+        }
+        return "The " + plan.system.device + " has data on this phone, and the seed just made is not the one it was started from: "
+                + plan.system.name + " would start it over and erase that data. The seed was not put in place and nothing was changed. "
+                + "To set it up again, erase the " + plan.system.device + " first (its menu on the home screen), then tap Set up.";
     }
 
     // -- the job --------------------------------------------------------------------------------------------
@@ -465,6 +568,19 @@ final class HostedSeedJob {
         HostedSetupPlan plan = e.plan;
         plan.needSeed();
         HostedSetupPlan.Kit kit = plan.needKit();
+        String step = step(plan), job = job(plan), life = plan.system.id;
+        // macOS: the account the seed is made for (the form wrote account.json, or the store's own account is used again)
+        HostedMacAccount account = null;
+        if (!plan.system.ios27()) {
+            HostedMacAccount.Decision d = HostedMacAccount.decide(e.root, plan);
+            if (d.kind == HostedMacAccount.Kind.REFUSED) {
+                throw new IOException(d.reason);
+            }
+            if (d.account == null) {
+                throw new IOException("Set up has not been given the " + plan.system.device + "'s account yet: tap Set up and fill it in.");
+            }
+            account = d.account;
+        }
         File image = HostedSetupCore.image(e.root);
         File os = new File(image, "os.img");
         HostedSetupPlan.FileSpec osPin = plan.file("os.img");
@@ -479,11 +595,11 @@ final class HostedSeedJob {
             throw new IOException("os.img is " + os.length() + " bytes, not a multiple of 512: the helper VM cannot read it as a disk");
         }
         File kitDir = HostedKit.dir(e.root);
-        e.progress.step(STEP, 0, "Checking the helper files");
+        e.progress.step(step, 0, "Checking the helper files");
         String why = HostedKit.problem(kitDir, kit, e.cancelled);
         if (why != null) {
             e.clearDone.accept("kit");
-            throw new HostedSetupCore.Refetch("the iOS 27 helper files are not whole any more (" + why + "): they are made again");
+            throw new HostedSetupCore.Refetch("the " + plan.system.name + " helper files are not whole any more (" + why + "): they are made again");
         }
 
         File jd = jobDir(e.root);
@@ -493,9 +609,9 @@ final class HostedSeedJob {
         File inTar = new File(jd, "in.tar"), outRaw = new File(jd, "out.raw"), scratch = new File(jd, "scratch.qcow2");
         File unpacked = new File(jd, "out");
         try {
-            String script = asset(c, "setup/phone/jobs/" + JOB + ".sh");
+            String script = asset(c, "setup/phone/jobs/" + job + ".sh");
             String recipe = recipe(script, plan);
-            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), script, plan, kitDir));
+            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), script, plan, kitDir, account));
             try (RandomAccessFile r = new RandomAccessFile(outRaw, "rw")) {
                 r.setLength(OUT_BYTES);
             }
@@ -509,16 +625,16 @@ final class HostedSeedJob {
             Helper.Listener l = new Helper.Listener() {
                 @Override
                 public void progress(int pct, String text) {
-                    e.progress.step(STEP, pct, text);
+                    e.progress.step(step, pct, text);
                 }
 
                 @Override
                 public void line(String text) {
                     e.progress.log(text);
-                    if (text.startsWith("hosted27")) {
+                    if (text.startsWith(life)) {
                         // the script's own lines (versions, timings, what failed): the app's log keeps them for later questions
                         AppLog.note(c, "setup-hosted: seed job: " + text);
-                        if (text.startsWith("hosted27-fail")) {
+                        if (text.startsWith(life + "-fail")) {
                             fail[0] = text;
                         }
                     }
@@ -536,7 +652,7 @@ final class HostedSeedJob {
                 r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, false, again);
             }
             if (r.rc != 0) {
-                throw new IOException(failureText(r.rc, fail[0], r.failure()));
+                throw new IOException(failureText(plan.system, r.rc, fail[0], r.failure()));
             }
             if (r.outBytes <= 0) {
                 throw new IOException("the helper VM's seed job handed nothing back");
@@ -545,30 +661,39 @@ final class HostedSeedJob {
             // the disks have done their work: their room is needed for the unpack
             scratch.delete();
             inTar.delete();
-            e.progress.step(STEP, 88, "Unpacking the seed");
+            e.progress.step(step, 88, "Unpacking the seed");
             TarIo.read(outRaw, r.outBytes, unpacked);
             outRaw.delete();
-            e.progress.step(STEP, 90, "Checking the seed");
-            Answer answer = verifyOut(unpacked, plan, p -> e.progress.step(STEP, 90 + p / 10, "Checking the seed"), e.cancelled);
+            e.progress.step(step, 90, "Checking the seed");
+            Answer answer = verifyOut(unpacked, plan, p -> e.progress.step(step, 90 + p / 10, "Checking the seed"), e.cancelled, account);
             // whether this phone's seed is the PC build's: a note for the log, never a stop (an unexplained difference is for later)
-            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay);
+            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay,
+                    account == null || account.isReference(plan));
             e.progress.log(same);
             AppLog.note(c, "setup-hosted: seed " + same + "; recipe " + recipe.substring(0, 12));
+            // (a store there, now or made while the job ran: only the seed it was started from is put in place)
+            String refused = resultRefusal(e.root, plan, answer.seedSha256);
+            if (refused != null) {
+                throw new IOException(refused);
+            }
             place(unpacked, toImage, toKeep, recipe);
-            e.progress.step(STEP, 100, "The seed is made");
+            if (account != null && toImage.equals(image)) {
+                HostedMacAccount.writeSeedRecord(e.root, answer.seedSha256);
+            }
+            e.progress.step(step, 100, "The seed is made");
         } finally {
             // (on a failure too: the first runs of a new job are read from it)
-            keepConsole(c, e, jd);
+            keepConsole(c, e, jd, job);
             HostedSetupCore.deleteTree(jd);
         }
     }
 
     /** The job's console (what its script printed) stays in setup/phone/logs for later questions, as the iOS 26 jobs' does. */
-    private static void keepConsole(Context c, HostedSetupCore.Env e, File jd) {
+    private static void keepConsole(Context c, HostedSetupCore.Env e, File jd, String job) {
         File logs = new File(e.root, "setup/phone/logs");
         logs.mkdirs();
         File serial = new File(jd, "serial.txt");
-        if (serial.isFile() && !serial.renameTo(new File(logs, JOB + ".txt"))) {
+        if (serial.isFile() && !serial.renameTo(new File(logs, job + ".txt"))) {
             AppLog.note(c, "setup-hosted: could not keep " + serial);
         }
     }

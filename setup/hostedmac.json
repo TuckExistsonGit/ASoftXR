@@ -1,0 +1,555 @@
+{
+ "format": 1,
+ "about": "macOS 27.2.1 (26B131) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_mac_pins.py (tmp-macos-setup/kits) from the reference set of the PC (phone-setup1's manifest.json, the set the phone has: the seed with the first-boot setup skipped), OneiOS's profiles/macos-27.2.1-VirtualMac2,1.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hosted27.json, with these differences: system = hostedmac, os = macOS; members are 13 as there; files[] has identity.adt as well (\"from\": \"devicetree\" = the IM4P payload of the input member of that role); manifest.kernel and manifest.tweaks are null as the reference manifest has them (no hook, no overlay of ours in the seed). seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for System/Library/Templates/Data, plainSha256/plainBytes the plain seed the job must make of it (checked before anything else is done with it); the account is the user's own (account.json, made by the app), so the final seed differs per phone: changed (2 groups) and added (9 members, 7 without automatic login) say what setup_seed.py does to the plain seed; reference = the account of today's set (asoft / ASoftware, password asoft) and the seed it gives (b9c7b6f5...), which a set made anew with that account must reproduce byte for byte: a seed with another hash makes the guest erase its Data store. kit = imagetool.py and setup_seed.py; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc: place says which file of the kit becomes which file of the set (role and format as the manifest lists them; no format for the trust list, as the reference has none). NOTHING IS UPLOADED YET: the addresses of the two kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh mac). THE KITS PINNED HERE ARE TEST KITS (standin-44b67606; -TESTONLY is in their names and addresses): the kernel in them is not the one to release. Run gen_mac_pins.py again with the real kernel's kits before this file goes into a build.",
+ "id": "macos-27.2.1-26B131-VirtualMac2-1",
+ "title": "macOS 27.2.1 (VirtualMac2,1, 26B131) for the hosted XNU mode",
+ "system": "hostedmac",
+ "os": "macOS",
+ "version": "27.2.1",
+ "build": "26B131",
+ "device": "VirtualMac2,1",
+ "board": "vma2macosap",
+ "arch": "arm64e",
+ "chip_id": 65024,
+ "board_id": 32,
+ "source": {
+  "url": "https://updates.cdn-apple.com/2026FallFCS/c202a724-db7e-4d56-917b-110aa0226507/UniversalMac_27.2.1_26B131_Restore.ipsw",
+  "bytes": 25595954706,
+  "sha256": "233e85a09887579d47d0b195e7db72be7f204261059c6946f719acf6b300814f",
+  "sha256-note": "of the whole IPSW (the server answers the same digest, 2026-12-13); the phone never has the whole file, so it checks the members",
+  "members": [
+   {
+    "name": "141-12228-174.dmg.aea",
+    "role": "os",
+    "component": "OS",
+    "bytes": 11274289152,
+    "method": 0,
+    "crc32": "8906fe31",
+    "aea": true,
+    "to": "os.img"
+   },
+   {
+    "name": "141-12293-176.dmg.aea",
+    "role": "systemos",
+    "component": "Cryptex1,SystemOS",
+    "bytes": 2415919104,
+    "method": 0,
+    "crc32": "c49342c8",
+    "aea": true,
+    "to": "systemos.img"
+   },
+   {
+    "name": "141-12233-179.dmg",
+    "role": "app",
+    "component": "Cryptex1,AppOS",
+    "bytes": 54525952,
+    "method": 8,
+    "zipBytes": 32865328,
+    "crc32": "14289136",
+    "sha384": "1276bea9380d9188e626e413fb21ca565151486ac11755a9499d33ba94a13d3a4bf77e888ede700104a5dc8cea85e30b",
+    "to": "app.img"
+   },
+   {
+    "name": "Firmware/141-12228-174.dmg.aea.trustcache",
+    "role": "trust-static",
+    "component": "StaticTrustCache",
+    "bytes": 443569,
+    "method": 8,
+    "zipBytes": 398180,
+    "crc32": "586ad73a",
+    "sha384": "7033fbc6096deb1771bf09bd5ae67e89dd4c19e9e1a041fbbfa33f8bed2fe0d37e36a746e430226f2be89cea96478b71",
+    "to": "trust/static.trustcache"
+   },
+   {
+    "name": "Firmware/141-12293-176.dmg.aea.trustcache",
+    "role": "trust-system",
+    "component": "Cryptex1,SystemTrustCache",
+    "bytes": 3503,
+    "method": 8,
+    "zipBytes": 3205,
+    "crc32": "45ad6091",
+    "sha384": "8fde861b319406330c5cf659516091cab21db8f02b2c67f8eedf7bf58f2704867a96abbc4fd7ad339034fed83d38b5e4",
+    "to": "trust/system.trustcache"
+   },
+   {
+    "name": "Firmware/141-12233-179.dmg.trustcache",
+    "role": "trust-app",
+    "component": "Cryptex1,AppTrustCache",
+    "bytes": 2159,
+    "method": 8,
+    "zipBytes": 2016,
+    "crc32": "d3a535d0",
+    "sha384": "b3ef72ce7725457c7299ef8c549147f78c5d072061a07a987a464300450a54c566893e942d4ba280cedbe31dafcdf33e",
+    "to": "trust/app.trustcache"
+   },
+   {
+    "name": "Firmware/141-12228-174.dmg.aea.root_hash",
+    "role": "roothash-os",
+    "component": "SystemVolume",
+    "bytes": 229,
+    "method": 8,
+    "zipBytes": 141,
+    "crc32": "8aecbdd3",
+    "sha384": "9e76b252f05084e5585a64869cc655f8b181767bd4e65113cbeb8016c8dde52e4e31ad585b1eb2966464b71d5062b5aa",
+    "to": "trust/os.root_hash"
+   },
+   {
+    "name": "Firmware/141-12293-176.dmg.aea.root_hash",
+    "role": "roothash-system",
+    "component": "Cryptex1,SystemVolume",
+    "bytes": 229,
+    "method": 8,
+    "zipBytes": 69,
+    "crc32": "b0e10235",
+    "sha384": "42533ccc1c9390b0eb75fd0087f4340d4116e3c7c8a7c6b57bdab9fd2c7fab9878cfc9d6f329eb221f95187cc78e677f",
+    "to": "trust/system.root_hash"
+   },
+   {
+    "name": "Firmware/141-12233-179.dmg.root_hash",
+    "role": "roothash-app",
+    "component": "Cryptex1,AppVolume",
+    "bytes": 229,
+    "method": 8,
+    "zipBytes": 69,
+    "crc32": "111b3b5a",
+    "sha384": "e0b87aa5d3f6bbe9ba06d2f5f03f6fac6b7d2d898930555253202b36bbb20b9418075fe9f0c6a95667d6ab7faa3167dc",
+    "to": "trust/app.root_hash"
+   },
+   {
+    "name": "kernelcache.release.vma2",
+    "role": "kernelcache",
+    "component": "KernelCache",
+    "bytes": 23221549,
+    "method": 8,
+    "zipBytes": 23189318,
+    "crc32": "02bd7efb",
+    "sha384": "67bc72391cb8f982bd34e5b6a9194b17f63f50fb0d40930fb1b9ef47efd9e7f5ff334f8bfad702c8f775620cc305a9fa",
+    "input": true
+   },
+   {
+    "name": "Firmware/all_flash/DeviceTree.vma2macosap.im4p",
+    "role": "devicetree",
+    "component": "DeviceTree",
+    "bytes": 6587,
+    "method": 8,
+    "zipBytes": 6547,
+    "crc32": "54bff890",
+    "sha384": "96db988903c58d64dc5dcf9ba5460247f9db4a99cb88e7ca86625eca367d2c94de84920e40421562156c2b39d94a389d",
+    "input": true
+   },
+   {
+    "name": "BuildManifest.plist",
+    "role": "buildmanifest",
+    "bytes": 31197074,
+    "method": 8,
+    "zipBytes": 1567797,
+    "crc32": "be17a3a0",
+    "sha256": "45be69d19a69efd09e7ccf75664e524117604dc8257a4e1a03e6462f952face2",
+    "input": true
+   },
+   {
+    "name": "Restore.plist",
+    "role": "restore",
+    "bytes": 24130,
+    "method": 8,
+    "zipBytes": 1622,
+    "crc32": "5d7f27ab",
+    "sha256": "ae6da520efefc8be502ad6c041113688bab9d51bcccfc55348575caf5f45b733",
+    "input": true
+   }
+  ]
+ },
+ "chunk": 1048576,
+ "manifest": {
+  "format": 1,
+  "name": "oneios-image",
+  "id": "macos-27.2.1-26B131-VirtualMac2-1",
+  "os": "macOS",
+  "version": "27.2.1",
+  "build": "26B131",
+  "device": "VirtualMac2,1",
+  "board": "vma2macosap",
+  "arch": "arm64e",
+  "chip_id": 65024,
+  "board_id": 32,
+  "profile": {
+   "name": "macos-27.2.1-26B131-VirtualMac2,1",
+   "file": "macos-27.2.1-VirtualMac2,1.toml",
+   "sha256": "991f0c775da4d36d68c1cfe54f8794cf2aa1fe09dad9d264070b3342116434bb"
+  },
+  "source": {
+   "ipsw_url": "https://updates.cdn-apple.com/2026FallFCS/c202a724-db7e-4d56-917b-110aa0226507/UniversalMac_27.2.1_26B131_Restore.ipsw",
+   "ipsw_size": 25595954706,
+   "ipsw_sha256": "233e85a09887579d47d0b195e7db72be7f204261059c6946f719acf6b300814f"
+  },
+  "stage": "/data/local/tmp/oneios/image",
+  "chunk": 1048576,
+  "data": {
+   "seed": "data.seed",
+   "volume_uuid": "5F556AE2-1874-4076-831F-7CC525F855FC",
+   "volume_name": "Data",
+   "case_sensitive": true,
+   "store_gib": 24
+  },
+  "kernel": null,
+  "tweaks": null
+ },
+ "seed": {
+  "epoch": 1791936000,
+  "entries": 19289,
+  "plainSha256": "69ac5b88409d19c6c5526cc30517406410a267a96ffdeb099205b4ae778e4b80",
+  "plainBytes": 1138073600,
+  "changed": 2,
+  "added": 9,
+  "addedNoLogin": 7,
+  "reference": {
+   "account": {
+    "format": 1,
+    "name": "asoft",
+    "realname": "ASoftware",
+    "guid": "10EECE6C-D44F-B2E1-491D-DD5410049153",
+    "salt": "480fb0dc34bed4292f09bc5957ef112faf448599e314e0802fa280f74defabd1",
+    "iterations": 50000,
+    "entropy": "bda65c9f37a225a9c01fc273d075cdaf4164c66dbd3afd7b2de35f47170ff262878f542d14fefc512a5f964e026c9e79a579a9537e94db39726a66cc3118b7a9b5ee9605c9310b6940e809f92df8951b1ed0ca185f0184a7e676f16075327e045cd64906f310636c47b68a2be1052233da05acadf4c143fa0619aabd4e677e8c",
+    "kcpassword": "1cfa3d45a6bcddeaa3b91f7d"
+   },
+   "seedSha256": "b9c7b6f53bf38820f27aab508c827b968080ee92992e85c102e702e07358758f",
+   "seedBytes": 1138083840
+  }
+ },
+ "kit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kit-26B131-TESTONLY-3f383681/hostedmac-kit-26B131-TESTONLY.tar",
+  "size": 81920,
+  "sha256": "3f383681c6617bbb012841b5058b2234daf2919e62c5182418a5c5857e88c3fc",
+  "files": [
+   {
+    "path": "asoft/setup_seed.py",
+    "size": 13228,
+    "sha256": "af7a9a6482d7f35031308bbf468d76c744d7df080aa03036f3d49ff2461a1b74"
+   },
+   {
+    "path": "oneios/scripts/image/imagetool.py",
+    "size": 57968,
+    "sha256": "1526734a68264ff306ebe6d8ada6dcc5f990c09d63a36b84c6b12f5576544388"
+   }
+  ]
+ },
+ "kernelKit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-fdf80f96/hostedmac-kernel-kit-26B131-TESTONLY.tar",
+  "size": 52439040,
+  "sha256": "fdf80f961323f4539f7d592e43162deeeb68194d674e0a73203d00a71d0c7edd",
+  "files": [
+   {
+    "path": "bin/oneios-tool",
+    "size": 13775768,
+    "sha256": "c23cf549a9132e52bb642fa0022b75deab33ae773ec2e76ed17500e854e40184"
+   },
+   {
+    "path": "kernel/xnu.macho",
+    "size": 25217344,
+    "sha256": "44b676065787e30df553502bdb729866d1fcdfc5ade4c34e3a189f4aab18d4f1"
+   },
+   {
+    "path": "macos/kernel.kc.gpuaddon",
+    "size": 12408184,
+    "sha256": "7ffa79ad56d769b14f345350f958f6b3e3dfa9fdd7220498c46fa32076826f5e"
+   },
+   {
+    "path": "macos/owner-trust.json",
+    "size": 288,
+    "sha256": "c3ea91027033962aa0c85aee8a611b13908086c83cc18f3dddd43556205fdc76"
+   },
+   {
+    "path": "macos/xnuhost.conf",
+    "size": 1005,
+    "sha256": "916670ca4e031f2bf0b5fea16592e23be7d93b59dd1bd698eb11e4d3dc29b50a"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_match.py",
+    "size": 56503,
+    "sha256": "d87f4f10aeb306466948719f1674f26877b71bb1c60a4d8535687d2e1ff1a007"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_shape.py",
+    "size": 2261,
+    "sha256": "d256a5714846268554493de069f53b896d3d17e3afcd0ec343fb938734832ca1"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-23F84-symbols.json",
+    "size": 42240,
+    "sha256": "63ebc5b6e549baf22898a070b7c2f9ebe8aa27505cd5effd9facf2c77f9ef644"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-24A446-symbols.json",
+    "size": 92788,
+    "sha256": "026fb497af4d9bc3afc28b6a22be3210ba52ae0c4b5193ce9b34a4b72792b5d8"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/kc_image.py",
+    "size": 10961,
+    "sha256": "2a2561308b27ace4e21dd4e45924bdeca937ee13047b7c6fd5ce580018f68747"
+   },
+   {
+    "path": "oneios/kernel/prelink/pairs-26B131.json",
+    "size": 797137,
+    "sha256": "54d67990b67973a32dd584b6a9c0e4f1ce9068287aacec4bca3555184d80cd13"
+   },
+   {
+    "path": "oneios/kernel/prelink/reviewed-26B131-vma2.json",
+    "size": 1420,
+    "sha256": "48bfed4676d973a78ee6b39455ccf1b77d98761e60354d8baf49d95a698aac32"
+   },
+   {
+    "path": "oneios/kernel/prelink/stubs-26B131.json",
+    "size": 12761,
+    "sha256": "a0ac7fd67dedb074f46670b82357915e3ef42aada867d7352340eb5546d2e3cc"
+   },
+   {
+    "path": "oneios/kernel/unixnu/profiles/os/macos-27.2.1-26B131/profile.toml",
+    "size": 7296,
+    "sha256": "38da8fdf8dd2c8aa79220f42fbfa83f1806ca420776c1bfb25905c490f4520cd"
+   }
+  ],
+  "kernelcache": {
+   "member": "kernelcache.release.vma2",
+   "decodedSha256": "b9dd1cdf46a499b43fbd2a304ee0da2a2311bfbde5f7bc7bd1cf1e3b9c4b8142"
+  },
+  "result": {
+   "kernel": {
+    "size": 100499456,
+    "sha256": "db9ff9162a60d2f587109b706049506b0a7bda63dd58e9a0af923debae26fb63"
+   },
+   "hashes": {
+    "size": 3104,
+    "sha256": "f6071b342358fbaa04450add53a933c5ff4457ef4534483380b4ff64c1b4eb22"
+   },
+   "summary": {
+    "size": 35,
+    "sha256": "5b9b01d5121531006e12bf5a048937c49fcdcdd56414883591fd6b1d9ab77e4c"
+   }
+  },
+  "place": [
+   {
+    "file": "macos/kernel.kc.gpuaddon",
+    "to": "kernel.kc.gpuaddon",
+    "role": "kernel-addon",
+    "format": "gpu-addon"
+   },
+   {
+    "file": "macos/xnuhost.conf",
+    "to": "xnuhost.conf",
+    "role": "config",
+    "format": "xnuhost-conf"
+   },
+   {
+    "file": "macos/owner-trust.json",
+    "to": "overlay/userland/owner-trust.json",
+    "role": "owner-trust"
+   }
+  ]
+ },
+ "files": [
+  {
+   "path": "os.img",
+   "role": "os",
+   "size": 14289993728,
+   "sha256": "6a7a7d1e4ddf03760b976527e9ede8585dc4c1357ce5127e9079445d274efbc1",
+   "hashes": {
+    "path": "os.img.hashes",
+    "size": 436128,
+    "sha256": "08d062f1c13707afd79b6a032d7a869b27a77d03df46b311c98b1eec1b78c394"
+   },
+   "entry": {
+    "source": {
+     "component": "OS",
+     "member": "141-12228-174.dmg.aea",
+     "decrypted": true
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "os.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 3488768,
+     "container_uuid": "EF7B7313-46E3-4281-8839-27080CBAC173",
+     "volumes": [
+      {
+       "name": "Macintosh HD",
+       "uuid": "368C57E1-2C56-4EE3-8238-AA5CA2E8187D",
+       "role": "system",
+       "case_sensitive": false,
+       "sealed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "systemos.img",
+   "role": "systemos",
+   "size": 2894069760,
+   "sha256": "51af8c0b45364da2c0156bf552645ebbb453672f75686263c087c337bee299f9",
+   "hashes": {
+    "path": "systemos.img.hashes",
+    "size": 88352,
+    "sha256": "5d6e63560f9e12ff8a2f7eb60ec5459ad2a5bd14896181636dc5ce38ddd4cae6"
+   },
+   "entry": {
+    "source": {
+     "component": "Cryptex1,SystemOS",
+     "member": "141-12293-176.dmg.aea",
+     "decrypted": true
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "systemos.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 706560,
+     "container_uuid": "D41A7013-289F-4D5F-A138-AC85A9D3639B",
+     "volumes": [
+      {
+       "name": "FizzB26B131.arm64eSystemCryptex",
+       "uuid": "51F8109B-44E1-4A9F-A6F5-E39DD7F6229E",
+       "role": "none",
+       "case_sensitive": false,
+       "sealed": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "app.img",
+   "role": "app",
+   "size": 54525952,
+   "sha256": "a20efe96a8f94370f95062c83fca934125e4e5f4c4b752c52034c8622f71bfea",
+   "hashes": {
+    "path": "app.img.hashes",
+    "size": 1696,
+    "sha256": "5e0bd7b3ea78fa595de8b29e7022a6d6d5cb4bcdea82b2d2ea4558193e6ba073"
+   },
+   "entry": {
+    "source": {
+     "component": "Cryptex1,AppOS",
+     "member": "141-12233-179.dmg",
+     "decrypted": false
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "app.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 13312,
+     "container_uuid": "FE14ADC8-CBDC-41D6-89C4-CC7B10B65C9D",
+     "volumes": [
+      {
+       "name": "AppCryptex",
+       "uuid": "01F8C0AD-E340-4E06-B815-C5B8031EBD0B",
+       "role": "none",
+       "case_sensitive": false,
+       "sealed": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "trust/static.trustcache",
+   "role": "trust-static",
+   "size": 443569,
+   "sha256": "5b2c9a60d3f6bbe986dd186d01eea7b8c11b5af8776d70a5ac65fb38b51725d2",
+   "entry": {
+    "source": {
+     "component": "StaticTrustCache",
+     "member": "Firmware/141-12228-174.dmg.aea.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "trust/system.trustcache",
+   "role": "trust-system",
+   "size": 3503,
+   "sha256": "f8a1d0bbd100d3ec8cbe1d8e26ceacba0e9f50d2632c5bb80613cb7c504f1b96",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,SystemTrustCache",
+     "member": "Firmware/141-12293-176.dmg.aea.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "trust/app.trustcache",
+   "role": "trust-app",
+   "size": 2159,
+   "sha256": "88d70b675caff2bc0184e344175ab9c11c3f16d0506fb4f4226143d4013709e2",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,AppTrustCache",
+     "member": "Firmware/141-12233-179.dmg.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "trust/os.root_hash",
+   "role": "roothash-os",
+   "size": 229,
+   "sha256": "ce9eec0c461db121e849d65a3cf7229e9094eb49b97cb5ee2dc480c250686627",
+   "entry": {
+    "source": {
+     "component": "SystemVolume",
+     "member": "Firmware/141-12228-174.dmg.aea.root_hash",
+     "decrypted": false
+    },
+    "format": "root-hash"
+   }
+  },
+  {
+   "path": "trust/system.root_hash",
+   "role": "roothash-system",
+   "size": 229,
+   "sha256": "de570d45a13472aa1ee634451601a23e1fa37625290ae06e1982905b679b26c2",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,SystemVolume",
+     "member": "Firmware/141-12293-176.dmg.aea.root_hash",
+     "decrypted": false
+    },
+    "format": "root-hash"
+   }
+  },
+  {
+   "path": "trust/app.root_hash",
+   "role": "roothash-app",
+   "size": 229,
+   "sha256": "799f5bd4cae2d9f0d855d30970dd01fe2bf98c4df9c4f969bffc9c45438bec7f",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,AppVolume",
+     "member": "Firmware/141-12233-179.dmg.root_hash",
+     "decrypted": false
+    },
+    "format": "root-hash"
+   }
+  },
+  {
+   "path": "identity.adt",
+   "role": "identity",
+   "size": 61212,
+   "sha256": "c37e061292b2f9c21f5f30c735f0fa5702dd3dd8cd1606b3189e4dce50946903",
+   "from": "devicetree",
+   "entry": {
+    "format": "device-tree"
+   }
+  }
+ ]
+}

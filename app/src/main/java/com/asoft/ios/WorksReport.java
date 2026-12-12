@@ -221,7 +221,8 @@ final class WorksReport {
 
     /** The preference that keeps the last finished setup's times of @target: "setup.ios16", "setup.a26" or "setup.hosted27". */
     static String setupKey(String target) {
-        return SetupService.HOSTED27.equals(target) ? "setup.hosted27" : "a26".equals(target) ? "setup.a26" : "setup.ios16";
+        HostedSystem h = SetupService.hostedTarget(target);
+        return h != null ? "setup." + h.id : "a26".equals(target) ? "setup.a26" : "setup.ios16";
     }
 
     // -- the offer

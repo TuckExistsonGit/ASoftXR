@@ -48,6 +48,11 @@ final class HostedMacPanel extends LinearLayout {
     private HostedGate.Verdict verdict;
     private long dataBytes = -1, freeBytes = -1;
     private boolean dataThere;
+    /** What the last check found for the setup line (HostedSetupHome), and what the service says now is read in apply. */
+    private boolean noPlan, setupStarted;
+    private PhoneSetupHosted.UpdateState update;
+    /** The setup line the panel shows now, or null when its own states do (the set is whole or something else is in the folder). */
+    private HostedSetupHome.Line setupLine;
     private static final HostedData.Sizer SIZER = PhoneSetup::allocated;
     private final Runnable poll = new Runnable() {
         @Override
@@ -60,9 +65,12 @@ final class HostedMacPanel extends LinearLayout {
         }
     };
 
-    /** The panel is on home: an engine is in this build and macOS's folder is on the phone. */
+    /**
+     * The panel is on home: an engine is in this build, and macOS's folder is on the phone (a set copied in, or a setup begun) or this
+     * build carries macOS's setup (assets/setup/hostedmac.json: the card's "Set up" is the way in).
+     */
     static boolean shown(Activity a) {
-        return HostedDevice.carried(a) && HostedRun.root(a, SYS).isDirectory();
+        return HostedDevice.carried(a) && (HostedRun.root(a, SYS).isDirectory() || PhoneSetupHosted.hasPlan(a, SYS));
     }
 
     HostedMacPanel(Activity a) {
@@ -189,8 +197,13 @@ final class HostedMacPanel extends LinearLayout {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(SYS);
+            boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, SYS), startedNow = PhoneSetupHosted.started(activity, SYS);
+            PhoneSetupHosted.UpdateState us = noPlanNow ? null : PhoneSetupHosted.updateState(activity, SYS);
             post(() -> {
                 checking = false;
+                noPlan = noPlanNow;
+                setupStarted = startedNow;
+                update = us;
                 image = img;
                 verdict = gate;
                 dataBytes = data;
@@ -219,12 +232,44 @@ final class HostedMacPanel extends LinearLayout {
                             : starting ? "macOS is booting; its first picture comes when the desktop is up. Log shows how far the boot has got."
                             + (data.isEmpty() ? "" : "\n" + data) : data);
             primary.setText("Open");
+            primary.setVisibility(VISIBLE);
+            setupLine = null;
             fillPrimary(false);
             stop.setVisibility(stopping ? GONE : VISIBLE);
             device.show(null, true, !starting && !stopping);
             return;
         }
         stop.setVisibility(GONE);
+        HostedSetupHome.Facts f = new HostedSetupHome.Facts();
+        f.system = SYS;
+        f.checking = image == null;
+        f.gate = verdict == null ? null : verdict.problem();
+        f.noPlan = noPlan;
+        f.setWhole = image != null && image.ok;
+        f.imageProblem = image == null || image.ok ? "" : image.problem;
+        f.started = setupStarted;
+        SetupService.State ss = SetupService.state;
+        boolean mine = SYS.id.equals(ss.target);
+        f.running = ss.running && mine;
+        f.paused = ss.paused;
+        f.updating = SetupService.hostedUpdate();
+        f.progress = f.running ? SetupState.runningHosted(activity, SYS) : null;
+        f.error = !ss.running && mine ? ss.error : null;
+        setupLine = HostedSetupHome.line(f);
+        if (setupLine != null) {
+            // the system has no set (or its setup runs or stopped): the setup's one line and one button; the gate's own words under Details
+            ready = false;
+            boolean gateLine = setupLine.action == HostedSetupHome.Action.CHECK;
+            setStatus(setupLine.tone == HostedSetupHome.Tone.WORKING ? Ui.ORANGE : setupLine.tone == HostedSetupHome.Tone.BAD ? Ui.RED : 0xff48484a,
+                    setupLine.status);
+            say(setupLine.detail, gateLine && f.gate != null ? f.gate : setupLine.detail);
+            primary.setText(setupLine.button);
+            primary.setVisibility(setupLine.hasButton() ? VISIBLE : GONE);
+            fillPrimary(setupLine.action != HostedSetupHome.Action.OPEN_SETUP || setupLine.tone != HostedSetupHome.Tone.WORKING);
+            device.show(null, false, false);
+            return;
+        }
+        primary.setVisibility(VISIBLE);
         if (image == null) {
             ready = false;
             setStatus(0xff48484a, "Checking…");
@@ -250,6 +295,11 @@ final class HostedMacPanel extends LinearLayout {
                 + "back after it) or without (it runs in the app, next to Android).") + (last.isEmpty() ? "" : "\n" + last);
         say(why != null ? HostedCard.first(why) : err != null ? "The last start did not run. Details says why."
                 : last.isEmpty() ? (dataBytes >= 0 ? HostedData.panelLine(dataBytes, freeBytes) : "") : last, all);
+        if (ready && update != null && update.needed() && !update.waived) {
+            // a set this phone made whose kernel or seed is not this build's: said under the state, the menu has the update
+            say(HostedCard.first(HostedUpdate.cardLine(update.action, update.plan)), all + "\n" + HostedUpdate.panelText(update.action, update.plan,
+                    update.unfinished == null ? null : firstLines(update.unfinished, 2)));
+        }
         primary.setText(ready ? "Start" : "Check again");
         fillPrimary(!ready);
         device.show(null, image.ok, false);
@@ -301,6 +351,13 @@ final class HostedMacPanel extends LinearLayout {
         }
         if (HostedService.running(SYS)) {
             activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+            return;
+        }
+        if (setupLine != null && setupLine.action == HostedSetupHome.Action.OPEN_SETUP) {
+            activity.startActivity(SetupActivity.openAt(activity, SYS));
+            return;
+        }
+        if (setupLine != null && setupLine.action == HostedSetupHome.Action.NONE) {
             return;
         }
         if (!ready) {
@@ -487,6 +544,9 @@ final class HostedMacPanel extends LinearLayout {
         if (dataThere) {
             m.getMenu().add(0, 3, 2, "Erase the Mac…");
         }
+        if (update != null && update.needed() && !HostedService.running(SYS) && !SetupService.state.running) {
+            m.getMenu().add(0, 4, 3, HostedUpdate.menuUpdate(SYS));
+        }
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
@@ -498,11 +558,27 @@ final class HostedMacPanel extends LinearLayout {
                 case 3:
                     askErase();
                     return true;
+                case 4:
+                    startUpdate();
+                    return true;
                 default:
                     return false;
             }
         });
         m.show();
+    }
+
+    /** The set's update (PhoneSetupHosted.update in the setup's service): the kernel or the seed of a set this phone made, made again. */
+    private void startUpdate() {
+        if (busy()) {
+            return;
+        }
+        try {
+            SetupService.startHostedUpdate(activity, SYS);
+            activity.startActivity(SetupActivity.openAt(activity, SYS));
+        } catch (RuntimeException e) {
+            Toast.makeText(activity, "The update could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Deletes macOS's Data store (HostedData.erase): it starts as new from its seed; the image set stays. Not while it runs. */
@@ -521,6 +597,8 @@ final class HostedMacPanel extends LinearLayout {
                         String said;
                         try {
                             said = "Erased: " + HostedData.size(HostedData.erase(dataDir, SIZER)) + " back";
+                            // the account the set was made with stays while the set is there, else it goes (nothing asks for it again)
+                            HostedMacAccount.erase(HostedRun.root(activity, SYS));
                         } catch (IOException e) {
                             said = "Not erased: " + e.getMessage();
                         }

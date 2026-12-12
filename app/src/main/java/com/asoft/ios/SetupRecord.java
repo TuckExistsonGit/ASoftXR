@@ -54,10 +54,10 @@ final class SetupRecord {
         return step.isEmpty() ? "its start" : step;
     }
 
-    /** What the screen calls step @step of PhoneSetupHosted ("hosted27:decrypt"). */
-    private static String labelHosted(String step) {
-        for (String[] s : PhoneSetupHosted.STEPS) {
-            if ((PhoneSetupHosted.GROUP + ":" + s[0]).equals(step)) {
+    /** What the screen calls step @step of PhoneSetupHosted ("hosted27:decrypt", "hostedmac:seed"), in the words of @system. */
+    private static String labelHosted(HostedSystem system, String step) {
+        for (String[] s : HostedSetupWords.steps(system, null)) {
+            if ((system.id + ":" + s[0]).equals(step)) {
                 return s[1];
             }
         }
@@ -66,7 +66,8 @@ final class SetupRecord {
 
     /** The step's name for the screens: "Build the iOS disk". @target is "ios16", "a26" or "hosted27" (SetupService.State.target). */
     static String label(String target, String step) {
-        return SetupService.HOSTED27.equals(target) ? labelHosted(step) : "a26".equals(target) ? label26(step) : label16(step);
+        HostedSystem h = SetupService.hostedTarget(target);
+        return h != null ? labelHosted(h, step) : "a26".equals(target) ? label26(step) : label16(step);
     }
 
     /** label() as this setup names its steps (iOS 26's second boot without DataMigration: PhoneSetup26.steps(c, group)). */
@@ -77,7 +78,8 @@ final class SetupRecord {
 
     /** What the record calls the system a run of @target made: "iOS 27", "iOS 26" / "watchOS" (by @step) or "iOS 16". */
     static String system(String target, String step) {
-        return SetupService.HOSTED27.equals(target) ? "iOS 27" : "a26".equals(target) ? system26(step) : "iOS 16";
+        HostedSystem h = SetupService.hostedTarget(target);
+        return h != null ? h.name : "a26".equals(target) ? system26(step) : "iOS 16";
     }
 
     /**
@@ -86,7 +88,7 @@ final class SetupRecord {
      * (latestFor, pendingFor), and a setup record has the kind "setup".
      */
     static int osValue(String target, String step) {
-        return SetupService.HOSTED27.equals(target) ? 27 : "a26".equals(target) ? os26(step) : Guest.IOS16;
+        return SetupService.hostedTarget(target) != null ? 27 : "a26".equals(target) ? os26(step) : Guest.IOS16;
     }
 
     /** The steps that boot iOS or watchOS itself (Guest.startSetup, Guest.start): their QEMU's logs are the run folder's. */
@@ -113,7 +115,7 @@ final class SetupRecord {
     private static String writeNow(Context c, String target, String step, int pct, String text, Throwable e, String error,
             long logAt, long stepSince, long runSince) {
         long now = System.currentTimeMillis();
-        boolean a26 = "a26".equals(target), hosted = SetupService.HOSTED27.equals(target);
+        boolean a26 = "a26".equals(target), hosted = SetupService.hostedTarget(target) != null;
         String system = system(target, step);
         String label = label(c, target, step);
         LinkedHashMap<String, String> h = new LinkedHashMap<>();
@@ -135,7 +137,7 @@ final class SetupRecord {
         }
         if (hosted) {
             // no helper VM and no QEMU in this setup: what a report needs is which build it fetched and how far it got
-            hostedFacts(c, h);
+            hostedFacts(c, h, SetupService.hostedTarget(target));
         } else {
             h.put("engine", Guest.nativeMissing().isEmpty()
                     ? "native EL0 possible" + (Helper.useNative(c) ? "" : " (turned off)") : "TCG only (the CPU lacks " + Guest.nativeMissing() + ")");
@@ -202,15 +204,15 @@ final class SetupRecord {
     }
 
     /** The hosted setup's own facts: the pinned build, which steps are done, the lowest free space of the run. */
-    private static void hostedFacts(Context c, LinkedHashMap<String, String> h) {
+    private static void hostedFacts(Context c, LinkedHashMap<String, String> h, HostedSystem system) {
         try {
-            h.put("build", PhoneSetupHosted.plan(c).title());
+            h.put("build", PhoneSetupHosted.plan(c, system).title());
         } catch (java.io.IOException | RuntimeException x) {
             h.put("build", "not read: " + x.getMessage());
         }
         StringBuilder done = new StringBuilder();
         for (String[] st : PhoneSetupHosted.STEPS) {
-            done.append(done.length() == 0 ? "" : ", ").append(st[0]).append(PhoneSetupHosted.done(c, st[0]) ? " yes" : " no");
+            done.append(done.length() == 0 ? "" : ", ").append(st[0]).append(PhoneSetupHosted.done(c, system, st[0]) ? " yes" : " no");
         }
         h.put("steps done", done.toString());
         if (PhoneSetupHosted.startFree > 0) {

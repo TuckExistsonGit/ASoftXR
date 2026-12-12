@@ -61,11 +61,20 @@ final class PhoneSetupHosted {
     };
 
     static File root(Context c) {
-        return HostedRun.root(c);
+        return root(c, HostedSystem.IOS27);
+    }
+
+    /** files/hosted27 or files/hostedmac. */
+    static File root(Context c, HostedSystem s) {
+        return HostedRun.root(c, s);
     }
 
     static File work(Context c) {
-        return new File(root(c), "setup");
+        return work(c, HostedSystem.IOS27);
+    }
+
+    static File work(Context c, HostedSystem s) {
+        return new File(root(c, s), "setup");
     }
 
     private static File mark(File work, String step) {
@@ -73,39 +82,51 @@ final class PhoneSetupHosted {
     }
 
     static boolean done(Context c, String step) {
-        return mark(work(c), step).isFile();
+        return done(c, HostedSystem.IOS27, step);
     }
 
-    private static void setDone(Context c, String step) throws IOException {
-        File m = mark(work(c), step);
+    static boolean done(Context c, HostedSystem s, String step) {
+        return mark(work(c, s), step).isFile();
+    }
+
+    private static void setDone(Context c, HostedSystem s, String step) throws IOException {
+        File m = mark(work(c, s), step);
         m.getParentFile().mkdirs();
         try (FileOutputStream o = new FileOutputStream(m)) {
             o.write(String.valueOf(System.currentTimeMillis()).getBytes(StandardCharsets.US_ASCII));
         }
     }
 
-    private static void clearDone(Context c, String step) {
-        mark(work(c), step).delete();
+    private static void clearDone(Context c, HostedSystem s, String step) {
+        mark(work(c, s), step).delete();
     }
 
     /** Every step is done: the image set is made. */
     static boolean installed(Context c) {
-        return allDone(c) && HostedImage.dir(root(c)).isDirectory();
+        return installed(c, HostedSystem.IOS27);
+    }
+
+    static boolean installed(Context c, HostedSystem s) {
+        return allDone(c, s) && HostedImage.dir(root(c, s)).isDirectory();
     }
 
     /** The first step that is not done (its id, "kernel"), or null when all are: what Resume would run next. */
     static String next(Context c) {
+        return next(c, HostedSystem.IOS27);
+    }
+
+    static String next(Context c, HostedSystem sys) {
         for (String[] s : STEPS) {
-            if (!done(c, s[0])) {
+            if (!done(c, sys, s[0])) {
                 return s[0];
             }
         }
         return null;
     }
 
-    private static boolean allDone(Context c) {
+    private static boolean allDone(Context c, HostedSystem sys) {
         for (String[] s : STEPS) {
-            if (!done(c, s[0])) {
+            if (!done(c, sys, s[0])) {
                 return false;
             }
         }
@@ -114,7 +135,11 @@ final class PhoneSetupHosted {
 
     /** A setup was begun here (its work folder or a marker is there) and has not finished: Set up offers Resume. */
     static boolean started(Context c) {
-        return work(c).isDirectory() && !allDone(c);
+        return started(c, HostedSystem.IOS27);
+    }
+
+    static boolean started(Context c, HostedSystem s) {
+        return work(c, s).isDirectory() && !allDone(c, s);
     }
 
     /**
@@ -125,10 +150,15 @@ final class PhoneSetupHosted {
      * user's own.
      */
     static List<File> own(Context c) {
+        return own(c, HostedSystem.IOS27);
+    }
+
+    static List<File> own(Context c, HostedSystem system) {
         List<File> out = new ArrayList<>();
-        out.add(work(c));
-        out.add(HostedSetupCore.inputs(root(c)));
-        File image = HostedRun.image(root(c));
+        File root = root(c, system);
+        out.add(work(c, system));
+        out.add(HostedSetupCore.inputs(root));
+        File image = HostedRun.image(root);
         for (String n : new String[] {"data.seed", HostedImage.MANIFEST}) {
             for (String suffix : new String[] {"", ".progress", ".part"}) {
                 out.add(new File(image, n + suffix));
@@ -139,7 +169,7 @@ final class PhoneSetupHosted {
         out.add(new File(image, HostedKernelImport.KERNEL + ".part"));
         out.add(new File(image, HostedKernelImport.HASHES + ".part"));
         try {
-            for (HostedSetupPlan.FileSpec f : plan(c).files) {
+            for (HostedSetupPlan.FileSpec f : plan(c, system).files) {
                 for (String suffix : new String[] {"", ".progress", ".part"}) {
                     out.add(new File(image, f.path + suffix));
                     if (f.hashes != null) {
@@ -155,11 +185,22 @@ final class PhoneSetupHosted {
 
     /** Cancel: what the setup fetched and made so far goes, the work folder with it. A finished set stays. */
     static void cancel(Context c) {
-        if (installed(c)) {
+        cancel(c, HostedSystem.IOS27);
+    }
+
+    /**
+     * As above for @system. macOS's set may also have come whole from a PC (no markers): that one is never touched by a Cancel. The
+     * account that was written for the setup goes with it unless a seed was placed or a Data store is there (HostedMacAccount.cancel).
+     */
+    static void cancel(Context c, HostedSystem system) {
+        if (installed(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system))).ok) {
             return;
         }
-        for (File f : own(c)) {
+        for (File f : own(c, system)) {
             Installer.deleteTree(f);
+        }
+        if (!system.ios27()) {
+            HostedMacAccount.cancel(root(c, system));
         }
     }
 
@@ -170,13 +211,23 @@ final class PhoneSetupHosted {
      * the next start asks about before iOS 27 erases the store.
      */
     static void remove(Context c) {
-        Installer.deleteTree(work(c));
-        Installer.deleteTree(HostedSetupCore.inputs(root(c)));
-        Installer.deleteTree(HostedRun.image(root(c)));
-        Installer.deleteTree(HostedKernelImport.importDir(root(c)));
-        HostedSetupCore.ownKernelFile(root(c)).delete();
-        updateUnfinished = null;
-        waived = null;
+        remove(c, HostedSystem.IOS27);
+    }
+
+    /** As above for @system; macOS's also forgets the kernel this phone made, and its account goes unless a Data store needs it. */
+    static void remove(Context c, HostedSystem system) {
+        File root = root(c, system);
+        Installer.deleteTree(work(c, system));
+        Installer.deleteTree(HostedSetupCore.inputs(root));
+        Installer.deleteTree(HostedRun.image(root));
+        Installer.deleteTree(HostedKernelImport.importDir(root));
+        HostedSetupCore.ownKernelFile(root).delete();
+        if (!system.ios27()) {
+            HostedSetupCore.madeKernelFile(root).delete();
+            HostedMacAccount.remove(root);
+        }
+        setUnfinished(system, null);
+        waived.remove(system);
     }
 
     // -- a finished set and this build's pins -------------------------------------------------------------------
@@ -208,21 +259,29 @@ final class PhoneSetupHosted {
         }
     }
 
-    /** Why the last update did not finish (a failure's words, or HostedUpdate.CANCELLED); kept for this run of the app only. */
-    static volatile String updateUnfinished;
-    /** The finding (HostedUpdate.Action.key) the user chose to start without updating, or null; this run of the app only. */
-    private static volatile String waived;
+    /** Why the last update did not finish (a failure's words, or HostedUpdate.CANCELLED), per system; kept for this run of the app only. */
+    private static final java.util.Map<HostedSystem, String> unfinished = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The finding (HostedUpdate.Action.key) the user chose to start without updating, per system, or none; this run of the app only. */
+    private static final java.util.Map<HostedSystem, String> waived = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** The plan and the seed job's recipe do not change while the app runs: read once. */
-    private static volatile HostedSetupPlan planOnce;
-    private static volatile String recipeOnce;
+    private static void setUnfinished(HostedSystem s, String why) {
+        if (why == null) {
+            unfinished.remove(s);
+        } else {
+            unfinished.put(s, why);
+        }
+    }
 
-    private static HostedSetupPlan planOnce(Context c) {
-        HostedSetupPlan p = planOnce;
+    /** The plan and the seed job's recipe do not change while the app runs: read once, per system. */
+    private static final java.util.Map<HostedSystem, HostedSetupPlan> planOnce = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<HostedSystem, String> recipeOnce = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static HostedSetupPlan planOnce(Context c, HostedSystem s) {
+        HostedSetupPlan p = planOnce.get(s);
         if (p == null) {
             try {
-                p = plan(c);
-                planOnce = p;
+                p = plan(c, s);
+                planOnce.put(s, p);
             } catch (IOException | RuntimeException e) {
                 return null;
             }
@@ -232,11 +291,11 @@ final class PhoneSetupHosted {
 
     /** The recipe of this build's seed job (HostedSeedJob.recipe), or null when the build's script or plan cannot be read. */
     private static String recipeNow(Context c, HostedSetupPlan plan) {
-        String r = recipeOnce;
+        String r = plan == null ? null : recipeOnce.get(plan.system);
         if (r == null && plan != null) {
-            try (InputStream s = c.getAssets().open("setup/phone/jobs/" + HostedSeedJob.JOB + ".sh")) {
+            try (InputStream s = c.getAssets().open("setup/phone/jobs/" + HostedSeedJob.job(plan) + ".sh")) {
                 r = HostedSeedJob.recipe(new String(Io.readAll(s), StandardCharsets.UTF_8).replace("\r\n", "\n"), plan);
-                recipeOnce = r;
+                recipeOnce.put(plan.system, r);
             } catch (IOException | RuntimeException e) {
                 return null;
             }
@@ -249,11 +308,15 @@ final class PhoneSetupHosted {
      * runs: that one settles for itself. Reads and renames a few files: not on the UI thread.
      */
     static void settle(Context c) {
+        settle(c, HostedSystem.IOS27);
+    }
+
+    static void settle(Context c, HostedSystem system) {
         if (SetupService.busy()) {
             return;
         }
         try {
-            String did = HostedUpdate.settle(root(c));
+            String did = HostedUpdate.settle(root(c, system));
             if (did != null) {
                 AppLog.note(c, "setup-hosted: " + did);
             }
@@ -267,17 +330,29 @@ final class PhoneSetupHosted {
      * one-line records: not on the UI thread.
      */
     static UpdateState updateState(Context c) {
-        settle(c);
-        HostedSetupPlan plan = planOnce(c);
-        if (!installed(c)) {
+        return updateState(c, HostedSystem.IOS27);
+    }
+
+    static UpdateState updateState(Context c, HostedSystem system) {
+        settle(c, system);
+        HostedSetupPlan plan = planOnce(c, system);
+        if (!installed(c, system) && system.ios27()) {
             return new UpdateState(null, plan, null, false);
         }
-        File root = root(c);
-        HostedCurrency.Result found = HostedCurrency.check(HostedCurrency.read(HostedRun.image(root)), plan,
-                HostedSetupCore.ownKernel(root), HostedSeedJob.madeRecipe(HostedSeedJob.keep(root)), recipeNow(c, plan));
+        File root = root(c, system);
+        HostedCurrency.SetFacts set = HostedCurrency.read(HostedRun.image(root));
+        if (!system.ios27()) {
+            // macOS's set may have come whole from a PC, whatever its step markers say: only a set whose kernel is the one this phone
+            // made (kernel.made) is compared and updated
+            if (plan == null || !HostedSetupHome.madeHere(HostedSetupCore.madeKernel(root), set)) {
+                return new UpdateState(null, plan, null, false);
+            }
+        }
+        HostedCurrency.Result found = HostedCurrency.check(set, plan, HostedSetupCore.ownKernel(root),
+                system.ios27() ? null : HostedSetupCore.madeKernel(root), HostedSeedJob.madeRecipe(HostedSeedJob.keep(root)), recipeNow(c, plan));
         HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)));
-        String w = waived;
-        return new UpdateState(a, plan, a.needed() ? updateUnfinished : null, w != null && w.equals(a.key()));
+        String w = waived.get(system);
+        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()));
     }
 
     /**
@@ -305,15 +380,19 @@ final class PhoneSetupHosted {
     /** The user's "Start without the update" for what @u found: it holds until the set or the build is another, or the app is started anew. */
     static void waive(Context c, UpdateState u) {
         if (u != null && u.needed()) {
-            waived = u.action.key();
+            waived.put(u.action.system, u.action.key());
             AppLog.note(c, "hosted: the user starts without the update: " + u.action.found.line());
         }
     }
 
     /** A Cancel of a running update: the set stays (HostedUpdate drops its stage), and the panel may offer the start without it. */
     static void updateCancelled(Context c) {
-        updateUnfinished = HostedUpdate.CANCELLED;
-        settle(c);
+        updateCancelled(c, HostedSystem.IOS27);
+    }
+
+    static void updateCancelled(Context c, HostedSystem system) {
+        setUnfinished(system, HostedUpdate.CANCELLED);
+        settle(c, system);
     }
 
     /** Bytes the update needs free: the most any of its steps does (addGB and the margin); 0 when none is needed. */
@@ -321,11 +400,15 @@ final class PhoneSetupHosted {
         return updateNeedBytes(updateState(c).action);
     }
 
+    static long updateNeedBytes(Context c, HostedSystem system) {
+        return updateNeedBytes(updateState(c, system).action);
+    }
+
     static long updateNeedBytes(HostedUpdate.Action a) {
         double most = 0;
         if (a != null) {
             for (String s : a.steps()) {
-                most = Math.max(most, addGB(s));
+                most = Math.max(most, HostedSetupWords.addGB(a.system, null, s));
             }
         }
         return most == 0 ? 0 : (long) ((most + 1.5) * 1e9);
@@ -333,11 +416,15 @@ final class PhoneSetupHosted {
 
     /** The update would go to the network: for the kernel kit, or for this build's helper kit when the seed is made again. */
     static boolean updateDownloadLeft(Context c) {
-        UpdateState u = updateState(c);
+        return updateDownloadLeft(c, HostedSystem.IOS27);
+    }
+
+    static boolean updateDownloadLeft(Context c, HostedSystem system) {
+        UpdateState u = updateState(c, system);
         if (!u.needed() || u.plan == null) {
             return false;
         }
-        File root = root(c);
+        File root = root(c, system);
         HostedSetupPlan plan = u.plan;
         if (u.action.kernel && localKernelKit(root, plan) == null && kernelKitAsset(c, plan) == null
                 && !new File(HostedKernelJob.made(root), HostedKernelImport.KERNEL).isFile()) {
@@ -365,31 +452,36 @@ final class PhoneSetupHosted {
      * Cancel or a failure leaves it as it was.
      */
     static void update(Context c, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current) throws IOException {
+        update(c, HostedSystem.IOS27, cpus, p, cancelled, current);
+    }
+
+    static void update(Context c, HostedSystem system, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current)
+            throws IOException {
         try {
-            String why = HostedDevice.problem(c);
+            String why = HostedDevice.problem(c, system);
             if (why != null) {
                 throw new IOException(why);
             }
-            File root = root(c);
+            File root = root(c, system);
             String did = HostedUpdate.settle(root);
             if (did != null) {
                 AppLog.note(c, "setup-hosted: " + did);
             }
-            if (!installed(c)) {
+            if (system.ios27() && !installed(c, system)) {
                 throw new IOException("iOS 27 is not set up on this phone: Set up makes it.");
             }
             HostedImage.Check whole = HostedImage.check(HostedRun.image(root));
             if (!whole.ok) {
                 throw new IOException(HostedSetupText.notWhole(whole.problem));
             }
-            HostedSetupPlan plan = plan(c);
-            UpdateState u = updateState(c);
+            HostedSetupPlan plan = plan(c, system);
+            UpdateState u = updateState(c, system);
             HostedUpdate.Action a = u.action;
             AppLog.note(c, "setup-hosted: update: " + (a == null ? "nothing to compare" : a.found.line() + "; steps " + a.steps()
                     + (a.seedHeld ? "; the seed is held (a Data store is there)" : "")));
             if (a == null || !a.needed()) {
-                updateUnfinished = null;
-                p.step(HostedSetupCore.MANIFEST, 100, HostedUpdate.DONE);
+                setUnfinished(system, null);
+                p.step(HostedSetupCore.step(plan, "manifest"), 100, HostedUpdate.done(system));
                 return;
             }
             long need = updateNeedBytes(a), free = c.getFilesDir().getUsableSpace();
@@ -400,16 +492,16 @@ final class PhoneSetupHosted {
             HostedSetupCore.Env env = env(c, plan, cpus, p, cancelled, current, step -> { });
             env.seedJob = (e, toImage, toKeep) -> HostedSeedJob.run(c, e, cpus, toImage, toKeep);
             long t0 = System.currentTimeMillis();
-            p.step(GROUP + ":" + a.steps().get(0), 0, "Updating iOS 27");
+            p.step(HostedSetupCore.step(plan, a.steps().get(0)), 0, "Updating " + system.name);
             HostedUpdate.run(env, a, () -> HostedData.exists(HostedRun.data(root)));
-            updateUnfinished = null;
-            waived = null;
+            setUnfinished(system, null);
+            waived.remove(system);
             AppLog.note(c, String.format(Locale.ROOT, "setup-hosted: update done in %d s (%s), %.1f GB free",
                     (System.currentTimeMillis() - t0) / 1000, String.join(", ", a.steps()), c.getFilesDir().getUsableSpace() / 1e9));
         } catch (IOException e) {
             // (a stop is a Pause, a wait for the network or a Cancel: the service says which; a Cancel sets its own word)
             if (!"stopped".equals(e.getMessage())) {
-                updateUnfinished = e.getMessage();
+                setUnfinished(system, e.getMessage());
             }
             throw e;
         }
@@ -418,11 +510,22 @@ final class PhoneSetupHosted {
     // -- the plan -----------------------------------------------------------------------------------------
 
     static HostedSetupPlan plan(Context c) throws IOException {
-        try (InputStream s = c.getAssets().open("setup/hosted27.json")) {
-            return HostedSetupPlan.parse(new String(Io.readAll(s), StandardCharsets.UTF_8));
+        return plan(c, HostedSystem.IOS27);
+    }
+
+    /** The plan of @system: assets/setup/<its id>.json (hosted27.json, hostedmac.json), which must be for that system. */
+    static HostedSetupPlan plan(Context c, HostedSystem system) throws IOException {
+        String name = "setup/" + system.id + ".json";
+        HostedSetupPlan plan;
+        try (InputStream s = c.getAssets().open(name)) {
+            plan = HostedSetupPlan.parse(new String(Io.readAll(s), StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new IOException("this build has no setup/hosted27.json (pull-setup.sh): " + e.getMessage());
+            throw new IOException("this build has no " + name + " (pull-setup.sh): " + e.getMessage());
         }
+        if (plan.system != system) {
+            throw new IOException(name + " is a plan for " + plan.system.name + ", not " + system.name);
+        }
+        return plan;
     }
 
     // -- space ------------------------------------------------------------------------------------------
@@ -455,6 +558,11 @@ final class PhoneSetupHosted {
         return needBytes(step -> done(c, step));
     }
 
+    /** As above for @system (macOS's: every step still to run, HostedSetupWords.needBytes). */
+    static long needBytes(Context c, HostedSystem system) {
+        return HostedSetupWords.needBytes(system, planOnce(c, system), step -> done(c, system, step));
+    }
+
     /** As above for a given set of finished steps (the tests'). */
     static long needBytes(java.util.function.Predicate<String> done) {
         for (String[] s : STEPS) {
@@ -470,15 +578,20 @@ final class PhoneSetupHosted {
      * kernel brought there, nor one already in the image folder).
      */
     static boolean downloadLeft(Context c) {
-        if (!done(c, "fetch")) {
+        return downloadLeft(c, HostedSystem.IOS27);
+    }
+
+    static boolean downloadLeft(Context c, HostedSystem system) {
+        if (!done(c, system, "fetch")) {
             return true;
         }
         try {
-            HostedSetupPlan plan = plan(c);
-            if (!done(c, "kit") && localKit(root(c), plan) == null && kitAsset(c, plan) == null) {
+            HostedSetupPlan plan = plan(c, system);
+            File root = root(c, system);
+            if (!done(c, system, "kit") && localKit(root, plan) == null && kitAsset(c, plan) == null) {
                 return true;
             }
-            return !done(c, "kernel") && kernelDownloadLeft(root(c), plan) && kernelKitAsset(c, plan) == null;
+            return !done(c, system, "kernel") && kernelDownloadLeft(root, plan) && kernelKitAsset(c, plan) == null;
         } catch (IOException e) {
             return true;
         }
@@ -565,13 +678,37 @@ final class PhoneSetupHosted {
      * from was dropped and the step that makes it cleared) goes back to the first step, once.
      */
     static void run(Context c, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current) throws IOException {
-        String why = HostedDevice.problem(c);
+        run(c, HostedSystem.IOS27, cpus, p, cancelled, current);
+    }
+
+    /**
+     * As above for @system. macOS asks its questions first, and each of them changes nothing (HostedSetupStart.runRefusal): a whole set
+     * is never started over; the account must be there (the form wrote it) or be refused; the kits must be published (HostedKit.preflight,
+     * before the download); the room is the whole setup's.
+     */
+    static void run(Context c, HostedSystem system, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current)
+            throws IOException {
+        String why = HostedDevice.problem(c, system);
         if (why != null) {
             throw new IOException(why);
         }
-        work(c).mkdirs();
-        HostedSetupPlan plan = plan(c);
-        HostedSetupCore.Env env = env(c, plan, cpus, p, cancelled, current, step -> clearDone(c, step));
+        if (!hasPlan(c, system)) {
+            throw new IOException(HostedSetupWords.noSetup(system));
+        }
+        HostedSetupPlan plan = plan(c, system);
+        File root = root(c, system);
+        if (!system.ios27()) {
+            String no = HostedSetupStart.runRefusal(system, whole(root) && !done(c, system, "kernel"), !done(c, system, "seed"),
+                    HostedMacAccount.decide(root, plan));
+            if (no != null) {
+                throw new IOException(no);
+            }
+            if (!done(c, system, "fetch")) {
+                HostedKit.preflight(env(c, plan, cpus, p, cancelled, current, step -> { }, true));
+            }
+        }
+        work(c, system).mkdirs();
+        HostedSetupCore.Env env = env(c, plan, cpus, p, cancelled, current, step -> clearDone(c, system, step));
         startFree = c.getFilesDir().getUsableSpace();
         lowestFree = startFree;
         Thread sampler = new Thread(() -> {
@@ -588,21 +725,22 @@ final class PhoneSetupHosted {
         sampler.start();
         try {
             boolean refetched = false;
+            String[][] table = HostedSetupWords.steps(system, plan);
             for (int i = 0; i < STEPS.length; i++) {
-                String[] s = STEPS[i];
-                if (done(c, s[0])) {
+                String[] s = table[i];
+                if (done(c, system, s[0])) {
                     continue;
                 }
                 p.between();
                 if (cancelled.getAsBoolean()) {
                     throw new IOException("stopped");
                 }
-                long need = (long) ((addGB(s[0]) + 1.5) * 1e9), free = c.getFilesDir().getUsableSpace();
+                long need = HostedSetupWords.needFrom(system, plan, i), free = c.getFilesDir().getUsableSpace();
                 if (free < need) {
                     throw new IOException(OwnAnswer.noRoom(free, need));
                 }
                 long t0 = System.currentTimeMillis();
-                p.step(GROUP + ":" + s[0], 0, s[1]);
+                p.step(HostedSetupCore.step(plan, s[0]), 0, s[1]);
                 try {
                     step(c, env, s[0], cpus);
                 } catch (HostedSetupCore.Refetch r) {
@@ -615,7 +753,7 @@ final class PhoneSetupHosted {
                     i = -1;
                     continue;
                 }
-                setDone(c, s[0]);
+                setDone(c, system, s[0]);
                 AppLog.note(c, String.format(Locale.ROOT, "setup-hosted: %s done in %d s, %.1f GB free (lowest %.1f)", s[0],
                         (System.currentTimeMillis() - t0) / 1000, c.getFilesDir().getUsableSpace() / 1e9, lowestFree / 1e9));
             }
@@ -627,6 +765,63 @@ final class PhoneSetupHosted {
                 (startFree - lowestFree) / 1e9, startFree / 1e9, lowestFree / 1e9));
     }
 
+    /** A whole image set is in @root's image folder. */
+    private static boolean whole(File root) {
+        return HostedImage.check(HostedRun.image(root)).ok;
+    }
+
+    /** This build carries the system's plan (assets/setup/<id>.json). */
+    static boolean hasPlan(Context c, HostedSystem system) {
+        try (InputStream s = c.getAssets().open("setup/" + system.id + ".json")) {
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * What the account form's Set up asks before it opens (HostedSetupStart.check): the phone's gate, the account decision, the kits and
+     * the room, in that order, nothing changed. Reads files and may touch the network (a HEAD): not on the UI thread.
+     */
+    static HostedSetupStart.Outcome prestart(Context c, HostedSystem system) {
+        if (!hasPlan(c, system)) {
+            return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP, HostedSetupWords.noSetup(system));
+        }
+        HostedSetupPlan plan;
+        try {
+            plan = plan(c, system);
+        } catch (IOException e) {
+            return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP, String.valueOf(e.getMessage()));
+        }
+        File root = root(c, system);
+        if (whole(root) && !done(c, system, "kernel")) {
+            return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP,
+                    HostedSetupStart.runRefusal(system, true, false, null));
+        }
+        boolean fetched = done(c, system, "fetch");
+        boolean accountNeeded = !done(c, system, "seed");
+        HostedSetupStart.Outcome o = HostedSetupStart.check(() -> HostedDevice.problem(c, system),
+                () -> accountNeeded ? HostedMacAccount.decide(root, plan) : new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null),
+                () -> {
+                    if (!fetched) {
+                        HostedKit.preflight(env(c, plan, 1, new PhoneSetup.Progress() {
+                            @Override
+                            public void step(String step, int pct, String text) {
+                            }
+
+                            @Override
+                            public void fetch(List<IpswFetch.Item> items, IpswFetch f) {
+                            }
+
+                            @Override
+                            public void log(String line) {
+                            }
+                        }, () -> false, new IpswFetch[1], step -> { }, true));
+                    }
+                }, () -> c.getFilesDir().getUsableSpace(), () -> needBytes(c, system), system);
+        return o;
+    }
+
     /**
      * What the steps work with on this phone, for the setup and for an update alike: the folder, the plan, where the two kits
      * come from (a file in import/, the build's own copy, else the download), the kernel job and the hold for heat and battery.
@@ -635,11 +830,17 @@ final class PhoneSetupHosted {
      */
     private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled,
             IpswFetch[] current, java.util.function.Consumer<String> clearDone) throws IOException {
-        HostedSetupCore.Env env = new HostedSetupCore.Env(root(c), plan, p, cancelled, current, keys(c, p),
+        return env(c, plan, cpus, p, cancelled, current, clearDone, false);
+    }
+
+    /** @light: only where the kits come from (HostedKit.preflight asks no more): no key list is read and no folder is made. */
+    private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled,
+            IpswFetch[] current, java.util.function.Consumer<String> clearDone, boolean light) throws IOException {
+        HostedSetupCore.Env env = new HostedSetupCore.Env(root(c, plan.system), plan, p, cancelled, current, light ? null : keys(c, plan.system, p),
                 Unpack::punchHole, clearDone, plan.url);
         env.hold = () -> holdWhileHot(c, p, cancelled);
-        env.kitUrl = localKit(root(c), plan);
-        env.kernelKitUrl = localKernelKit(root(c), plan);
+        env.kitUrl = localKit(env.root, plan);
+        env.kernelKitUrl = localKernelKit(env.root, plan);
         if (plan.kernelKit != null) {
             env.kernelJob = (e, kitDir, to) -> HostedKernelJob.run(c, e, cpus, kitDir, to);
         }
@@ -648,7 +849,7 @@ final class PhoneSetupHosted {
             env.kitStream = () -> c.getAssets().open(asset);
         }
         // (also when import/ holds a file under the kit's name: an older kit left there is refused by its pins, and the kit step
-        // then goes on to this copy; without it a build that carries the kit went to the network for it and stopped at a 404)
+        // then goes on to this copy; without it a build that carried the kit went to the network for it and stopped at a 404)
         String kernelAsset = kernelKitAsset(c, plan);
         if (kernelAsset != null) {
             env.kernelKitStream = () -> c.getAssets().open(kernelAsset);
@@ -701,14 +902,14 @@ final class PhoneSetupHosted {
     }
 
     /** Apple's key service first, then the key list the iOS 26 setup pins too (asoft-setup.json shared.files.fcsKeys). */
-    private static Unpack.KeySource keys(Context c, PhoneSetup.Progress p) throws IOException {
+    private static Unpack.KeySource keys(Context c, HostedSystem system, PhoneSetup.Progress p) throws IOException {
         JSONObject f;
         try {
             f = PhoneSetup.manifest(c).getJSONObject("shared").getJSONObject("files").getJSONObject("fcsKeys");
         } catch (JSONException e) {
             throw new IOException("asoft-setup.json: shared.files.fcsKeys");
         }
-        File cache = new File(work(c), "keys");
+        File cache = new File(work(c, system), "keys");
         cache.mkdirs();
         return Unpack.keySource(cache, f.optString("url"), f.optString("sha256"), p::log);
     }

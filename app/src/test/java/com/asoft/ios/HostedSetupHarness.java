@@ -42,8 +42,21 @@ import java.util.function.BooleanSupplier;
  * (HostedKernelJob.inFiles and TarIo.write, over the kernel kit folder that "kernelkit" left in DIR/root and the kernelcache IM4P of
  * HOSTED_KERNEL_IM4P) to HOSTED_KERNEL_INTAR, for a PC run of the job in the real helper VM (run-vm-kernel.sh with IN_TAR). None needs the network.
  *
+ * macOS: HOSTED_PLAN pointing at setup/hostedmac.json is all it takes; the system is the plan's. The same steps run with macOS's own
+ * parts: "kit" and "kernelkit" (the kernel kit's default tar is D:\asoft-android\tmp-macos-setup\kits\hostedmac-kernel-kit-26B131.tar),
+ * and these: "identity" decodes the real device tree's IM4P (HOSTED_DEVICETREE_IM4P, default the WSL copy
+ * \\wsl.localhost\ios-emu\root\asoft-macos\kc\DeviceTree.vma2macosap.im4p) with Unpack.im4p and compares identity.adt with the plan's pins (the
+ * LZFSE decoder is native code: on a JVM without libunpack the step says so and counts as skipped); "seedout" verifies what a PC run of the
+ * seed job left (HOSTED_SEED_OUT: data.seed, seed.json, sums.txt) with the job's own check for the account in HOSTED_ACCOUNT (an
+ * account.json; default the plan's reference account) and places it; "kernelout" does the same for the kernel job's answer (the plan's
+ * pinned files only: no hash list for macOS); "kernel" is the kernel step itself over import/ and the kernel kit (HOSTED_KERNEL_KIT) and
+ * checks the files placed beside it; "manifest" rebuilds the manifest from the pieces of the reference (HOSTED_REFERENCE, default the PC
+ * set D:\macos27\image\26B131\manifest.json) and compares it with that file written as the phone writes it (indent 1, no newline at the
+ * end); what the reference does not have (the owner trust list, the plan's other pins) is named, not hidden. No account value is ever printed.
+ *
  * Environment: HOSTED_PLAN (default setup/hosted27.json, found from the working directory or app/), HOSTED_REFERENCE (default
- * the PC set's manifest of this machine), HOSTED_KIT, HOSTED_KIT_JSON, HOSTED_IMAGE, HOSTED_KERNEL_KIT, HOSTED_KERNEL_OUT, HOSTED_KERNEL_IM4P, HOSTED_KERNEL_INTAR.
+ * the PC set's manifest of this machine), HOSTED_KIT, HOSTED_KIT_JSON, HOSTED_IMAGE, HOSTED_KERNEL_KIT, HOSTED_KERNEL_OUT, HOSTED_KERNEL_IM4P, HOSTED_KERNEL_INTAR,
+ * HOSTED_DEVICETREE_IM4P, HOSTED_SEED_OUT, HOSTED_ACCOUNT.
  */
 public final class HostedSetupHarness {
     private HostedSetupHarness() {}
@@ -66,9 +79,11 @@ public final class HostedSetupHarness {
             steps.add(s.trim());
         }
         File planFile = new File(System.getenv().getOrDefault("HOSTED_PLAN", findPlan()));
-        File reference = new File(System.getenv().getOrDefault("HOSTED_REFERENCE", "D:\\asoft-android\\tmp-rootless\\stage\\manifest.json"));
         HostedSetupPlan plan = HostedSetupPlan.load(planFile);
-        say("plan " + planFile + ": " + plan.members.size() + " members, " + plan.files.size() + " files, " + plan.downloadBytes() + " bytes to fetch");
+        boolean mac = !plan.system.ios27();
+        File reference = new File(System.getenv().getOrDefault("HOSTED_REFERENCE",
+                mac ? "D:\\macos27\\image\\26B131\\manifest.json" : "D:\\asoft-android\\tmp-rootless\\stage\\manifest.json"));
+        say("plan " + planFile + " (" + plan.system.id + "): " + plan.members.size() + " members, " + plan.files.size() + " files, " + plan.downloadBytes() + " bytes to fetch");
         File root = new File(dir, "root");
         root.mkdirs();
         File marks = new File(dir, "phone");
@@ -127,13 +142,18 @@ public final class HostedSetupHarness {
                     case "plan": checkZipDirectory(plan); break;
                     case "compare": failed = compare(plan, root, reference, dir); break;
                     case "kernelkit": failed += kernelKit(plan, env, dir); break;
+                    case "identity": failed += identity(plan, dir); break;
+                    case "seedout": failed += seedOut(plan, dir); break;
+                    case "kernel": failed += kernelStep(plan, env, dir); break;
                     case "kernelintar": failed += kernelInTar(plan, env); break;
                     case "kernelout": failed += kernelOut(plan, new File(System.getenv().getOrDefault("HOSTED_KERNEL_OUT",
                             "D:\\asoft-android\\tmp-hosted-kernel\\out")), dir); break;
                     case "kernelcheck": failed += kernelCheck(plan, new File(System.getenv().getOrDefault("HOSTED_IMAGE",
                             "D:\\asoft-android\\tmp-hosted-image")), dir); break;
-                    case "manifest": failed += manifest(plan, reference, new File(System.getenv().getOrDefault("HOSTED_IMAGE",
-                            "D:\\asoft-android\\tmp-hosted-image")), dir); break;
+                    case "manifest":
+                        failed += mac ? macManifest(plan, reference) : manifest(plan, reference, new File(System.getenv().getOrDefault("HOSTED_IMAGE",
+                                "D:\\asoft-android\\tmp-hosted-image")), dir);
+                        break;
                     case "fetch": case "decrypt": case "hashes": case "verify": case "kit":
                         if (new File(marks, s + ".done").isFile()) {
                             say("== " + s + ": done before");
@@ -325,7 +345,9 @@ public final class HostedSetupHarness {
     /** The kernel kit step over the tar (HOSTED_KERNEL_KIT), then the plan's kernelKit pins against the kit.json made with the tar. */
     @SuppressWarnings("unchecked")
     private static int kernelKit(HostedSetupPlan plan, HostedSetupCore.Env env, File dir) throws IOException {
-        File tar = new File(System.getenv().getOrDefault("HOSTED_KERNEL_KIT", "D:\\asoft-android\\tmp-hosted-kernel\\kit\\hosted27-kernel-kit-24A446.tar"));
+        File tar = new File(System.getenv().getOrDefault("HOSTED_KERNEL_KIT", plan.system.ios27()
+                ? "D:\\asoft-android\\tmp-hosted-kernel\\kit\\hosted27-kernel-kit-24A446.tar"
+                : "D:\\asoft-android\\tmp-macos-setup\\kits\\hostedmac-kernel-kit-26B131.tar"));
         File table = new File(tar.getParentFile(), "kit.json");
         env.kernelKitUrl = tar.getPath();
         HostedSetupCore.deleteTree(HostedKit.kernelDir(env.root));
@@ -365,7 +387,8 @@ public final class HostedSetupHarness {
         File to = new File(System.getenv().getOrDefault("HOSTED_KERNEL_INTAR", "D:\\asoft-android\\tmp-hosted-kernel\\in\\in.tar"));
         File base = new File(findPlan()).getParentFile();
         String prelude = new String(Files.readAllBytes(new File(base, "phone/prelude.sh").toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        String script = new String(Files.readAllBytes(new File(base, "phone/jobs/hosted27-kernel.sh").toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        String script = new String(Files.readAllBytes(new File(base, "phone/jobs/" + HostedKernelJob.job(plan) + ".sh").toPath()), StandardCharsets.UTF_8)
+                .replace("\r\n", "\n");
         Map<String, Object> files = HostedKernelJob.inFiles(prelude, script, plan, HostedKit.kernelDir(env.root), im4p);
         to.getParentFile().mkdirs();
         long n = TarIo.write(to, files);
@@ -379,7 +402,9 @@ public final class HostedSetupHarness {
         File answer = new File(dir, "kernel-answer"), kw = new File(answer, HostedKernelJob.KWORK), image = new File(dir, "kernel-answer-image");
         HostedSetupCore.deleteTree(answer);
         HostedSetupCore.deleteTree(image);
-        for (String n : new String[] {HostedKernelJob.KERNEL, HostedKernelJob.HASHES, HostedKernelJob.SUMMARY, HostedKernelJob.SUMS}) {
+        // (the files the job of this plan hands back: macOS's makes no hash list)
+        for (String n : HostedKernelJob.out(plan)) {
+            n = n.substring(HostedKernelJob.KWORK.length() + 1);
             copy(new File(out, n), new File(kw, n));
         }
         int failed = 0;
@@ -397,12 +422,16 @@ public final class HostedSetupHarness {
         HostedKernelJob.checkPins(plan, new File(to, "kernel.kc"), new File(to, "kernel.kc.hashes"), pct -> {
         }, () -> false);
         say("PASS checkPins on the placed files");
-        HostedKernelImport.Taken t = HostedKernelImport.take(new File(to, "kernel.kc"), new File(to, "kernel.kc.hashes"), image, plan.chunk, plan.build, d -> {
-        }, () -> false);
-        failed += t.listChecked ? 0 : 1;
-        say((t.listChecked ? "PASS" : "FAIL") + " taken in: " + t.size + " bytes, " + t.sha256 + ", the job's list equals the one made here (byte for byte)");
+        boolean list = HostedSetupCore.kernelList(plan);
+        HostedKernelImport.Taken t = HostedKernelImport.take(new File(to, "kernel.kc"), list ? new File(to, "kernel.kc.hashes") : null, image, plan.chunk,
+                plan.build, d -> {
+                }, () -> false, plan.system, list);
+        boolean listOk = t.listChecked || !list;
+        failed += listOk ? 0 : 1;
+        say((listOk ? "PASS" : "FAIL") + " taken in: " + t.size + " bytes, " + t.sha256 + (list ? ", the job's list equals the one made here (byte for byte)"
+                : ", no hash list for this system"));
         HostedSetupPlan.KernelKit k = plan.needKernelKit();
-        boolean pins = t.sha256.equals(k.kernel.sha256) && t.size == k.kernel.size && t.listSha256.equals(k.hashes.sha256);
+        boolean pins = t.sha256.equals(k.kernel.sha256) && t.size == k.kernel.size && (k.hashes == null || t.listSha256.equals(k.hashes.sha256));
         failed += pins ? 0 : 1;
         say((pins ? "PASS" : "FAIL") + " the taken kernel and list are the plan's result pins");
         return failed;
@@ -424,6 +453,130 @@ public final class HostedSetupHarness {
         say((t.listChecked ? "PASS" : "FAIL") + " the list made here equals the list that came with the kernel (byte for byte)");
         failed += t.listChecked ? 0 : 1;
         return failed;
+    }
+
+    /**
+     * The real device tree's IM4P decoded the way the decrypt step does it (HostedSetupCore.fromInputs) and compared with the pins of
+     * identity.adt. LZFSE is native code (libunpack): on a JVM that has none this says so and does not count as a failure.
+     */
+    private static int identity(HostedSetupPlan plan, File dir) throws IOException {
+        File in = new File(System.getenv().getOrDefault("HOSTED_DEVICETREE_IM4P",
+                "\\\\wsl.localhost\\ios-emu\\root\\asoft-macos\\kc\\DeviceTree.vma2macosap.im4p"));
+        HostedSetupPlan.FileSpec spec = plan.file("identity.adt");
+        if (spec == null || spec.from == null) {
+            say("FAIL the plan has no file made from an input (identity.adt)");
+            return 1;
+        }
+        File out = new File(dir, "identity.adt");
+        out.delete();
+        String how;
+        try {
+            how = Unpack.im4p(in, out);
+        } catch (UnsatisfiedLinkError e) {
+            say("SKIP " + in + " is LZFSE packed and this JVM has no libunpack (" + e.getMessage() + "): run the step where it is");
+            return 0;
+        }
+        String sha = Unpack.sha256(out);
+        boolean ok = out.length() == spec.size && sha.equals(spec.sha256);
+        say((ok ? "PASS " : "FAIL ") + "identity.adt from " + in.getName() + " (" + how + "): " + out.length() + " bytes, " + sha
+                + (ok ? "" : " (the plan pins " + spec.size + " bytes, " + spec.sha256 + ")"));
+        return ok ? 0 : 1;
+    }
+
+    /** The account the seed was made for: HOSTED_ACCOUNT's file, else the plan's reference account. Its values are never printed. */
+    private static HostedMacAccount account(HostedSetupPlan plan) throws IOException {
+        String path = System.getenv("HOSTED_ACCOUNT");
+        if (path == null) {
+            return HostedMacAccount.reference(plan);
+        }
+        HostedMacAccount a = HostedMacAccount.read(new File(path));
+        if (a == null) {
+            throw new IOException(path + " is not a usable account.json");
+        }
+        return a;
+    }
+
+    /** What a PC run of the seed job left (HOSTED_SEED_OUT), through the job's own output check and placing. */
+    private static int seedOut(HostedSetupPlan plan, File dir) throws IOException {
+        File out = new File(System.getenv().getOrDefault("HOSTED_SEED_OUT", "D:\\asoft-android\\tmp-macos-setup\\seed\\out"));
+        File answer = new File(dir, "seed-answer"), image = new File(dir, "seed-answer-image"), keep = new File(dir, "seed-answer-keep");
+        HostedSetupCore.deleteTree(answer);
+        HostedSetupCore.deleteTree(image);
+        HostedSetupCore.deleteTree(keep);
+        for (String o : HostedSeedJob.out(plan)) {
+            String n = o.substring(HostedSeedJob.SEEDWORK.length() + 1);
+            File from = new File(out, n);
+            if (from.isDirectory()) {
+                continue;
+            }
+            copy(from, new File(answer, o));
+        }
+        HostedMacAccount account = plan.system.ios27() ? null : account(plan);
+        HostedSeedJob.Answer a;
+        try {
+            a = HostedSeedJob.verifyOut(answer, plan, p -> { }, () -> false, account);
+        } catch (IOException e) {
+            say("FAIL the seed job's output check: " + e.getMessage());
+            return 1;
+        }
+        say("PASS the seed job's output check (the files, sums.txt, the counts seed.json says): " + a.seedBytes + " bytes, " + a.seedSha256);
+        say("  " + HostedSeedJob.compareWithReference(plan, a.seedSha256, a.seedBytes, a.overlay, account == null || account.isReference(plan)));
+        HostedSeedJob.place(answer, image, keep, "0".repeat(64));
+        say("PASS placed: " + new File(image, "data.seed").length() + " bytes in " + image);
+        return 0;
+    }
+
+    /** The kernel step over import/ and the kernel kit in DIR/root (the job is not run: a kernel in import/ or in the image folder is what it takes). */
+    private static int kernelStep(HostedSetupPlan plan, HostedSetupCore.Env env, File dir) throws IOException {
+        File kit = new File(System.getenv().getOrDefault("HOSTED_KERNEL_KIT", ""));
+        if (kit.isFile()) {
+            env.kernelKitUrl = kit.getPath();
+        }
+        HostedSetupCore.kernel(env);
+        File image = HostedSetupCore.image(env.root);
+        int failed = 0;
+        for (HostedSetupPlan.Place p : plan.needKernelKit().place) {
+            File f = new File(image, p.to);
+            HostedSetupPlan.KitFile pin = plan.kernelKit.kit.file(p.file);
+            boolean ok = f.isFile() && (pin == null || f.length() == pin.size && Unpack.sha256(f).equals(pin.sha256));
+            failed += ok ? 0 : 1;
+            say((ok ? "PASS " : "FAIL ") + p.to + " placed (" + (f.isFile() ? f.length() + " bytes" : "missing") + ")");
+        }
+        return failed;
+    }
+
+    /**
+     * macOS's manifest from the pieces of the reference manifest (HOSTED_REFERENCE) against that manifest written the way the phone writes
+     * it. Files the reference does not list but the plan places are measured from the kit's pins and said so.
+     */
+    private static int macManifest(HostedSetupPlan plan, File reference) throws IOException {
+        Object doc = MiniJson.parse(new String(Files.readAllBytes(reference.toPath()), StandardCharsets.UTF_8));
+        Map<?, ?> ref = (Map<?, ?>) doc;
+        HostedManifest.Facts f = HostedMacFixture.referenceFacts(ref, plan);
+        List<HostedManifest.FileFact> placed = new ArrayList<>(f.placed);
+        for (HostedSetupPlan.Place p : plan.needKernelKit().place) {
+            boolean there = false;
+            for (HostedManifest.FileFact x : placed) {
+                there |= x.path.equals(p.to);
+            }
+            if (!there) {
+                HostedSetupPlan.KitFile pin = plan.kernelKit.kit.file(p.file);
+                say("  note: " + reference.getName() + " lists no " + p.to + "; the kit's pin (" + pin.size + " bytes) stands in for it");
+                placed.add(new HostedManifest.FileFact(p.to, pin.size, pin.sha256));
+            }
+        }
+        HostedManifest.Facts facts = new HostedManifest.Facts(f.seed, f.seedInfo, f.kernel, null, new ArrayList<>(), null, null, placed);
+        byte[] built = HostedManifest.build(plan, facts);
+        byte[] expected = HostedManifest.dumps(ref, 1).getBytes(StandardCharsets.UTF_8);
+        boolean same = java.util.Arrays.equals(built, expected);
+        say((same ? "PASS " : "FAIL ") + "the manifest rebuilt from the pieces of " + reference + " is " + (same ? "" : "not ") + "that file as the phone writes it ("
+                + built.length + " vs " + expected.length + " bytes)");
+        if (!same) {
+            for (String d : diff(expected, built)) {
+                say("  differs at line " + d);
+            }
+        }
+        return same ? 0 : 1;
     }
 
     private static String findPlan() {
