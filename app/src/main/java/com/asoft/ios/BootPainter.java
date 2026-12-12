@@ -301,7 +301,8 @@ final class BootPainter {
                 canvas.drawCircle(middle, centreY, hole, clear);
             }
             float rimShare = m.closing > 0f ? 1f - m.closing : 1f - Math.min(1f, opening / 0.6f);
-            if (rimShare > 0f) {
+            // a rim round a hole still smaller than the ring's stroke would show as a dot in the picture's middle
+            if (rimShare > 0f && hole > 3f * stroke) {
                 rim.setStrokeWidth(Math.max(2f, 5f * u));
                 rim.setColor(0xFFFFFFFF);
                 rim.setShader(brandRound(middle, centreY, rimShare));

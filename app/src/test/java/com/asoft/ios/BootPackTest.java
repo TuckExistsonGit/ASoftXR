@@ -15,7 +15,11 @@ import org.junit.Test;
 public class BootPackTest {
     /** A pack of parts {first, count, ms}, with frames of {@code size} bytes each, written as the renderer writes it. */
     private static ByteBuffer pack(int[][] parts, int size) {
-        int total = 1;
+        return pack(parts, size, 1);
+    }
+
+    private static ByteBuffer pack(int[][] parts, int size, int extra) {
+        int total = extra;
         for (int[] part : parts) {
             total += part[1];
         }
@@ -166,5 +170,23 @@ public class BootPackTest {
         b.position(7);
         assertNotNull(BootPack.parse(b));
         assertEquals(7, b.position());
+    }
+
+    @Test
+    public void aPackThatDeclaresMoreExtraFramesIsReadOnlyAsThat() {
+        BootPack p = BootPack.parse(pack(TWO, 5, 2), 2);
+        assertNotNull(p);
+        assertEquals(7, p.frames());
+        assertEquals(2, p.extraFrames());
+        assertEquals(1, BootPack.parse(pack(TWO, 5)).extraFrames());
+        // the declared number is exact: one more or one less is no pack
+        assertNull(BootPack.parse(pack(TWO, 5, 2)));
+        assertNull(BootPack.parse(pack(TWO, 5), 2));
+        assertNull(BootPack.parse(pack(TWO, 5, 3), 2));
+        assertNull(BootPack.parse(pack(TWO, 5), 0));
+        // and the other checks still hold
+        ByteBuffer b = pack(TWO, 5, 2);
+        b.putInt(4, 2);
+        assertNull(BootPack.parse(b, 2));
     }
 }

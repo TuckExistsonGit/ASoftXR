@@ -73,12 +73,21 @@ final class BootPlay {
      * A fall of the ring means a new boot began: the playhead starts again from the new target.
      */
     void tick(long nowMs, float ring) {
-        long step = began ? Math.max(0, Math.min(MAX_STEP_MS, nowMs - lastMs)) : 0;
         boolean fell = began && ring < lastRing - FALL;
+        lastRing = ring;
+        tickTo(nowMs, targetOf(ring), fell);
+    }
+
+    /**
+     * As {@link #tick} with the playhead's target given (parts), for a story that aims otherwise than one part ahead of the
+     * ring; {@code restart}: a new boot began, so the playhead starts again from the target.
+     */
+    void tickTo(long nowMs, double aim, boolean restart) {
+        long step = began ? Math.max(0, Math.min(MAX_STEP_MS, nowMs - lastMs)) : 0;
+        boolean fell = restart;
         began = true;
         lastMs = nowMs;
-        lastRing = ring;
-        target = targetOf(ring);
+        target = Math.max(0.0, Math.min(parts(), aim));
         if (fell) {
             head = target;
             playing = false;
@@ -102,6 +111,18 @@ final class BootPlay {
         }
         // still behind the target after this tick: the time is the limit, not the stage, so the picture moves fast
         playing = head < target - 1e-6;
+    }
+
+    /** The time goes on with the playhead held where it is (a frozen picture): the next tick moves from {@code nowMs}. */
+    void hold(long nowMs) {
+        began = true;
+        lastMs = nowMs;
+        playing = false;
+    }
+
+    /** The frame after {@link #frameB}, to have it ready; the last frame again at the end. */
+    int frameAhead() {
+        return Math.min(frames - 1, pick(true) + 1);
     }
 
     /**

@@ -47,6 +47,12 @@ public final class RootedBootScreen {
     /** Messages already logged, so a failure that repeats every round is written once. */
     private static final Set<String> LOGGED = new HashSet<>();
 
+    /**
+     * iOS 27's story in the ring's middle (RootedBootArt), or null where today's logo is drawn (another system). A static
+     * field, so the loop's signatures stay as they were.
+     */
+    private static RootedBootArt art;
+
     private RootedBootScreen() {}
 
     public static void main(String[] args) {
@@ -109,6 +115,8 @@ public final class RootedBootScreen {
             log("back: the return's screen, following return.log");
         }
         Bitmap logo = loadLogo(order.apk);
+        art = RootedBootArt.start(order.apk, order.back, RootedBootFrame.word(new File(order.stage, "bin/guest.set")),
+                SystemClock.elapsedRealtime());
         try {
             SurfaceControl layer = buildLayer();
             Buffers buffers = new Buffers();
@@ -122,6 +130,9 @@ public final class RootedBootScreen {
                 destroyQueue(buffers.queue);
             }
         } finally {
+            if (art != null) {
+                art.close();
+            }
             if (logo != null) {
                 logo.recycle();
             }
@@ -229,6 +240,12 @@ public final class RootedBootScreen {
             RootedBootFrame.Picture picture = watch.picture(now);
             float ring = motion.ring(now, picture.bar);
             long shownMs = now - shownSinceMs;
+            // iOS 27's story in the ring's middle: a failed start (a warning) keeps the picture where it is
+            if (art != null) {
+                art.step(now, ring, picture.warn && !order.back, shownMs, watch.stepOfReturn());
+            }
+            boolean storyFast = art != null && art.fast(shownMs);
+            boolean storyCreeps = art != null && art.creeping();
             long drawsForMs = watch.drawsForMs(now);
             float opening = RootedBootMotion.reveal(drawsForMs);
             // The return's screen first closes over what the panel shows; its logo arrives after that.
@@ -236,7 +253,7 @@ public final class RootedBootScreen {
             float edge = order.back ? 0f : RootedBootMotion.edge(shownMs, drawsForMs);
             boolean fast = motion.moving() || shownMs < lead + RootedBootMotion.POP_MS + FRAME_MS
                     || shownMs < RootedBootMotion.FADE_IN_MS + FRAME_MS || edge > 0f
-                    || RootedBootMotion.revealing(drawsForMs);
+                    || RootedBootMotion.revealing(drawsForMs) || storyFast;
             if (opening > 0f && !openingLogged) {
                 openingLogged = true;
                 log("opening onto iOS's picture");
@@ -244,7 +261,7 @@ public final class RootedBootScreen {
             // The slow filling of a part moves a pixel in seconds: it is drawn in steps of 1/400 of a part.
             String key = picture.key() + "|" + Math.round(ring * 400f) + "|" + (opening >= 1f ? "open" : "")
                     + (fast ? "|moving" : "|still");
-            if (fast || !key.equals(drawnKey) || width != drawnWidth || height != drawnHeight) {
+            if (fast || storyCreeps || !key.equals(drawnKey) || width != drawnWidth || height != drawnHeight) {
                 try {
                     BootPainter.Motion m = new BootPainter.Motion();
                     m.ring = ring;
@@ -257,7 +274,8 @@ public final class RootedBootScreen {
                     m.arrive = order.back ? 1f : RootedBootMotion.arrive(shownMs);
                     m.turn = (now % 9000) * 360f / 9000f;
                     m.corner = RootedBootMotion.corner(Math.min(width, height), systemCorner[0], systemCorner[1]);
-                    draw(painter, buffers.surface, width, height, logo, picture, m);
+                    draw(painter, buffers.surface, width, height, art != null && !art.logoWanted() ? null : logo,
+                            art == null ? null : art.scene(), picture, m);
                     failedDraws = 0;
                     drawnKey = key;
                     drawnWidth = width;
@@ -276,7 +294,7 @@ public final class RootedBootScreen {
                     }
                 }
             }
-            Thread.sleep(fast ? FRAME_MS : ROUND_MS);
+            Thread.sleep(fast ? FRAME_MS : storyCreeps ? RootedBootArt.CREEP_MS : ROUND_MS);
         }
     }
 
@@ -482,10 +500,10 @@ public final class RootedBootScreen {
     }
 
     private static void draw(BootPainter painter, Surface surface, int width, int height, Bitmap logo,
-            RootedBootFrame.Picture picture, BootPainter.Motion m) {
+            BootPainter.Scene scene, RootedBootFrame.Picture picture, BootPainter.Motion m) {
         Canvas page = surface.lockCanvas(null);
         try {
-            painter.paint(page, width, height, logo, null, picture, m);
+            painter.paint(page, width, height, logo, scene, picture, m);
         } finally {
             surface.unlockCanvasAndPost(page);
         }

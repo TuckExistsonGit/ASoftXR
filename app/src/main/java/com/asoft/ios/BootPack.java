@@ -34,8 +34,10 @@ final class BootPack {
     private final int[] offset;
     private final int[] length;
     private final int longest;
+    private final int extra;
 
-    private BootPack(ByteBuffer data, int side, int[] first, int[] count, int[] durationMs, int[] offset, int[] length) {
+    private BootPack(ByteBuffer data, int side, int[] first, int[] count, int[] durationMs, int[] offset, int[] length,
+            int extra) {
         this.data = data;
         this.side = side;
         this.first = first;
@@ -43,6 +45,7 @@ final class BootPack {
         this.durationMs = durationMs;
         this.offset = offset;
         this.length = length;
+        this.extra = extra;
         int most = 0;
         for (int l : length) {
             most = Math.max(most, l);
@@ -56,7 +59,16 @@ final class BootPack {
      * do not follow each other. The buffer is only read through absolute reads, so it can be shared.
      */
     static BootPack parse(ByteBuffer file) {
-        if (file == null) {
+        return parse(file, 1);
+    }
+
+    /**
+     * As {@link #parse(ByteBuffer)} for a pack that declares {@code extra} frames after its parts' (at least 1): the rooted
+     * pack has two, the tree alone that ends its last part and a still. Every other check is the same, and the frame count
+     * must be exactly the parts' frames and {@code extra}.
+     */
+    static BootPack parse(ByteBuffer file, int extra) {
+        if (file == null || extra < 1) {
             return null;
         }
         try {
@@ -91,7 +103,7 @@ final class BootPack {
             }
             int frames = b.getInt((int) at);
             at += 4;
-            if (frames != sum + 1 || frames > MAX_FRAMES) {
+            if (frames != sum + extra || frames > MAX_FRAMES) {
                 return null;
             }
             long tableEnd = at + 8L * frames;
@@ -110,11 +122,16 @@ final class BootPack {
                 offset[i] = o;
                 length[i] = l;
             }
-            return new BootPack(b, side, first, count, ms, offset, length);
+            return new BootPack(b, side, first, count, ms, offset, length, extra);
         } catch (RuntimeException e) {
             // an index error or an unreadable buffer: not a pack
             return null;
         }
+    }
+
+    /** The frames after the parts' own: 1 is the end picture; the rooted pack has 2. */
+    int extraFrames() {
+        return extra;
     }
 
     /** The pictures' side in pixels (they are square). */

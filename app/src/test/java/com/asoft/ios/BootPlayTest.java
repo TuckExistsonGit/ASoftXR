@@ -231,4 +231,23 @@ public class BootPlayTest {
         assertFalse(p.whole());
         assertFalse(p.playing());
     }
+
+    @Test
+    public void tickToAimsWhereItIsToldAndHoldKeepsTheHeadStill() {
+        BootPlay p = play();
+        p.tickTo(0, 9.0, false);
+        for (long t = 33; t <= 330; t += 33) {
+            p.tickTo(t, 9.0, false);
+        }
+        double at = p.position();
+        assertTrue(at > 0.4 && at < 0.6);
+        // a stall of the screen: the head waits and goes on from the time of the last look
+        p.hold(330);
+        p.hold(5000);
+        p.tickTo(5033, 9.0, false);
+        assertEquals(at + 33.0 / 600, p.position(), 0.001);
+        assertEquals(Math.min(345, p.frameB() + 1), p.frameAhead());
+        p.tickTo(5066, 2.0, true);
+        assertEquals(2.0, p.position(), EPS);
+    }
 }

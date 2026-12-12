@@ -3,11 +3,7 @@ package com.asoft.ios;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -48,7 +44,7 @@ import java.nio.channels.FileChannel;
  * <p>When the view is not shown (the screen is left without a small window), it draws and reads nothing: the guest is
  * booting and needs the CPU.
  */
-final class BootView extends View implements BootPainter.Scene {
+final class BootView extends View {
     /** Told when the view has ended its opening and is gone. */
     interface Gone {
         void onGone(BootView view);
@@ -64,29 +60,13 @@ final class BootView extends View implements BootPainter.Scene {
     private static final long FAST_MS = 33, CREEP_MS = 100, STILL_MS = 250;
     /** A bitmap is not written to for this long after it was drawn: the renderer reads it a frame or two later. */
     private static final long RECENT_MS = 80;
-    private static final int SLOTS = 8;
-    private static final int MAX_FAILS = 8;
-
-    /** One bitmap of the set, and which frame it holds. Under {@link #lock}, but for the pixels. */
-    private static final class Slot {
-        Bitmap bitmap;
-        int frame = -1;
-        boolean ready;
-        boolean decoding;
-        long drawnAt;
-    }
 
     private final BootStageTail tail;
     private final Gone gone;
-    private final Object lock = new Object();
-    private final Slot[] slots = new Slot[SLOTS];
-    private final int[] pending = new int[8];
-    private int pendingCount;
     private final BootPainter painter = new BootPainter();
     private final BootPainter.Motion motionNow = new BootPainter.Motion();
     private final RootedBootMotion motion = new RootedBootMotion();
-    private final Paint scenePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final RectF sceneSquare = new RectF();
+    private final BootScene scene = new BootScene();
     private final Runnable redraw = this::invalidate;
     private final Runnable finishNow = this::finish;
 
@@ -96,11 +76,7 @@ final class BootView extends View implements BootPainter.Scene {
     private volatile BootPack pack;
     private volatile boolean packFailed;
     private volatile boolean tailRead;
-    /** The window of frames that are wanted now; the decoder drops a request outside it. */
-    private volatile int wantLow, wantHigh;
-    private volatile int keepFrame = -1;
-    private volatile boolean starved;
-    private volatile int fails;
+    private volatile BootFrames frames;
 
     // UI thread only from here
     private BootPlay play;
@@ -112,8 +88,6 @@ final class BootView extends View implements BootPainter.Scene {
     private RootedBootFrame.Picture picture;
     private int pictureStage = -1;
     private long pictureSeconds = -1;
-    private Bitmap frameA, frameB;
-    private float frameFraction;
 
     BootView(Context context, File engineLog, Gone gone) {
         super(context);
@@ -162,6 +136,7 @@ final class BootView extends View implements BootPainter.Scene {
         finished = true;
         removeCallbacks(redraw);
         removeCallbacks(finishNow);
+        stopFrames();
         shutDown();
     }
 
@@ -224,6 +199,13 @@ final class BootView extends View implements BootPainter.Scene {
         }
     }
 
+    private void stopFrames() {
+        BootFrames f = frames;
+        if (f != null) {
+            f.stop();
+        }
+    }
+
     private void shutDown() {
         Handler h = bg;
         HandlerThread t = thread;
@@ -247,6 +229,7 @@ final class BootView extends View implements BootPainter.Scene {
         finished = true;
         removeCallbacks(redraw);
         setVisibility(View.GONE);
+        stopFrames();
         shutDown();
         ViewGroup parent = getParent() instanceof ViewGroup ? (ViewGroup) getParent() : null;
         if (parent != null) {
@@ -323,17 +306,16 @@ final class BootView extends View implements BootPainter.Scene {
             snapPlay = snapPlay || snapped;
         }
         boolean fast = false;
-        frameA = null;
-        frameB = null;
-        frameFraction = 0f;
-        if (play != null && fails < MAX_FAILS) {
+        scene.set(null, null, 0f);
+        BootFrames fr = frames;
+        if (play != null && fr != null && !fr.broken()) {
             if (snapPlay) {
                 play.snapTo(play.targetOf(ring));
                 snapPlay = false;
             }
             play.tick(now, ring);
             fast = play.playing();
-            chooseFrames(loaded, now);
+            fr.choose(play.frameA(), play.frameB(), play.frameAhead(), now, scene, play.fraction());
         }
 
         BootPainter.Motion m = motionNow;
@@ -348,7 +330,7 @@ final class BootView extends View implements BootPainter.Scene {
         int side = Math.min(width, height);
         m.corner = RootedBootMotion.corner(side, (int) cornerRadius, cornerSide > 0 ? cornerSide : side);
         m.small = small;
-        painter.paint(canvas, width, height, null, this, pictureFor(stage, now), m);
+        painter.paint(canvas, width, height, null, scene, pictureFor(stage, now), m);
 
         if (opening >= 1f) {
             // the layout is not changed from inside a draw
@@ -373,98 +355,7 @@ final class BootView extends View implements BootPainter.Scene {
         return picture;
     }
 
-    /** Takes the two frames to draw, and asks for the ones that are not here yet. */
-    private void chooseFrames(BootPack loaded, long now) {
-        int a = play.frameA(), b = play.frameB();
-        int high = Math.min(loaded.frames() - 1, b + 1);
-        wantLow = a;
-        wantHigh = high;
-        Bitmap first = take(a, now);
-        if (first != null) {
-            keepFrame = a;
-            starved = false;
-        } else {
-            // the decoder is late: the picture before stays
-            first = take(keepFrame, now);
-            starved = true;
-        }
-        frameA = first;
-        if (b != a) {
-            frameB = take(b, now);
-            frameFraction = frameB == null ? 0f : play.fraction();
-        }
-        for (int f = a; f <= high; f++) {
-            ask(f);
-        }
-    }
-
-    /** The bitmap that holds {@code frame} if it is ready, marked as drawn now. */
-    private Bitmap take(int frame, long now) {
-        if (frame < 0) {
-            return null;
-        }
-        synchronized (lock) {
-            for (Slot s : slots) {
-                if (s != null && s.ready && s.frame == frame) {
-                    s.drawnAt = now;
-                    return s.bitmap;
-                }
-            }
-        }
-        return null;
-    }
-
-    /** Asks the thread for {@code frame}, once, if it is not here. */
-    private void ask(int frame) {
-        Handler h = bg;
-        if (h == null) {
-            return;
-        }
-        synchronized (lock) {
-            for (Slot s : slots) {
-                if (s != null && s.frame == frame && s.ready) {
-                    return;
-                }
-            }
-            for (int i = 0; i < pendingCount; i++) {
-                if (pending[i] == frame) {
-                    return;
-                }
-            }
-            if (pendingCount == pending.length) {
-                return;
-            }
-            pending[pendingCount++] = frame;
-        }
-        h.sendMessage(Message.obtain(h, MSG_DECODE, frame, 0));
-    }
-
-    /**
-     * The scene: frame A opaque under frame B at the fraction, both opaque pictures, so the blend is a true lerp. While
-     * the picture fades in over black ({@code share} below 1) the two opacities are chosen so that the result is still
-     * {@code share} of the lerp over the ground, which one pass of "A, then B over it" at {@code share} alone would not give.
-     */
-    @Override
-    public void draw(Canvas canvas, float centreX, float centreY, float side, float share) {
-        if (frameA == null) {
-            return;
-        }
-        sceneSquare.set(centreX - side / 2f, centreY - side / 2f, centreX + side / 2f, centreY + side / 2f);
-        float f = frameB == null ? 0f : frameFraction;
-        float alphaB = share * f;
-        float alphaA = alphaB >= 1f ? 0f : share * (1f - f) / (1f - alphaB);
-        scenePaint.setAlpha(Math.round(255f * Math.min(1f, alphaA)));
-        canvas.drawBitmap(frameA, null, sceneSquare, scenePaint);
-        if (alphaB > 0f) {
-            scenePaint.setAlpha(Math.round(255f * alphaB));
-            canvas.drawBitmap(frameB, null, sceneSquare, scenePaint);
-        }
-    }
-
     // ---- the thread ----------------------------------------------------------------------------------------------
-
-    private byte[] scratch;
-    private final BitmapFactory.Options options = new BitmapFactory.Options();
 
     private boolean handle(Message msg) {
         switch (msg.what) {
@@ -475,10 +366,14 @@ final class BootView extends View implements BootPainter.Scene {
                 readTail();
                 return true;
             case MSG_DECODE:
-                decode(msg.arg1);
+                if (frames != null) {
+                    frames.decode(msg.arg1);
+                }
                 return true;
             case MSG_RECYCLE:
-                recycleAll();
+                if (frames != null) {
+                    frames.release();
+                }
                 return true;
             default:
                 return false;
@@ -524,125 +419,21 @@ final class BootView extends View implements BootPainter.Scene {
             packFailed = true;
             return;
         }
-        scratch = new byte[p.longestFrame()];
+        BootFrames made = new BootFrames(new BootPack[] {p}, null, id -> {
+            Handler h = bg;
+            if (h != null) {
+                h.sendMessage(Message.obtain(h, MSG_DECODE, id, 0));
+            }
+        }, RECENT_MS);
+        made.onLate(this::postInvalidateOnAnimation);
+        frames = made;
         pack = p;
         Log.i(TAG, "boot: picture pack of " + p.frames() + " frames, " + p.parts() + " parts, " + p.side() + " px");
         postInvalidateOnAnimation();
     }
 
-    private void decode(int frame) {
-        BootPack p = pack;
-        Slot slot;
-        Bitmap reuse;
-        synchronized (lock) {
-            removePending(frame);
-            if (finished || p == null || frame < wantLow || frame > wantHigh || frame >= p.frames()) {
-                return;
-            }
-            for (Slot s : slots) {
-                if (s != null && s.ready && s.frame == frame) {
-                    return;
-                }
-            }
-            slot = pickSlot(SystemClock.elapsedRealtime());
-            if (slot == null) {
-                return;
-            }
-            slot.decoding = true;
-            slot.ready = false;
-            slot.frame = -1;
-            reuse = slot.bitmap;
-        }
-        Bitmap out = null;
-        try {
-            int n = p.readFrame(frame, scratch);
-            options.inMutable = true;
-            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            options.inBitmap = reuse;
-            try {
-                out = BitmapFactory.decodeByteArray(scratch, 0, n, options);
-            } catch (IllegalArgumentException e) {
-                out = null;
-            }
-            if (out == null && reuse != null) {
-                options.inBitmap = null;
-                out = BitmapFactory.decodeByteArray(scratch, 0, n, options);
-            }
-            options.inBitmap = null;
-        } catch (RuntimeException | OutOfMemoryError e) {
-            Log.i(TAG, "boot: frame " + frame + " could not be decoded: " + e);
-        }
-        synchronized (lock) {
-            slot.decoding = false;
-            if (out != null) {
-                out.setHasAlpha(false);
-                if (reuse != null && out != reuse) {
-                    reuse.recycle();
-                }
-                slot.bitmap = out;
-                slot.frame = frame;
-                slot.ready = true;
-                slot.drawnAt = 0;
-                fails = 0;
-            } else {
-                fails++;
-            }
-        }
-        if (starved) {
-            postInvalidateOnAnimation();
-        }
-    }
-
-    /** Under lock: a slot to write into, or null when every one is in use. */
-    private Slot pickSlot(long now) {
-        Slot best = null;
-        for (int i = 0; i < slots.length; i++) {
-            if (slots[i] == null) {
-                slots[i] = new Slot();
-                return slots[i];
-            }
-        }
-        for (Slot s : slots) {
-            if (s.decoding) {
-                continue;
-            }
-            if (s.frame < 0) {
-                return s;
-            }
-            boolean inUse = (s.frame >= wantLow && s.frame <= wantHigh) || s.frame == keepFrame
-                    || now - s.drawnAt < RECENT_MS;
-            if (!inUse && (best == null || s.drawnAt < best.drawnAt)) {
-                best = s;
-            }
-        }
-        return best;
-    }
-
-    private void removePending(int frame) {
-        for (int i = 0; i < pendingCount; i++) {
-            if (pending[i] == frame) {
-                pending[i] = pending[--pendingCount];
-                return;
-            }
-        }
-    }
-
-    private void recycleAll() {
-        synchronized (lock) {
-            for (int i = 0; i < slots.length; i++) {
-                Slot s = slots[i];
-                if (s != null && s.bitmap != null) {
-                    s.bitmap.recycle();
-                    s.bitmap = null;
-                }
-                slots[i] = null;
-            }
-            pendingCount = 0;
-        }
-    }
-
     /** Whether the scene could not be made, so the ring is drawn alone (for the log and the tests of the screen). */
     boolean sceneMissing() {
-        return packFailed || fails >= MAX_FAILS;
+        return packFailed || (frames != null && frames.broken());
     }
 }
