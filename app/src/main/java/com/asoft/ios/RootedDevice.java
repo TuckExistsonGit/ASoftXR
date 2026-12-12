@@ -49,8 +49,13 @@ final class RootedDevice {
 
     /** Null when the mode is offered on the phone (it has a port), else the reason for the screen. */
     static String whyNot(Phone phone) {
+        return whyNot(phone, HostedSystem.IOS27);
+    }
+
+    /** As above, in the words of @s (the system whose page or start asked). */
+    static String whyNot(Phone phone, HostedSystem s) {
         if (phone == null) {
-            return whyNot(new Phone(null, null, null));
+            return whyNot(new Phone(null, null, null), s);
         }
         PortCatalog catalog = PortCatalog.builtin();
         if (catalog.find(phone) != null) {
@@ -67,7 +72,7 @@ final class RootedDevice {
             }
         }
         if (sameModel != null) {
-            return "iOS 27 runs on the " + sameModel.name + " (" + sameModel.device + ", " + sameModel.soc + "); this "
+            return s.name + " runs on the " + sameModel.name + " (" + sameModel.device + ", " + sameModel.soc + "); this "
                     + samePrefix + " is " + orQuestion(phone.device) + ", " + orQuestion(phone.soc) + ".";
         }
         return "Not supported on this phone yet: it is made for " + names(catalog) + ", and this is " + phone.describe() + ".";

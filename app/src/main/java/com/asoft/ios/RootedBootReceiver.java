@@ -30,7 +30,8 @@ public final class RootedBootReceiver extends BroadcastReceiver {
             return;
         }
         if (!p.sessionBackInPlace()) {
-            RootedReturnNote.post(c, RootedReturn.RESTART_TITLE, RootedReturn.RESTART_TEXT);
+            HostedSystem s = p.sessionSystem();
+            RootedReturnNote.post(c, RootedReturn.RESTART_TITLE, RootedReturn.restartText(s), s);
         }
         RootedReturnNote.said(c);
     }

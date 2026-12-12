@@ -16,11 +16,11 @@ import java.util.List;
 
 /**
  * What the panel's Start shows when Android's limit on an app's child processes is, or may be, in force (HostedPhantom): why
- * iOS 27 meets it, the steps in Settings (Android 14 and later have a switch in Developer options), and the app's own way
+ * the system (iOS 27 or macOS, from the Start that opened it) meets it, the steps in Settings (Android 14 and later have a switch in Developer options), and the app's own way
  * through its Wireless debugging pairing (WirelessAdb), which asks first and says exactly which two settings it changes and how
  * to put them back. "Check again" reads the state again (with adb when the pairing is there). A start needs the limit seen lifted:
  * the user's word is not taken. Where Developer options are blocked by an administrator the limit cannot be lifted: the screen
- * is then the warning (what Android does to iOS 27 under the limit, what to do about it) with a start of its own, shown again at
+ * is then the warning (what Android does to the system under the limit, what to do about it) with a start of its own, shown again at
  * every start. The words are HostedLimitText; the lift and its undo are HostedLift.
  * <p>
  * A configuration change recreates this activity while an adb call runs in its thread: what the call is doing (busy) and what it
@@ -32,6 +32,8 @@ public class HostedLimitActivity extends Activity {
     private LinearLayout box;
     private HostedPhantom.Reading reading;
     private HostedPhantom.State state;
+    /** The system whose Start opened this screen (HostedService.EXTRA_SYSTEM; none: iOS 27): the words are its. */
+    private HostedSystem sys = HostedSystem.IOS27;
     /**
      * An adb call is running (a lift, its read, an undo): taps wait. Static: a configuration change recreates the activity while the
      * call's thread runs, and the new instance must not start a second one.
@@ -52,6 +54,8 @@ public class HostedLimitActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         DevNight.apply(this);
+        HostedSystem asked = HostedSystem.of(getIntent().getStringExtra(HostedService.EXTRA_SYSTEM));
+        sys = asked == null ? HostedSystem.IOS27 : asked;
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
         scroll.setFitsSystemWindows(true);
@@ -121,20 +125,20 @@ public class HostedLimitActivity extends Activity {
         }
         TextView title = text(HostedLimitText.headline(state), 24, Ui.TEXT, 0);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        text(HostedLimitText.finding(state, reading), 14, Ui.DIM, 8);
+        text(HostedLimitText.finding(state, reading, sys), 14, Ui.DIM, 8);
         if (warns) {
-            // Developer options and adb are blocked by the administrator: no steps, no lift button. What Android does to iOS 27
+            // Developer options and adb are blocked by the administrator: no steps, no lift button. What Android does to the system
             // under the limit, what to do about it, and the start from here (asked again at every start: nothing is kept)
-            text(HostedLimitText.WARNING, 14.5f, Ui.TEXT, 16);
+            text(HostedLimitText.warning(sys), 14.5f, Ui.TEXT, 16);
             text(HostedLimitText.WARNING_HEAD, 17, Ui.TEXT, 22).setTypeface(Ui.MEDIUM);
-            text(HostedLimitText.warningAdvice(), 14, Ui.DIM, 6);
-            add(Ui.capsule(this, HostedLimitText.START_ANYWAY, false, v -> startAfterWarning()), 14);
+            text(HostedLimitText.warningAdvice(sys), 14, Ui.DIM, 6);
+            add(Ui.capsule(this, HostedLimitText.startAnyway(sys), false, v -> startAfterWarning()), 14);
         } else if (blocks) {
-            text(HostedLimitText.WHY, 14.5f, Ui.TEXT, 16);
+            text(HostedLimitText.why(sys), 14.5f, Ui.TEXT, 16);
             drawSettingsWay();
             drawAppWay(paired);
         } else {
-            text("iOS 27 can start now: go back and tap Start.", 14.5f, Ui.TEXT, 16);
+            text(sys.name + " can start now: go back and tap Start.", 14.5f, Ui.TEXT, 16);
         }
         String undo = HostedLimitText.undoOffer(HostedPhantomAccess.appliedByApp(this));
         if (undo != null) {
@@ -202,12 +206,9 @@ public class HostedLimitActivity extends Activity {
             return;
         }
         if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
-            Toast.makeText(this, "Only one iOS at a time: turn the other off first", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, HostedRules.onlyOne(sys, null) + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
-        // the system whose Start opened this screen (HostedService.EXTRA_SYSTEM; none: iOS 27)
-        HostedSystem asked = HostedSystem.of(getIntent().getStringExtra(HostedService.EXTRA_SYSTEM));
-        final HostedSystem sys = asked == null ? HostedSystem.IOS27 : asked;
         LowMemory.askBeforeStart(this, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(this, sys)), () -> {
             try {
                 HostedService.start(this, sys, true);

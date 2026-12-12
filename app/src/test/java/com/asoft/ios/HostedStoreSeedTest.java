@@ -438,4 +438,21 @@ public class HostedStoreSeedTest {
         assertTrue(n, n.contains("2.0 GB of data") && n.contains("still on this phone") && n.contains("erase its data"));
         assertTrue(n, n.contains("asks you before such a start") && n.contains("leave it"));
     }
+
+    @Test
+    public void theRefusalForMacOsNamesTheMacAndTheWayOn() {
+        Finding erases = HostedStoreSeed.decide(B, A, true, 0, 0), unknown = HostedStoreSeed.decide(A, null, true, T + 1, T);
+        String e = HostedStoreSeed.refusal(erases, HostedSystem.MACOS), u = HostedStoreSeed.refusal(unknown, HostedSystem.MACOS);
+        assertEquals("macOS would start the Mac over and erase its data: it was started from other files than the set has now. "
+                + "Nothing was started. To start it as new, erase the Mac (its menu on the home screen).", e);
+        assertEquals("macOS may start the Mac over and erase its data: the app cannot tell which files it was started from. "
+                + "Nothing was started. To start it as new, erase the Mac (its menu on the home screen).", u);
+        for (String t : new String[] {e, u}) {
+            assertFalse(t, t.contains("iOS") || t.contains("iPhone") || t.contains("Its panel"));
+        }
+        // iOS 27's refusal is the one it had, and the one-argument form is it
+        assertEquals(HostedStoreSeed.refusal(erases), HostedStoreSeed.refusal(erases, HostedSystem.IOS27));
+        assertTrue(HostedStoreSeed.refusal(erases).startsWith("iOS 27 would start the iPhone over and erase its data"));
+        assertTrue(HostedStoreSeed.refusal(erases).endsWith("Its panel on the home screen asks what to do."));
+    }
 }

@@ -31,7 +31,8 @@ import java.io.FileReader;
 import java.io.IOException;
 
 /**
- * iOS 27's screen (the hosted XNU mode): a full-screen view of xnuhost's frames that sends the touches and the volume
+ * The screen of the hosted system that runs (the hosted XNU mode: iOS 27 or macOS, HostedService.system): a full-screen view of
+ * xnuhost's frames that sends the touches and the volume
  * keys back, over the session's sockets (HostedScreenView). Only a viewer: the guest belongs to HostedService, so
  * closing this and opening it again (or the system recreating it) reconnects, and a start is never made from here.
  *
@@ -209,7 +210,7 @@ public class HostedScreenActivity extends Activity {
         coverSince = SystemClock.uptimeMillis();
         showCover();
         keepDisplay();
-        Log.i(TAG, "screen: cover " + (want == COVER_NONE ? "hidden" : want == COVER_OFF ? "shown: iOS's display is off" : "shown: starting"));
+        Log.i(TAG, "screen: cover " + (want == COVER_NONE ? "hidden" : want == COVER_OFF ? "shown: " + HostedService.system().shortName + "'s display is off" : "shown: starting"));
     }
 
     /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. */
@@ -374,7 +375,7 @@ public class HostedScreenActivity extends Activity {
         boolean off = coverState == COVER_OFF;
         pressKey(HostedInputLink.KEY_POWER);
         if (off) {
-            cover.setText("waking iOS…");
+            cover.setText(SmallWindow.wakingText(HostedService.system()));
         }
         Log.i(TAG, "screen: bar side button: sent with iOS's display " + (off ? "off" : "on"));
     }
@@ -384,7 +385,7 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         pressKey(HostedInputLink.KEY_HOMEPAGE);
-        cover.setText("waking iOS…");
+        cover.setText(SmallWindow.wakingText(HostedService.system()));
         Log.i(TAG, "screen: cover tapped: Home sent");
     }
 

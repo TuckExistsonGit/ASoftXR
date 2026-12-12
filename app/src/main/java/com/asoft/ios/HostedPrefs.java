@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The hosted XNU mode's few settings (iOS 27 without root: HostedService, HostedRun). Pure numbers apart from the
- * preference file, so they are unit-tested (HostedRunTest).
+ * The hosted XNU mode's few settings (iOS 27 or macOS without root: HostedService, HostedRun). Pure numbers apart from the
+ * preference files, so they are unit-tested (HostedRunTest). Where a setting lives: a system's own lines (its last end, run
+ * marker, screen quality) in its file ({@link HostedSystem#prefs}); the RAM choice, and the size a new store gets, in iOS 27's
+ * (macOS fixes its RAM, and its store size comes from its manifest); the small window's switches in the shared file (HostedShared).
  */
 final class HostedPrefs {
     private HostedPrefs() {}
@@ -65,7 +67,7 @@ final class HostedPrefs {
     private static final String KEY_LAST_END = "last-end", KEY_LAST_END_AT = "last-end-at";
 
     /**
-     * How the last run ended and when (epoch ms), kept because Android often ends the app's own process right after iOS 27
+     * How the last run ended and when (epoch ms), kept because Android often ends the app's own process right after the guest
      * ended in the background, and the panel's line went with it.
      */
     static void setLastEnd(Context c, String text, long atMs) {
@@ -114,7 +116,7 @@ final class HostedPrefs {
 
     private static final String KEY_LAST_READY_S = "last-ready-s";
 
-    /** How long the last start in the app took to iOS's first picture, in seconds (HostedService), for the home card's line. */
+    /** How long the last start in the app took to the guest's first picture, in seconds (HostedService), for the home card's line. */
     static void setLastReadyS(Context c, int seconds) {
         setLastReadyS(c, HostedSystem.IOS27, seconds);
     }
@@ -153,33 +155,58 @@ final class HostedPrefs {
     private static final String KEY_RENDER_FAST = "render-fast";
 
     /**
-     * The screen quality: fast (the default) has xnuhost draw iOS at two thirds of the panel (960 x 2080 at @2x on the S25
+     * The screen quality: fast (the default) has xnuhost draw the guest at two thirds of the panel (960 x 2080 at @2x on the S25
      * Ultra, where full is 1440 x 3120 at @3x): less for the GPU and the CPU to do, so the phone stays cooler and Android,
      * which keeps running beside the guest here, keeps more room. It is xnuhost's own render=fast; the screen takes the
      * frame's size from the engine's hello, so nothing else changes. Read when a run starts.
      */
     static boolean renderFast(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RENDER_FAST, true);
+        return renderFast(c, HostedSystem.IOS27);
+    }
+
+    /**
+     * @s's own choice, in its own file. macOS had no choice of its own while the setting was iOS 27's alone: the first time it is
+     * read, it takes iOS 27's value as it is then (the default when iOS 27 never chose) and keeps it as its own, so that a later
+     * change on either side does not move the other.
+     */
+    static boolean renderFast(Context c, HostedSystem s) {
+        android.content.SharedPreferences own = p(c, s);
+        if (!s.ios27()) {
+            Object first = PrefsCarry.inherit(own.getAll(), KEY_RENDER_FAST, p(c, HostedSystem.IOS27).getAll(), KEY_RENDER_FAST, Boolean.TRUE);
+            if (first != null) {
+                android.content.SharedPreferences.Editor e = own.edit();
+                HostedShared.put(e, KEY_RENDER_FAST, first);
+                e.apply();
+            }
+        }
+        return own.getBoolean(KEY_RENDER_FAST, true);
     }
 
     static void setRenderFast(Context c, boolean fast) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
+        setRenderFast(c, HostedSystem.IOS27, fast);
     }
 
-    private static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
+    static void setRenderFast(Context c, HostedSystem s, boolean fast) {
+        p(c, s).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
+    }
 
-    /** The small window (SmallWindow): leaving iOS 27's screen keeps it on the display in picture-in-picture. On unless switched off. */
+    static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
+
+    /**
+     * The small window (SmallWindow): leaving the guest's screen keeps it on the display in picture-in-picture, for either system.
+     * On unless switched off. Kept in the shared file (HostedShared).
+     */
     static boolean smallWindow(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SMALL_WINDOW, true);
+        return HostedShared.prefs(c).getBoolean(KEY_SMALL_WINDOW, true);
     }
 
     static void setSmallWindow(Context c, boolean on) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SMALL_WINDOW, on).apply();
+        HostedShared.prefs(c).edit().putBoolean(KEY_SMALL_WINDOW, on).apply();
     }
 
     /** True the first time only: the small window's one explaining toast has not been shown yet (and now counts as shown). */
     static boolean smallWindowFirstTime(Context c) {
-        android.content.SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences p = HostedShared.prefs(c);
         if (p.getBoolean(KEY_SMALL_WINDOW_TOLD, false)) {
             return false;
         }

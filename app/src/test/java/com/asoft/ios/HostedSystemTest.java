@@ -48,18 +48,59 @@ public class HostedSystemTest {
     }
 
     @Test
-    public void macCoverPromisesNoPicture() {
+    public void macCoverSaysItIsStartingAndWhenItsScreenIsOffLikeIos() {
+        String starting = SmallWindow.coverText(SmallWindow.COVER_STARTING, false, HostedSystem.MACOS);
+        assertTrue(starting, starting.startsWith("starting macOS"));
+        assertTrue(starting, !starting.contains("without a picture") && !starting.contains("Log"));
+        assertEquals("starting\nmacOS", SmallWindow.coverText(SmallWindow.COVER_STARTING, true, HostedSystem.MACOS));
+        assertEquals("macOS's screen is off\n\ntap to wake", SmallWindow.coverText(SmallWindow.COVER_OFF, false, HostedSystem.MACOS));
+        assertEquals("macOS's screen\nis off", SmallWindow.coverText(SmallWindow.COVER_OFF, true, HostedSystem.MACOS));
         for (int state : new int[] {SmallWindow.COVER_OFF, SmallWindow.COVER_STARTING}) {
-            String full = SmallWindow.coverText(state, false, HostedSystem.MACOS);
-            assertTrue(full, full.startsWith("macOS"));
-            assertTrue(full, !full.contains("first picture") && !full.contains("tap"));
             for (String line : SmallWindow.coverText(state, true, HostedSystem.MACOS).split("\n")) {
                 assertTrue(line, line.length() <= 14);
             }
+            // iOS 27's words stay as they were
+            assertEquals(SmallWindow.coverText(state, false), SmallWindow.coverText(state, false, HostedSystem.IOS27));
+            assertEquals(SmallWindow.coverText(state, true), SmallWindow.coverText(state, true, HostedSystem.IOS27));
         }
-        // iOS 27's words stay as they were
-        assertEquals(SmallWindow.coverText(SmallWindow.COVER_STARTING, false),
+        assertEquals("starting iOS 27\n\nthe first picture comes after about a minute",
                 SmallWindow.coverText(SmallWindow.COVER_STARTING, false, HostedSystem.IOS27));
+        assertEquals("iOS's screen is off\n\ntap to wake", SmallWindow.coverText(SmallWindow.COVER_OFF, false, HostedSystem.IOS27));
+        assertEquals("waking iOS…", SmallWindow.wakingText(HostedSystem.IOS27));
+        assertEquals("waking macOS…", SmallWindow.wakingText(HostedSystem.MACOS));
+    }
+
+    @Test
+    public void shortNamesDevicesAndTaskCountsPerSystem() {
+        assertEquals("iOS", HostedSystem.IOS27.shortName);
+        assertEquals("macOS", HostedSystem.MACOS.shortName);
+        assertEquals("iPhone", HostedSystem.IOS27.device);
+        assertEquals("Mac", HostedSystem.MACOS.device);
+        assertEquals("about 250", HostedSystem.IOS27.taskProcesses);
+        assertEquals("about 500", HostedSystem.MACOS.taskProcesses);
+    }
+
+    @Test
+    public void perSystemNamesKeepIosAsItWasAndSuffixTheOthers() {
+        assertEquals("render", HostedSystem.IOS27.keyed("render"));
+        assertEquals("render_hostedmac", HostedSystem.MACOS.keyed("render"));
+        assertEquals("image_stamp_hostedmac", HostedSystem.MACOS.keyed("image_stamp"));
+        // the notification channels: iOS 27's keeps its id, macOS has its own
+        assertEquals("hosted", HostedSystem.IOS27.channelId());
+        assertEquals("hosted_hostedmac", HostedSystem.MACOS.channelId());
+        assertEquals("rooted", RootedReturn.channelId(HostedSystem.IOS27));
+        assertEquals("rooted_hostedmac", RootedReturn.channelId(HostedSystem.MACOS));
+        assertEquals("iOS 27 with root", RootedReturn.channelName(HostedSystem.IOS27));
+        assertEquals("macOS with root", RootedReturn.channelName(HostedSystem.MACOS));
+        assertNotEquals(RootedReturn.channelId(HostedSystem.MACOS), HostedSystem.MACOS.channelId());
+    }
+
+    @Test
+    public void rootedKeysOfEachSystem() {
+        assertEquals("render", RootedPrefs.key("render", HostedSystem.IOS27));
+        assertEquals("hz60_hostedmac", RootedPrefs.key("hz60", HostedSystem.MACOS));
+        assertEquals("fps_hostedmac", RootedPrefs.key("fps", HostedSystem.MACOS));
+        assertEquals("cell_hostedmac", RootedPrefs.key("cell", HostedSystem.MACOS));
     }
 
     @Test

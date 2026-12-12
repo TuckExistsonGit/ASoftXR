@@ -51,7 +51,7 @@ public class HostedGateTest {
 
     @Test
     public void theS25UltraPassesWithoutANote() {
-        HostedGate.Verdict v = HostedGate.decide(s25());
+        HostedGate.Verdict v = HostedGate.decide(s25(), HostedSystem.IOS27);
         assertTrue(v.reasons.toString(), v.ok());
         assertNull(v.problem());
         assertNull(v.note);
@@ -61,15 +61,15 @@ public class HostedGateTest {
     public void aPhoneThatPassesEverythingButWasNotTriedGetsANoteNotARefusal() {
         HostedGate.Facts f = s25();
         f.model = "SM-S928B";        // a Galaxy S24 Ultra with the same Adreno-class numbers
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertTrue(v.ok());
         assertNull(v.problem());
         assertEquals("Not tested on this phone model yet: iOS 27 has only been run on the Galaxy S25 Ultra (this is a SM-S928B).", v.note);
         f.model = "";
-        assertEquals("Not tested on this phone model yet: iOS 27 has only been run on the Galaxy S25 Ultra.", HostedGate.decide(f).note);
+        assertEquals("Not tested on this phone model yet: iOS 27 has only been run on the Galaxy S25 Ultra.", HostedGate.decide(f, HostedSystem.IOS27).note);
         // the S25 Ultra in its other variants is the tested one
         f.model = "SM-S938U1";
-        assertNull(HostedGate.decide(f).note);
+        assertNull(HostedGate.decide(f, HostedSystem.IOS27).note);
     }
 
     @Test
@@ -77,14 +77,14 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.model = "SM-S928B";
         f.gpu = HostedGate.GPU_MALI;
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertFalse(v.ok());
         assertNull(v.note);
     }
 
     @Test
     public void theGalaxyS9PlusIsRefusedForItsCpuItsGpuAndItsMemory() {
-        HostedGate.Verdict v = HostedGate.decide(s9plus());
+        HostedGate.Verdict v = HostedGate.decide(s9plus(), HostedSystem.IOS27);
         assertFalse(v.ok());
         assertEquals(Arrays.asList(
                 "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.",
@@ -102,10 +102,10 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.abi = "armeabi-v7a";
         f.selftest = null;      // the engine is not run on it
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertEquals(Arrays.asList("iOS 27 needs a 64-bit ARM phone; this one reports armeabi-v7a."), v.reasons);
         f.abi = "";
-        assertTrue(HostedGate.decide(f).problem().contains("reports no CPU type"));
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).problem().contains("reports no CPU type"));
     }
 
     @Test
@@ -113,16 +113,16 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.sdk = 28;
         f.release = "9";
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertEquals(Arrays.asList("iOS 27 needs Android 10 or newer; this phone has Android 9."), v.reasons);
         // Android 10 itself is the floor the screen's native code asks for (API 29)
         f.sdk = 29;
         f.release = "10";
-        assertTrue(HostedGate.decide(f).ok());
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).ok());
         assertEquals(29, HostedGate.MIN_SDK);
         f.sdk = 27;
         f.release = "";
-        assertTrue(HostedGate.decide(f).problem().contains("Android (27)"));
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).problem().contains("Android (27)"));
     }
 
     @Test
@@ -134,7 +134,7 @@ public class HostedGateTest {
                 + "[ 1.0] xnuhost I selftest: task factory: started; system-call trapping (seccomp): NO\n"
                 + "[ 1.0] xnuhost I selftest: this host lacks something xnuhost needs (see above)\n", 1 << 8, false);
         assertEquals(Arrays.asList("This phone's kernel does not let an app trap system calls (seccomp); iOS 27 needs that."),
-                HostedGate.decide(f).reasons);
+                HostedGate.decide(f, HostedSystem.IOS27).reasons);
     }
 
     @Test
@@ -143,25 +143,25 @@ public class HostedGateTest {
         // no check of the CPU and the kernel the phone cannot be said to pass
         HostedGate.Facts f = s25();
         f.selftest = null;
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertFalse(v.ok());
         assertEquals(Arrays.asList("iOS 27's engine (libxnuhost.so) is not in this build, so this phone cannot be checked."), v.reasons);
         assertNull(v.note);
         // on a phone that failed the first checks the engine was left out on purpose: no second reason for it
         f.abi = "armeabi-v7a";
-        assertEquals(1, HostedGate.decide(f).reasons.size());
+        assertEquals(1, HostedGate.decide(f, HostedSystem.IOS27).reasons.size());
         f.abi = "arm64-v8a";
         f.sdk = 28;
         f.release = "9";
-        assertEquals(1, HostedGate.decide(f).reasons.size());
-        assertTrue(HostedGate.decide(f).problem().contains("Android 10 or newer"));
+        assertEquals(1, HostedGate.decide(f, HostedSystem.IOS27).reasons.size());
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).problem().contains("Android 10 or newer"));
     }
 
     @Test
     public void anAdrenoPhoneWithAnOldKernelHasATooOldGpuDriver() {
         HostedGate.Facts f = s25();
         f.kernelRelease = "5.4.147-qgki-24152309-abG991USQU4AUKB";      // a Snapdragon 888 phone on its launch kernel
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertEquals(Arrays.asList("This phone's GPU driver is too old for iOS 27 (Linux kernel 5.4; it needs 5.10 or newer)."), v.reasons);
     }
 
@@ -170,11 +170,11 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         for (String ok : new String[] {"5.10.0", "5.10.168-android12-9-00001-gfd9", "5.15.74-android13-8", "6.1.75", "6.6.30-android15-8", "7.0.1", "10.2"}) {
             f.kernelRelease = ok;
-            assertTrue(ok, HostedGate.decide(f).ok());
+            assertTrue(ok, HostedGate.decide(f, HostedSystem.IOS27).ok());
         }
         for (String old : new String[] {"5.9.9", "5.4.147", "4.19.157-perf", "4.14.186+", "3.18.31-perf"}) {
             f.kernelRelease = old;
-            HostedGate.Verdict v = HostedGate.decide(f);
+            HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
             assertFalse(old, v.ok());
             assertTrue(old, v.problem().startsWith("This phone's GPU driver is too old"));
         }
@@ -185,9 +185,9 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.kernelRelease = "";
         assertEquals(Arrays.asList("Could not tell this phone's Linux kernel version (\"\"), so its GPU driver cannot be judged."),
-                HostedGate.decide(f).reasons);
+                HostedGate.decide(f, HostedSystem.IOS27).reasons);
         f.kernelRelease = "custom";
-        assertTrue(HostedGate.decide(f).problem().contains("\"custom\""));
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).problem().contains("\"custom\""));
     }
 
     @Test
@@ -195,7 +195,7 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.gpu = HostedGate.GPU_OTHER;
         assertEquals(Arrays.asList("iOS 27 only runs on phones with a Qualcomm Adreno GPU for now; this phone's GPU is another kind"
-                + " (it has no /dev/kgsl-3d0)."), HostedGate.decide(f).reasons);
+                + " (it has no /dev/kgsl-3d0)."), HostedGate.decide(f, HostedSystem.IOS27).reasons);
     }
 
     @Test
@@ -203,7 +203,7 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.gpu = HostedGate.GPU_MALI;
         f.kernelRelease = "4.9.118";
-        assertEquals(1, HostedGate.decide(f).reasons.size());
+        assertEquals(1, HostedGate.decide(f, HostedSystem.IOS27).reasons.size());
     }
 
     @Test
@@ -213,14 +213,14 @@ public class HostedGateTest {
         assertEquals(HostedPrefs.needBytes(HostedPrefs.DEFAULT_RAM_MIB) + (HostedGate.ANDROID_BASELINE_MIB << 20), HostedGate.ramFloorBytes());
         // the S25 Ultra's 10,513 MiB is above it by about 900 MiB; an 8 GB phone (7.4 GB) and a 10 GB one (9.4 GB) are not
         HostedGate.Facts f = s25();
-        assertTrue(HostedGate.decide(f).ok());
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).ok());
         f.totalRamBytes = 7_400 * MIB;
         assertEquals("iOS 27 needs a phone with at least 10.1 GB of memory (4 GB for iOS 27 and about 5 GB for Android beside it);"
-                + " this one has 7.8 GB.", HostedGate.decide(f).problem());
+                + " this one has 7.8 GB.", HostedGate.decide(f, HostedSystem.IOS27).problem());
         f.totalRamBytes = HostedGate.ramFloorBytes() - 1;
-        assertFalse(HostedGate.decide(f).ok());
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS27).ok());
         f.totalRamBytes = HostedGate.ramFloorBytes();
-        assertTrue(HostedGate.decide(f).ok());
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).ok());
     }
 
     @Test
@@ -228,14 +228,14 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.totalRamBytes = 7_400 * MIB;
         f.skip = new HashSet<>(Arrays.asList("ram"));
-        assertTrue(HostedGate.decide(f).ok());
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).ok());
         f.skip = HostedGate.skips(Arrays.asList("# comment", "", " RAM ", "kernel", "pointer-authentication", "selftest"));
         assertEquals(new HashSet<>(Arrays.asList("ram", "kernel")), f.skip);
         // gpu skipped: a Mali phone passes the GPU check, and with no Adreno there is no kernel check either
         HostedGate.Facts m = s9plus();
         m.selftest = HostedSelftest.parse(HostedSelftestTest.S25_APP, 0, false);
         m.skip = new HashSet<>(Arrays.asList("gpu", "ram"));
-        assertTrue(HostedGate.decide(m).ok());
+        assertTrue(HostedGate.decide(m, HostedSystem.IOS27).ok());
     }
 
     @Test
@@ -291,7 +291,7 @@ public class HostedGateTest {
         f.sdk = 28;
         f.release = "9";
         f.abi = "armeabi-v7a";
-        HostedGate.Verdict v = HostedGate.decide(f);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertTrue(v.reasons.size() >= 4);
         for (String r : v.reasons) {
             assertTrue(r, r.endsWith("."));
@@ -332,5 +332,35 @@ public class HostedGateTest {
         assertFalse(HostedGate.modelOk("SM-S936B"));      // the S25+
         assertFalse(HostedGate.modelOk("SM-G965F"));
         assertFalse(HostedGate.modelOk(null));
+    }
+
+    @Test
+    public void macOsGetsTheSameVerdictInItsOwnWords() {
+        HostedGate.Facts f = s25();
+        assertTrue(HostedGate.decide(f, HostedSystem.MACOS).ok());
+        f.model = "SM-S948B";
+        assertEquals("Not tested on this phone model yet: macOS has only been run on the Galaxy S25 Ultra (this is a SM-S948B).",
+                HostedGate.decide(f, HostedSystem.MACOS).note);
+        HostedGate.Verdict v = HostedGate.decide(s9plus(), HostedSystem.MACOS);
+        assertEquals(HostedGate.decide(s9plus(), HostedSystem.IOS27).reasons.size(), v.reasons.size());
+        for (String r : v.reasons) {
+            assertFalse(r, r.contains("iOS 27"));
+        }
+        assertTrue(v.problem(), v.problem().contains("macOS only runs on phones with a Qualcomm Adreno GPU for now"));
+        HostedGate.Facts no = s25();
+        no.abi = "armeabi-v7a";
+        no.sdk = 27;
+        no.release = "8.1";
+        no.selftest = null;
+        assertTrue(HostedGate.decide(no, HostedSystem.MACOS).problem().contains("macOS needs a 64-bit ARM phone"));
+        assertTrue(HostedGate.decide(no, HostedSystem.MACOS).problem().contains("macOS needs Android 10 or newer"));
+        HostedGate.Facts missing = s25();
+        missing.selftest = null;
+        assertEquals(Arrays.asList("macOS's engine (libxnuhost.so) is not in this build, so this phone cannot be checked."),
+                HostedGate.decide(missing, HostedSystem.MACOS).reasons);
+        HostedGate.Facts small = s25();
+        small.totalRamBytes = 7_800_000_000L;
+        assertTrue(HostedGate.decide(small, HostedSystem.MACOS).problem().startsWith("macOS needs a phone with at least"));
+        assertTrue(HostedGate.decide(small, HostedSystem.MACOS).problem().contains("(4 GB for macOS and about"));
     }
 }

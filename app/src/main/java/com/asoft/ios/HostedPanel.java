@@ -387,7 +387,7 @@ final class HostedPanel extends LinearLayout {
             String what = image.ok ? image.name + " · " + HostedImage.gb(image.bytes) + "\n" + dataText(false, "", "\n") : "";
             // a phone that passes the gate but was not tried says so; and Android's child process limit, which Start deals with
             String note = ready && verdict != null && verdict.note != null ? "\n" + verdict.note : "";
-            String warn = ready ? HostedLimitText.panelWarning(limit) : null;
+            String warn = ready ? HostedLimitText.panelWarning(limit, HostedSystem.IOS27) : null;
             // everything the card used to spell out, now behind "Details", the start mode's sentence first
             String all = StartChoice.subtitle(keptMode()) + "\n\n" + (why != null ? why : what + String.format(Locale.ROOT,
                     "Starts with a boot: the first picture after about a minute, the home screen after about three. RAM %d GB.",
@@ -492,7 +492,7 @@ final class HostedPanel extends LinearLayout {
             return;
         }
         if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
-            Toast.makeText(activity, "Only one iOS at a time: turn the other off first", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, HostedRules.onlyOne(HostedSystem.IOS27, null) + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
         if (limitChecking) {
@@ -532,7 +532,8 @@ final class HostedPanel extends LinearLayout {
      */
     private void startUpdate() {
         if (HostedService.running() || Guest.running() || Guest.setupOwns() || SetupService.busy()) {
-            Toast.makeText(activity, "Only one iOS at a time: turn the other off first", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, HostedRules.onlyOne(HostedSystem.IOS27, HostedService.running() ? HostedService.system() : null)
+                    + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
         try {
@@ -588,19 +589,20 @@ final class HostedPanel extends LinearLayout {
         }
         // reached from the dialogs as well, so the one-at-a-time rule is looked at again
         if (HostedService.running() || Guest.running() || Guest.setupOwns() || SetupService.busy()) {
-            Toast.makeText(activity, "Only one iOS at a time: turn the other off first", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, HostedRules.onlyOne(HostedSystem.IOS27, HostedService.running() ? HostedService.system() : null)
+                    + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
         // the rooted mode may have left the Data store's files with root's owner: the app could not open them
         if (RootedStore.foreign(HostedRun.data(HostedRun.root(activity)))) {
             if (afterFix) {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+                new AlertDialog.Builder(activity).setTitle(RootedStore.title(HostedSystem.IOS27))
                         .setMessage("Some of iOS 27's data still belongs to root, and root could not give it back.")
                         .setPositiveButton("OK", null).show();
             } else if (new RootedPrefs(activity).grantedBefore()) {
                 fixStoreThenStart();
             } else {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE).setMessage(RootedStore.TEXT)
+                new AlertDialog.Builder(activity).setTitle(RootedStore.title(HostedSystem.IOS27)).setMessage(RootedStore.text(HostedSystem.IOS27))
                         .setPositiveButton(RootedStore.OPEN, (d, w) -> activity.startActivity(new Intent(activity, RootedActivity.class)))
                         .setNegativeButton(RootedStore.CANCEL, null)
                         .show();
@@ -652,7 +654,7 @@ final class HostedPanel extends LinearLayout {
                 return;
             }
             if (s.failed) {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+                new AlertDialog.Builder(activity).setTitle(RootedStore.title(HostedSystem.IOS27))
                         .setMessage(s.message == null ? "Root could not give the data back." : s.message)
                         .setPositiveButton("OK", null).show();
             } else {
@@ -690,7 +692,7 @@ final class HostedPanel extends LinearLayout {
         RootedDevice.Phone phone = RootedDevice.here();
         String noPort = RootedDevice.whyNot(phone);
         if (noPort != null) {
-            fallBackDialog(StartChoice.NO_PORT_TITLE, StartChoice.noPortText(noPort, from), from, false, true);
+            fallBackDialog(StartChoice.NO_PORT_TITLE, StartChoice.noPortText(noPort, from, HostedSystem.IOS27), from, false, true);
             return;
         }
         // the maintainer's flags file on GitHub (it can only warn or stop), read now; unreadable: the port file's own flags count
@@ -802,7 +804,7 @@ final class HostedPanel extends LinearLayout {
                     activity.startActivity(new Intent(activity, RootedActivity.class).putExtra(RootedActivity.EXTRA_START, true));
                 }
             } else {
-                fallBackDialog(StartChoice.noRootTitle(s.grant), StartChoice.noRootText(s.grant, from), from, true, false);
+                fallBackDialog(StartChoice.noRootTitle(s.grant), StartChoice.noRootText(s.grant, from, HostedSystem.IOS27), from, true, false);
             }
         };
         asking.setOnShowListener(d -> asking.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {

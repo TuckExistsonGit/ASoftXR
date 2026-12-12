@@ -20,13 +20,13 @@ import android.provider.Settings;
  * the app starts at boot only after a rooted start) and notes the phone's boot count: a boot with another count while a
  * session is unaccounted for is that restart.</li>
  * </ul>
- * A tap on the notice opens the rooted mode's page, which reads the same from root. The words are RootedReturn's.
+ * Which system the session was is kept with the record of the start (RootedPrefs.sessionStarted): the notice names it and its tap
+ * opens that system's page, which reads the same from root. The words are RootedReturn's.
  */
 final class RootedReturnNote {
     private RootedReturnNote() {
     }
 
-    private static final String CHANNEL = "rooted";
     private static final int NOTE_ID = 0x27f0;
 
     /** How many times the phone has started (Settings.Global.BOOT_COUNT); 0 when it cannot be read. */
@@ -39,8 +39,8 @@ final class RootedReturnNote {
     }
 
     /** Right before a start: a session is unaccounted for from now on, and the phone's next start is looked at. */
-    static void armed(Context c) {
-        new RootedPrefs(c).sessionStarted(bootCount(c), System.currentTimeMillis() / 1000);
+    static void armed(Context c, HostedSystem s) {
+        new RootedPrefs(c).sessionStarted(bootCount(c), System.currentTimeMillis() / 1000, s);
         boot(c, true);
     }
 
@@ -63,17 +63,19 @@ final class RootedReturnNote {
         }
     }
 
-    static void post(Context c, String title, String text) {
+    /** A notice of @s's session; its channel is its own (iOS 27's keeps the one it had). */
+    static void post(Context c, String title, String text, HostedSystem s) {
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (nm == null) {
                 return;
             }
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27 with root", NotificationManager.IMPORTANCE_DEFAULT));
-            Intent open = new Intent(c, RootedActivity.class)
+            String channel = RootedReturn.channelId(s);
+            nm.createNotificationChannel(new NotificationChannel(channel, RootedReturn.channelName(s), NotificationManager.IMPORTANCE_DEFAULT));
+            Intent open = new Intent(c, RootedActivity.class).putExtra(RootedActivity.EXTRA_SYSTEM, s.id)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(c, NOTE_ID, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification n = new Notification.Builder(c, CHANNEL)
+            Notification n = new Notification.Builder(c, channel)
                     .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
                     .setContentTitle(title)
                     .setContentText(text)

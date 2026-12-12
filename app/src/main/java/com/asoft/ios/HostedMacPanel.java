@@ -29,8 +29,8 @@ import java.nio.charset.StandardCharsets;
  * and copied into files/hostedmac/image, run by the same engine as iOS 27 (its set carries its own kernel collection, device tree
  * and xnuhost.conf). Shown in a build that carries the engine once that folder is there. Start asks with root or without each
  * time: without root it runs in the app (HostedService, the screen HostedScreenActivity); with root it opens the rooted screen for
- * macOS (RootedActivity with EXTRA_SYSTEM), which sets the stage's guest.set and takes the phone over as iOS 27's session does.
- * macOS draws no picture yet (its Metal plug-in is not built), so the panel's "Log" shows what xnuhost writes as it boots.
+ * macOS (RootedActivity with EXTRA_SYSTEM), which sets the stage's guest.set and takes the phone over for the session. The
+ * panel's "Log" shows what xnuhost writes as it boots, before the desktop is drawn.
  */
 final class HostedMacPanel extends LinearLayout {
     private static final long POLL_MS = 1500;
@@ -183,7 +183,7 @@ final class HostedMacPanel extends LinearLayout {
         final File root = HostedRun.root(activity, SYS);
         new Thread(() -> {
             HostedImage.Check img = HostedImage.check(HostedRun.image(root));
-            HostedGate.Verdict gate = HostedDevice.check(activity);
+            HostedGate.Verdict gate = HostedDevice.check(activity, SYS);
             File dataDir = HostedRun.data(root);
             long data = HostedData.bytes(dataDir, SIZER);
             boolean there = HostedData.exists(dataDir);
@@ -214,9 +214,10 @@ final class HostedMacPanel extends LinearLayout {
             ready = true;
             setStatus(stopping || starting ? Ui.ORANGE : Ui.GREEN, stopping ? "Stopping…" : starting ? "Starting…" : "Running");
             String data = dataBytes > 0 ? HostedData.size(dataBytes) + " of data" : "";
-            say(stopping ? "Saving macOS's data." : starting ? "Booting: Log shows how far." : "Running without a picture yet: Log shows it." ,
-                    "macOS has no picture yet: its Metal plug-in is not built, so WindowServer has nothing to draw with. xnuhost's log "
-                            + "(Log) shows the boot.\n" + data);
+            say(stopping ? "Saving macOS's data." : starting ? "Booting: Log shows how far." : data,
+                    stopping ? "xnuhost ends its tasks and syncs the Data store."
+                            : starting ? "macOS is booting; its first picture comes when the desktop is up. Log shows how far the boot has got."
+                            + (data.isEmpty() ? "" : "\n" + data) : data);
             primary.setText("Open");
             fillPrimary(false);
             stop.setVisibility(stopping ? GONE : VISIBLE);
@@ -244,11 +245,11 @@ final class HostedMacPanel extends LinearLayout {
         setStatus(0xff48484a, ready ? "Ready" : "Not ready");
         String what = image.ok ? image.name + " · " + HostedImage.gb(image.bytes) + "\n"
                 + (dataBytes >= 0 ? HostedData.panelLine(dataBytes, freeBytes) + "\n" : "") : "";
-        String all = (why != null ? why : what + "Starts with a boot; it has no picture yet, Log shows the boot. RAM "
-                + SYS.ramMiB / 1024 + " GB. Start asks: with root (it takes the phone over, as iOS 27's rooted mode does) or "
-                + "without (in the app).") + (last.isEmpty() ? "" : "\n" + last);
+        String all = (why != null ? why : what + "Log shows how far a start has got. RAM "
+                + SYS.ramMiB / 1024 + " GB. Start asks: with root (macOS takes the phone over: Android stops while it runs and comes "
+                + "back after it) or without (it runs in the app, next to Android).") + (last.isEmpty() ? "" : "\n" + last);
         say(why != null ? HostedCard.first(why) : err != null ? "The last start did not run. Details says why."
-                : last.isEmpty() ? "Headless for now: Log shows the boot." : last, all);
+                : last.isEmpty() ? (dataBytes >= 0 ? HostedData.panelLine(dataBytes, freeBytes) : "") : last, all);
         primary.setText(ready ? "Start" : "Check again");
         fillPrimary(!ready);
         device.show(null, image.ok, false);
@@ -305,7 +306,7 @@ final class HostedMacPanel extends LinearLayout {
         if (!ready) {
             Toast.makeText(activity, "Checking this phone again…", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                HostedDevice.recheck(activity);
+                HostedDevice.recheck(activity, SYS);
                 post(this::check);
             }, "mac-recheck").start();
             return;
@@ -315,15 +316,16 @@ final class HostedMacPanel extends LinearLayout {
         }
         new AlertDialog.Builder(activity)
                 .setTitle("Start macOS")
-                .setMessage("With root, macOS takes the phone over the way iOS 27's rooted mode does: Android stops until it comes back "
-                        + "(by itself within ten minutes while macOS draws no picture). Without root it runs in this app.")
+                .setMessage("With root, macOS takes the phone over: Android stops while it runs and comes back after it (press both "
+                        + "volume keys for 3 seconds to go back; if macOS has drawn nothing within ten minutes, Android comes back by "
+                        + "itself). Without root it runs in this app, next to Android.")
                 .setPositiveButton("With root", (d, w) -> startWithRoot())
                 .setNegativeButton("Without root", (d, w) -> startWithoutRoot())
                 .setNeutralButton("Cancel", null)
                 .show();
     }
 
-    /** One system at a time: another guest, a setup, or a hosted run (iOS 27's) says no. */
+    /** One system at a time: another guest, a setup, or a hosted run (iOS 27's, say) says no. */
     private boolean busy() {
         if (HostedService.running() || Guest.running() || Guest.setupOwns() || SetupService.busy()) {
             Toast.makeText(activity, "Only one system at a time: turn the other off first", Toast.LENGTH_LONG).show();
@@ -338,7 +340,7 @@ final class HostedMacPanel extends LinearLayout {
             return;
         }
         if (RootedStore.foreign(HostedRun.data(HostedRun.root(activity, SYS)))) {
-            new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+            new AlertDialog.Builder(activity).setTitle(RootedStore.title(SYS))
                     .setMessage("Some of macOS's data still belongs to root after a rooted session. The rooted screen gives it back.")
                     .setPositiveButton(RootedStore.OPEN, (d, w) -> openRooted(false))
                     .setNegativeButton("Cancel", null).show();
@@ -376,7 +378,7 @@ final class HostedMacPanel extends LinearLayout {
      * screen for macOS opens and starts it after its own check (Set up first when the stage's guest.set or lists are another set's).
      */
     private void startWithRoot() {
-        String noPort = RootedDevice.whyNot(RootedDevice.here());
+        String noPort = RootedDevice.whyNot(RootedDevice.here(), SYS);
         if (noPort != null) {
             new AlertDialog.Builder(activity).setTitle("No root mode here").setMessage(noPort).setPositiveButton("OK", null).show();
             return;
@@ -422,7 +424,7 @@ final class HostedMacPanel extends LinearLayout {
                 openRooted(true);
             } else {
                 new AlertDialog.Builder(activity).setTitle(StartChoice.noRootTitle(s.grant))
-                        .setMessage(StartChoice.noRootText(s.grant, StartChoice.Origin.QUESTION)).setPositiveButton("OK", null).show();
+                        .setMessage(StartChoice.noRootText(s.grant, StartChoice.Origin.QUESTION, SYS)).setPositiveButton("OK", null).show();
             }
         };
         asking.setOnShowListener(d -> asking.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
@@ -439,7 +441,7 @@ final class HostedMacPanel extends LinearLayout {
                 .putExtra(RootedActivity.EXTRA_START, start));
     }
 
-    // -- the log: macOS's only picture for now
+    // -- the log of the boot
 
     /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the dialog is open. */
     private void showLog() {

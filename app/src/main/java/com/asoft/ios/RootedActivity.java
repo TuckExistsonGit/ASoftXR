@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The rooted mode: iOS 27 on this phone's own kernel (OneiOS's xnuhost), reached from its entry on home. One page at
+ * The rooted mode: iOS 27 or macOS (EXTRA_SYSTEM) on this phone's own kernel (OneiOS's xnuhost), reached from its entry on home. One page at
  * a time, in the home screen's look: the warnings first (nothing has touched root yet), then the root grant (the
  * one moment the root manager asks), then what the root script says is on the phone and a Start that asks once
  * more, and, once a session has ended, how it ended and its logs. Phones the mode is not offered on get one page that says so.
@@ -31,7 +31,7 @@ public class RootedActivity extends Activity {
     /** The device drawing's colours on home and here: iOS 27's own. */
     static final int[] TINT = {0xffff9a5c, 0xffe84a8a, 0xff7a4ad8};
 
-    /** Set by HostedPanel's "With root": run a fresh check and, when the state page offers Start iOS 27, ask it once. */
+    /** Set by HostedPanel's "With root": run a fresh check and, when the state page offers Start, ask it once. */
     static final String EXTRA_START = "com.asoft.ios.extra.ROOTED_START";
     /** The system this screen checks, sets up and starts (HostedSystem.id; none: iOS 27). The macOS panel sets it. */
     static final String EXTRA_SYSTEM = "com.asoft.ios.extra.ROOTED_SYSTEM";
@@ -252,7 +252,7 @@ public class RootedActivity extends Activity {
         barText = null;
         box.removeAllViews();
         header();
-        String unsupported = RootedDevice.whyNot(RootedDevice.here());
+        String unsupported = RootedDevice.whyNot(RootedDevice.here(), sys);
         PortFlags flags = RootedDevice.flagsHere();
         if (unsupported != null) {
             unsupportedPage(unsupported);
@@ -278,7 +278,7 @@ public class RootedActivity extends Activity {
      * once by itself and the question follows it. Otherwise the page stays and says what is missing.
      */
     private void startStep(RootedJob.State s) {
-        if (!startWanted || RootedDevice.whyNot(RootedDevice.here()) != null || RootedDevice.whyHeld(RootedDevice.here()) != null
+        if (!startWanted || RootedDevice.whyNot(RootedDevice.here(), sys) != null || RootedDevice.whyHeld(RootedDevice.here()) != null
                 || s.openLog != null || warningsAgain
                 || prefs.warningsRead() < versionCode) {
             return;
@@ -390,24 +390,29 @@ public class RootedActivity extends Activity {
         actions(Ui.capsule(this, StartChoice.REQUEST_UPDATE, false, v -> PortRequestFlow.forUpdate(this, flags.port, flags.needsUpdate)));
     }
 
-    private static final String[][] WARNINGS = {
-        {"Experimental", "So far only a Galaxy S25 Ultra has run it. It can crash, freeze, or end in a restart of the phone."},
-        {"Needs root", "Root is asked for when you continue, never before. Your root manager shows its own question."},
-        {"Android stops while iOS runs", "No calls, SMS, alarms or notifications from Android, emergency calls included. "
-                + "Android's apps are closed without saving."},
-        {"The way back", "Press both volume keys together for 3 seconds. It works whatever iOS does. "
-                + "If Android cannot be brought back in place, the phone restarts."},
-        {"A minute or more before iOS", "From the switch until iOS draws its first picture the display shows ASoftware's boot "
-                + "screen and how far the boot has got (it is dark if that cannot be drawn). Longer the first time: iOS makes its data then."},
-        {"Heat", "The phone gets hot and slows itself down while iOS runs, and iOS may show its own cool-down screen. "
-                + "The start is refused on a battery under 30% off the charger, or a warm one."},
-        {"One phone", "Tested on the Galaxy S25 Ultra only. The Galaxy S24 Ultra has a profile in the runtime that nobody has run here."},
-    };
+    /** What the warnings page says, in @s's words ("iOS" or "macOS" where the guest is meant). */
+    static String[][] warnings(HostedSystem s) {
+        String g = s.shortName;
+        return new String[][] {
+            {"Experimental", "So far only a Galaxy S25 Ultra has run it. It can crash, freeze, or end in a restart of the phone."},
+            {"Needs root", "Root is asked for when you continue, never before. Your root manager shows its own question."},
+            {"Android stops while " + g + " runs", "No calls, SMS, alarms or notifications from Android, emergency calls included. "
+                    + "Android's apps are closed without saving."},
+            {"The way back", "Press both volume keys together for 3 seconds. It works whatever " + g + " does. "
+                    + "If Android cannot be brought back in place, the phone restarts."},
+            {"A minute or more before " + g, "From the switch until " + g + " draws its first picture the display shows ASoftware's boot "
+                    + "screen and how far the boot has got (it is dark if that cannot be drawn). Longer the first time: " + g
+                    + " makes its data then."},
+            {"Heat", "The phone gets hot and slows itself down while " + g + " runs" + (s.ios27() ? ", and iOS may show its own cool-down screen. " : ". ")
+                    + "The start is refused on a battery under 30% off the charger, or a warm one."},
+            {"One phone", "Tested on the Galaxy S25 Ultra only. The Galaxy S24 Ultra has a profile in the runtime that nobody has run here."},
+        };
+    }
 
     private void warningsPage() {
         banner(0xff241b0b, Ui.ORANGE, "Read this first. " + sys.name + " here is not an app of Android's: it takes the phone over.");
         LinearLayout g = group(14);
-        for (String[] w : WARNINGS) {
+        for (String[] w : warnings(sys)) {
             row(g, w[0], w[1], "", null);
         }
         TextView go = Ui.capsule(this, "I understand, continue", false, v -> {
@@ -549,23 +554,23 @@ public class RootedActivity extends Activity {
         h.setTypeface(Ui.MEDIUM);
         h.setPadding(dp(18), dp(26), dp(18), dp(10));
         LinearLayout g = group(0);
-        final String os = sys.ios27() ? "iOS" : sys.name;
-        final boolean fast = prefs.fast();
-        final boolean hz60 = prefs.hz60();
-        final boolean fps = prefs.fps();
-        final boolean cell = prefs.cell();
+        final String os = sys.shortName;
+        final boolean fast = prefs.fast(sys);
+        final boolean hz60 = prefs.hz60(sys);
+        final boolean fps = prefs.fps(sys);
+        final boolean cell = prefs.cell(sys);
         row(g, "Screen", "2x draws " + os + " at two thirds of the width and of the height (@2x instead of @3x) and enlarges it to "
                 + "the panel: about half of the GPU's work for a frame, and a cooler phone. Full draws every pixel.",
-                fast ? "2x (faster)" : "Full", sessionOpen ? null : v -> flip(() -> prefs.setFast(!fast)));
+                fast ? "2x (faster)" : "Full", sessionOpen ? null : v -> flip(() -> prefs.setFast(sys, !fast)));
         row(g, "Frame rate", "60 Hz tells " + os + " that the panel runs at 60 Hz, so it draws at most 60 frames a second: less heat "
                 + "and battery than the panel's own rate (120 Hz on the phones with a port).",
-                hz60 ? "60 Hz" : "The panel's", sessionOpen ? null : v -> flip(() -> prefs.setHz60(!hz60)));
+                hz60 ? "60 Hz" : "The panel's", sessionOpen ? null : v -> flip(() -> prefs.setHz60(sys, !hz60)));
         row(g, "Frame counter", "Counts the frames " + os + " shows: a line a second in the engine's log of the session (under Most "
                 + "recent session), with the slowest frame's time.", fps ? "On" : "Off",
-                sessionOpen ? null : v -> flip(() -> prefs.setFps(!fps)));
+                sessionOpen ? null : v -> flip(() -> prefs.setFps(sys, !fps)));
         row(g, "Mobile network", "On gives " + os + " the phone's modem and SIM while it runs: the signal, and what this phone's "
                 + "port carries of calls, SMS and mobile data. Off: " + os + " has no mobile network (Wi-Fi is not affected).",
-                cell ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setCell(!cell)));
+                cell ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setCell(sys, !cell)));
         if (sys == HostedSystem.MACOS) {
             macInputRows(g, sessionOpen);
         }
@@ -691,6 +696,8 @@ public class RootedActivity extends Activity {
     private void lastSession(RootedJob.State s, RootedStatus st) {
         // the page says how the session that was started ended: no notice is owed for it any more
         RootedPrefs kept = new RootedPrefs(this);
+        // the system that session was (kept with the record of the start): its name in the words below
+        final HostedSystem ran = kept.lastSessionSystem();
         if (kept.sessionPending() && st.answered && !st.sessionOpen && st.lastReturn != null && st.lastReturnAt >= kept.sessionAt()) {
             RootedReturnNote.said(this);
         }
@@ -705,16 +712,16 @@ public class RootedActivity extends Activity {
             row(g, RootedLogs.returnLine(st.lastReturn),
                     st.lastReturn.equals("failsafe") && st.lastReturnDetail != null ? st.lastReturnDetail : "",
                     st.lastReturnAt > 0 ? when(st.lastReturnAt) : "", null);
-            // why it came back and whether iOS had started (return.cause is that session's; a session that is open has none)
+            // why it came back and whether the guest had started, in the words of the system that session was (return.cause is that session's; a session that is open has none)
             if (st.lastCause != null && !st.sessionOpen) {
-                row(g, RootedReturn.why(st.lastCause), RootedReturn.booted(st.lastCause), "", null);
+                row(g, RootedReturn.why(st.lastCause, ran), RootedReturn.booted(st.lastCause, ran), "", null);
             }
         }
         String ending = "";
         if (s.logs != null) {
             for (RootedLogs.Log e : s.logs) {
                 if (e.id.equals("session") || ending.isEmpty() && e.id.startsWith("xnuhost-")) {
-                    ending = RootedLogs.howEnded(e.lastLines);
+                    ending = RootedLogs.howEnded(e.lastLines, ran);
                     if (e.id.equals("session")) {
                         break;
                     }
@@ -726,7 +733,7 @@ public class RootedActivity extends Activity {
         }
         if (s.logs != null) {
             for (final RootedLogs.Log e : s.logs) {
-                row(g, e.heading(), "", bytes(e.length) + (e.changedSec > 0 ? "  ·  " + when(e.changedSec) : ""),
+                row(g, e.heading(ran), "", bytes(e.length) + (e.changedSec > 0 ? "  ·  " + when(e.changedSec) : ""),
                         v -> RootedJob.openLog(this, e.id));
             }
         } else {
@@ -735,7 +742,7 @@ public class RootedActivity extends Activity {
     }
 
     private void logPage(RootedJob.State s) {
-        TextView t = text(RootedLogs.heading(s.openLog), 20, Ui.TEXT);
+        TextView t = text(RootedLogs.heading(s.openLog, prefs.lastSessionSystem()), 20, Ui.TEXT);
         t.setTypeface(Ui.MEDIUM);
         t.setPadding(dp(4), dp(20), 0, 0);
         final List<String> lines = s.openLines == null ? new ArrayList<String>() : s.openLines;
@@ -743,7 +750,7 @@ public class RootedActivity extends Activity {
         LinearLayout a = new LinearLayout(this);
         a.setOrientation(LinearLayout.HORIZONTAL);
         a.setPadding(-dp(14), dp(8), 0, dp(4));
-        a.addView(Ui.link(this, "Share as a file", Ui.LINK, v -> CrashReport.shareFile(this, RootedLogs.heading(s.openLog), all)));
+        a.addView(Ui.link(this, "Share as a file", Ui.LINK, v -> CrashReport.shareFile(this, RootedLogs.heading(s.openLog, prefs.lastSessionSystem()), all)));
         a.addView(Ui.link(this, "Close", Ui.LINK, v -> RootedJob.closeLog()));
         box.addView(a);
         if (s.busy()) {
@@ -794,7 +801,7 @@ public class RootedActivity extends Activity {
                     .show();
             return;
         }
-        // a start that would erase the iPhone is asked first (HostedStoreSeed); the start asks the same rule again. Another
+        // a start that would erase the store is asked first (HostedStoreSeed); the start asks the same rule again. Another
         // system's store: the start's own rule (RootedJob.startIos) refuses one that would be erased
         if (sys.ios27()) {
             HostedSeedAsk.before(this, this::askStartNow);

@@ -274,8 +274,11 @@ final class StartChoice {
         }
     }
 
-    /** Why root could not be used, then what is left: the start without root, or (from the menu) the mode as it is. */
-    static String noRootText(RootedGrant.Reading g, Origin from) {
+    /**
+     * Why root could not be used, then what is left: the start without root, or (from the menu) the mode as it is, for the system
+     * @s (iOS 27 or macOS) whose panel asked.
+     */
+    static String noRootText(RootedGrant.Reading g, Origin from, HostedSystem s) {
         String why;
         if (g == null) {
             why = fault(BUSY);
@@ -297,25 +300,25 @@ final class StartChoice {
                     why = fault(g.said.isEmpty() ? "no reason given" : g.said);
             }
         }
-        return why + " " + rest(from);
+        return why + " " + rest(from, s);
     }
 
     /** A phone the rooted mode has no port for: @why is RootedDevice.whyNot's sentence. */
-    static String noPortText(String why, Origin from) {
-        return why + " " + rest(from);
+    static String noPortText(String why, Origin from, HostedSystem s) {
+        return why + " " + rest(from, s);
     }
 
     private static String fault(String detail) {
         return "Asking for root failed (" + detail + "). Tap Try again.";
     }
 
-    private static String rest(Origin from) {
+    private static String rest(Origin from, HostedSystem s) {
         if (from == Origin.SWITCH) {
-            return "iOS 27 stays in the mode without root.";
+            return s.name + " stays in the mode without root.";
         }
         if (from == Origin.KEPT) {
-            return "You can start iOS 27 without root this time.";
+            return "You can start " + s.name + " without root this time.";
         }
-        return "You can start iOS 27 without root now.";
+        return "You can start " + s.name + " without root now.";
     }
 }

@@ -7,7 +7,7 @@ import java.io.File;
 import java.util.List;
 
 /**
- * The Data store ({@code files/hosted27/run/data}) after a rooted session (R-14.8): the engine wrote as root, and when
+ * The Data store ({@code files/<system>/run/data}: hosted27 or hostedmac) after a rooted session (R-14.8): the engine wrote as root, and when
  * the give-back could not run (a failsafe restart) some files are left with root's owner, which the app can no longer
  * open. {@link #foreign} looks for that before the rootless start; the words of the dialog are here too.
  * {@link #anyForeign} is pure (RootedStoreTest).
@@ -18,9 +18,15 @@ final class RootedStore {
     /** At most this many direct entries of the store are looked at. */
     static final int ENTRIES_MAX = 64;
 
-    static final String TITLE = "iOS 27's data is with root";
-    static final String TEXT = "iOS 27's data was last used by the rooted mode, and its files still belong to root. "
-            + "Root is needed once to give them back to the app. Open the rooted screen to do that, then start again.";
+    /** The dialog's title and text, for @s's data. */
+    static String title(HostedSystem s) {
+        return s.name + "'s data is with root";
+    }
+
+    static String text(HostedSystem s) {
+        return s.name + "'s data was last used by the rooted mode, and its files still belong to root. "
+                + "Root is needed once to give them back to the app. Open the rooted screen to do that, then start again.";
+    }
     static final String OPEN = "Open the rooted screen";
     static final String CANCEL = "Cancel";
 

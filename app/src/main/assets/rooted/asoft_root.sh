@@ -901,6 +901,16 @@ port_node_ok() {
 }
 # LAYER-END
 
+# guest_name: what the messages call the guest that bin/guest.set names (R-14.13), after app_load: G_NAME is iOS or macOS,
+# G_IMG its image set ("iOS image set"); when the stage does not say, neutral words ("the guest system", "image set").
+guest_name() {
+  case ${SET:-} in
+    hosted27) G_NAME=iOS; G_IMG='iOS image set' ;;
+    hostedmac) G_NAME=macOS; G_IMG='macOS image set' ;;
+    *) G_NAME='the guest system'; G_IMG='image set' ;;
+  esac
+}
+
 # R-14.1 says where runtime, image and Data store are; app_load (the layer) sets those paths.
 VERBS='status|setup|put|preflight|start|return|logs|logfile|runtime|image-list|store-fix'
 
@@ -1428,7 +1438,7 @@ verb_return() {
   [ $# -eq 0 ] || usage "return"
   session_status
   [ $S_OPEN = 1 ] || finish_ok "return nothing"
-  scripts_ok asoft_return.sh || refuse "the return script is missing or not root's; restart the phone to leave iOS"
+  scripts_ok asoft_return.sh || { app_load || true; guest_name; refuse "the return script is missing or not root's; restart the phone to leave $G_NAME"; }
   need_init_ns return
   SD_APP=0
   _rl=$STAGE/return.log

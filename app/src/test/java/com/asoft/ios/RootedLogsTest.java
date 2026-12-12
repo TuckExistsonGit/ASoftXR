@@ -45,8 +45,8 @@ public class RootedLogsTest {
         assertEquals("xnuhost-1700000100", logs.get(5).id);
         assertEquals(l("older a", "older b"), logs.get(5).lastLines);
         assertEquals("xnuhost-1699999999", logs.get(6).id);
-        assertEquals("iOS session (xnuhost)", logs.get(0).heading());
-        assertEquals("An earlier session (1699999999)", logs.get(6).heading());
+        assertEquals("iOS session (xnuhost)", logs.get(0).heading(HostedSystem.IOS27));
+        assertEquals("An earlier session (1699999999)", logs.get(6).heading(HostedSystem.IOS27));
     }
 
     @Test
@@ -128,17 +128,17 @@ public class RootedLogsTest {
 
     @Test
     public void headings() {
-        assertEquals("iOS session (xnuhost)", RootedLogs.heading("session"));
-        assertEquals("The start", RootedLogs.heading("start"));
-        assertEquals("The return", RootedLogs.heading("return"));
-        assertEquals("Screen helper", RootedLogs.heading("display"));
-        assertEquals("Watchdog keeper", RootedLogs.heading("feeder"));
-        assertEquals("An earlier session (17)", RootedLogs.heading("xnuhost-17"));
-        assertEquals("xnuhost-", RootedLogs.heading("xnuhost-"));
-        assertEquals("xnuhost-1x", RootedLogs.heading("xnuhost-1x"));
-        assertEquals("other", RootedLogs.heading("other"));
-        assertEquals("", RootedLogs.heading(""));
-        assertEquals("", RootedLogs.heading(null));
+        assertEquals("iOS session (xnuhost)", RootedLogs.heading("session", HostedSystem.IOS27));
+        assertEquals("The start", RootedLogs.heading("start", HostedSystem.IOS27));
+        assertEquals("The return", RootedLogs.heading("return", HostedSystem.IOS27));
+        assertEquals("Screen helper", RootedLogs.heading("display", HostedSystem.IOS27));
+        assertEquals("Watchdog keeper", RootedLogs.heading("feeder", HostedSystem.IOS27));
+        assertEquals("An earlier session (17)", RootedLogs.heading("xnuhost-17", HostedSystem.IOS27));
+        assertEquals("xnuhost-", RootedLogs.heading("xnuhost-", HostedSystem.IOS27));
+        assertEquals("xnuhost-1x", RootedLogs.heading("xnuhost-1x", HostedSystem.IOS27));
+        assertEquals("other", RootedLogs.heading("other", HostedSystem.IOS27));
+        assertEquals("", RootedLogs.heading("", HostedSystem.IOS27));
+        assertEquals("", RootedLogs.heading(null, HostedSystem.IOS27));
     }
 
     @Test
@@ -174,8 +174,8 @@ public class RootedLogsTest {
 
     @Test
     public void headingOfANineteenDigitId() {
-        assertEquals("xnuhost-1234567890123456789", RootedLogs.heading("xnuhost-1234567890123456789"));
-        assertEquals("An earlier session (123456789012345678)", RootedLogs.heading("xnuhost-123456789012345678"));
+        assertEquals("xnuhost-1234567890123456789", RootedLogs.heading("xnuhost-1234567890123456789", HostedSystem.IOS27));
+        assertEquals("An earlier session (123456789012345678)", RootedLogs.heading("xnuhost-123456789012345678", HostedSystem.IOS27));
     }
 
     @Test
@@ -214,31 +214,31 @@ public class RootedLogsTest {
     @Test
     public void howEndedForAPanic() {
         assertEquals("The iOS kernel panicked: bad thing",
-                RootedLogs.howEnded(l("xnuhost I xnuhost: session ABI 1", "guest panic(cpu 0 caller 0x1): bad thing")));
+                RootedLogs.howEnded(l("xnuhost I xnuhost: session ABI 1", "guest panic(cpu 0 caller 0x1): bad thing"), HostedSystem.IOS27));
     }
 
     @Test
     public void howEndedForACauseWithAnExitCode() {
         assertEquals("iOS ended: powered off (engine exit code 0)",
-                RootedLogs.howEnded(l("xnuhost I stopping: powered off (reason 1, code 0)", "xnuhost I exit 0")));
+                RootedLogs.howEnded(l("xnuhost I stopping: powered off (reason 1, code 0)", "xnuhost I exit 0"), HostedSystem.IOS27));
     }
 
     @Test
     public void howEndedForAnExitCodeWithAnError() {
         assertEquals("The engine ended with exit code 2: no good",
-                RootedLogs.howEnded(l("xnuhost E no good", "xnuhost I exit 2")));
+                RootedLogs.howEnded(l("xnuhost E no good", "xnuhost I exit 2"), HostedSystem.IOS27));
     }
 
     @Test
     public void howEndedForAnErrorAlone() {
-        assertEquals("The engine ended: no good", RootedLogs.howEnded(l("[ 1.000] xnuhost E no good")));
+        assertEquals("The engine ended: no good", RootedLogs.howEnded(l("[ 1.000] xnuhost E no good"), HostedSystem.IOS27));
     }
 
     @Test
     public void howEndedForNothing() {
-        assertEquals("", RootedLogs.howEnded(l("guest hello", "xnuhost I something")));
-        assertEquals("", RootedLogs.howEnded(Collections.<String>emptyList()));
-        assertEquals("", RootedLogs.howEnded(null));
+        assertEquals("", RootedLogs.howEnded(l("guest hello", "xnuhost I something"), HostedSystem.IOS27));
+        assertEquals("", RootedLogs.howEnded(Collections.<String>emptyList(), HostedSystem.IOS27));
+        assertEquals("", RootedLogs.howEnded(null, HostedSystem.IOS27));
     }
 
     @Test
@@ -249,12 +249,12 @@ public class RootedLogsTest {
                 "xnuhost E old fault",
                 "xnuhost I stopping: old cause",
                 "xnuhost I exit 9",
-                "xnuhost I xnuhost: session ABI 1")));
+                "xnuhost I xnuhost: session ABI 1"), HostedSystem.IOS27));
         assertEquals("The engine ended: new fault", RootedLogs.howEnded(l(
                 "xnuhost I xnuhost: session ABI 1",
                 "guest panic(cpu 0 caller 0x1): old",
                 "xnuhost I xnuhost: session ABI 1",
-                "xnuhost E new fault")));
+                "xnuhost E new fault"), HostedSystem.IOS27));
     }
 
     @Test
@@ -266,5 +266,18 @@ public class RootedLogsTest {
         assertEquals("", RootedLogs.returnLine(""));
         assertEquals("sideways", RootedLogs.returnLine("sideways"));
         assertEquals("INPLACE", RootedLogs.returnLine("INPLACE"));
+    }
+
+    @Test
+    public void theSessionLogAndItsEndAreNamedForTheSystemThatRan() {
+        assertEquals("macOS session (xnuhost)", RootedLogs.heading("session", HostedSystem.MACOS));
+        assertEquals("iOS session (xnuhost)", RootedLogs.heading("session", HostedSystem.IOS27));
+        assertEquals("The start", RootedLogs.heading("start", HostedSystem.MACOS));
+        assertEquals("macOS ended: powered off (engine exit code 0)", RootedLogs.howEnded(
+                l("xnuhost I stopping: powered off (reason 1, code 0)", "xnuhost I exit 0"), HostedSystem.MACOS));
+        assertEquals("iOS ended: powered off (engine exit code 0)", RootedLogs.howEnded(
+                l("xnuhost I stopping: powered off (reason 1, code 0)", "xnuhost I exit 0"), HostedSystem.IOS27));
+        assertEquals("The macOS kernel panicked: bad thing", RootedLogs.howEnded(
+                l("xnuhost I xnuhost: session ABI 1", "guest panic(cpu 0 caller 0x1): bad thing"), HostedSystem.MACOS));
     }
 }

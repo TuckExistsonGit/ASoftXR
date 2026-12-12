@@ -120,7 +120,7 @@ final class HostedNet {
             }
         }
         return "network: no usable IPv4 nameserver on the phone's default network (offline, or IPv6 only): the guest's DNS goes to 8.8.8.8 and 1.1.1.1 and"
-                + " is answered only if the phone has internet; without it nothing the guest asks resolves, iOS's captive check times out and it will"
+                + " is answered only if the phone has internet; without it nothing the guest asks resolves, the guest's captive check times out and it will"
                 + " not rejoin its known open network by itself";
     }
 }

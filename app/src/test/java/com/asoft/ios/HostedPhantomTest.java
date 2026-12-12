@@ -204,8 +204,8 @@ public class HostedPhantomTest {
             // waits for that, whatever the start says of itself
             assertEquals(s.toString(), !liftable, HostedPhantom.mayStart(s, true));
             // the words follow the decision: a refusal exactly where a start may not go ahead
-            assertEquals(s.toString(), HostedPhantom.mayStart(s, false), HostedLimitText.refusal(s, false) == null);
-            assertEquals(s.toString(), HostedPhantom.mayStart(s, true), HostedLimitText.refusal(s, true) == null);
+            assertEquals(s.toString(), HostedPhantom.mayStart(s, false), HostedLimitText.refusal(s, false, HostedSystem.IOS27) == null);
+            assertEquals(s.toString(), HostedPhantom.mayStart(s, true), HostedLimitText.refusal(s, true, HostedSystem.IOS27) == null);
         }
     }
 
@@ -360,7 +360,7 @@ public class HostedPhantomTest {
 
     @Test
     public void aKillWithTheLimitOnIsAndroidCuttingTheChildProcesses() {
-        String t = HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, OK_KB);
+        String t = HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, OK_KB, HostedSystem.IOS27);
         assertTrue(t, t.startsWith("; Android cut the child processes: its limit on an app's child processes (Android 12 and later) is on here"));
         assertTrue(t, t.contains("Disable child process restrictions"));
         assertFalse(t, t.contains("short of memory"));
@@ -369,24 +369,24 @@ public class HostedPhantomTest {
 
     @Test
     public void aKillWithTheLimitUnreadableSaysTheAppCouldNotTell() {
-        String t = HostedPhantom.killText(37, HostedPhantom.State.ASSUMED_ON, OK_KB);
+        String t = HostedPhantom.killText(37, HostedPhantom.State.ASSUMED_ON, OK_KB, HostedSystem.IOS27);
         assertTrue(t, t.startsWith("; Android cut the child processes: "));
         assertTrue(t, t.contains("unless it was lifted, and the app could not tell"));
     }
 
     @Test
     public void aShortOfMemoryRunNamesBothWhenTheLimitIsOn() {
-        String t = HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, LOW_KB);
+        String t = HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, LOW_KB, HostedSystem.IOS27);
         assertTrue(t, t.contains("Android cut the child processes"));
         assertTrue(t, t.endsWith("The phone was also short of memory, which ends processes the same way."));
         // no sample counts as possibly short
-        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, -1).contains("also short of memory"));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, -1, HostedSystem.IOS27).contains("also short of memory"));
     }
 
     @Test
     public void aKillWhereTheLimitIsLiftedIsTheMemoryOne() {
         for (HostedPhantom.State s : new HostedPhantom.State[] {HostedPhantom.State.LIFTED, HostedPhantom.State.MONITOR_OFF}) {
-            String t = HostedPhantom.killText(37, s, LOW_KB);
+            String t = HostedPhantom.killText(37, s, LOW_KB, HostedSystem.IOS27);
             assertEquals(s.toString(), "; Android ends an app's processes this way when the phone is short of memory"
                     + " (the child process limit is lifted on this phone)", t);
             assertFalse(t, t.contains("cut the child"));
@@ -395,34 +395,34 @@ public class HostedPhantomTest {
 
     @Test
     public void aKillWhereTheCheckWasSkippedIsTheChildLimitFirstWhenMemoryWasFine() {
-        String fine = HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, OK_KB);
+        String fine = HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, OK_KB, HostedSystem.IOS27);
         assertTrue(fine, fine.startsWith("; the phone did not look short of memory, so it may be Android's limit on an app's child processes"));
         assertTrue(fine, fine.contains("which a dev build was told not to check"));
         assertFalse(fine, fine.contains("taken as lifted"));
         assertTrue(fine, fine.endsWith("Otherwise Android ends an app's processes this way when the phone is short of memory"));
-        String low = HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, LOW_KB);
+        String low = HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, LOW_KB, HostedSystem.IOS27);
         assertTrue(low, low.startsWith("; Android ends an app's processes this way when the phone is short of memory. It may also be"));
     }
 
     @Test
     public void aKillWhereTheLimitCannotBeLiftedIsTheLimitsToo() {
-        String t = HostedPhantom.killText(37, HostedPhantom.State.CANNOT_LIFT, OK_KB);
+        String t = HostedPhantom.killText(37, HostedPhantom.State.CANNOT_LIFT, OK_KB, HostedSystem.IOS27);
         assertTrue(t, t.startsWith("; Android cut the child processes: "));
         assertTrue(t, t.contains("is on here"));
         // no way out is named where there is none: what the warning said, in short
-        assertTrue(t, t.endsWith(HostedLimitText.CANNOT_LIFT_SHORT));
+        assertTrue(t, t.endsWith(HostedLimitText.cannotLiftShort(HostedSystem.IOS27)));
         assertFalse(t, t.contains("lifts it"));
         assertFalse(t, t.contains("shows the other ways"));
         // the liftable states still name the way out
-        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, OK_KB).endsWith(HostedLimitText.HOW_TO_LIFT_SHORT));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, OK_KB, HostedSystem.IOS27).endsWith(HostedLimitText.HOW_TO_LIFT_SHORT));
         // and a phone short of memory says that as well
-        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.CANNOT_LIFT, LOW_KB)
-                .endsWith(HostedLimitText.CANNOT_LIFT_SHORT + " The phone was also short of memory, which ends processes the same way."));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.CANNOT_LIFT, LOW_KB, HostedSystem.IOS27)
+                .endsWith(HostedLimitText.cannotLiftShort(HostedSystem.IOS27) + " The phone was also short of memory, which ends processes the same way."));
     }
 
     @Test
     public void theWarningSaysWhatAndroidDoesAndWhatToDo() {
-        String w = HostedLimitText.WARNING;
+        String w = HostedLimitText.warning(HostedSystem.IOS27);
         assertTrue(w, w.startsWith("iOS 27 runs as about 250 small processes of this app"));
         assertTrue(w, w.contains("past a limit of 32. With that limit on, Android can end iOS 27 at once"));
         assertTrue(w, w.contains("leaves the screen or comes back to it"));
@@ -430,19 +430,19 @@ public class HostedPhantomTest {
         assertTrue(w, w.contains("about every five minutes"));
         // it is no promise of a start that waits for a lift: that is the other screen's sentence
         assertFalse(w, w.contains("only once it sees the limit lifted"));
-        String a = HostedLimitText.warningAdvice();
+        String a = HostedLimitText.warningAdvice(HostedSystem.IOS27);
         assertEquals(3, a.split("\n").length);
         assertTrue(a, a.startsWith("• Keep iOS 27 on the screen for the first ten minutes after Start"));
         assertTrue(a, a.contains("The small window may count as leaving."));
         assertTrue(a, a.contains("smaller, not gone"));
         assertTrue(a, a.endsWith("• What iOS had not saved when it happens is lost."));
-        assertEquals("Start iOS 27 anyway", HostedLimitText.START_ANYWAY);
+        assertEquals("Start iOS 27 anyway", HostedLimitText.startAnyway(HostedSystem.IOS27));
         assertEquals("If you start it anyway", HostedLimitText.WARNING_HEAD);
     }
 
     @Test
     public void beforeAndroidTwelveAKillIsMemory() {
-        String t = HostedPhantom.killText(30, HostedPhantom.State.NOT_APPLICABLE, OK_KB);
+        String t = HostedPhantom.killText(30, HostedPhantom.State.NOT_APPLICABLE, OK_KB, HostedSystem.IOS27);
         assertEquals("; Android ends an app's processes this way when the phone is short of memory", t);
     }
 
@@ -462,15 +462,15 @@ public class HostedPhantomTest {
 
     @Test
     public void thePanelWarnsOnlyWhereTheLimitIsInTheWay() {
-        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.LIFTED));
-        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.MONITOR_OFF));
-        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.NOT_APPLICABLE));
-        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.SKIPPED));
+        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.LIFTED, HostedSystem.IOS27));
+        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.MONITOR_OFF, HostedSystem.IOS27));
+        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.NOT_APPLICABLE, HostedSystem.IOS27));
+        assertNull(HostedLimitText.panelWarning(HostedPhantom.State.SKIPPED, HostedSystem.IOS27));
         assertEquals("Android's limit on child processes is on, which would cut iOS 27 off. Start shows how to lift it.",
-                HostedLimitText.panelWarning(HostedPhantom.State.IN_FORCE));
+                HostedLimitText.panelWarning(HostedPhantom.State.IN_FORCE, HostedSystem.IOS27));
         assertEquals("Android's limit on child processes has to be lifted before iOS 27 starts, and the app does not see it lifted. Start shows how.",
-                HostedLimitText.panelWarning(HostedPhantom.State.ASSUMED_ON));
-        String cannot = HostedLimitText.panelWarning(HostedPhantom.State.CANNOT_LIFT);
+                HostedLimitText.panelWarning(HostedPhantom.State.ASSUMED_ON, HostedSystem.IOS27));
+        String cannot = HostedLimitText.panelWarning(HostedPhantom.State.CANNOT_LIFT, HostedSystem.IOS27);
         assertTrue(cannot, cannot.contains("cannot be lifted on this phone"));
         assertTrue(cannot, cannot.endsWith("so Android may end iOS 27 when the app leaves the screen. Start shows what to expect."));
         assertFalse(cannot, cannot.contains("does not start"));
@@ -478,24 +478,24 @@ public class HostedPhantomTest {
 
     @Test
     public void aRefusedStartSaysWhatToDo() {
-        assertNull(HostedLimitText.refusal(HostedPhantom.State.LIFTED));
-        assertNull(HostedLimitText.refusal(HostedPhantom.State.SKIPPED));
-        assertTrue(HostedLimitText.refusal(HostedPhantom.State.IN_FORCE).contains("would be cut off"));
+        assertNull(HostedLimitText.refusal(HostedPhantom.State.LIFTED, HostedSystem.IOS27));
+        assertNull(HostedLimitText.refusal(HostedPhantom.State.SKIPPED, HostedSystem.IOS27));
+        assertTrue(HostedLimitText.refusal(HostedPhantom.State.IN_FORCE, HostedSystem.IOS27).contains("would be cut off"));
         assertEquals("Android's limit on child processes has to be lifted first, and the app does not see it lifted. Start on the home screen shows how.",
-                HostedLimitText.refusal(HostedPhantom.State.ASSUMED_ON));
+                HostedLimitText.refusal(HostedPhantom.State.ASSUMED_ON, HostedSystem.IOS27));
         // where it cannot be lifted, a start that did not come from the warning is sent to it; one that did goes ahead
-        String cannot = HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT);
+        String cannot = HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, HostedSystem.IOS27);
         assertTrue(cannot, cannot.contains("cannot be lifted here"));
         assertTrue(cannot, cannot.endsWith("so iOS 27 starts only from its warning: Start on the home screen shows it."));
-        assertEquals(cannot, HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, false));
-        assertNull(HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, true));
+        assertEquals(cannot, HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, false, HostedSystem.IOS27));
+        assertNull(HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, true, HostedSystem.IOS27));
         // the warning's word opens nothing where the limit can be lifted
-        assertEquals(HostedLimitText.refusal(HostedPhantom.State.IN_FORCE), HostedLimitText.refusal(HostedPhantom.State.IN_FORCE, true));
-        assertEquals(HostedLimitText.refusal(HostedPhantom.State.ASSUMED_ON), HostedLimitText.refusal(HostedPhantom.State.ASSUMED_ON, true));
+        assertEquals(HostedLimitText.refusal(HostedPhantom.State.IN_FORCE, HostedSystem.IOS27), HostedLimitText.refusal(HostedPhantom.State.IN_FORCE, true, HostedSystem.IOS27));
+        assertEquals(HostedLimitText.refusal(HostedPhantom.State.ASSUMED_ON, HostedSystem.IOS27), HostedLimitText.refusal(HostedPhantom.State.ASSUMED_ON, true, HostedSystem.IOS27));
         for (HostedPhantom.State s : HostedPhantom.State.values()) {
             // exactly the states where a plain start does not go ahead have a refusal text, and the panel warns for the same ones
-            assertEquals(s.toString(), !HostedPhantom.mayStart(s, false), HostedLimitText.refusal(s) != null);
-            assertEquals(s.toString(), HostedPhantom.opensLimitScreen(s), HostedLimitText.panelWarning(s) != null);
+            assertEquals(s.toString(), !HostedPhantom.mayStart(s, false), HostedLimitText.refusal(s, HostedSystem.IOS27) != null);
+            assertEquals(s.toString(), HostedPhantom.opensLimitScreen(s), HostedLimitText.panelWarning(s, HostedSystem.IOS27) != null);
         }
     }
 
@@ -525,34 +525,34 @@ public class HostedPhantomTest {
         HostedPhantom.Reading stock = withLimit(37, null, -1);
         assertEquals("Read through Wireless debugging: the limit is 32 child processes (Android's own, nothing sets another),"
                 + " and \"Disable child process restrictions\" in Developer options is not on, as far as the app can read.",
-                HostedLimitText.finding(HostedPhantom.State.IN_FORCE, stock));
+                HostedLimitText.finding(HostedPhantom.State.IN_FORCE, stock, HostedSystem.IOS27));
         HostedPhantom.Reading unread = reading(37, null);
         unread.property = "true";
-        String f = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, unread);
+        String f = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, unread, HostedSystem.IOS27);
         assertTrue(f, f.contains("\"Disable child process restrictions\" in Developer options is off"));
         // a setting that is there decides before the switch: the words name it, not the switch
         HostedPhantom.Reading bySetting = reading(37, "true");
         bySetting.property = "false";
-        String s = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, bySetting);
+        String s = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, bySetting, HostedSystem.IOS27);
         assertTrue(s, s.contains("the setting settings_enable_monitor_phantom_procs is true, which Android reads before the switch in Developer options"));
         assertFalse(s, s.contains("restrictions\" in Developer options is on"));
         assertTrue(HostedLimitText.SWITCH_RESET_NOTE, HostedLimitText.SWITCH_RESET_NOTE.contains("until Developer options themselves are switched off"));
         assertTrue(f, f.contains("can only be read through adb"));
         assertTrue(f, f.endsWith("this app is not paired with Wireless debugging, so the limit does not count as lifted."));
         // Android 12 to 13 have no switch: the words speak of the setting
-        String old = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, reading(33, null));
+        String old = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, reading(33, null), HostedSystem.IOS27);
         assertTrue(old, old.contains("the setting settings_enable_monitor_phantom_procs is not set"));
         assertFalse(old, old.contains("Developer options"));
-        assertTrue(HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, reading(31, "true")).contains("is true (Android 12 ignores it)"));
-        assertTrue(HostedLimitText.finding(HostedPhantom.State.LIFTED, withLimit(37, null, 2147483647L)).contains("2147483647"));
+        assertTrue(HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, reading(31, "true"), HostedSystem.IOS27).contains("is true (Android 12 ignores it)"));
+        assertTrue(HostedLimitText.finding(HostedPhantom.State.LIFTED, withLimit(37, null, 2147483647L), HostedSystem.IOS27).contains("2147483647"));
         // the switch ON is the flag false: never "the switch is off" for a lifted limit
         HostedPhantom.Reading viaProperty = reading(37, null);
         viaProperty.property = "false";
-        String off = HostedLimitText.finding(HostedPhantom.State.MONITOR_OFF, viaProperty);
+        String off = HostedLimitText.finding(HostedPhantom.State.MONITOR_OFF, viaProperty, HostedSystem.IOS27);
         assertTrue(off, off.contains("\"Disable child process restrictions\" in Developer options is on"));
         assertFalse(off, off.contains("is off"));
-        assertTrue(HostedLimitText.finding(HostedPhantom.State.MONITOR_OFF, reading(33, "false")).contains("settings_enable_monitor_phantom_procs is false"));
-        String blocked = HostedLimitText.finding(HostedPhantom.State.CANNOT_LIFT, reading(37, null));
+        assertTrue(HostedLimitText.finding(HostedPhantom.State.MONITOR_OFF, reading(33, "false"), HostedSystem.IOS27).contains("settings_enable_monitor_phantom_procs is false"));
+        String blocked = HostedLimitText.finding(HostedPhantom.State.CANNOT_LIFT, reading(37, null), HostedSystem.IOS27);
         assertTrue(blocked, blocked.contains("blocked on this phone by its administrator"));
         assertTrue(blocked, blocked.endsWith("so neither the switch nor Wireless debugging can lift the limit."));
         // the phone starts from the warning: nothing says it does not start
@@ -562,19 +562,19 @@ public class HostedPhantomTest {
     @Test
     public void noWordLeavesTheStartToTheUsersWord() {
         for (HostedPhantom.State s : HostedPhantom.State.values()) {
-            for (String t : new String[] {HostedLimitText.panelWarning(s), HostedLimitText.refusal(s), HostedLimitText.headline(s),
-                    HostedLimitText.finding(s, reading(37, null))}) {
+            for (String t : new String[] {HostedLimitText.panelWarning(s, HostedSystem.IOS27), HostedLimitText.refusal(s, HostedSystem.IOS27), HostedLimitText.headline(s),
+                    HostedLimitText.finding(s, reading(37, null), HostedSystem.IOS27)}) {
                 assertTrue(s + ": " + t, t == null || !t.contains("another way"));
             }
         }
-        assertFalse(HostedLimitText.WHY.contains("another way"));
+        assertFalse(HostedLimitText.why(HostedSystem.IOS27).contains("another way"));
         assertFalse(HostedLimitText.confirmBody(read(null, -1)).contains("another way"));
     }
 
     @Test
     public void theWhySaysWhyTheStartWaitsForTheLimitToBeSeenLifted() {
-        assertTrue(HostedLimitText.WHY, HostedLimitText.WHY.contains("starts iOS 27 only once it sees the limit lifted"));
-        assertTrue(HostedLimitText.WHY, HostedLimitText.WHY.contains("108 of its 140 processes"));
+        assertTrue(HostedLimitText.why(HostedSystem.IOS27), HostedLimitText.why(HostedSystem.IOS27).contains("starts iOS 27 only once it sees the limit lifted"));
+        assertTrue(HostedLimitText.why(HostedSystem.IOS27), HostedLimitText.why(HostedSystem.IOS27).contains("108 of its 140 processes"));
     }
 
     @Test
@@ -606,14 +606,14 @@ public class HostedPhantomTest {
 
     @Test
     public void aRunNobodySawEndIsToldAfterTheLastRunTime() {
-        String t = HostedData.unseenEndText("LIFTED");
+        String t = HostedData.unseenEndText("LIFTED", HostedSystem.IOS27);
         assertEquals("started then; the app was ended and started again during that run, so how it ended was not seen"
                 + " (Android ended the app with it, or the phone restarted)", t);
-        assertTrue(HostedData.unseenEndText("SKIPPED").endsWith("; the child process limit was not checked for that run"));
+        assertTrue(HostedData.unseenEndText("SKIPPED", HostedSystem.IOS27).endsWith("; the child process limit was not checked for that run"));
         // a run started from the warning: the limit is the first thing to think of
         assertEquals(t + "; the child process limit cannot be lifted on this phone, and under it Android ends iOS 27 when the app leaves the screen",
-                HostedData.unseenEndText("CANNOT_LIFT"));
-        assertEquals(t, HostedData.unseenEndText(""));
+                HostedData.unseenEndText("CANNOT_LIFT", HostedSystem.IOS27));
+        assertEquals(t, HostedData.unseenEndText("", HostedSystem.IOS27));
         java.time.ZoneId zone = java.time.ZoneId.of("UTC");
         long at = java.time.ZonedDateTime.of(2026, 11, 23, 13, 16, 0, 0, zone).toInstant().toEpochMilli();
         assertEquals("Last run, today 13:16: " + t, HostedData.lastRunLine(t, at, at + 3600_000L, zone));
@@ -670,7 +670,7 @@ public class HostedPhantomTest {
         HostedPhantom.Reading r = reading(37, "true");
         r.paired = true;
         r.adbFailure = why;
-        String finding = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, r);
+        String finding = HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, r, HostedSystem.IOS27);
         String offer = HostedLimitText.liftOffer(r.paired, r.adbFailure);
         String phrase = HostedLimitText.pairingNow(true, why);
         assertEquals("this app is paired with Wireless debugging but cannot reach it now (" + why + ")", phrase);
@@ -690,7 +690,7 @@ public class HostedPhantomTest {
         assertTrue(HostedLimitText.pairingNow(true, null).contains("has not read through it yet"));
         HostedPhantom.Reading r = reading(37, "true");
         r.paired = true;
-        assertTrue(HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, r).contains("has not read through it yet"));
+        assertTrue(HostedLimitText.finding(HostedPhantom.State.ASSUMED_ON, r, HostedSystem.IOS27).contains("has not read through it yet"));
     }
 
     // -- the state handling of the lift and the answers
@@ -732,20 +732,20 @@ public class HostedPhantomTest {
     public void aLimitThatAndroidResetDuringTheRunIsSaidSoInTheKillText() {
         long ok = 2L * 1024 * 1024, low = 600L * 1024;
         // lifted when iOS 27 started (so the start was not refused), on again at the kill: the kill is the limit's, not memory's
-        String t = HostedPhantom.killText(37, HostedPhantom.State.LIFTED, HostedPhantom.State.IN_FORCE, ok);
+        String t = HostedPhantom.killText(37, HostedPhantom.State.LIFTED, HostedPhantom.State.IN_FORCE, ok, HostedSystem.IOS27);
         assertTrue(t, t.startsWith("; Android cut the child processes: its limit on an app's child processes (Android 12 and later) was lifted when"
                 + " iOS 27 started and is on again now"));
         assertTrue(t, t.contains("Disable child process restrictions"));
         assertFalse(t, t.contains("short of memory"));
-        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.MONITOR_OFF, HostedPhantom.State.IN_FORCE, low).endsWith(
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.MONITOR_OFF, HostedPhantom.State.IN_FORCE, low, HostedSystem.IOS27).endsWith(
                 "The phone was also short of memory, which ends processes the same way."));
         // the same state at start and kill reads as before
-        assertEquals(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, ok),
-                HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, HostedPhantom.State.IN_FORCE, ok));
+        assertEquals(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, ok, HostedSystem.IOS27),
+                HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, HostedPhantom.State.IN_FORCE, ok, HostedSystem.IOS27));
         // a limit still lifted at the kill is the memory cause
-        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, HostedPhantom.State.LIFTED, low).contains("lifted on this phone"));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, HostedPhantom.State.LIFTED, low, HostedSystem.IOS27).contains("lifted on this phone"));
         // reset after the start where the check had been skipped
-        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, HostedPhantom.State.IN_FORCE, ok).contains("was lifted when iOS 27 started"));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.SKIPPED, HostedPhantom.State.IN_FORCE, ok, HostedSystem.IOS27).contains("was lifted when iOS 27 started"));
     }
 
     @Test
@@ -767,5 +767,57 @@ public class HostedPhantomTest {
                 + " The app keeps the values to go back to: tap Undo again, or put them back from a computer with adb", t);
         assertTrue(HostedLimitText.undoMismatch(read(null, -1), read("false", -1)).contains("should be switch not set, limit not set"));
         assertEquals("It did not work: " + t, HostedLimitText.undoResult(t));
+    }
+
+    @Test
+    public void macOsLimitWordsSayItsNameAndItsOwnNumberOfTasks() {
+        HostedSystem mac = HostedSystem.MACOS;
+        String w = HostedLimitText.warning(mac);
+        assertTrue(w, w.startsWith("macOS runs as about 500 small processes of this app"));
+        assertTrue(w, w.contains("Android can end macOS at once"));
+        // the one measurement is iOS 27's, and is said to be: it is not borrowed as macOS's own
+        assertTrue(w, w.contains("Measured with iOS 27 on a phone with the limit on") && w.contains("108 of its 140 processes"));
+        assertFalse(w, w.contains("iOS 27's 140"));
+        String why = HostedLimitText.why(mac);
+        assertTrue(why, why.startsWith("macOS runs as about 500 small processes") && why.contains("so macOS would be cut off soon after it starts"));
+        assertTrue(why, why.contains("starts macOS only once it sees the limit lifted: measured with iOS 27 on a phone with the limit on"));
+        String a = HostedLimitText.warningAdvice(mac);
+        assertTrue(a, a.startsWith("\u2022 Keep macOS on the screen for the first ten minutes after Start: macOS is still starting its tasks"));
+        assertTrue(a, a.endsWith("\u2022 What macOS had not saved when it happens is lost."));
+        assertEquals("Start macOS anyway", HostedLimitText.startAnyway(mac));
+        assertTrue(HostedLimitText.cannotLiftShort(mac).contains("Android ends macOS this way"));
+        for (String t : new String[] {w, why, a, HostedLimitText.cannotLiftShort(mac)}) {
+            assertFalse(t, t.contains("iOS 27 runs") || t.contains("end iOS 27") || t.contains("Keep iOS 27") || t.contains("What iOS had"));
+        }
+    }
+
+    @Test
+    public void macOsPanelRefusalAndFindingWordsNameMacOs() {
+        HostedSystem mac = HostedSystem.MACOS;
+        assertEquals("Android's limit on child processes is on, which would cut macOS off. Start shows how to lift it.",
+                HostedLimitText.panelWarning(HostedPhantom.State.IN_FORCE, mac));
+        assertTrue(HostedLimitText.panelWarning(HostedPhantom.State.ASSUMED_ON, mac).contains("lifted before macOS starts"));
+        assertTrue(HostedLimitText.panelWarning(HostedPhantom.State.CANNOT_LIFT, mac).contains("may end macOS when the app leaves"));
+        assertEquals("Android's limit on child processes is on: macOS would be cut off. Lift it first (Start on the home screen shows how).",
+                HostedLimitText.refusal(HostedPhantom.State.IN_FORCE, mac));
+        assertTrue(HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, false, mac).contains("so macOS starts only from its warning"));
+        assertNull(HostedLimitText.refusal(HostedPhantom.State.CANNOT_LIFT, true, mac));
+        assertTrue(HostedLimitText.finding(HostedPhantom.State.LIFTED, withLimit(37, null, 2147483647L), mac).endsWith("enough for macOS."));
+        assertTrue(HostedLimitText.finding(HostedPhantom.State.LIFTED, withLimit(37, null, 2147483647L), HostedSystem.IOS27).endsWith("enough for iOS 27."));
+    }
+
+    @Test
+    public void aKillOfMacOsNamesMacOsAndItsTaskCount() {
+        long low = 100_000;
+        String t = HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, HostedPhantom.State.IN_FORCE, low, HostedSystem.MACOS);
+        assertTrue(t, t.contains("is on here and macOS needs about 500"));
+        assertFalse(t, t.contains("iOS 27"));
+        String reset = HostedPhantom.killText(37, HostedPhantom.State.LIFTED, HostedPhantom.State.IN_FORCE, low, HostedSystem.MACOS);
+        assertTrue(reset, reset.contains("was lifted when macOS started and is on again now"));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.CANNOT_LIFT, low, HostedSystem.MACOS)
+                .endsWith(HostedLimitText.cannotLiftShort(HostedSystem.MACOS) + " The phone was also short of memory, which ends processes the same way."));
+        assertTrue(HostedPhantom.killText(37, HostedPhantom.State.IN_FORCE, HostedPhantom.State.IN_FORCE, low, HostedSystem.IOS27)
+                .contains("is on here and iOS 27 needs about 250"));
+        assertTrue(HostedData.unseenEndText("CANNOT_LIFT", HostedSystem.MACOS).endsWith("Android ends macOS when the app leaves the screen"));
     }
 }

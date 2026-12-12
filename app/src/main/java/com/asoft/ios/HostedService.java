@@ -37,7 +37,6 @@ import java.util.Locale;
  * record with xnuhost's log (CrashReport.captureHosted), as the QEMU guests' runs do.
  */
 public class HostedService extends Service {
-    private static final String CHANNEL = "hosted";
     private static final int NOTIFICATION = 3, NOTIFICATION_END = 4;
     static final String ACTION_STOP = "stop";
     /** A start asked for from the warning on the limit's screen (a phone where the child process limit cannot be lifted). */
@@ -81,11 +80,6 @@ public class HostedService extends Service {
      * "os" of the record and its notice) and its works report (WorksReport). Not 27: that is the watch's.
      */
     static final int OS = 127;
-    /**
-     * A system without a picture yet (macOS: no Metal plug-in, so no first frame and no "ready") counts as running once its
-     * xnuhost has lived this long, in ms: the panels then say Running instead of Starting for good.
-     */
-    private static final long HEADLESS_RUNNING_MS = 20_000;
     /** How often a run that counts for the works report updates what it kept (WorksReport.keepHosted), in ms. */
     private static final long WORKS_EVERY_MS = 60_000;
     /** The system destroyed the service while xnuhost ran and onDestroy sent it TERM: the run's end is told as that. */
@@ -109,7 +103,7 @@ public class HostedService extends Service {
 
     // -- what the screens ask
 
-    /** The guest is up or on its way (or going down): this app's one iOS 27 is taken. */
+    /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     static boolean running() {
         return !IDLE.equals(state);
     }
@@ -191,7 +185,7 @@ public class HostedService extends Service {
         if (guestAlive(c, s)) {
             return;
         }
-        String text = HostedData.unseenEndText(HostedPrefs.runLimit(c, s));
+        String text = HostedData.unseenEndText(HostedPrefs.runLimit(c, s), s);
         if (system == s) {
             lastEnd = text;
             lastEndAt = at;
@@ -261,13 +255,15 @@ public class HostedService extends Service {
 
     private void foreground0(String text) {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
         String name = system.name;
+        // a channel for each system: iOS 27's keeps the one it had ("hosted", named "iOS 27"), macOS has its own
+        String channel = system.channelId();
+        nm.createNotificationChannel(new NotificationChannel(channel, name, NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, HostedScreenActivity.class),
                 PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, HostedService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder n = new Notification.Builder(this, CHANNEL)
+        Notification.Builder n = new Notification.Builder(this, channel)
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle("ASoftware " + name)
                 .setContentText(text)
@@ -287,9 +283,10 @@ public class HostedService extends Service {
     private void tellOutOfRoom(String text) {
         Quiet.run(this, "hosted end notification", () -> {
             NotificationManager nm = getSystemService(NotificationManager.class);
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
+            String channel = system.channelId();
+            nm.createNotificationChannel(new NotificationChannel(channel, system.name, NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-            nm.notify(NOTIFICATION_END, new Notification.Builder(this, CHANNEL)
+            nm.notify(NOTIFICATION_END, new Notification.Builder(this, channel)
                     .setSmallIcon(android.R.drawable.stat_notify_error)
                     .setContentTitle(system.name + " was turned off")
                     .setContentText(text)
@@ -348,12 +345,12 @@ public class HostedService extends Service {
 
     /** Why this start must not happen now (null: it may); the first thing found. */
     private String refusal() {
-        String device = HostedDevice.problem(this);
+        String device = HostedDevice.problem(this, system);
         if (device != null) {
             return device;
         }
         if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
-            return "Only one iOS at a time: " + (SetupService.busy() ? "a setup is running" : Guest.osName(Guest.os(this)) + " is running");
+            return HostedRules.onlyOne(system, null) + ": " + (SetupService.busy() ? "a setup is running" : Guest.osName(Guest.os(this)) + " is running");
         }
         File root = HostedRun.root(this, system);
         if (system.ios27()) {
@@ -367,7 +364,7 @@ public class HostedService extends Service {
         // a set made with other pins than this build's waits for its update, which the panel offers (an adb-driven start and a
         // stale panel meet this; the user's "start without it" lets it through). iOS 27's alone: another system's set is copied
         // in, and only its store's seed rule applies (a start that would erase the store is the panel's question first)
-        String update = system.ios27() ? PhoneSetupHosted.startRefusal(this) : HostedStoreSeed.startRefusal(root);
+        String update = system.ios27() ? PhoneSetupHosted.startRefusal(this) : HostedStoreSeed.startRefusal(root, system);
         if (update != null) {
             return update;
         }
@@ -387,7 +384,7 @@ public class HostedService extends Service {
         boolean afterWarning = warned && HostedPhantom.startsAfterWarning(limitState);
         note("child process limit: " + limitState + " (" + HostedLimitText.readSummary(reading) + ")"
                 + (afterWarning ? ", started from the warning" : ""));
-        return HostedLimitText.refusal(limitState, warned);
+        return HostedLimitText.refusal(limitState, warned, system);
     }
 
     private String runtimeJson() {
@@ -420,7 +417,7 @@ public class HostedService extends Service {
         // what a record of this run's end and the works report take from its start
         long appLogAt = new File(Guest.runDir(this), "app.txt").length();
         int ramMiB = HostedPrefs.ramMiB(this, sys);
-        String screen = HostedPrefs.renderLabel(HostedPrefs.renderFast(this));
+        String screen = HostedPrefs.renderLabel(HostedPrefs.renderFast(this, sys));
         endedByDestroy = false;
         try {
             HostedRun.prepare(root);
@@ -448,7 +445,7 @@ public class HostedService extends Service {
                 return;
             }
             // the overlay mode's network: the host's nameservers for xnuhost's wifi=user (HostedNet)
-            List<String> sets = new java.util.ArrayList<>(HostedPrefs.extraSets(HostedPrefs.renderFast(this)));
+            List<String> sets = new java.util.ArrayList<>(HostedPrefs.extraSets(HostedPrefs.renderFast(this, sys)));
             sets.addAll(HostedNet.sets(this));
             // a hardware keyboard and mouse (HostedHardware): the guest's keyboard and pointer devices
             String facts = runtimeJson();
@@ -457,7 +454,7 @@ public class HostedService extends Service {
             note(HostedNet.startNote(sets));
             List<String> cmd = HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                     HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
-            note(HostedRun.audioNote(HostedRun.engineFile(this), runtimeJson()));
+            note(HostedRun.audioNote(HostedRun.engineFile(this), runtimeJson(), sys));
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 // a measuring run of a dev build: an input script, the frame counter (HostedPrefs.devArgs)
                 cmd.addAll(HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS)));
@@ -503,15 +500,20 @@ public class HostedService extends Service {
                 sawReady = true;
                 if (STARTING.equals(state)) {
                     state = RUNNING;
+                    if (!sys.ios27()) {
+                        // iOS 27's notification keeps its "Starting" text, as it always did; another system's says what is so now
+                        foreground(sys.name + " is running");
+                    }
                 }
                 readyS = (int) ((SystemClock.elapsedRealtime() - t0) / 1000);
                 note("first frame " + readyS + " s after the start");
                 HostedPrefs.setLastReadyS(this, sys, readyS);  // the home card's "last start N s"
             }
             long now = SystemClock.elapsedRealtime();
-            if (!sawReady && !sys.ios27() && STARTING.equals(state) && now - t0 >= HEADLESS_RUNNING_MS) {
+            if (HostedRules.countsAsRunning(sys, sawReady, STARTING.equals(state), now - t0)) {
                 state = RUNNING;
-                note(sys.name + ": no first frame (no picture yet), alive " + (now - t0) / 1000 + " s: running");
+                note(sys.name + ": no first frame yet, alive " + (now - t0) / 1000 + " s: counted as running");
+                foreground(sys.name + " is running");
             }
             if (now >= nextSample) {
                 long kb = Helper.available(this) / 1024;
@@ -536,10 +538,10 @@ public class HostedService extends Service {
                 if (free > 0 || getFilesDir().getTotalSpace() > 0) {
                     HostedData.Action act = watch.sample(free);
                     if (act == HostedData.Action.WARN) {
-                        String text = HostedData.lowText(free);
+                        String text = HostedData.lowText(free, sys);
                         note("room: " + text);
                         foreground(text);
-                        ui.post(() -> Toast.makeText(this, HostedData.lowToast(free), Toast.LENGTH_LONG).show());
+                        ui.post(() -> Toast.makeText(this, HostedData.lowToast(free, sys), Toast.LENGTH_LONG).show());
                     } else if (act == HostedData.Action.CLEAR) {
                         note("room: enough again, " + HostedData.size(free) + " free");
                         foreground(sys.name + " is running");
@@ -567,16 +569,16 @@ public class HostedService extends Service {
         // state is only SKIPPED, LIFTED, MONITOR_OFF or NOT_APPLICABLE here, because a limit not seen lifted refuses the start,
         // or CANNOT_LIFT for a start from the warning)
         HostedPhantom.State atKill = killed ? HostedPhantom.stateForKill(atStart, HostedPhantomAccess.stateAtKill(this)) : atStart;
-        String exit = HostedRun.exitText(status, killed ? HostedPhantom.killText(Build.VERSION.SDK_INT, atStart, atKill, lowestAvailKb) : null, sys.name);
+        String exit = HostedRun.exitText(status, killed ? HostedPhantom.killText(Build.VERSION.SDK_INT, atStart, atKill, lowestAvailKb, sys) : null, sys.name);
         // the watch's own stop is told as that, whatever the exit status says (the TERM ends it cleanly or the KILL does not)
-        String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom) : exit;
+        String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom, sys) : exit;
         setLastEnd(how);
         note("xnuhost " + pid + " ended after " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s: " + how
                 + (outOfRoom >= 0 ? " (" + exit + ")" : "") + (asked ? " (the stop was asked for)" : ""));
         if (outOfRoom >= 0) {
             long had = outOfRoom;
-            ui.post(() -> Toast.makeText(this, HostedData.stopToast(had), Toast.LENGTH_LONG).show());
-            tellOutOfRoom(HostedData.stopNotice(outOfRoom));
+            ui.post(() -> Toast.makeText(this, HostedData.stopToast(had, sys), Toast.LENGTH_LONG).show());
+            tellOutOfRoom(HostedData.stopNotice(outOfRoom, sys));
         }
         if (!HostedRun.cleanExit(status) && !asked) {
             String text = how + lastLogLines(root);

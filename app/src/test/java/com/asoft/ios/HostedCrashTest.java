@@ -155,7 +155,7 @@ public class HostedCrashTest {
         assertEquals("iOS 27 shut down", HostedCrash.cause(term, null, "signal 15 (reason 1, code 0)", "xnuhost I exit 0"));
         // a SIGKILL: the service's words (the child process limit) stay whole, and its last line is whatever was logged then
         HostedCrash.End kill = end(signal(9));
-        kill.how = HostedRun.exitText(signal(9), HostedPhantom.killText(36, HostedPhantom.State.IN_FORCE, 2_000_000));
+        kill.how = HostedRun.exitText(signal(9), HostedPhantom.killText(36, HostedPhantom.State.IN_FORCE, 2_000_000, HostedSystem.IOS27));
         String c = HostedCrash.cause(kill, null, null, "xnuhost I baseband: qmux1 < NAS c2 ind");
         assertTrue(c, c.startsWith("xnuhost was ended by signal 9 (KILL); Android cut the child processes"));
         assertFalse(c, c.contains("baseband"));

@@ -13,24 +13,36 @@ final class HostedSystem {
     final String id;
     /** What the screens call it. */
     final String name;
+    /** What a sentence calls it when "iOS 27" would be more than it needs: "iOS" or "macOS". */
+    final String shortName;
+    /** What its data belongs to, as the erase and the store's refusals say it: "iPhone" or "Mac". */
+    final String device;
+    /**
+     * How many tasks of its own the system runs as processes of this app, as the limit's words say it ("about 250"): every
+     * one of its tasks is a child process, which is what Android's child process limit counts (HostedLimitText).
+     */
+    final String taskProcesses;
     /** The preference file of its run lines (HostedPrefs: the last end, the run marker, the last start's first picture). */
     final String prefs;
     /** Its guest RAM in MiB when the system fixes it (0: the user's choice, HostedPrefs.ramMiB). */
     final int ramMiB;
 
-    private HostedSystem(String id, String name, String prefs, int ramMiB) {
+    private HostedSystem(String id, String name, String shortName, String device, String taskProcesses, String prefs, int ramMiB) {
         this.id = id;
         this.name = name;
+        this.shortName = shortName;
+        this.device = device;
+        this.taskProcesses = taskProcesses;
         this.prefs = prefs;
         this.ramMiB = ramMiB;
     }
 
-    static final HostedSystem IOS27 = new HostedSystem("hosted27", "iOS 27", "hosted27", 0);
+    static final HostedSystem IOS27 = new HostedSystem("hosted27", "iOS 27", "iOS", "iPhone", "about 250", "hosted27", 0);
     /**
-     * macOS 27 (VirtualMac2,1): 4 GiB as its first runs on the S25 had (2026-11-30); it has no picture yet (its Metal plug-in is
-     * not built), so the screen shows what xnuhost draws, and a run is followed by its log.
+     * macOS 27 (VirtualMac2,1): 4 GiB as its first runs on the S25 had (2026-11-30). It draws its desktop on the host GPU like
+     * iOS 27 does (since 2026-12-01), without root and with it; the panel's Log is for the boot before that.
      */
-    static final HostedSystem MACOS = new HostedSystem("hostedmac", "macOS", "hostedmac", 4096);
+    static final HostedSystem MACOS = new HostedSystem("hostedmac", "macOS", "macOS", "Mac", "about 500", "hostedmac", 4096);
 
     static final HostedSystem[] ALL = {IOS27, MACOS};
 
@@ -47,8 +59,21 @@ final class HostedSystem {
         return null;
     }
 
+    /** The id of its notification channel (HostedService): iOS 27's is "hosted" as it was, another system's has its id after it. */
+    String channelId() {
+        return keyed("hosted");
+    }
+
     boolean ios27() {
         return this == IOS27;
+    }
+
+    /**
+     * @base as this system's own name for it: iOS 27 keeps @base as it always was (a preference key, a notification channel's id),
+     * another system's has its id after it ("image_stamp_hostedmac"), so that one rule makes every per-system name.
+     */
+    String keyed(String base) {
+        return ios27() ? base : base + "_" + id;
     }
 
     @Override

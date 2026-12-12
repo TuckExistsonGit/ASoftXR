@@ -6,7 +6,7 @@ import java.util.Locale;
 
 /**
  * Android's phantom process killer against the hosted XNU mode, as pure decisions. iOS 27 runs as 217-279 Linux processes of
- * this app (xnuhost and one per iOS task, all children of the app's process, so "phantom processes" to Android). Android 12 and
+ * this app (xnuhost and one per iOS task, macOS as about twice as many, all children of the app's process, so "phantom processes" to Android). Android 12 and
  * later keep at most 32 of those per phone and end the rest, which ends the guest; a stock phone has that limit on. Two things
  * lift it: the monitor switched off (Settings.Global settings_enable_monitor_phantom_procs = false, or the property that Developer
  * options > "Disable child process restrictions" writes on Android 14 and later; honoured from Android 12L, API 32), or the
@@ -317,8 +317,8 @@ final class HostedPhantom {
      * @sdk the phone's SDK, @state the limit's state when the run started, @lowestAvailKb the lowest MemAvailable sampled while it
      * ran (-1: none, which counts as possibly short).
      */
-    static String killText(int sdk, State state, long lowestAvailKb) {
-        return killText(sdk, state, state, lowestAvailKb);
+    static String killText(int sdk, State state, long lowestAvailKb, HostedSystem sys) {
+        return killText(sdk, state, state, lowestAvailKb, sys);
     }
 
     /**
@@ -326,7 +326,7 @@ final class HostedPhantom {
      * {@link #stateForKill}): a limit that was lifted at the start and is on again now (Android or the system reset the number)
      * says so.
      */
-    static String killText(int sdk, State atStart, State state, long lowestAvailKb) {
+    static String killText(int sdk, State atStart, State state, long lowestAvailKb, HostedSystem sys) {
         String memory = "Android ends an app's processes this way when the phone is short of memory";
         boolean memoryShort = lowestAvailKb < CrashText.NOT_SHORT_KB;
         if (sdk < LIMIT_SDK) {
@@ -335,12 +335,12 @@ final class HostedPhantom {
         if (limitOn(state)) {
             boolean reset = !limitOn(atStart) && atStart != State.NOT_APPLICABLE;
             String on = reset
-                    ? "its limit on an app's child processes (Android 12 and later) was lifted when iOS 27 started and is on again now"
+                    ? "its limit on an app's child processes (Android 12 and later) was lifted when " + sys.name + " started and is on again now"
                     : state == State.IN_FORCE || state == State.CANNOT_LIFT
-                    ? "its limit on an app's child processes (Android 12 and later) is on here and iOS 27 needs about 250"
+                    ? "its limit on an app's child processes (Android 12 and later) is on here and " + sys.name + " needs " + sys.taskProcesses
                     : "its limit on an app's child processes (Android 12 and later) is on unless it was lifted, and the app could not tell";
             // where it cannot be lifted there is no way out to name: what the warning before the start said, in short
-            String next = state == State.CANNOT_LIFT ? HostedLimitText.CANNOT_LIFT_SHORT : HostedLimitText.HOW_TO_LIFT_SHORT;
+            String next = state == State.CANNOT_LIFT ? HostedLimitText.cannotLiftShort(sys) : HostedLimitText.HOW_TO_LIFT_SHORT;
             return "; Android cut the child processes: " + on + ". " + next
                     + (memoryShort ? " The phone was also short of memory, which ends processes the same way." : "");
         }

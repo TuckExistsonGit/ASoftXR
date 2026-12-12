@@ -903,6 +903,16 @@ port_node_ok() {
 }
 # LAYER-END
 
+# guest_name: what the messages call the guest that bin/guest.set names (R-14.13), after app_load: G_NAME is iOS or macOS,
+# G_IMG its image set ("iOS image set"); when the stage does not say, neutral words ("the guest system", "image set").
+guest_name() {
+  case ${SET:-} in
+    hosted27) G_NAME=iOS; G_IMG='iOS image set' ;;
+    hostedmac) G_NAME=macOS; G_IMG='macOS image set' ;;
+    *) G_NAME='the guest system'; G_IMG='image set' ;;
+  esac
+}
+
 # ---- constants and small helpers ----------------------------------------------------------------
 
 # The runtime is <stage>/runtime, the image set and the Data store are the app's own folders (R-14.1: app_load sets
@@ -1386,7 +1396,8 @@ pf_set_dirs() {
   app_base_ok || pf_refuse "the app's data folder $APP_L is not as Android makes it (a real folder of the app's own uid 10000 to 19999, under /data/data, which only root or the system owns; nobody else may write there)"
   [ -d "$STAGE/runtime" ] || pf_refuse "no runtime installed; the engine comes with it"
   real_dir_roots "$STAGE/runtime" || pf_refuse "the stage's runtime/ is not a real folder owned by root"
-  [ -d "$IMG" ] || pf_refuse "no iOS image set installed"
+  guest_name
+  [ -d "$IMG" ] || pf_refuse "no $G_IMG installed"
   apps_chain "$IMG" || pf_refuse "the image set's folder, or one above it, is not a real folder of the app's"
   if [ ! -d "$DATA" ] || [ -L "$DATA" ] || ! apps_chain "$DATA"; then
     pf_refuse "the Data store folder is missing or not the app's; the app makes it before Start"
@@ -1875,7 +1886,8 @@ start_bootscreen() {
     if [ -z "$bs_why" ] && [ ! -x "$bs_ap" ]; then bs_why="app_process was not found"; fi
   fi
   if [ -n "$bs_why" ]; then
-    say "boot screen not started: $bs_why; the display stays dark until iOS draws"
+    guest_name
+    say "boot screen not started: $bs_why; the display stays dark until $G_NAME draws"
     return 0
   fi
   rm -f "$CONTROL/bootscreen.stop"
@@ -2314,15 +2326,16 @@ mode_inner() {
       esac
       ;;
   esac
+  guest_name
   case $in_render in
-    *,hz60|*,hz60,*) in_set="$in_set --set hz=60"; say "frame rate 60: the engine takes --set hz=60 (iOS draws at most 60 frames a second)" ;;
+    *,hz60|*,hz60,*) in_set="$in_set --set hz=60"; say "frame rate 60: the engine takes --set hz=60 ($G_NAME draws at most 60 frames a second)" ;;
   esac
   case $in_render in
     *,fps|*,fps,*) in_set="$in_set --set display-fps=1"; say "frame counter: the engine takes --set display-fps=1 (a line a second in its log)" ;;
   esac
-  # the engine's own default is baseband=off: without this iOS has no mobile network at all (no signal bars)
+  # the engine's own default is baseband=off: without this the guest has no mobile network at all (no signal bars)
   case $in_render in
-    *,cell|*,cell,*) in_set="$in_set --set baseband=auto"; say "mobile network: the engine takes --set baseband=auto (iOS gets the modem and the SIM)" ;;
+    *,cell|*,cell,*) in_set="$in_set --set baseband=auto"; say "mobile network: the engine takes --set baseband=auto ($G_NAME gets the modem and the SIM)" ;;
   esac
   # macOS's input words; an engine without them would refuse the settings and nothing would start
   case $in_render in

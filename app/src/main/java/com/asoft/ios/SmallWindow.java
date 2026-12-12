@@ -2,7 +2,7 @@ package com.asoft.ios;
 
 /**
  * The small window: Android's picture-in-picture for the screens of the running systems (HostedScreenActivity for
- * iOS 27, ScreenActivity for iOS 26, iOS 16 and watchOS) and for the setup page while a setup runs (SetupActivity).
+ * iOS 27 and macOS, ScreenActivity for iOS 26, iOS 16 and watchOS) and for the setup page while a setup runs (SetupActivity).
  * Leaving such a screen (Home, another app from Recents) keeps it on the display as a small window instead of
  * hiding it.
  *
@@ -18,7 +18,7 @@ package com.asoft.ios;
 final class SmallWindow {
     private SmallWindow() {}
 
-    /** What iOS 27's cover says: iOS is starting, or its display is off. */
+    /** What a hosted system's cover says: it is starting, or its display is off. */
     static final int COVER_STARTING = 1, COVER_OFF = 2;
 
     /**
@@ -72,17 +72,23 @@ final class SmallWindow {
     }
 
     /**
-     * The cover of the system that runs. macOS draws no picture here yet (no Metal for its WindowServer): its cover says
-     * so instead of promising a first picture, and points at the card's Log.
+     * The cover of the system that runs, in the same two shapes. macOS says what iOS 27 does with its own name; its first
+     * picture has no time promised, because the time a start takes has not been measured for it as it has for iOS 27.
      */
     static String coverText(int cover, boolean small, HostedSystem s) {
-        if (s != null && !s.ios27()) {
-            return small ? s.name + "\nno picture" : s.name + " is running without a picture\n\nthe card's Log shows its boot";
-        }
+        HostedSystem sys = s == null ? HostedSystem.IOS27 : s;
         if (cover == COVER_OFF) {
-            return small ? "iOS's screen\nis off" : "iOS's screen is off\n\ntap to wake";
+            return small ? sys.shortName + "'s screen\nis off" : sys.shortName + "'s screen is off\n\ntap to wake";
+        }
+        if (!sys.ios27()) {
+            return small ? "starting\n" + sys.name : "starting " + sys.name + "\n\nthe first picture comes when it has booted";
         }
         return small ? "starting\niOS 27" : "starting iOS 27\n\nthe first picture comes after about a minute";
+    }
+
+    /** What the cover says right after a tap or the side button woke the system's display. */
+    static String wakingText(HostedSystem s) {
+        return "waking " + (s == null ? HostedSystem.IOS27 : s).shortName + "…";
     }
 
     /** A cover's text size (sp) in the small window (about 135 dp wide on the S25 Ultra) for one of @full sp on the full screen. */

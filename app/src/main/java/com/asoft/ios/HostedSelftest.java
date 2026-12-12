@@ -30,7 +30,7 @@ final class HostedSelftest {
     private static final Pattern SECCOMP = Pattern.compile("system-call trapping \\(seccomp\\): (\\w+)");
     private static final Pattern MAP_COUNT = Pattern.compile("vm\\.max_map_count is (\\d+)");
 
-    /** The parsed answer; {@link #problem()} is the reason text, null when the phone passed. */
+    /** The parsed answer; {@link #problem} is the reason text, null when the phone passed. */
     static final class Result {
         /** The engine printed its first line: the program started (else it was not run at all: not executable, no loader ...). */
         boolean started;
@@ -70,46 +70,46 @@ final class HostedSelftest {
             return !timedOut && (VERDICT_OK.equals(verdict) || VERDICT_LACKS.equals(verdict)) && (exitedWith(0) || exitedWith(1));
         }
 
-        /** What is wrong with this phone, in words for the screen, the first thing found; null when it passed. */
-        String problem() {
+        /** What is wrong with this phone, in @s's words for the screen, the first thing found; null when it passed. */
+        String problem(HostedSystem s) {
             if (ok()) {
                 return null;
             }
             if (timedOut) {
-                return "iOS 27's engine did not finish its check of this phone in time: try again.";
+                return s.name + "'s engine did not finish its check of this phone in time: try again.";
             }
             if (notAarch64) {
-                return "iOS 27 needs a 64-bit ARM phone; the engine says this is not one.";
+                return s.name + " needs a 64-bit ARM phone; the engine says this is not one.";
             }
             if (!started) {
-                return "iOS 27's engine could not be run on this phone" + endNote() + ".";
+                return s.name + "'s engine could not be run on this phone" + endNote() + ".";
             }
             if (pageSize > 16384) {
-                return "This phone's memory pages are " + pageSize / 1024 + " KB; iOS 27 needs 16 KB or smaller.";
+                return "This phone's memory pages are " + pageSize / 1024 + " KB; " + s.name + " needs 16 KB or smaller.";
             }
             if (userVaBits >= 0 && userVaBits < 39) {
-                return "This phone's kernel gives apps a " + userVaBits + "-bit address space; iOS 27 needs 39 bits or more.";
+                return "This phone's kernel gives apps a " + userVaBits + "-bit address space; " + s.name + " needs 39 bits or more.";
             }
             if (pac != null && !pac.startsWith("yes")) {
                 if (pac.startsWith("no")) {
-                    return "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.";
+                    return "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); " + s.name + " needs it.";
                 }
                 return "This phone's pointer authentication keys " + (pac.contains("fork") ? "change when an app starts a process"
-                        : "differ between threads") + "; iOS 27 needs one set of keys.";
+                        : "differ between threads") + "; " + s.name + " needs one set of keys.";
             }
             if (memfdExec != null && !"yes".equals(memfdExec)) {
-                return "This phone does not let an app run code from shared memory (" + memfdExec + "); iOS 27 needs that.";
+                return "This phone does not let an app run code from shared memory (" + memfdExec + "); " + s.name + " needs that.";
             }
             if (seccomp != null && !"yes".equals(seccomp)) {
-                return "This phone's kernel does not let an app trap system calls (seccomp); iOS 27 needs that.";
+                return "This phone's kernel does not let an app trap system calls (seccomp); " + s.name + " needs that.";
             }
             if (!taskFactoryStarted && seccomp == null && memfdExec != null) {
-                return "iOS 27's engine could not start its helper process on this phone.";
+                return s.name + "'s engine could not start its helper process on this phone.";
             }
             if (VERDICT_LACKS.equals(verdict)) {
-                return "iOS 27's engine checked this phone and says it lacks something it needs.";
+                return s.name + "'s engine checked this phone and says it lacks something it needs.";
             }
-            return "iOS 27's engine ended its check of this phone without an answer" + endNote() + ".";
+            return s.name + "'s engine ended its check of this phone without an answer" + endNote() + ".";
         }
 
         /** " (ended by signal 9)", " (exit 3)" or "" for how the program ended. */

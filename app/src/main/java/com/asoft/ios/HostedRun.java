@@ -206,7 +206,7 @@ final class HostedRun {
     }
 
     /**
-     * Why the audio helper beside @engine is not the one runtime.json records (null: it is, or this build has none: iOS 27
+     * Why the audio helper beside @engine is not the one runtime.json records (null: it is, or this build has none: the guest
      * then runs without sound, audioNote says so). Another file under that name would be started by xnuhost with the app's
      * rights, so a helper that is there must be the recorded one: runtime.json without an entry for it, or with no hash, is a
      * refusal too (a check that passes when there is nothing to check against checks nothing).
@@ -238,11 +238,11 @@ final class HostedRun {
         return null;
     }
 
-    /** One line for the log of a start: whether the sound helper is in this build (and which one). */
-    static String audioNote(File engine, String runtimeJson) {
+    /** One line for the log of a start of @s: whether the sound helper is in this build (and which one). */
+    static String audioNote(File engine, String runtimeJson, HostedSystem s) {
         File helper = audioHelperFile(engine);
         if (!helper.isFile()) {
-            return "no audio helper (" + AUDIO_HELPER + ") in this build: iOS 27 has no sound";
+            return "no audio helper (" + AUDIO_HELPER + ") in this build: " + s.name + " has no sound";
         }
         String got = sha256(helper);
         return "audio helper " + AUDIO_HELPER + " " + helper.length() + " bytes"

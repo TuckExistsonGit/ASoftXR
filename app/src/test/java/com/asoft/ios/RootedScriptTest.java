@@ -593,8 +593,8 @@ public class RootedScriptTest {
         assertEquals("start", logs.get(1).id);
         assertEquals(session.length(), logs.get(0).length);
         assertEquals(3, logs.get(0).lastLines.size());
-        assertEquals("The start", logs.get(1).heading());
-        assertEquals("iOS ended: a return was asked (engine exit code 0)", RootedLogs.howEnded(logs.get(0).lastLines));
+        assertEquals("The start", logs.get(1).heading(HostedSystem.IOS27));
+        assertEquals("iOS ended: a return was asked (engine exit code 0)", RootedLogs.howEnded(logs.get(0).lastLines, HostedSystem.IOS27));
         RootedRoot.Result f = verb(app, RootedLauncher.Verb.LOGFILE, "start", "0", "100000");
         assertTrue(String.valueOf(f.problem()), f.ok());
         RootedLogs.Piece c = RootedLogs.piece(f.reply.results, f.reply.rows);

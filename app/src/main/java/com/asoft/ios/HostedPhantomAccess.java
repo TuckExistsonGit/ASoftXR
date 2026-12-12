@@ -21,8 +21,8 @@ import java.io.IOException;
 final class HostedPhantomAccess {
     private HostedPhantomAccess() {}
 
-    private static final String PREFS = "hosted27";
-    private static final String APPLIED = "phantom-applied", BEFORE_MONITOR = "phantom-before-monitor",
+    /** The record's keys, in the shared file (HostedShared: the limit is the phone's, not one system's). */
+    static final String APPLIED = "phantom-applied", BEFORE_MONITOR = "phantom-before-monitor",
             BEFORE_MAX = "phantom-before-max";
     /** How long a read through adb stands in for the next ones (the panel polls; adb is asked when a run starts or the user asks). */
     private static final long FRESH_MS = 10 * 60_000L;
@@ -34,7 +34,7 @@ final class HostedPhantomAccess {
     private static final HostedAdbReach.Memo MEMO = new HostedAdbReach.Memo();
 
     private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        return HostedShared.prefs(c);
     }
 
     /** adb's shell for HostedLift: ruled out at once (HostedAdbReach.cannot) where no search could find the port, else @searchMs of search. */

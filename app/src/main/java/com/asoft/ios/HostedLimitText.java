@@ -16,78 +16,100 @@ final class HostedLimitText {
     static final String HOW_TO_LIFT_SHORT = "Developer options > \"Disable child process restrictions\" (Android 14 and later) lifts it,"
             + " and Start on the home screen shows the other ways.";
 
-    /** What the limit is and why iOS 27 meets it; no full stop, the sentence goes on. */
-    private static final String WHAT = "iOS 27 runs as about 250 small processes of this app, one for each of its own tasks. Android 12 and later"
-            + " end an app's child processes past a limit of " + HostedPhantom.ANDROID_DEFAULT;
+    /** What the limit is and why @s meets it; no full stop, the sentence goes on. */
+    private static String what(HostedSystem s) {
+        return s.name + " runs as " + s.taskProcesses + " small processes of this app, one for each of its own tasks. Android 12 and later"
+                + " end an app's child processes past a limit of " + HostedPhantom.ANDROID_DEFAULT;
+    }
 
-    /** What the limit is and why iOS 27 meets it, and why the app starts iOS 27 only once it sees the limit lifted. */
-    static final String WHY = WHAT + ", so iOS 27 would be cut off soon after it starts."
-            + " That is why the app starts iOS 27 only once it sees the limit lifted: measured on a phone with the limit on, leaving the app"
-            + " a minute after Start ended 108 of its 140 processes at once.";
+    /**
+     * The one measurement the app has of what Android does under the limit, which is iOS 27's (a Galaxy S25 with the limit on,
+     * 2026-11-23: 108 of its 140 processes ended at once when the app was left a minute after Start). Another system says it
+     * is that one's number, and does not borrow it as its own.
+     */
+    private static String measured(HostedSystem s, boolean capital) {
+        return (capital ? "Measured" : "measured") + (s.ios27() ? " on a phone with the limit on" : " with iOS 27 on a phone with the limit on");
+    }
+
+    /** What the limit is and why @s meets it, and why the app starts @s only once it sees the limit lifted. */
+    static String why(HostedSystem s) {
+        return what(s) + ", so " + s.name + " would be cut off soon after it starts."
+                + " That is why the app starts " + s.name + " only once it sees the limit lifted: " + measured(s, false) + ", leaving the app"
+                + " a minute after Start ended 108 of its 140 processes at once.";
+    }
 
     /**
      * The warning of a phone where the limit cannot be lifted, before the start it allows: what Android does there and when, by
      * what was measured (a Galaxy S25 with the limit on, 2026-11-23: the cut at leaving the app 60 s after Start, and no cut at
      * leaving after Android's first pass over the app's processes, which came 4 min 7 s after that start).
      */
-    static final String WARNING = WHAT + ". With that limit on, Android can end iOS 27 at once, the way a power cut would, when this app"
-            + " leaves the screen or comes back to it. Measured on a phone with the limit on: leaving the app a minute after Start ended 108"
-            + " of iOS 27's 140 processes at once, and a run that stayed on the screen until Android's next look at the app's processes"
-            + " (about every five minutes) was not ended when the app was left after that.";
+    static String warning(HostedSystem s) {
+        return what(s) + ". With that limit on, Android can end " + s.name + " at once, the way a power cut would, when this app"
+                + " leaves the screen or comes back to it. " + measured(s, true) + ": leaving the app a minute after Start ended 108"
+                + " of " + (s.ios27() ? "iOS 27's" : "its") + " 140 processes at once, and a run that stayed on the screen until Android's next look at the app's processes"
+                + " (about every five minutes) was not ended when the app was left after that.";
+    }
 
     /** The heading over {@link #warningAdvice} and the button under it. */
-    static final String WARNING_HEAD = "If you start it anyway", START_ANYWAY = "Start iOS 27 anyway";
+    static final String WARNING_HEAD = "If you start it anyway";
+
+    static String startAnyway(HostedSystem s) {
+        return "Start " + s.name + " anyway";
+    }
 
     /**
-     * What to do about it, as the warning's list. The ten minutes are the boot (iOS starts tasks for its first few minutes) and one
-     * of Android's five-minute passes after it: a reckoning from the mechanism, not a measured number. Whether the small window
-     * counts as leaving was not measured.
+     * What to do about it, as the warning's list. The ten minutes are the boot (the guest starts tasks for its first few minutes)
+     * and one of Android's five-minute passes after it: a reckoning from the mechanism, not a measured number. Whether the small
+     * window counts as leaving was not measured.
      */
-    static String warningAdvice() {
-        return "• Keep iOS 27 on the screen for the first ten minutes after Start: iOS is still starting its tasks during the first few,"
+    static String warningAdvice(HostedSystem s) {
+        String g = s.shortName;
+        return "• Keep " + s.name + " on the screen for the first ten minutes after Start: " + g + " is still starting its tasks during the first few,"
                 + " and Android's next look has to come after that. The small window may count as leaving.\n"
-                + "• After that the risk is smaller, not gone: it comes back when iOS has started many new tasks (several apps opened)"
+                + "• After that the risk is smaller, not gone: it comes back when " + g + " has started many new tasks (several apps opened)"
                 + " shortly before this app leaves the screen.\n"
-                + "• What iOS had not saved when it happens is lost.";
+                + "• What " + g + " had not saved when it happens is lost.";
     }
 
     /** After a cut on a phone where the limit cannot be lifted, in place of {@link #HOW_TO_LIFT_SHORT}: there is no way out to name. */
-    static final String CANNOT_LIFT_SHORT = "It cannot be lifted on this phone (its administrator blocks Developer options), so Android ends"
-            + " iOS 27 this way when the app leaves the screen, as the warning before Start says.";
+    static String cannotLiftShort(HostedSystem s) {
+        return "It cannot be lifted on this phone (its administrator blocks Developer options), so Android ends"
+                + " " + s.name + " this way when the app leaves the screen, as the warning before Start says.";
+    }
 
     /** The panel's warning line under a phone that passes the gate; null when the limit is no concern. */
-    static String panelWarning(HostedPhantom.State s) {
-        if (s == HostedPhantom.State.IN_FORCE) {
-            return "Android's limit on child processes is on, which would cut iOS 27 off. Start shows how to lift it.";
+    static String panelWarning(HostedPhantom.State st, HostedSystem s) {
+        if (st == HostedPhantom.State.IN_FORCE) {
+            return "Android's limit on child processes is on, which would cut " + s.name + " off. Start shows how to lift it.";
         }
-        if (s == HostedPhantom.State.ASSUMED_ON) {
-            return "Android's limit on child processes has to be lifted before iOS 27 starts, and the app does not see it lifted. Start shows how.";
+        if (st == HostedPhantom.State.ASSUMED_ON) {
+            return "Android's limit on child processes has to be lifted before " + s.name + " starts, and the app does not see it lifted. Start shows how.";
         }
-        if (s == HostedPhantom.State.CANNOT_LIFT) {
+        if (st == HostedPhantom.State.CANNOT_LIFT) {
             return "Android's limit on child processes cannot be lifted on this phone (its administrator blocks Developer options), so Android"
-                    + " may end iOS 27 when the app leaves the screen. Start shows what to expect.";
+                    + " may end " + s.name + " when the app leaves the screen. Start shows what to expect.";
         }
         return null;
     }
 
-    /** As {@link #refusal(HostedPhantom.State, boolean)} for a start that did not come from the warning. */
-    static String refusal(HostedPhantom.State s) {
-        return refusal(s, false);
+    /** As {@link #refusal(HostedPhantom.State, boolean, HostedSystem)} for a start that did not come from the warning. */
+    static String refusal(HostedPhantom.State st, HostedSystem s) {
+        return refusal(st, false, s);
     }
 
     /**
-     * Why a start did not happen, for the toast and the service's log; null when the limit is no obstacle. @warned: the start
-     * was asked for from the warning on the limit's screen (HostedPhantom.mayStart).
+     * Why a start of @s did not happen, for the toast and the service's log; null when the limit is no obstacle. @warned: the
+     * start was asked for from the warning on the limit's screen (HostedPhantom.mayStart).
      */
-    static String refusal(HostedPhantom.State s, boolean warned) {
-        if (s == HostedPhantom.State.IN_FORCE) {
-            return "Android's limit on child processes is on: iOS 27 would be cut off. Lift it first (Start on the home screen shows how).";
+    static String refusal(HostedPhantom.State st, boolean warned, HostedSystem s) {
+        if (st == HostedPhantom.State.IN_FORCE) {
+            return "Android's limit on child processes is on: " + s.name + " would be cut off. Lift it first (Start on the home screen shows how).";
         }
-        if (s == HostedPhantom.State.ASSUMED_ON) {
+        if (st == HostedPhantom.State.ASSUMED_ON) {
             return "Android's limit on child processes has to be lifted first, and the app does not see it lifted. Start on the home screen shows how.";
         }
-        if (s == HostedPhantom.State.CANNOT_LIFT && !warned) {
-            return "Android's limit on child processes cannot be lifted here (this phone's administrator blocks Developer options), so iOS 27"
+        if (st == HostedPhantom.State.CANNOT_LIFT && !warned) {
+            return "Android's limit on child processes cannot be lifted here (this phone's administrator blocks Developer options), so " + s.name
                     + " starts only from its warning: Start on the home screen shows it.";
         }
         return null;
@@ -120,9 +142,9 @@ final class HostedLimitText {
         }
     }
 
-    /** What the app found, in a line under the heading. */
-    static String finding(HostedPhantom.State s, HostedPhantom.Reading r) {
-        switch (s) {
+    /** What the app found, in a line under the heading, in the words of @sys. */
+    static String finding(HostedPhantom.State st, HostedPhantom.Reading r, HostedSystem sys) {
+        switch (st) {
             case IN_FORCE:
                 return "Read through Wireless debugging: the limit is " + r.limit() + " child processes"
                         + (r.maxRead && r.max < 0 ? " (Android's own, nothing sets another)" : "") + ", and " + flagWords(r) + ".";
@@ -133,7 +155,7 @@ final class HostedLimitText {
                 return "Developer options are blocked on this phone by its administrator (a work profile or a device policy), so neither the"
                         + " switch nor Wireless debugging can lift the limit.";
             case LIFTED:
-                return "Read through Wireless debugging: the limit is " + r.limit() + ", enough for iOS 27.";
+                return "Read through Wireless debugging: the limit is " + r.limit() + ", enough for " + sys.name + ".";
             case MONITOR_OFF:
                 return "Read: " + flagWords(r) + ", so Android does not end child processes.";
             case SKIPPED:
