@@ -138,6 +138,33 @@ public class RootedLauncherTest {
     }
 
     @Test
+    public void macsInputWords() {
+        assertEquals("", RootedLauncher.macInput(false, 100, false, 'c'));
+        assertEquals(",tp0-100,kbd-c", RootedLauncher.macInput(false, 100, true, 'c'));
+        assertEquals(",tp1-150", RootedLauncher.macInput(true, 150, false, 'c'));
+        assertEquals(",tp1-40,kbd-a", RootedLauncher.macInput(true, 40, true, 'a'));
+        for (String base : RootedLauncher.RENDERS) {
+            String word = base + RootedLauncher.macInput(true, 300, true, 'b');
+            assertTrue(word, RootedLauncher.validRender(word));
+            ok(RootedLauncher.Verb.PREFLIGHT, "bin/xnuhost", "1", word);
+            ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", word, "30");
+        }
+        assertFalse(RootedLauncher.validRender("full,tp2-100"));
+        assertFalse(RootedLauncher.validRender("full,tp1-5"));
+        assertFalse(RootedLauncher.validRender("full,tp1-1001"));
+        assertFalse(RootedLauncher.validRender("full,kbd-d"));
+        assertFalse(RootedLauncher.validRender("full,kbd-c,tp1-100"));
+        assertFalse(RootedLauncher.validRender(",tp1-100"));
+        assertFalse(RootedLauncher.validRender(null));
+        assertEquals(10, RootedLauncher.SPEED_MIN);
+        assertEquals(1000, RootedLauncher.SPEED_MAX);
+        assertTrue(RootedPrefs.MAC_SPEED_MIN >= RootedLauncher.SPEED_MIN && RootedPrefs.MAC_SPEED_MAX <= RootedLauncher.SPEED_MAX);
+        assertEquals(RootedPrefs.MAC_SPEED_MIN, RootedPrefs.speedWithin(1));
+        assertEquals(RootedPrefs.MAC_SPEED_MAX, RootedPrefs.speedWithin(5000));
+        assertEquals(100, RootedPrefs.speedWithin(100));
+    }
+
+    @Test
     public void everyScreenWordIsOneTheScriptsTake() {
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (boolean fast : new boolean[] {false, true}) {

@@ -1349,10 +1349,18 @@ verb_put() {
 # ---- preflight and start -----------------------------------------------------------------------
 
 # valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,hz60 (iOS told the panel runs
-# at 60 Hz), ,fps (the engine's frame counter) and ,cell (iOS gets the modem) when wanted, in that order. The parts
+# at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem) and macOS's input words when wanted, in that order. The parts
 # are taken off from the end, so each is there once at most and only in its place.
 valid_render() {
   _vr=$1
+  # macOS's input words come last: ,tp0-N or ,tp1-N (N 10..1000), then ,kbd-a, ,kbd-b or ,kbd-c
+  case $_vr in *,kbd-[abc]) _vr=${_vr%,kbd-?} ;; esac
+  case $_vr in
+    *,tp[01]-*)
+      _vr_n=${_vr##*,tp?-}
+      case $_vr_n in [1-9][0-9]|[1-9][0-9][0-9]|1000) _vr=${_vr%,tp?-"$_vr_n"} ;; esac
+      ;;
+  esac
   case $_vr in *,cell) _vr=${_vr%,cell} ;; esac
   case $_vr in *,fps) _vr=${_vr%,fps} ;; esac
   case $_vr in *,hz60) _vr=${_vr%,hz60} ;; esac

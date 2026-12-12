@@ -92,6 +92,56 @@ final class RootedPrefs {
         return RootedLauncher.screen(fast(), hz60(), fps(), cell());
     }
 
+    /** As above for @s: macOS's takes its input switches too (RootedLauncher.macInput). */
+    String render(HostedSystem s) {
+        return s == HostedSystem.MACOS ? render() + RootedLauncher.macInput(macTrackpad(), macSpeed(), macKeyboard(), macKeyboardLook())
+                : render();
+    }
+
+    /** The speed slider's ends and step, in percent. */
+    static final int MAC_SPEED_MIN = 40, MAC_SPEED_MAX = 300, MAC_SPEED_STEP = 10;
+
+    /** macOS starts with the panel as a trackpad; off (the default): you touch what you want to click. */
+    boolean macTrackpad() {
+        return getBoolean("mac_trackpad");
+    }
+
+    void setMacTrackpad(boolean v) {
+        putBoolean("mac_trackpad", v);
+    }
+
+    /** The trackpad's pointer speed in percent, within the slider's ends. */
+    int macSpeed() {
+        return speedWithin(p.getInt("mac_trackpad_speed", 100));
+    }
+
+    void setMacSpeed(int percent) {
+        p.edit().putInt("mac_trackpad_speed", speedWithin(percent)).apply();
+    }
+
+    static int speedWithin(int percent) {
+        return Math.max(MAC_SPEED_MIN, Math.min(MAC_SPEED_MAX, percent));
+    }
+
+    /** macOS has a keyboard on its screen, behind a round button. */
+    boolean macKeyboard() {
+        return p.getBoolean("mac_keyboard", true);
+    }
+
+    void setMacKeyboard(boolean v) {
+        putBoolean("mac_keyboard", v);
+    }
+
+    /** The screen keyboard's look: 'a' silver, 'b' black, 'c' glass (the default). */
+    char macKeyboardLook() {
+        String kept = p.getString("mac_keyboard_look", "c");
+        return "a".equals(kept) || "b".equals(kept) ? kept.charAt(0) : 'c';
+    }
+
+    void setMacKeyboardLook(char look) {
+        p.edit().putString("mac_keyboard_look", String.valueOf(look)).apply();
+    }
+
     /**
      * The render size: fast (two thirds of each side, @2x) or full. Kept as the word "fast" or "full", as before. Fast until
      * the user chooses full: about half of the GPU's work for a frame, and a cooler phone.

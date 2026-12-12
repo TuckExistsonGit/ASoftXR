@@ -334,6 +334,8 @@ final class RootedJob {
     /** This build's scripts, boot path, app path and the phone's port.conf: name to bytes, and why the optional boot path is not among them (null = it is). */
     private static final class Mine {
         final Map<String, byte[]> files = new LinkedHashMap<>();
+        /** The system of the scripts' guest.set; iOS 27 when none goes with them. */
+        HostedSystem sys = HostedSystem.IOS27;
         String noBoot;
         /** The runtime this build carries (read, nothing written); its problem is words for the screen. */
         RootedRuntime.Plan plan;
@@ -350,6 +352,9 @@ final class RootedJob {
     /** @sys: the system whose guest.set goes with the scripts (null: none, the stage's stays as it is). */
     private static Mine mine(Context app, HostedSystem sys) throws Failed {
         Mine m = new Mine();
+        if (sys != null) {
+            m.sys = sys;
+        }
         for (String name : new String[] {RootedLauncher.SESSION_SCRIPT, RootedLauncher.RETURN_SCRIPT}) {
             byte[] b;
             try (java.io.InputStream in = app.getAssets().open("rooted/" + name)) {
@@ -433,7 +438,7 @@ final class RootedJob {
         }
         if (c.setUp() && c.setProblem == null && !st.sessionOpen && c.runtime != null) {
             List<String> args = Arrays.asList(c.runtime.xnuhost, Integer.toString(c.runtime.sessionAbi),
-                    new RootedPrefs(app).render());
+                    new RootedPrefs(app).render(mine.sys));
             RootedRoot.Result r = root.run(RootedLauncher.Verb.PREFLIGHT, args, null, 600_000);
             if (r.end.stopped) {
                 throw new Failed("stopped");
@@ -508,7 +513,7 @@ final class RootedJob {
             if (update != null) {
                 throw new Failed(update);
             }
-            final String render = new RootedPrefs(app).render();
+            final String render = new RootedPrefs(app).render(sys);
             Mine mine = mine(app, sys);
             must(root, RootedLauncher.Verb.SETUP, new ArrayList<String>(), null, 180_000);
             RootedStatus st = status(root);

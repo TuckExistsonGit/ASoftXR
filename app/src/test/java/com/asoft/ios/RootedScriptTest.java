@@ -177,6 +177,83 @@ public class RootedScriptTest {
         }
     }
 
+    // -- macOS's input words (the trackpad and the keyboard on the screen)
+
+    @Test
+    public void theScriptsTakeTheSameStartWordsAsTheApp() throws Exception {
+        assumeTrue(shellThere());
+        List<String> words = new ArrayList<>(RootedLauncher.RENDERS);
+        for (String base : new String[] {"full", "fast,hz60,fps,cell"}) {
+            for (String mac : new String[] {",tp0-100,kbd-c", ",tp1-40", ",tp1-300,kbd-a", ",kbd-b", ",tp1-10", ",tp0-1000"}) {
+                words.add(base + mac);
+            }
+            for (String mac : new String[] {",tp2-100", ",tp1-5", ",tp1-1001", ",tp1-", ",kbd-d", ",kbd-c,tp1-100", ",tp1-100,cell",
+                    ",tp1-100,kbd-c,kbd-c"}) {
+                words.add(base + mac);
+            }
+        }
+        words.add(",tp1-100");
+        words.add("tp1-100");
+        for (String name : new String[] {"asoft_root.sh", "asoft_session.sh"}) {
+            String t = text(name);
+            int from = t.indexOf("\nvalid_render() {");
+            int to = t.indexOf("\n}\n", from);
+            assertTrue(name, from >= 0 && to > from);
+            StringBuilder s = new StringBuilder(t.substring(from + 1, to + 3));
+            s.append("for w in");
+            for (String w : words) {
+                s.append(" '").append(w).append('\'');
+            }
+            s.append("; do if valid_render \"$w\"; then echo \"1 $w\"; else echo \"0 $w\"; fi; done\n");
+            StringBuilder want = new StringBuilder();
+            for (String w : words) {
+                want.append(RootedLauncher.validRender(w) ? "1 " : "0 ").append(w).append('\n');
+            }
+            assertEquals(name, want.toString().trim(), shellScript(s.toString()));
+        }
+    }
+
+    @Test
+    public void theSessionScriptTellsTheEngineAboutMacsInput() throws Exception {
+        assumeTrue(shellThere());
+        String t = text("asoft_session.sh");
+        int from = t.indexOf("  # macOS's input words; an engine");
+        int to = t.indexOf("  STEP=lastlook", from);
+        assertTrue(from >= 0 && to > from);
+        String block = t.substring(from, to);
+        String stubs = "say() { :; }\ncover_path() { printf '%s' x; }\nin_xnu=bin/xnuhost\n";
+        String knows = "timeout() { echo '... asoft-osk-style=silver|black|glass'; }\n";
+        String old = "timeout() { echo 'usage: xnuhost --render full|fast'; }\n";
+        String[][] cases = {
+            {"full", ""},
+            {"fast,hz60,cell", ""},
+            {"full,tp0-100,kbd-c", " --set asoft-trackpad=0 --set asoft-trackpad-speed=100 --set asoft-osk=1 --set asoft-osk-style=glass"},
+            {"fast,cell,tp1-170", " --set asoft-trackpad=1 --set asoft-trackpad-speed=170 --set asoft-osk=0"},
+            {"full,kbd-a", " --set asoft-osk=1 --set asoft-osk-style=silver"},
+            {"full,tp1-60,kbd-b", " --set asoft-trackpad=1 --set asoft-trackpad-speed=60 --set asoft-osk=1 --set asoft-osk-style=black"},
+        };
+        for (String[] c : cases) {
+            String run = stubs + knows + "in_set=\nin_render='" + c[0] + "'\n" + block + "printf '[%s]' \"$in_set\"\n";
+            assertEquals(c[0], "[" + c[1] + "]", shellScript(run));
+        }
+        // an engine without the settings would refuse them and nothing would start
+        String run = stubs + old + "in_set=\nin_render='full,tp1-100,kbd-c'\n" + block + "printf '[%s]' \"$in_set\"\n";
+        assertEquals("[]", shellScript(run));
+    }
+
+    private static String shellScript(String script) throws IOException, InterruptedException {
+        Path f = Files.createTempFile("asoft-sh", ".sh");
+        try {
+            Files.write(f, script.getBytes(StandardCharsets.UTF_8));
+            Process p = new ProcessBuilder("sh", sh(f)).redirectErrorStream(true).start();
+            String out = new String(RootedRoot.readAll(p.getInputStream()), StandardCharsets.UTF_8).trim();
+            assertEquals(out, 0, p.waitFor());
+            return out;
+        } finally {
+            Files.delete(f);
+        }
+    }
+
     // -- a shell, and a folder that stands for /
 
     private static final List<String> SH = Arrays.asList("sh", "-c");

@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.SeekBar;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -564,9 +565,70 @@ public class RootedActivity extends Activity {
         row(g, "Mobile network", "On gives iOS the phone's modem and SIM while it runs: the signal, and what this phone's "
                 + "port carries of calls, SMS and mobile data. Off: iOS has no mobile network (Wi-Fi is not affected).",
                 cell ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setCell(!cell)));
+        if (sys == HostedSystem.MACOS) {
+            macInputRows(g, sessionOpen);
+        }
         TextView n = text(sessionOpen ? "Used from the next start on: " + sys.name + " runs now." : "Used from the next start on.", 12.5f,
                 Ui.FAINT);
         n.setPadding(dp(18), dp(8), dp(18), 0);
+    }
+
+    /** macOS's rows of the same group: the trackpad and its pointer speed, and the keyboard on the screen. */
+    private void macInputRows(LinearLayout g, boolean sessionOpen) {
+        final boolean pad = prefs.macTrackpad();
+        final boolean keys = prefs.macKeyboard();
+        final char look = prefs.macKeyboardLook();
+        row(g, "Trackpad", "On, the screen is a trackpad: one finger moves the pointer, a tap clicks, two fingers tap for a "
+                + "right click and slide to scroll, and a tap followed by a touch that stays drags. Off, you touch what you "
+                + "want to click." + (keys ? " The keyboard on the screen switches between the two while macOS runs." : ""),
+                pad ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setMacTrackpad(!pad)));
+        if (pad || keys) {
+            speedRow(g, sessionOpen);
+        }
+        row(g, "Keyboard on the screen", "A round button on macOS's screen opens a Mac keyboard with Command, Option, Control "
+                + "and the arrows.", keys ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setMacKeyboard(!keys)));
+        if (keys) {
+            row(g, "Keyboard look", "", look == 'a' ? "Silver" : look == 'b' ? "Black" : "Glass",
+                    sessionOpen ? null : v -> flip(() -> prefs.setMacKeyboardLook(look == 'c' ? 'a' : look == 'a' ? 'b' : 'c')));
+        }
+    }
+
+    /** A row with a slider under its title: the trackpad's pointer speed, kept as the finger moves it. */
+    private void speedRow(LinearLayout g, boolean sessionOpen) {
+        row(g, "Pointer speed", prefs.macKeyboard() ? "For the trackpad. The keyboard's speed key changes it while macOS runs, "
+                + "until the next start." : "For the trackpad.", "", null);
+        LinearLayout r = (LinearLayout) g.getChildAt(g.getChildCount() - 1);
+        LinearLayout col = (LinearLayout) r.getChildAt(0);
+        final TextView value = Ui.text(this, r, prefs.macSpeed() + "%", 14.5f, Ui.DIM);
+        value.setGravity(Gravity.END);
+        value.setMinWidth(dp(44));
+        SeekBar bar = new SeekBar(this);
+        bar.setMax((RootedPrefs.MAC_SPEED_MAX - RootedPrefs.MAC_SPEED_MIN) / RootedPrefs.MAC_SPEED_STEP);
+        bar.setProgress((prefs.macSpeed() - RootedPrefs.MAC_SPEED_MIN) / RootedPrefs.MAC_SPEED_STEP);
+        bar.setProgressTintList(ColorStateList.valueOf(Ui.LINK));
+        bar.setThumbTintList(ColorStateList.valueOf(Ui.LINK));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.FAINT));
+        bar.setEnabled(!sessionOpen);
+        bar.setContentDescription("Trackpad pointer speed");
+        bar.setPadding(dp(8), dp(12), dp(8), dp(6));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                if (fromUser) {
+                    prefs.setMacSpeed(RootedPrefs.MAC_SPEED_MIN + progress * RootedPrefs.MAC_SPEED_STEP);
+                    value.setText(prefs.macSpeed() + "%");
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        col.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void flip(Runnable change) {

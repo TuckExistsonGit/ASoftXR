@@ -973,10 +973,18 @@ valid_xnuhost() {
 }
 
 # valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,hz60 (iOS told the panel runs
-# at 60 Hz), ,fps (the engine's frame counter) and ,cell (iOS gets the modem) when wanted, in that order. The parts
+# at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem) and macOS's input words when wanted, in that order. The parts
 # are taken off from the end, so each is there once at most and only in its place.
 valid_render() {
   _vr=$1
+  # macOS's input words come last: ,tp0-N or ,tp1-N (N 10..1000), then ,kbd-a, ,kbd-b or ,kbd-c
+  case $_vr in *,kbd-[abc]) _vr=${_vr%,kbd-?} ;; esac
+  case $_vr in
+    *,tp[01]-*)
+      _vr_n=${_vr##*,tp?-}
+      case $_vr_n in [1-9][0-9]|[1-9][0-9][0-9]|1000) _vr=${_vr%,tp?-"$_vr_n"} ;; esac
+      ;;
+  esac
   case $_vr in *,cell) _vr=${_vr%,cell} ;; esac
   case $_vr in *,fps) _vr=${_vr%,fps} ;; esac
   case $_vr in *,hz60) _vr=${_vr%,hz60} ;; esac
@@ -1566,7 +1574,7 @@ pf_group_b() {
   if [ "${ASOFT_APP:-}" = 1 ] && [ "${ASOFT_ACK:-}" != 1 ]; then
     pf_refuse "the experimental step was not confirmed"
   fi
-  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps and ,cell when wanted, not $RENDER"
+  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps, ,cell and ,tp or ,kbd words when wanted, not $RENDER"
 }
 
 mode_preflight() {
@@ -2314,7 +2322,33 @@ mode_inner() {
   esac
   # the engine's own default is baseband=off: without this iOS has no mobile network at all (no signal bars)
   case $in_render in
-    *,cell) in_set="$in_set --set baseband=auto"; say "mobile network: the engine takes --set baseband=auto (iOS gets the modem and the SIM)" ;;
+    *,cell|*,cell,*) in_set="$in_set --set baseband=auto"; say "mobile network: the engine takes --set baseband=auto (iOS gets the modem and the SIM)" ;;
+  esac
+  # macOS's input words; an engine without them would refuse the settings and nothing would start
+  case $in_render in
+    *,tp[01]-*|*,kbd-[abc])
+      case $(timeout 10 "$(cover_path "/data/runtime/$in_xnu")" --help 2>&1 < /dev/null) in
+        *'asoft-osk-style'*)
+          case $in_render in
+            *,tp[01]-*)
+              in_mode=0
+              case $in_render in *,tp1-*) in_mode=1 ;; esac
+              in_speed=${in_render##*,tp?-}
+              in_speed=${in_speed%%,*}
+              in_set="$in_set --set asoft-trackpad=$in_mode --set asoft-trackpad-speed=$in_speed"
+              say "trackpad: the engine takes --set asoft-trackpad=$in_mode at $in_speed%"
+              ;;
+          esac
+          case $in_render in
+            *,kbd-a) in_set="$in_set --set asoft-osk=1 --set asoft-osk-style=silver"; say "screen keyboard: the engine takes --set asoft-osk=1 (silver)" ;;
+            *,kbd-b) in_set="$in_set --set asoft-osk=1 --set asoft-osk-style=black"; say "screen keyboard: the engine takes --set asoft-osk=1 (black)" ;;
+            *,kbd-c) in_set="$in_set --set asoft-osk=1 --set asoft-osk-style=glass"; say "screen keyboard: the engine takes --set asoft-osk=1 (glass)" ;;
+            *) in_set="$in_set --set asoft-osk=0" ;;
+          esac
+          ;;
+        *) say "the runtime has no trackpad or screen keyboard; the panel is a touch screen" ;;
+      esac
+      ;;
   esac
   STEP=lastlook
   in_s=$(fd3_state)
