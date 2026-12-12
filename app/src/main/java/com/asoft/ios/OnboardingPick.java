@@ -103,6 +103,39 @@ final class OnboardingPick {
         String otherLink = "";
         /** The lines of the dialog behind {@link #otherLink}: each other system, and why or why not. */
         final List<String> others = new ArrayList<>();
+        /** The answer page's rows, one per system (see {@link #rows}); empty for a pick the demo makes by hand. */
+        final List<Row> systems = new ArrayList<>();
+        /** The line under the main button ("from Apple, about an hour"), "" for none. */
+        String hint = "";
+        /** Nothing but iOS 16 runs natively here: the answer page is the honest one, with "Tell us about this phone". */
+        boolean nothingNative;
+    }
+
+    /** One system on the answer page: its name, a yes or a no in a few words, and the longer reason a tap opens. */
+    static final class Row {
+        final String name, value, detail, guest;
+        final boolean yes;
+
+        /** @guest TestedPhones.IOS27 / IOS26 / IOS16 when the screen can start its setup, else "". */
+        Row(String name, boolean yes, String value, String detail, String guest) {
+            this.name = name;
+            this.yes = yes;
+            this.value = value;
+            this.detail = detail;
+            this.guest = guest;
+        }
+    }
+
+    /** Under "Get ..." on the answer page: what the setup of each system is (the home page's lines for them). */
+    static String hintFor(String guest) {
+        return TestedPhones.IOS27.equals(guest) ? "from Apple \u00b7 about an hour"
+                : TestedPhones.IOS26.equals(guest) ? "from Apple \u00b7 about 10 GB"
+                : TestedPhones.IOS16.equals(guest) ? "from Apple \u00b7 about 1.5 hours" : "";
+    }
+
+    /** The main button's word on the answer page: "Set up iOS 27" is "Get iOS 27" there. */
+    static String getButton(String button) {
+        return button.startsWith("Set up ") ? "Get " + button.substring(7) : button;
     }
 
     /** Under the pick when the rootless gate passes and root is also seen with a port. */
@@ -161,7 +194,70 @@ final class OnboardingPick {
             p.others.add(line16(f));
         }
         p.others.add(lineWatch(f, ok26, watchOk));
+        p.hint = hintFor(p.guest);
+        p.nothingNative = TestedPhones.IOS16.equals(p.guest);
+        p.systems.addAll(rows(f, ok27, rooted, ok26, watchOk, p));
         return p;
+    }
+
+    // -- the answer page's rows
+
+    /** At most this many words of a reason go into a row (the sheet behind the row has the whole sentence). */
+    static final int SHORT_WORDS = 6;
+
+    /** @s cut to {@link #SHORT_WORDS} words at its first stop, lower case first letter kept as it is. */
+    static String shortReason(String s) {
+        String t = s == null ? "" : s.replace('\n', ' ').trim();
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '.' || c == ';' || c == ':' && i > 0) {
+                t = t.substring(0, i);
+                break;
+            }
+        }
+        String[] w = t.trim().split("\\s+");
+        if (w.length <= SHORT_WORDS) {
+            return t.trim();
+        }
+        return String.join(" ", java.util.Arrays.copyOf(w, SHORT_WORDS)) + "\u2026";
+    }
+
+    private static String lower(String s) {
+        return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private static List<Row> rows(Facts f, boolean ok27, boolean rooted, boolean ok26, boolean watchOk, Pick chosen) {
+        List<Row> out = new ArrayList<>();
+        // iOS 27
+        if (ok27) {
+            out.add(new Row("iOS 27", true, "yes", "Not emulated: it runs on the phone's own chip."
+                    + (f.hostedNote == null || f.hostedNote.isEmpty() ? "" : " " + f.hostedNote), TestedPhones.IOS27));
+        } else if (rooted) {
+            out.add(new Row("iOS 27", true, "yes, with root", "Root was seen on this phone. The first Start asks for it; without root iOS 27 does not start here. "
+                    + line27(f).replaceFirst("^iOS 27:", "Without root:"), TestedPhones.IOS27));
+        } else {
+            String why = !f.hostedPanel ? "not in this build" : !f.hostedRan ? "its test did not finish"
+                    : String.join(" ", f.hostedReasons).trim().isEmpty() ? "not on this phone" : lower(shortReason(String.join(" ", f.hostedReasons)));
+            out.add(new Row("iOS 27", false, why, line27(f), ""));
+        }
+        // iOS 26
+        if (ok26) {
+            Pick p = new Pick();
+            pick26(f, p);
+            out.add(new Row("iOS 26", true, p.quiet ? "yes, slow" : "yes", (p.line + " " + p.caution).trim(), TestedPhones.IOS26));
+        } else {
+            String why = !f.gpuRan ? "its test did not finish" : f.gpuNever ? "will not run here"
+                    : f.gpuWhy.isEmpty() ? "not on this GPU yet" : lower(shortReason(String.join("; ", f.gpuWhy)));
+            out.add(new Row("iOS 26", false, why, line26(f, false), ""));
+        }
+        // iOS 16: every ARM phone
+        Pick p16 = new Pick();
+        pick16(f, p16);
+        out.add(new Row("iOS 16", true, p16.quiet ? "yes, slow" : "yes", (p16.line + " " + p16.caution).trim(), TestedPhones.IOS16));
+        // watchOS: not set up from here
+        out.add(new Row("watchOS", watchOk, watchOk ? "yes" : !ok26 ? "needs iOS 26's graphics test" : "low on memory",
+                lineWatch(f, ok26, watchOk), ""));
+        return out;
     }
 
     // -- iOS 26

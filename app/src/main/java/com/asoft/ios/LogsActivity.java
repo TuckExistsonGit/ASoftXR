@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -191,46 +190,39 @@ public class LogsActivity extends Activity {
     private void list(List<CrashReport.Record> recs, Set<String> unseen, long appLog, GpuCheck.Result gpu,
                       List<RunLogs.Item> running) {
         box.removeAllViews();
-        title(getString(R.string.logs_title));
-        TextView sub = text(box, getString(R.string.logs_intro_body), 13.5f, DIM);
-        sub.setPadding(0, dp(6), 0, dp(4));
+        TextView head = text(box, getString(R.string.logs_title), 30, Ui.TEXT);
+        head.setTypeface(Ui.SEMI);
+        head.setLetterSpacing(-0.02f);
+        TextView sub = text(box, getString(R.string.logs_intro_body), 13.5f, Ui.DIM);
+        sub.setPadding(0, dp(8), 0, dp(6));
         if (recs.isEmpty()) {
-            TextView none = text(box, getString(R.string.logs_empty_body), 15, DIM);
-            none.setPadding(dp(4), dp(22), 0, 0);
+            text(box, getString(R.string.logs_empty_body), 15, Ui.DIM).setPadding(0, dp(22), 0, 0);
         } else {
-            LinearLayout g = group(18);
             for (CrashReport.Record r : recs) {
-                String when = MainActivity.nice(r.time);
-                String head = (unseen.contains(r.id) ? "● " : "") + r.summary();
                 String cause = CrashText.shortCause(r.cause);
-                row(g, head, when + (cause.isEmpty() || r.summary().contains(cause) ? "" : "  ·  " + cause), "", v -> open(RECORD + r.id));
+                // a red dot: it ended by itself; the dot is bright while the record is unseen
+                activityRow(Ui.RED, unseen.contains(r.id) ? 1f : 0.55f, r.summary(),
+                        ActivityText.sub(MainActivity.nice(r.time), cause, r.summary()), v -> askRecord(r, cause));
             }
         }
-        TextView h = text(box, getString(R.string.logs_app_logs_title), 13, DIM);
-        h.setTypeface(MEDIUM);
-        h.setPadding(dp(18), dp(28), dp(18), dp(10));
-        LinearLayout g = group(0);
-        row(g, getString(R.string.logs_app_log_title), getString(R.string.logs_app_log_body),
-                appLog > 0 ? size(appLog) : getString(R.string.logs_app_log_empty_message), v -> open(APP_LOG));
+        TextView h = Ui.sectionLabel(this, getString(R.string.logs_app_logs_title));
+        box.addView(h, Ui.top(dp(26)));
+        activityRow(Ui.FAINT, 1f, getString(R.string.logs_app_log_title), getString(R.string.logs_app_log_body)
+                + " \u00b7 " + (appLog > 0 ? size(appLog) : getString(R.string.logs_app_log_empty_message)), v -> open(APP_LOG));
         if (gpu != null && gpu.ran) {
-            row(g, getString(R.string.logs_gpu_check_title), gpu.summary,
-                    gpu.pass ? getString(R.string.logs_gpu_check_passed_message)
-                            : getString(R.string.logs_gpu_check_failed_message), v -> open(GPU));
+            activityRow(gpu.pass ? Ui.GREEN : Ui.ORANGE, 1f, getString(R.string.logs_gpu_check_title),
+                    gpu.summary + " \u00b7 " + (gpu.pass ? getString(R.string.logs_gpu_check_passed_message)
+                            : getString(R.string.logs_gpu_check_failed_message)), v -> open(GPU));
         }
         if (!running.isEmpty()) {
-            TextView sh = text(box, getString(R.string.logs_system_logs_title), 13, DIM);
-            sh.setTypeface(MEDIUM);
-            sh.setPadding(dp(18), dp(28), dp(18), dp(10));
-            LinearLayout sg = group(0);
+            box.addView(Ui.sectionLabel(this, getString(R.string.logs_system_logs_title)), Ui.top(dp(26)));
             for (RunLogs.Item it : running) {
-                row(sg, it.title, it.meta, RunLogs.size(it.length()), v -> open(RUN + it.key));
+                activityRow(it.live ? Ui.GREEN : Ui.FAINT, 1f, it.title, it.meta + " \u00b7 " + RunLogs.size(it.length()),
+                        v -> open(RUN + it.key));
             }
         }
         if (!recs.isEmpty()) {
-            LinearLayout actions = new LinearLayout(this);
-            actions.setPadding(dp(4), dp(16), 0, 0);
-            box.addView(actions);
-            link(actions, getString(R.string.logs_delete_all_button), RED, v -> new AlertDialog.Builder(this)
+            TextView del = Ui.quietLink(this, getString(R.string.logs_delete_all_button), v -> new Ask(this)
                     .setTitle(getResources().getQuantityString(R.plurals.logs_delete_all_title, recs.size(), recs.size()))
                     .setMessage(getString(R.string.logs_delete_all_message))
                     .setPositiveButton(getString(R.string.logs_delete_all_confirm_button), (d, w) -> {
@@ -239,7 +231,50 @@ public class LogsActivity extends Activity {
                     })
                     .setNegativeButton(getString(R.string.common_cancel), null)
                     .show());
+            del.setTextColor(Ui.RED);
+            box.addView(del, Ui.top(dp(20)));
         }
+    }
+
+    /** One line of the page: a dot, what happened, when and why under it; a hairline below. */
+    private void activityRow(int dotColor, float dotAlpha, String title, String sub, View.OnClickListener l) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(12), 0, dp(12));
+        android.util.TypedValue tv = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        r.setBackgroundResource(tv.resourceId);
+        r.setOnClickListener(l);
+        View dot = new View(this);
+        Ui.dot(this, dot, dotColor);
+        dot.setAlpha(dotAlpha);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dlp.rightMargin = dp(14);
+        r.addView(dot, dlp);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
+        text(col, title, 16, Ui.TEXT);
+        TextView s = text(col, sub, 13, Ui.DIM);
+        s.setMaxLines(2);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        s.setPadding(0, dp(2), 0, 0);
+        TextView chev = text(r, "\u203a", 19, Ui.FAINT);
+        chev.setPadding(dp(8), 0, 0, dp(2));
+        box.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        Ui.line(this, box, 0, 0);
+    }
+
+    /** A tap on a record: one sentence, then the full log, sharing it and the report (each the flow the log's own page has). */
+    private void askRecord(CrashReport.Record r, String cause) {
+        Sheet.with(this)
+                .title(r.summary())
+                .text(MainActivity.nice(r.time) + ". " + ActivityText.sentence(r.kind, r.crash, cause))
+                .button("Full log", false, () -> open(RECORD + r.id))
+                .link("Share the log", () -> CrashReport.share(this, r))
+                .link(getString(R.string.logs_report_button), () -> CrashReport.openIssue(this, r))
+                .show();
     }
 
     private static String size(long b) {
@@ -350,7 +385,7 @@ public class LogsActivity extends Activity {
         }
         link(actions, getString(R.string.logs_report_button), LINK, v -> report(s));
         if (s.record != null) {
-            link(actions, getString(R.string.logs_delete_button), RED, v -> new AlertDialog.Builder(this)
+            link(actions, getString(R.string.logs_delete_button), RED, v -> new Ask(this)
                     .setTitle(getString(R.string.logs_delete_title))
                     .setMessage(getString(R.string.logs_delete_message))
                     .setPositiveButton(getString(R.string.logs_delete_button), (d, w) -> {
@@ -384,7 +419,7 @@ public class LogsActivity extends Activity {
             if (!s.gpu.pass && !s.gpu.never) {
                 // "not supported yet" is a known limit of the GPU's driver: its issue first, a new report only on purpose
                 String family = CrashText.gpuFamily(CrashText.gpuName(s.gpu.report));
-                new AlertDialog.Builder(this)
+                new Ask(this)
                         .setTitle(getString(R.string.logs_gpu_unsupported_title))
                         .setMessage(CrashText.GPU_KNOWN)
                         .setPositiveButton(family.isEmpty()
@@ -401,7 +436,7 @@ public class LogsActivity extends Activity {
         }
         String line = CrashText.telling(lines);
         if (line == null) {
-            new AlertDialog.Builder(this)
+            new Ask(this)
                     .setTitle(getString(R.string.logs_nothing_title))
                     .setMessage(getString(R.string.logs_nothing_message))
                     .setPositiveButton(getString(R.string.logs_describe_button), (d, w) -> CrashReport.openInWords(this, facts))

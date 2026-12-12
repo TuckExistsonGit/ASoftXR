@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.os.Build;
 import android.text.InputFilter;
 import android.view.View;
@@ -62,7 +61,7 @@ final class RootedReportDialog {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(16);
         col.addView(line, lp);
-        new AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("How did it go?")
                 .setView(scroll)
                 .setPositiveButton("Next", (d, w) -> {
@@ -123,7 +122,7 @@ final class RootedReportDialog {
         String url = CrashText.issueUrl(CrashReport.REPO, title, body);
         String left = PortStatusReport.noteLeftOut(note)
                 ? "Your line was left out: it looked like it holds a serial number, an address or a phone number.\n\n" : "";
-        new AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("This is the report")
                 .setMessage("It opens as a new issue on GitHub, where you read it and submit it, or not; the app sends nothing.\n\n"
                         + left + title + "\n\n" + body)
@@ -136,7 +135,7 @@ final class RootedReportDialog {
                     }
                     if (in.port != null && in.port.auto) {
                         // the next step of the same flow: the facts a maintainer needs to write a real port
-                        new AlertDialog.Builder(a)
+                        new Ask(a)
                                 .setTitle(PortStatusReport.ASK_PORT_TITLE)
                                 .setMessage(PortStatusReport.ASK_PORT_TEXT)
                                 .setPositiveButton(PortStatusReport.ASK_PORT_YES, (d2, w2) -> PortRequestFlow.forNewPort(a))

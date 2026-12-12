@@ -6,4 +6,7 @@ import android.graphics.Bitmap;
 interface ShotDevice {
     /** @shot the system's last picture or null; @present it is installed; @awake it runs now (a present device that does not is dimmed). */
     void show(Bitmap shot, boolean present, boolean awake);
+
+    /** The faint number of the device's own wallpaper ("27"), drawn while the picture is missing or flat; null for none. */
+    void setLabel(String label);
 }

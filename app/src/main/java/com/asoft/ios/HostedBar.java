@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.ActivityManager;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -251,7 +250,7 @@ final class HostedBar {
 
     /** iOS 27 ends the way a TERM ends it (its tasks end, the Data store is synced): behind a question. */
     private void askTurnOff() {
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(R.string.hosted_bar_off_title)
                 .setMessage(R.string.hosted_bar_off_message)
                 .setNegativeButton(R.string.common_cancel, null)

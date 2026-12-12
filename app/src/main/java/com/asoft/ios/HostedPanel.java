@@ -1,7 +1,7 @@
 package com.asoft.ios;
 
+import android.content.DialogInterface;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -548,7 +548,7 @@ final class HostedPanel implements HomeSystem {
      * what was found (PhoneSetupHosted.waive) and the start goes on at once.
      */
     private void askWaive(PhoneSetupHosted.UpdateState us) {
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(HostedUpdate.WAIVE_TITLE)
                 .setMessage(HostedUpdate.WAIVE_TEXT)
                 .setPositiveButton(HostedUpdate.WAIVE_YES, (d, w) -> {
@@ -593,13 +593,13 @@ final class HostedPanel implements HomeSystem {
         // the rooted mode may have left the Data store's files with root's owner: the app could not open them
         if (RootedStore.foreign(HostedRun.data(HostedRun.root(activity)))) {
             if (afterFix) {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+                new Ask(activity).setTitle(RootedStore.TITLE)
                         .setMessage("Some of iOS 27's data still belongs to root, and root could not give it back.")
                         .setPositiveButton("OK", null).show();
             } else if (new RootedPrefs(activity).grantedBefore()) {
                 fixStoreThenStart();
             } else {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE).setMessage(RootedStore.TEXT)
+                new Ask(activity).setTitle(RootedStore.TITLE).setMessage(RootedStore.TEXT)
                         .setPositiveButton(RootedStore.OPEN, (d, w) -> activity.startActivity(new Intent(activity, RootedActivity.class)))
                         .setNegativeButton(RootedStore.CANCEL, null)
                         .show();
@@ -651,7 +651,7 @@ final class HostedPanel implements HomeSystem {
                 return;
             }
             if (s.failed) {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+                new Ask(activity).setTitle(RootedStore.TITLE)
                         .setMessage(s.message == null ? "Root could not give the data back." : s.message)
                         .setPositiveButton("OK", null).show();
             } else {
@@ -667,7 +667,7 @@ final class HostedPanel implements HomeSystem {
 
     /** The first Start: with root (RootedActivity) or without (the hosted start); without root is kept at once. */
     private void chooseMode() {
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(StartChoice.TITLE)
                 .setMessage(StartChoice.question(RootedDevice.flagsHere()))
                 .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot(StartChoice.Origin.QUESTION))
@@ -705,7 +705,7 @@ final class HostedPanel implements HomeSystem {
         }
         // the maintainer's flags file on GitHub (it can only warn or stop), read now; unreadable: the port file's own flags count
         final PortFile port = RootedDevice.portOf(phone);
-        final AlertDialog checking = new AlertDialog.Builder(activity).setTitle(StartChoice.PORT_CHECK_TITLE)
+        final Ask.Shown checking = new Ask(activity).setTitle(StartChoice.PORT_CHECK_TITLE)
                 .setMessage(StartChoice.PORT_CHECK_TEXT).setCancelable(false).create();
         checking.setCanceledOnTouchOutside(false);
         checking.show();
@@ -741,7 +741,7 @@ final class HostedPanel implements HomeSystem {
      * nothing). With @tryAnyway (a warning, not a block) the rooted start goes on from the first button.
      */
     private void portDialog(String title, String text, PortFlags flags, StartChoice.Origin from, boolean tryAnyway) {
-        AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle(title).setMessage(text);
+        Ask b = new Ask(activity).setTitle(title).setMessage(text);
         String why = flags.blocked() ? flags.needsUpdate : StartChoice.warnText(flags);
         // a made-up port has no file to update: what is asked for is a port for the phone
         final String ask = flags.port.auto ? StartChoice.REQUEST_PORT : StartChoice.REQUEST_UPDATE;
@@ -774,7 +774,7 @@ final class HostedPanel implements HomeSystem {
     private void askRoot(StartChoice.Origin from) {
         String busy = RootedBusy.now(activity);
         if (busy != null) {
-            new AlertDialog.Builder(activity).setTitle("Not now").setMessage(busy).setPositiveButton("OK", null).show();
+            new Ask(activity).setTitle("Not now").setMessage(busy).setPositiveButton("OK", null).show();
             return;
         }
         if (RootedJob.state().busy()) {
@@ -783,7 +783,7 @@ final class HostedPanel implements HomeSystem {
             return;
         }
         final boolean[] cancelled = {false};
-        final AlertDialog asking = new AlertDialog.Builder(activity)
+        final Ask.Shown asking = new Ask(activity)
                 .setTitle(StartChoice.ASKING_TITLE)
                 .setMessage(StartChoice.ASKING_TEXT)
                 .setCancelable(false)
@@ -811,7 +811,7 @@ final class HostedPanel implements HomeSystem {
             if (StartChoice.afterGrant(s.grant) == StartChoice.Next.ROOTED_SCREEN) {
                 keep(StartChoice.Mode.ROOTED);
                 if (from == StartChoice.Origin.SWITCH) {
-                    new AlertDialog.Builder(activity)
+                    new Ask(activity)
                             .setTitle(StartChoice.NOW_ROOTED_TITLE)
                             .setMessage(StartChoice.NOW_ROOTED_TEXT)
                             .setPositiveButton(StartChoice.START_NOW, (d, w) -> primaryAction())
@@ -824,7 +824,7 @@ final class HostedPanel implements HomeSystem {
                 fallBackDialog(StartChoice.noRootTitle(s.grant), StartChoice.noRootText(s.grant, from), from, true, false);
             }
         };
-        asking.setOnShowListener(d -> asking.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+        asking.setOnShowListener(d -> asking.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> {
             cancelled[0] = true;
             RootedJob.unlisten(me[0]);
             asking.dismiss();
@@ -839,7 +839,7 @@ final class HostedPanel implements HomeSystem {
      * (keeping the mode StartChoice.afterFallback gives), unless this came from the menu's switch, where nothing starts.
      */
     private void fallBackDialog(String title, String text, StartChoice.Origin from, boolean retry, boolean requestPort) {
-        AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle(title).setMessage(text);
+        Ask b = new Ask(activity).setTitle(title).setMessage(text);
         if (from == StartChoice.Origin.SWITCH) {
             if (retry) {
                 b.setPositiveButton(StartChoice.TRY_AGAIN, (d, w) -> startWithRoot(from)).setNegativeButton(StartChoice.CANCEL, null);
@@ -914,7 +914,7 @@ final class HostedPanel implements HomeSystem {
             rows.add(Row.of(StartChoice.switchLabel(kept), HostedCard.modeWord(kept), () -> switchMode(kept)));
             // the rooted mode's own screen (set up, status, logs, the Data store fix): where root is in play
             if (kept == StartChoice.Mode.ROOTED || new RootedPrefs(activity).grantedBefore()) {
-                rows.add(Row.of("Rooted mode: start settings, set up and logs\u2026", "",
+                rows.add(Row.of("Rooted mode settings", "",
                         () -> activity.startActivity(new Intent(activity, RootedActivity.class))));
             }
             // iOS 27's display has a page of its own (HostedDisplayActivity)
@@ -964,7 +964,7 @@ final class HostedPanel implements HomeSystem {
     /** iOS 27's small window (SmallWindow): on or off; the open screen reads it within a third of a second. */
     private void chooseSmallWindow() {
         boolean on = HostedPrefs.smallWindow(activity);
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle("iOS 27 in a small window: " + SmallWindow.label(on))
                 .setMessage(SmallWindow.explain("iOS 27"))
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> HostedPrefs.setSmallWindow(activity, !on))
@@ -983,7 +983,7 @@ final class HostedPanel implements HomeSystem {
                 now = i;
             }
         }
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle("A new iPhone's storage")
                 .setSingleChoiceItems(labels, now, (d, which) -> {
                     HostedPrefs.setDataGib(activity, sizes[which]);
@@ -1010,7 +1010,7 @@ final class HostedPanel implements HomeSystem {
                 pick = i;
             }
         }
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(String.format(Locale.ROOT, "iOS 27's memory (this phone: %.1f GB; less leaves Android more)",
                         GpuCheck.ram(activity) / 1e9))
                 .setSingleChoiceItems(labels, pick, (d, which) -> {
@@ -1070,7 +1070,7 @@ final class HostedPanel implements HomeSystem {
         if (setupRuns()) {
             return;
         }
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle("Erase iOS 27's iPhone?")
                 // (a seed that was held for this iPhone's data is made again once the data is gone: said before, not after)
                 .setMessage(HostedData.eraseMessage(dataBytes)

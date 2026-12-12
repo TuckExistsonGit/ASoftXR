@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -143,11 +142,7 @@ public class RootedActivity extends Activity {
     private LinearLayout group(int topDp) {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xff19191c, 0xff111113});
-        d.setCornerRadius(dp(22));
-        d.setStroke(Math.max(1, dp(0.75f)), Ui.LINE);
-        g.setBackground(d);
-        g.setClipToOutline(true);
+        // no card: the rows sit on the page, hairlines between them (DESIGN.md)
         box.addView(g, Ui.top(dp(topDp)));
         return g;
     }
@@ -269,7 +264,7 @@ public class RootedActivity extends Activity {
         if (RootedJob.state().busy()) {
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(RootedRemove.TITLE)
                 .setMessage(RootedRemove.TEXT)
                 .setPositiveButton(RootedRemove.YES, (d, w) -> RootedJob.removeStage(this))
@@ -455,7 +450,7 @@ public class RootedActivity extends Activity {
             actions(Ui.capsule(this, MadePort.TRY_BUTTON, false, v -> MadeUpFlow.offer(this, () -> {
                 shownKey = "";
                 render(RootedJob.state());
-            }, null, text -> new AlertDialog.Builder(this).setTitle(MadePort.OFFER_TITLE).setMessage(text)
+            }, null, text -> new Ask(this).setTitle(MadePort.OFFER_TITLE).setMessage(text)
                     .setPositiveButton("OK", (d, w) -> {
                         shownKey = "";
                         render(RootedJob.state());
@@ -501,7 +496,7 @@ public class RootedActivity extends Activity {
             return;
         }
         final long start = prefs.lastStartAt();
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(PortStatusReport.ASK_TITLE)
                 .setMessage(PortStatusReport.ASK_TEXT)
                 .setPositiveButton(PortStatusReport.ASK_YES, (d, w) -> {
@@ -594,10 +589,6 @@ public class RootedActivity extends Activity {
         hero.setOrientation(LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(dp(18), dp(18), dp(12), dp(18));
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xff19191c, 0xff111113});
-        d.setCornerRadius(dp(26));
-        d.setStroke(Math.max(1, dp(0.75f)), Ui.LINE);
-        hero.setBackground(d);
         DeviceView dev = new DeviceView(this, DeviceView.ISLAND, TINT);
         dev.show(null, ck.image != null, st.sessionOpen);
         hero.addView(dev, new LinearLayout.LayoutParams(dp(80), dp(164)));
@@ -824,7 +815,7 @@ public class RootedActivity extends Activity {
 
 
     private void askSetUp() {
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Put this build's scripts in the stage?")
                 .setMessage("The stage " + RootedLauncher.STAGE + " is created when it does not exist. Where the session scripts or the "
                         + "path to the boot screen differ from the ones this app carries, they are overwritten. Root also copies the "
@@ -837,7 +828,7 @@ public class RootedActivity extends Activity {
     }
 
     private void askBootScreen() {
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Show the boot screen?")
                 .setMessage("It covers the display for " + RootedDev.BOOT_SECONDS + " seconds and goes by itself. Nothing of Android "
                         + "is stopped.")
@@ -849,7 +840,7 @@ public class RootedActivity extends Activity {
     private void askStart() {
         String busy = RootedBusy.now(this);
         if (busy != null) {
-            new AlertDialog.Builder(this)
+            new Ask(this)
                     .setTitle("Not now")
                     .setMessage(busy)
                     .setPositiveButton("OK", null)
@@ -863,7 +854,7 @@ public class RootedActivity extends Activity {
     private void askStartNow() {
         PortFlags flags = RootedDevice.flagsHere();
         String portNote = flags == null ? "" : StartChoice.portNote(flags);
-        AlertDialog.Builder start = new AlertDialog.Builder(this)
+        Ask start = new Ask(this)
                 .setTitle("Start iOS 27?")
                 .setMessage("Android's framework stops now. Calls, SMS, alarms and notifications stop with it, emergency calls "
                         + "included, and Android's apps close without saving.\n\n"
@@ -898,7 +889,7 @@ public class RootedActivity extends Activity {
     }
 
     private void askBack() {
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Go back to Android?")
                 .setMessage("The session script is asked to bring Android back now. Where Android cannot come back in place, the phone restarts instead.")
                 .setPositiveButton("Go back", (d, w) -> RootedJob.back(this))

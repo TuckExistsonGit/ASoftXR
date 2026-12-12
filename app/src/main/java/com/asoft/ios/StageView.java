@@ -99,6 +99,7 @@ final class StageView extends FrameLayout {
             });
             devices.add(v);
             shots.add((ShotDevice) v);
+            ((ShotDevice) v).setLabel(ScreenLook.label(s.name()));
             kinds.add(s.device());
             front[i] = i == this.selected ? 1f : 0f;
             addView(v, new LayoutParams(1, 1));
@@ -194,11 +195,18 @@ final class StageView extends FrameLayout {
                 continue;
             }
             StageGeometry.Box bx = boxes[i];
-            float cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2, rad = Math.max(bx.w, bx.h) * 0.9f;
-            glow.setShader(new RadialGradient(cx, cy, rad, new int[] {0x4a7c7bff, 0x1f35c2ff, 0x00000000}, new float[] {0f, 0.5f, 1f},
+            float cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+            // it fades to nothing inside the view: a glow cut by the view's edge shows as a rectangle
+            float want = Math.max(bx.w, bx.h) * 0.9f;
+            float rx = StageGeometry.glowRadius(cx, getWidth(), want);      // limited by the sides
+            float ry = StageGeometry.glowRadius(cy, getHeight(), want);      // limited by top and bottom
+            glow.setShader(new RadialGradient(cx, cy, rx, new int[] {0x4a7c7bff, 0x1f35c2ff, 0x00000000}, new float[] {0f, 0.5f, 1f},
                     Shader.TileMode.CLAMP));
             glow.setAlpha(Math.round(255 * f));
-            c.drawCircle(cx, cy, rad, glow);
+            c.save();
+            c.scale(1f, ry / rx, cx, cy);       // an ellipse when the stage is lower than it is wide
+            c.drawCircle(cx, cy, rx, glow);
+            c.restore();
         }
         super.dispatchDraw(c);
     }

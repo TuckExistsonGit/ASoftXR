@@ -41,7 +41,7 @@ final class Sheet {
     private final Panel panel;
     private final LinearLayout body;
     private final View scrim;
-    private boolean closing;
+    private boolean closing, cancelable = true;
     private Runnable after;
     private final List<View> rows = new ArrayList<>();
 
@@ -50,14 +50,20 @@ final class Sheet {
         dialog = new Dialog(a, android.R.style.Theme_Translucent_NoTitleBar) {
             @Override
             public void onBackPressed() {
-                close();
+                if (cancelable) {
+                    close();
+                }
             }
         };
         root = new FrameLayout(a);
         scrim = new View(a);
         scrim.setBackgroundColor(0xb3000000);
         scrim.setAlpha(0f);
-        scrim.setOnClickListener(v -> close());
+        scrim.setOnClickListener(v -> {
+            if (cancelable) {
+                close();
+            }
+        });
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         panel = new Panel(a);
@@ -95,6 +101,12 @@ final class Sheet {
 
     static Sheet with(Activity a) {
         return new Sheet(a);
+    }
+
+    /** @on false: Back, a tap outside and a drag do not close it (a wait, or a question that must be answered). Default true. */
+    Sheet cancelable(boolean on) {
+        cancelable = on;
+        return this;
     }
 
     // -- content
@@ -148,16 +160,18 @@ final class Sheet {
 
     /** A primary capsule (the irreversible one red: @danger); closes the sheet, then runs @go. */
     Sheet button(String label, boolean danger, Runnable go) {
-        TextView b = Ui.primaryButton(a, label, v -> closeThen(go));
-        Ui.primaryStyle(a, b, true, danger);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Ui.dp(a, 18);
-        body.addView(b, lp);
+        buttonView(label, danger, go);
         return this;
     }
 
     /** A plain text choice under the buttons ("Cancel"): closes the sheet; @go may be null. */
     Sheet link(String label, Runnable go) {
+        linkView(label, Ui.TEXT, go);
+        return this;
+    }
+
+    /** The same, with its own colour (red for a choice that takes something away); returns the view (a caller may take its tap over). */
+    TextView linkView(String label, int color, Runnable go) {
         TextView l = Ui.quietLink(a, label, v -> {
             if (go == null) {
                 close();
@@ -165,11 +179,21 @@ final class Sheet {
                 closeThen(go);
             }
         });
-        l.setTextColor(Ui.TEXT);
+        l.setTextColor(color);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Ui.dp(a, 4);
         body.addView(l, lp);
-        return this;
+        return l;
+    }
+
+    /** A primary capsule as button(), returned so a caller may take its tap over (the sheet then stays until it closes it). */
+    TextView buttonView(String label, boolean danger, Runnable go) {
+        TextView b = Ui.primaryButton(a, label, v -> closeThen(go));
+        Ui.primaryStyle(a, b, true, danger);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Ui.dp(a, 18);
+        body.addView(b, lp);
+        return b;
     }
 
     /** Any view (an engine log, a field) as a part of the sheet's content. */
@@ -205,6 +229,8 @@ final class Sheet {
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.setLayout(-1, -1);
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        // a field in the sheet: the keyboard's inset lifts the panel (below), and older systems resize the window
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         if (Build.VERSION.SDK_INT >= 30) {
             w.setDecorFitsSystemWindows(false);
         } else {
@@ -261,7 +287,9 @@ final class Sheet {
 
         @Override
         protected void onMeasure(int w, int h) {
-            super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
+            // never taller than the room left above the keyboard either
+            int room = MeasureSpec.getMode(h) == MeasureSpec.UNSPECIFIED ? max : Math.min(max, MeasureSpec.getSize(h));
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
         }
     }
 
@@ -289,7 +317,7 @@ final class Sheet {
                     break;
                 case MotionEvent.ACTION_MOVE:
                     track(e);
-                    if (!dragging && e.getRawY() - downY > slop && !scroll.canScrollVertically(-1)) {
+                    if (cancelable && !dragging && e.getRawY() - downY > slop && !scroll.canScrollVertically(-1)) {
                         dragging = true;
                         return true;
                     }
@@ -310,7 +338,7 @@ final class Sheet {
                     startTy = getTranslationY();
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (!dragging && Math.abs(e.getRawY() - downY) > slop) {
+                    if (cancelable && !dragging && Math.abs(e.getRawY() - downY) > slop) {
                         dragging = true;
                     }
                     if (dragging) {

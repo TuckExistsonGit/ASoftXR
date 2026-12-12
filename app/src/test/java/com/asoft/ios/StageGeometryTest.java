@@ -59,4 +59,12 @@ public class StageGeometryTest {
         assertTrue(!SheetDrag.closes(0f, 800f, 3000f));
         assertTrue(!SheetDrag.closes(-20f, 800f, -2000f));
     }
+
+    @Test
+    public void aGlowEndsInsideTheStage() {
+        assertEquals(130f, StageGeometry.glowRadius(130f, 260f, 400f), 0.01f);
+        assertEquals(60f, StageGeometry.glowRadius(130f, 260f, 60f), 0.01f);
+        assertEquals(20f, StageGeometry.glowRadius(20f, 360f, 400f), 0.01f);
+        assertTrue(StageGeometry.glowRadius(0f, 360f, 100f) >= 1f);
+    }
 }

@@ -2,7 +2,6 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -962,7 +961,7 @@ final class CrashReport {
             go.run();
             return;
         }
-        new AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Already opened")
                 .setMessage("You opened a report for this today. A second one only repeats the first. Open it again?")
                 .setPositiveButton("Open again", (d, w) -> go.run())
@@ -1123,7 +1122,7 @@ final class CrashReport {
         col.addView(text);
         ScrollView sv = new ScrollView(a);
         sv.addView(col);
-        new AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Report: " + r.summary())
                 .setView(sv)
                 .setPositiveButton("Open on GitHub", (dl, w) -> once(a, CrashText.reportKey(today(), r.kind, r.cause),

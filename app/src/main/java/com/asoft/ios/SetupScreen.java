@@ -73,7 +73,7 @@ final class SetupScreen {
 
     /** The question before a Cancel deletes the setup: from the Cancel link and from the notification's Cancel (SetupActivity). */
     void askCancel() {
-        new android.app.AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Cancel the install?")
                 .setMessage("What was downloaded and built so far is deleted.")
                 .setPositiveButton("Cancel install", (d, w) -> SetupService.cancel(a, SetupCancel.IOS16))
@@ -153,6 +153,11 @@ final class SetupScreen {
         wifi.setChecked(SetupService.wifiOnly(a));
         wifi.setOnCheckedChangeListener((v, on) -> SetupService.setWifiOnly(a, on));
         sec.body.addView(wifi, Ui.top(Ui.dp(a, 14)));
+    }
+
+    /** The ring page's Pause / Resume / Try again (SetupRunPage): the same handler as this section's button. */
+    void tapPrimary() {
+        onPrimary();
     }
 
     private void onPrimary() {

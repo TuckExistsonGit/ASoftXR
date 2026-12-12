@@ -13,6 +13,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -35,9 +36,17 @@ final class RecordNotice {
     private CrashReport.Record record;
     private volatile boolean looking;
 
+    /** The home screen's quiet line takes the record instead of this notice's box: it is told the newest unseen record (null: none). */
+    private final Consumer<CrashReport.Record> quiet;
+
     RecordNotice(Activity a, Supplier<String> except) {
+        this(a, except, null);
+    }
+
+    RecordNotice(Activity a, Supplier<String> except, Consumer<CrashReport.Record> quiet) {
         this.a = a;
         this.except = except;
+        this.quiet = quiet;
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(12), dp(8), dp(6));
@@ -153,6 +162,11 @@ final class RecordNotice {
                 looking = false;
                 shownFor = key;
                 record = r;
+                if (quiet != null) {
+                    root.setVisibility(View.GONE);
+                    quiet.accept(r);
+                    return;
+                }
                 root.setVisibility(r == null ? View.GONE : View.VISIBLE);
                 if (r == null) {
                     return;
@@ -161,7 +175,7 @@ final class RecordNotice {
                 String why = causeLine(r);
                 cause.setText(why);
                 cause.setVisibility(why.isEmpty() ? View.GONE : View.VISIBLE);
-                more.setText(n == 1 ? "1 more in Logs" : n + " more in Logs");
+                more.setText(n == 1 ? "1 more in Activity" : n + " more in Activity");
                 more.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
             });
         }, "record-notice").start();

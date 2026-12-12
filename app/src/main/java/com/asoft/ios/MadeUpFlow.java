@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
@@ -85,7 +84,7 @@ final class MadeUpFlow {
      * root); the neutral button is the port request.
      */
     static void offer(Activity a, Runnable accepted, Runnable withoutRoot, java.util.function.Consumer<String> refused) {
-        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(MadePort.OFFER_TITLE).setMessage(MadePort.OFFER_TEXT)
+        Ask b = new Ask(a).setTitle(MadePort.OFFER_TITLE).setMessage(MadePort.OFFER_TEXT)
                 .setPositiveButton(MadePort.TRY_BUTTON, (d, w) -> flags(a, accepted, refused))
                 .setNeutralButton(StartChoice.REQUEST_PORT, (d, w) -> PortRequestFlow.forNewPort(a));
         if (withoutRoot != null) {
@@ -96,8 +95,8 @@ final class MadeUpFlow {
         b.show();
     }
 
-    private static AlertDialog waiting(Activity a, String title, String text) {
-        AlertDialog d = new AlertDialog.Builder(a).setTitle(title).setMessage(text).setCancelable(false).create();
+    private static Ask.Shown waiting(Activity a, String title, String text) {
+        Ask.Shown d = new Ask(a).setTitle(title).setMessage(text).setCancelable(false).create();
         d.setCanceledOnTouchOutside(false);
         d.show();
         return d;
@@ -105,7 +104,7 @@ final class MadeUpFlow {
 
     /** Step 1: the project's flags file (it can stop made-up ports, all or this phone's) before root is asked for anything. */
     private static void flags(Activity a, Runnable accepted, java.util.function.Consumer<String> refused) {
-        AlertDialog checking = waiting(a, StartChoice.PORT_CHECK_TITLE, StartChoice.PORT_CHECK_TEXT);
+        Ask.Shown checking = waiting(a, StartChoice.PORT_CHECK_TITLE, StartChoice.PORT_CHECK_TEXT);
         new Thread(() -> {
             RootedDevice.Phone phone = RootedDevice.here();
             PortRemote.Flag flag = MadePort.flagFor(PortRemote.fetch(), phone.device, phone.soc);
@@ -127,7 +126,7 @@ final class MadeUpFlow {
 
     /** Step 2: root, then the floors, then the port. */
     private static void askRoot(Activity a, Runnable accepted, java.util.function.Consumer<String> refused) {
-        AlertDialog asking = waiting(a, StartChoice.ASKING_TITLE, StartChoice.ASKING_TEXT);
+        Ask.Shown asking = waiting(a, StartChoice.ASKING_TITLE, StartChoice.ASKING_TEXT);
         new Thread(() -> {
             RootedGrant.Reading g = RootedGrant.ask();
             String text = null;
@@ -175,7 +174,7 @@ final class MadeUpFlow {
                 if (made) {
                     accepted.run();
                 } else if (shownTitle != null) {
-                    new AlertDialog.Builder(a).setTitle(shownTitle).setMessage(shownText).setPositiveButton("OK", null).show();
+                    new Ask(a).setTitle(shownTitle).setMessage(shownText).setPositiveButton("OK", null).show();
                 } else {
                     refused.accept(shownText);
                 }

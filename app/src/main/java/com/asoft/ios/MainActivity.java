@@ -1,7 +1,7 @@
 package com.asoft.ios;
 
+import android.content.DialogInterface;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -215,9 +215,15 @@ public class MainActivity extends Activity {
     private final MacHomeSystem mac = new MacHomeSystem();
     private final Panel p26 = new Panel(Guest.IOS26, new int[] {0xff5a9bff, 0xff4a5df0, 0xff5b36cf}),
             p16 = new Panel(Guest.IOS16, new int[] {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9}), pWatch = new Panel(Guest.WATCH, null);
-    private TextView hint, powerWarn, footer, engineLog;
-    private LinearLayout updateBar, advanced;
-    private TextView updateText, updateNote, updateGet, updateDismiss;
+    private RecordNotice recordNotice;
+    private TextView footer, engineLog;
+    private LinearLayout advanced;
+    /** The home's one quiet line (QuietLine) and what it chooses from: the update, a record the user has not seen, the CPU's state. */
+    private TextView quiet;
+    private UpdateCheck.Notice updateNotice;
+    private CrashReport.Record unseenRecord;
+    private String powerText;
+    private List<QuietLine.Item> quietItems = new ArrayList<>();
     /** The names of the systems the home page and the More systems row show now: they are rebuilt only when these change. */
     private String frontKey = "", moreKey = "";
     /** A system's own page is open (Back returns to the home page). */
@@ -230,7 +236,7 @@ public class MainActivity extends Activity {
         @Override
         public void run() {
             showPowerWarning();
-            powerWarn.postDelayed(this, 10_000);
+            quiet.postDelayed(this, 10_000);
         }
     };
     /** Power saving switched while this screen shows: the warning follows it. */
@@ -370,11 +376,8 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** The stage's height: the design's device pair needs room, a short phone gets less, a tall one more (a font scale only moves the text under it). */
-    private int stageDp() {
-        int h = getResources().getConfiguration().screenHeightDp;
-        return Math.max(220, Math.min(340, Math.round(h * 0.36f)));
-    }
+    /** The stage's height range (SystemPage gives it the page's free height inside it): a device 300-340 dp tall when there is room. */
+    private static final int MIN_STAGE_DP = 220, MAX_STAGE_DP = 340;
 
     /** The top bar: @left (a back word, or the small logo and the name), and at the right the overflow "⋯" when @menu. */
     private LinearLayout topBar(boolean backBar, String title) {
@@ -390,8 +393,7 @@ public class MainActivity extends Activity {
             back.setPadding(0, 0, dp(16), 0);
             back.setOnClickListener(v -> showHome());
         } else {
-            ImageView logo = Ui.logo(this, 34);
-            bar.addView(logo);
+            bar.addView(Ui.logo(this, 30));
             TextView name = text(bar, title, 17, TEXT);
             name.setTypeface(Ui.SEMI);
             name.setPadding(dp(10), 0, 0, 0);
@@ -438,35 +440,23 @@ public class MainActivity extends Activity {
         scroll.setFillViewport(true);
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(4), dp(16), dp(16));
+        box.setPadding(0, dp(4), 0, dp(8));
         scroll.addView(box, new FrameLayout.LayoutParams(-1, -2));
         home.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
 
-        addUpdateBar();
-        // a setup that failed or the app's own end the user has not seen yet (RecordNotice): asks for its log
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
-        nlp.bottomMargin = dp(12);
-        box.addView(new RecordNotice(this, null).view(), nlp);
-        // nothing set up yet: the page below says what each needs; this says where to begin
-        hint = text(box, "Nothing is set up yet. Tap Get on a system: it downloads from Apple and is built on this phone.", 14, DIM);
-        hint.setLineSpacing(dp(1.5f), 1f);
-        hint.setPadding(dp(4), 0, dp(4), dp(14));
-        hint.setVisibility(View.GONE);
-        // power saving slows iOS several times over: say so above everything else
-        powerWarn = banner(0xff241b0b, ORANGE);
-        powerWarn.setOnClickListener(v -> PowerCheck.openSettings(this));
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
-        wlp.bottomMargin = dp(12);
-        box.addView(powerWarn, wlp);
-        powerWarn.setVisibility(View.GONE);
+        // a setup that failed or the app's own end the user has not seen yet (RecordNotice) shows in the quiet line below
+        recordNotice = new RecordNotice(this, null, r -> {
+            unseenRecord = r;
+            refreshQuiet();
+        });
 
         // iOS 27 (the hosted mode, in a build that carries its engine) is the front system: it runs on the phone's own chip
         if (HostedDevice.panelShown(this)) {
             hosted = new HostedPanel(this);
         }
-        homePage = new SystemPage(this, stageDp());
-        box.addView(homePage, new LinearLayout.LayoutParams(-1, -2));
+        homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
+        box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // the app's own quiet line, kept attached (the follow loop runs on it); it is read in the menu
         footer = text(box, "", 12.5f, FAINT);
@@ -476,6 +466,15 @@ public class MainActivity extends Activity {
         LinearLayout more = new LinearLayout(this);
         more.setOrientation(LinearLayout.VERTICAL);
         more.setPadding(dp(20), dp(12), dp(12), dp(10));
+        quiet = new TextView(this);
+        quiet.setTextSize(12.5f);
+        quiet.setTextColor(DIM);
+        quiet.setGravity(Gravity.CENTER);
+        quiet.setPadding(dp(24), dp(10), dp(24), dp(10));
+        quiet.setLineSpacing(dp(1.5f), 1f);
+        quiet.setVisibility(View.GONE);
+        quiet.setOnClickListener(v -> quietTapped());
+        home.addView(quiet, new LinearLayout.LayoutParams(-1, -2));
         View hair = new View(this);
         hair.setBackgroundColor(LINE);
         home.addView(hair, new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.75f))));
@@ -498,9 +497,9 @@ public class MainActivity extends Activity {
         sscroll.setFillViewport(true);
         LinearLayout sbox = new LinearLayout(this);
         sbox.setOrientation(LinearLayout.VERTICAL);
-        sbox.setPadding(dp(16), dp(4), dp(16), dp(16));
-        sysPage = new SystemPage(this, stageDp());
-        sbox.addView(sysPage, new LinearLayout.LayoutParams(-1, -2));
+        sbox.setPadding(0, dp(4), 0, dp(8));
+        sysPage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
+        sbox.addView(sysPage, new LinearLayout.LayoutParams(-1, 0, 1f));
         sscroll.addView(sbox, new FrameLayout.LayoutParams(-1, -2));
         systemView.addView(sscroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         systemView.setVisibility(View.GONE);
@@ -550,6 +549,27 @@ public class MainActivity extends Activity {
         boolean can = MemoryCleaner.supported(this);
         String on = getString(R.string.settings_toggle_on), off = getString(R.string.settings_toggle_off);
         Sheet s = Sheet.with(this).title(getString(R.string.settings_title)).text(footer.getText().toString());
+        // what the quiet line did not have room for (an update, a stopped run, the CPU's state) is here, most important first
+        for (int i = 1; i < quietItems.size(); i++) {
+            final QuietLine.Item it = quietItems.get(i);
+            String shown = it.text.contains(". Tap") ? it.text.substring(0, it.text.indexOf(". Tap")) : it.text;
+            s.row(shown, "", () -> {
+                if ("update".equals(it.key)) {
+                    showUpdateSheet();
+                } else {
+                    doQuiet(it.key);
+                }
+            }, it.color);
+        }
+        if (updateNotice != null && !quietItems.isEmpty() && "update".equals(quietItems.get(0).key)) {
+            s.row("About the update", "", this::showUpdateSheet);
+        }
+        if (unseenRecord != null) {
+            s.row("Mark the notices as seen", "", () -> {
+                CrashReport.seenAll(this);
+                recordNotice.look();
+            });
+        }
         s.row(getString(R.string.settings_free_memory_title), can ? MemoryCleaner.enabled(this) ? on : off
                 : getString(R.string.settings_free_memory_pair_first), this::toggleFreeRam);
         s.row(getString(R.string.settings_keep_screen_title), SetupService.keepScreen(this) ? on : off, this::toggleSetupScreen);
@@ -710,7 +730,7 @@ public class MainActivity extends Activity {
         follow.run();
         showUpdate();
         UpdateCheck.check(this, this::showUpdate);
-        powerWarn.postDelayed(powerRecheck, 3_000);
+        quiet.postDelayed(powerRecheck, 3_000);
         if (hosted != null) {
             hosted.resume();
         }
@@ -722,81 +742,96 @@ public class MainActivity extends Activity {
         if (hosted != null) {
             hosted.pause();
         }
-        powerWarn.removeCallbacks(powerRecheck);
+        quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);
         super.onPause();
     }
 
-    /**
-     * The notice that a newer release is out, hidden until the check says so: the version line with
-     * its two links, and under it the text the release notes may carry for the app.
-     */
-    private void addUpdateBar() {
-        updateBar = new LinearLayout(this);
-        updateBar.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(16), dp(6), dp(6), dp(6));
-        updateText = text(line, "", 14, 0xff8cc4ff);
-        updateText.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        updateGet = link("Get it", 0xff8cc4ff, v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.RELEASE_PAGE)));
-            } catch (android.content.ActivityNotFoundException e) {
-                Toast.makeText(this, UpdateCheck.RELEASE_PAGE, Toast.LENGTH_LONG).show();
-            }
-        });
-        line.addView(updateGet);
-        updateDismiss = link("Dismiss", 0xff5f84ad, v -> {
-            UpdateCheck.Notice n = UpdateCheck.toShow(this);
-            if (n != null) {
-                UpdateCheck.dismiss(this, n.tag);
-            }
-            showUpdate();
-        });
-        line.addView(updateDismiss);
-        updateBar.addView(line);
-        // full width under the line, not squeezed beside the links: it can run to a few lines
-        updateNote = text(updateBar, "", 13.5f, 0xffd1d1d6);
-        updateNote.setPadding(dp(16), 0, dp(16), dp(12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(12);
-        box.addView(updateBar, lp);
-        updateBar.setVisibility(View.GONE);
+    /** Opens the release page: what the update line's tap, and its sheet's "Get it", do. */
+    private void getUpdate() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.RELEASE_PAGE)));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, UpdateCheck.RELEASE_PAGE, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** The update's sheet (from the overflow): its note, "Get it", and "Dismiss" (what the old banner's two links did). */
+    private void showUpdateSheet() {
+        UpdateCheck.Notice n = updateNotice;
+        if (n == null) {
+            return;
+        }
+        Sheet.with(this).title(n.tag + " is out").text("This is " + UpdateCheck.version(this) + ".").text(n.text == null ? "" : n.text)
+                .button("Get it", false, this::getUpdate)
+                .link("Dismiss this update", () -> {
+                    UpdateCheck.dismiss(this, n.tag);
+                    showUpdate();
+                })
+                .link("Not now", null).show();
     }
 
     private void showUpdate() {
         showWorks();        // the update check's thread may just have fetched the list of tested phones
-        UpdateCheck.Notice n = UpdateCheck.toShow(this);
-        updateBar.setVisibility(n == null ? View.GONE : View.VISIBLE);
-        if (n != null) {
-            // background, accent, the dimmer Dismiss: the blue it always had, the power warning's
-            // amber, or red for a release that fixes something that hurts
-            int bg = 0xff0f2136, accent = 0xff8cc4ff, dim = 0xff5f84ad;
-            if (n.level == UpdateCheck.CRITICAL) {
-                bg = 0xff2a0f0e;
-                accent = RED;
-                dim = 0xffb0524c;
-            } else if (n.level == UpdateCheck.IMPORTANT) {
-                bg = 0xff241b0b;
-                accent = ORANGE;
-                dim = 0xffa87a32;
-            }
-            updateBar.setBackground(round(bg, 18));
-            updateText.setTextColor(accent);
-            updateGet.setTextColor(accent);
-            updateDismiss.setTextColor(dim);
-            updateText.setText(n.tag + " is out (this is " + UpdateCheck.version(this) + ")");
-            updateNote.setText(n.text == null ? "" : n.text);
-            updateNote.setVisibility(n.text == null ? View.GONE : View.VISIBLE);
-        }
+        updateNotice = UpdateCheck.toShow(this);
+        refreshQuiet();
     }
 
     private void showPowerWarning() {
-        String w = PowerCheck.warning(this);
-        powerWarn.setText(w == null ? "" : w);
-        powerWarn.setVisibility(w == null ? View.GONE : View.VISIBLE);
+        String cap = PowerCheck.capped();
+        powerText = PowerCheck.saverOn(this) ? "Slower \u00b7 power saving is on" + (cap != null ? " (CPU at " + cap + ")" : "") + ". Tap for the setting."
+                : cap != null ? "Slower \u00b7 the CPU is held at " + cap + " right now (heat, or a battery or performance setting). Tap for the battery settings."
+                : null;
+        refreshQuiet();
+    }
+
+    /** Works out what wants a word (QuietLine), shows the first as the one line, and keeps the rest for the overflow. */
+    private void refreshQuiet() {
+        if (quiet == null) {
+            return;
+        }
+        List<QuietLine.Item> items = new ArrayList<>();
+        UpdateCheck.Notice n = updateNotice;
+        if (n != null) {
+            items.add(new QuietLine.Item(QuietLine.updateRank(n.level), "update", "Update \u00b7 " + n.tag + " is out. Tap to get it.",
+                    n.level == UpdateCheck.CRITICAL ? RED : n.level == UpdateCheck.IMPORTANT ? ORANGE : Ui.LINK));
+        }
+        if (unseenRecord != null) {
+            items.add(new QuietLine.Item(QuietLine.RANK_RECORD, "record", unseenRecord.summary(), RED));
+        }
+        if (powerText != null) {
+            items.add(new QuietLine.Item(PowerCheck.saverOn(this) ? QuietLine.RANK_POWER : QuietLine.RANK_CPU, "power", powerText, ORANGE));
+        }
+        quietItems = QuietLine.order(items);
+        if (quietItems.isEmpty()) {
+            quiet.setVisibility(View.GONE);
+            return;
+        }
+        QuietLine.Item first = quietItems.get(0);
+        android.text.SpannableString s = new android.text.SpannableString(first.text);
+        s.setSpan(new android.text.style.ForegroundColorSpan(first.color), 0, Math.min(first.text.length(), QuietLine.firstWordEnd(first.text)),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        quiet.setText(s);
+        quiet.setMaxLines(3);
+        quiet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        quiet.setVisibility(View.VISIBLE);
+    }
+
+    /** What a tap on the quiet line does: what its box did (the update's "Get it", the record's log, the power setting). */
+    private void quietTapped() {
+        if (!quietItems.isEmpty()) {
+            doQuiet(quietItems.get(0).key);
+        }
+    }
+
+    private void doQuiet(String key) {
+        if ("update".equals(key)) {
+            getUpdate();
+        } else if ("record".equals(key) && unseenRecord != null) {
+            startActivity(new Intent(this, LogsActivity.class).putExtra(LogsActivity.EXTRA_ITEM, LogsActivity.RECORD + unseenRecord.id));
+        } else if ("power".equals(key)) {
+            PowerCheck.openSettings(this);
+        }
     }
 
     /**
@@ -815,7 +850,7 @@ public class MainActivity extends Activity {
             return;
         }
         String cap = PowerCheck.capped();
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Power saving is on")
                 .setMessage("It slows the CPU" + (cap != null ? " (now " + cap + ")" : "") + ", and iOS runs on "
                         + "the CPU: a boot can take several times longer and apps open slowly. Turn power saving "
@@ -834,7 +869,7 @@ public class MainActivity extends Activity {
 
     /** An Android emulator on a PC: the engine is arm64 only (HostArch). */
     private void notArmDialog() {
-        new AlertDialog.Builder(this).setTitle("Not an ARM phone").setMessage(HostArch.MESSAGE)
+        new Ask(this).setTitle("Not an ARM phone").setMessage(HostArch.MESSAGE)
                 .setPositiveButton("OK", null).show();
     }
 
@@ -897,7 +932,7 @@ public class MainActivity extends Activity {
         info.setText(list.isEmpty() ? "No saves yet." : "Tap a save to rename or delete it.");
         info.setPadding(0, 0, 0, Ui.dp(this, 8));
         box.addView(info);
-        AlertDialog[] dialog = new AlertDialog[1];
+        Ask.Shown[] dialog = new Ask.Shown[1];
         for (Guest.Snap snap : list) {
             android.widget.Button row = new android.widget.Button(this);
             row.setAllCaps(false);
@@ -911,7 +946,7 @@ public class MainActivity extends Activity {
         }
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(box);
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
+        Ask b = new Ask(this)
                 .setTitle(systemName(os) + " saves")
                 .setView(scroll)
                 .setPositiveButton("Close", null);
@@ -923,7 +958,7 @@ public class MainActivity extends Activity {
 
     /** One save: Rename (a display name only: the save keeps its own name in the disk) and Delete. */
     private void saveActions(int os, Guest.Snap snap) {
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
+        Ask b = new Ask(this)
                 .setTitle(Guest.displayName(this, os, snap))
                 .setMessage(snap.date + " · " + snap.size)
                 .setNeutralButton("Delete", (d, w) -> askDeleteSave(os, snap))
@@ -943,7 +978,7 @@ public class MainActivity extends Activity {
         android.widget.FrameLayout box = new android.widget.FrameLayout(this);
         box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
         box.addView(name);
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Rename the save")
                 .setMessage("Only the name shown in the app changes. Empty gives the save its own name back.")
                 .setView(box)
@@ -956,7 +991,7 @@ public class MainActivity extends Activity {
     }
 
     private void askDeleteSave(int os, Guest.Snap snap) {
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Delete the save \"" + Guest.displayName(this, os, snap) + "\"?")
                 .setMessage("It cannot be brought back. The installed system and its own data stay.")
                 .setPositiveButton("Delete", (d, w) -> deleteSaves(os, snap.tag))
@@ -965,7 +1000,7 @@ public class MainActivity extends Activity {
     }
 
     private void askDeleteAllSaves(int os, int count) {
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Delete all saves of " + systemName(os) + "?")
                 .setMessage((count == 1 ? "The one save goes" : "All " + count + " saves go") + ", the last close among them: the next start boots "
                         + (os == Guest.WATCH ? "the watch" : "iOS") + " instead of loading one. It cannot be brought back. "
@@ -1015,7 +1050,7 @@ public class MainActivity extends Activity {
     private void askErase(int os) {
         boolean watch = os == Guest.WATCH;
         String what = watch ? "watchOS's watch" : os == Guest.IOS26 ? "iOS 26's iPhone" : "iOS 16's iPhone";
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Erase " + what + "?")
                 .setMessage(watch ? "The watch's settings, faces and saves go; it starts as it came. watchOS itself stays."
                         : "Its settings, installed apps and saves go; iOS starts as new. " + systemName(os) + " itself stays.")
@@ -1059,7 +1094,7 @@ public class MainActivity extends Activity {
                 }
                 String what = os == Guest.WATCH ? "watchOS itself goes from this phone, with the watch's settings, faces and saves"
                         : name + " itself goes from this phone, with its settings, installed apps and saves";
-                new AlertDialog.Builder(this)
+                new Ask(this)
                         .setTitle("Remove " + name + " from this phone?")
                         .setMessage(what + (r.shared ? ", and the files it shared with " + (os == Guest.WATCH ? "iOS 26" : "watchOS")
                                 + ", which nothing else uses now" : "") + ". That frees about " + size(r.bytes) + ".\n\n"
@@ -1079,7 +1114,7 @@ public class MainActivity extends Activity {
         }
         String name = systemName(os);
         // in front until the files are gone: nothing starts on them meanwhile
-        AlertDialog wait = new AlertDialog.Builder(this).setMessage("Removing " + name + "…").setCancelable(false).show();
+        Ask.Shown wait = new Ask(this).setMessage("Removing " + name + "…").setCancelable(false).show();
         new Thread(() -> {
             String said;
             boolean done = false;
@@ -1114,7 +1149,7 @@ public class MainActivity extends Activity {
     private void installIpa() {
         String why = Ipa26.refusal(this);
         if (why != null) {
-            new AlertDialog.Builder(this).setTitle("Install an .ipa").setMessage(why).setPositiveButton("OK", null).show();
+            new Ask(this).setTitle("Install an .ipa").setMessage(why).setPositiveButton("OK", null).show();
             return;
         }
         File[] waiting = Ipa26.waiting(this);
@@ -1127,7 +1162,7 @@ public class MainActivity extends Activity {
             names[i] = String.format(java.util.Locale.ROOT, "%s (%.0f MB)", waiting[i].getName(), waiting[i].length() / 1e6);
         }
         names[waiting.length] = "Choose a file\u2026";
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Install an .ipa")
                 .setItems(names, (d, i) -> {
                     if (i == waiting.length) {
@@ -1179,10 +1214,10 @@ public class MainActivity extends Activity {
         String why = Ipa26.refusal(this);
         if (why != null) {
             closeQuietly(in);
-            new AlertDialog.Builder(this).setTitle("Install an .ipa").setMessage(why).setPositiveButton("OK", null).show();
+            new Ask(this).setTitle("Install an .ipa").setMessage(why).setPositiveButton("OK", null).show();
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Install " + name + "?")
                 .setMessage("The app goes onto iOS 26's disk while iOS is off, so iOS 26 boots at the next start: the first time takes "
                         + "about 7 minutes to the lock screen. Your newest save stays as a way back, but going back to it removes "
@@ -1211,7 +1246,7 @@ public class MainActivity extends Activity {
         bar.setMax(1000);
         bar.setIndeterminate(true);
         body.addView(bar, top(new LinearLayout.LayoutParams(-1, dp(24)), dp(12)));
-        AlertDialog box = new AlertDialog.Builder(this).setTitle("Installing " + name).setView(body).setCancelable(false).show();
+        Ask.Shown box = new Ask(this).setTitle("Installing " + name).setView(body).setCancelable(false).show();
         AppExit.begin(this, AppExit.IMPORT, "an .ipa install into iOS 26 was running");
         new Thread(() -> {
             String result;
@@ -1245,7 +1280,7 @@ public class MainActivity extends Activity {
                 box.dismiss();
                 shown = "";
                 refresh();
-                new AlertDialog.Builder(this).setTitle(good ? "Installed" : "Not installed").setMessage(text)
+                new Ask(this).setTitle(good ? "Installed" : "Not installed").setMessage(text)
                         .setPositiveButton("OK", null).show();
             });
         }, "ipa-install").start();
@@ -1264,7 +1299,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 int os = Guest.os(this);
-                new AlertDialog.Builder(this)
+                new Ask(this)
                         .setTitle("Turn off " + (os == Guest.WATCH ? "watchOS" : "iOS") + "?")
                         .setMessage(ScreenActivity.turnOffText(os, quick))
                         .setPositiveButton("Turn off", (d, w) -> {
@@ -1315,7 +1350,7 @@ public class MainActivity extends Activity {
             open(os);       // says to close the other one first
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Go back to the save of " + ScreenActivity.when(snap) + "?")
                 .setMessage(ScreenActivity.goBackText(this, os, snap))
                 .setPositiveButton("Go back", (d, w) -> whenPowerOk(os, () -> {
@@ -1338,7 +1373,7 @@ public class MainActivity extends Activity {
         }
         if (Guest.running() && Guest.os(this) != os) {
             String other = Guest.osName(Guest.os(this));
-            new AlertDialog.Builder(this)
+            new Ask(this)
                     .setTitle(other + " is running")
                     .setMessage("One at a time: close " + other + " first (side bar > Saves > Save and close, or Turn off).")
                     .setPositiveButton("Open " + other, (d, w) -> startActivity(new Intent(this, ScreenActivity.class)))
@@ -1364,7 +1399,7 @@ public class MainActivity extends Activity {
         }
         int now = Guest.scale26(this);
         int other = now == 2 ? 3 : 2;
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("iOS 26's screen")
                 .setMessage("Now " + (now == 2 ? "2x (faster)" : "3x (sharp, as on an iPhone)") + ".\n\n"
                         + "2x draws 2.25 times fewer pixels: after a boot the home screen and apps come up "
@@ -1399,7 +1434,7 @@ public class MainActivity extends Activity {
             }
         }
         int[] chosen = {pick};
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 // (a message would hide the list: the explanation is in the title and the toast)
                 .setTitle(String.format(java.util.Locale.ROOT, "%s's memory (this phone: %.1f GB; less leaves Android more)",
                         systemName(os), GpuCheck.ram(this) / 1e9))
@@ -1425,7 +1460,7 @@ public class MainActivity extends Activity {
 
     /** The guest's RAM is only part of what it costs: QEMU and the GPU's memory come on top. */
     private void warnTightRam(int mib, Runnable use) {
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Use " + mib / 1024 + " GB?")
                 .setMessage(String.format(java.util.Locale.ROOT, "This phone has %.1f GB, and iOS needs more than the %d GB you give it, "
                         + "for its graphics and the emulator itself. That leaves Android very little: it may close iOS while it runs, "
@@ -1455,7 +1490,7 @@ public class MainActivity extends Activity {
                     + Guest.hardware(this, os, quick.tag) + "." : "");
             runOnUiThread(() -> {
                 if (!isFinishing()) {
-                    new AlertDialog.Builder(this)
+                    new Ask(this)
                             .setTitle(name + "'s memory: " + Guest.ramMiB(this, os) / 1024 + " GB")
                             .setMessage(text)
                             .setPositiveButton("OK", null)
@@ -1546,7 +1581,6 @@ public class MainActivity extends Activity {
         Panel c = p26;
         boolean debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         String missing = Guest.missing26(this);
-        boolean twoX = Guest.scale26(this) == 2;
         boolean up = Guest.running() && Guest.os(this) == Guest.IOS26;
         c.there = missing == null;
         if (missing != null) {
@@ -1599,7 +1633,7 @@ public class MainActivity extends Activity {
             String text = (crashLine(crash) + error(Guest.IOS26, up) + info).trim();
             Bitmap shot = shot(c);
             String apps = Ipa26.apps(this);
-            Object[] st = guestState(Guest.IOS26, up, starting, crash, ready + (twoX && !up ? " · 2x screen" : ""));
+            Object[] st = guestState(Guest.IOS26, up, starting, crash, ready);
             runOnUiThread(() -> {
                 c.apps = apps;
                 c.detailText = text;
@@ -1760,7 +1794,7 @@ public class MainActivity extends Activity {
             showSettings();
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(getString(R.string.settings_free_memory_confirm_title))
                 .setMessage(getString(R.string.settings_free_memory_confirm_message))
                 .setPositiveButton(getString(R.string.common_turn_on), (d, w) -> {
@@ -1784,7 +1818,7 @@ public class MainActivity extends Activity {
     private void toggleSmallWindow(int os) {
         boolean on = Guest.smallWindow(this, os);
         String name = Guest.osName(os);
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(name + " in a small window: " + SmallWindow.label(on))
                 .setMessage(SmallWindow.explain(name))
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> Guest.setSmallWindow(this, os, !on))
@@ -1795,7 +1829,7 @@ public class MainActivity extends Activity {
     /** The setup page's small window (SmallWindow, SetupService.smallWindow): on or off. */
     private void toggleSetupWindow() {
         boolean on = SetupService.smallWindow(this);
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(getString(R.string.settings_setup_window_confirm_title, SmallWindow.label(on)))
                 .setMessage(SmallWindow.setupExplain())
                 .setPositiveButton(getString(on ? R.string.common_turn_off : R.string.common_turn_on), (d, w) -> {
@@ -1817,7 +1851,7 @@ public class MainActivity extends Activity {
             showSettings();
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(getString(R.string.settings_heat_wait_confirm_title))
                 .setMessage(getString(R.string.settings_heat_wait_confirm_message))
                 .setPositiveButton(getString(R.string.common_turn_off), (d, w) -> {
@@ -1834,7 +1868,7 @@ public class MainActivity extends Activity {
             showSettings();
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(getString(R.string.settings_keep_screen_confirm_title))
                 .setMessage(getString(R.string.settings_keep_screen_confirm_message))
                 .setPositiveButton(getString(R.string.common_turn_on), (d, w) -> {
@@ -1854,7 +1888,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (WadbPairService.running()) {
-            new AlertDialog.Builder(this)
+            new Ask(this)
                     .setTitle(getString(R.string.settings_wadb_pairing_title))
                     .setMessage(WadbPairService.state)
                     .setPositiveButton(getString(R.string.settings_wadb_open_developer_options_button), (d, w) -> openDeveloperOptions())
@@ -1864,7 +1898,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (WirelessAdb.paired(this) && !WirelessAdb.refused(this)) {
-            new AlertDialog.Builder(this)
+            new Ask(this)
                     .setTitle(getString(R.string.settings_wadb_title))
                     .setMessage(getString(R.string.settings_wadb_status_message, WirelessAdb.status(this)))
                     .setPositiveButton(getString(R.string.settings_wadb_test_button), (d, w) -> testWirelessAdb())
@@ -1884,7 +1918,7 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
-        new AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(getString(R.string.settings_wadb_pair_title))
                 .setMessage(getString(R.string.settings_wadb_pair_message))
                 .setPositiveButton(getString(R.string.settings_wadb_pair_button), (d, w) -> startPairing())
@@ -1919,7 +1953,7 @@ public class MainActivity extends Activity {
         if (askPort) {
             box.addView(port);
         }
-        AlertDialog dlg = new AlertDialog.Builder(this)
+        Ask.Shown dlg = new Ask(this)
                 .setTitle(getString(R.string.settings_wadb_code_title))
                 .setMessage(getString(askPort ? R.string.settings_wadb_code_port_message : R.string.settings_wadb_code_message))
                 .setView(box)
@@ -1928,7 +1962,7 @@ public class MainActivity extends Activity {
                 .create();
         dlg.show();
         // (the dialog stays open on a wrong entry, so that it can be corrected)
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
             PairingInput in = PairingInput.parse(code.getText().toString(), askPort ? port.getText().toString() : "", askPort);
             if (!in.ok()) {
                 (in.portError ? port : code).setError(in.error);
@@ -2003,7 +2037,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 showSettings();
                 if (!isFinishing()) {
-                    new AlertDialog.Builder(this).setTitle(getString(R.string.settings_wadb_title)).setMessage(text)
+                    new Ask(this).setTitle(getString(R.string.settings_wadb_title)).setMessage(text)
                             .setPositiveButton(getString(R.string.common_ok), null).show();
                 }
             });
@@ -2027,8 +2061,6 @@ public class MainActivity extends Activity {
         refresh16();
         showWorks();
         showPowerWarning();
-        hint.setVisibility(HomeHint.show(Guest.available(this), Guest.available26(this), WatchProfile.available(this),
-                HostedDevice.panelShown(this) && PhoneSetupHosted.installed(this), SetupService.busy()) ? View.VISIBLE : View.GONE);
         footer.setText(String.format(java.util.Locale.ROOT, "%s %s  ·  %.1f GB free on this phone", Brand.NAME,
                 UpdateCheck.version(this), getFilesDir().getUsableSpace() / 1e9));
         updateFront();

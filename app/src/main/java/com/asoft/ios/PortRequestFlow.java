@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 
 import java.util.ArrayList;
@@ -38,7 +37,7 @@ final class PortRequestFlow {
             return;
         }
         // The engine's own check needs no root: a phone it already rules out is not asked for root.
-        AlertDialog checking = waiting(a, "Checking this phone", "A moment.");
+        Ask.Shown checking = waiting(a, "Checking this phone", "A moment.");
         new Thread(() -> {
             String blocked = null;
             try {
@@ -68,11 +67,11 @@ final class PortRequestFlow {
     }
 
     private static void blocked(Activity a, String text) {
-        new AlertDialog.Builder(a).setTitle(PortRequest.BLOCKED_TITLE).setMessage(text).setPositiveButton("OK", null).show();
+        new Ask(a).setTitle(PortRequest.BLOCKED_TITLE).setMessage(text).setPositiveButton("OK", null).show();
     }
 
     private static void ask(Activity a, PortRequest.Kind kind, PortFile port, String why) {
-        new AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle(kind == PortRequest.Kind.UPDATE ? PortRequest.ASK_TITLE_UPDATE : PortRequest.ASK_TITLE_NEW)
                 .setMessage(PortRequest.askText(kind, why))
                 .setPositiveButton(PortRequest.ASK_ROOT, (d, w) -> askRoot(a, kind, port, why))
@@ -80,8 +79,8 @@ final class PortRequestFlow {
                 .show();
     }
 
-    private static AlertDialog waiting(Activity a, String title, String text) {
-        AlertDialog d = new AlertDialog.Builder(a).setTitle(title).setMessage(text).setCancelable(false).create();
+    private static Ask.Shown waiting(Activity a, String title, String text) {
+        Ask.Shown d = new Ask(a).setTitle(title).setMessage(text).setCancelable(false).create();
         d.setCanceledOnTouchOutside(false);
         d.show();
         return d;
@@ -92,7 +91,7 @@ final class PortRequestFlow {
     }
 
     private static void askRoot(Activity a, PortRequest.Kind kind, PortFile port, String why) {
-        AlertDialog asking = waiting(a, StartChoice.ASKING_TITLE, StartChoice.ASKING_TEXT);
+        Ask.Shown asking = waiting(a, StartChoice.ASKING_TITLE, StartChoice.ASKING_TEXT);
         new Thread(() -> {
             RootedGrant.Reading g = RootedGrant.ask();
             a.runOnUiThread(() -> {
@@ -105,7 +104,7 @@ final class PortRequestFlow {
                 if (g.isRoot()) {
                     read(a, kind, port, why);
                 } else {
-                    new AlertDialog.Builder(a).setTitle(PortRequest.noRootTitle()).setMessage(PortRequest.noRootText(g))
+                    new Ask(a).setTitle(PortRequest.noRootTitle()).setMessage(PortRequest.noRootText(g))
                             .setPositiveButton("OK", null).show();
                 }
             });
@@ -113,7 +112,7 @@ final class PortRequestFlow {
     }
 
     private static void read(Activity a, PortRequest.Kind kind, PortFile port, String why) {
-        AlertDialog reading = waiting(a, "Collecting the facts", "Read only. It takes a few seconds.");
+        Ask.Shown reading = waiting(a, "Collecting the facts", "Read only. It takes a few seconds.");
         new Thread(() -> {
             PortRequest.Draft draft;
             String blocked;
@@ -127,7 +126,7 @@ final class PortRequestFlow {
                         reading.dismiss();
                     }
                     if (!gone(a)) {
-                        new AlertDialog.Builder(a).setTitle("The phone could not be read")
+                        new Ask(a).setTitle("The phone could not be read")
                                 .setMessage("Reading failed (" + RootedShell.oneLine(String.valueOf(e.getMessage()))
                                         + "). Nothing was sent.").setPositiveButton("OK", null).show();
                     }

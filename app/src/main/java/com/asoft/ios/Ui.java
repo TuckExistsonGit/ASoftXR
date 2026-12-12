@@ -11,7 +11,6 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
-import android.widget.ImageView;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -224,12 +223,38 @@ final class Ui {
         return r;
     }
 
-    /** The launcher's robot as the small logo of a top bar. */
-    static ImageView logo(Context c, int sizeDp) {
-        ImageView v = new ImageView(c);
-        v.setImageResource(R.drawable.ic_launcher_foreground);
-        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
-        return v;
+    /**
+     * The launcher's robot as the small logo of a top bar, @heightDp tall. The launcher foreground keeps a wide safe-zone margin
+     * (the robot fills about 55% of its height), so the picture is cropped to the robot's own box.
+     */
+    static View logo(Context c, int heightDp) {
+        return new Logo(c, heightDp);
+    }
+
+    /** The robot's box inside the launcher foreground, as fractions of it (measured on the 432 px picture: 82,104 to 350,341). */
+    static final float LOGO_L = 82f / 432, LOGO_T = 104f / 432, LOGO_R = 350f / 432, LOGO_B = 341f / 432;
+
+    private static final class Logo extends View {
+        private final android.graphics.drawable.Drawable d;
+        private final int h;
+
+        Logo(Context c, int heightDp) {
+            super(c);
+            d = c.getResources().getDrawable(R.drawable.ic_launcher_foreground, c.getTheme());
+            h = dp(c, heightDp);
+        }
+
+        @Override
+        protected void onMeasure(int w, int hh) {
+            setMeasuredDimension(Math.round(h * (LOGO_R - LOGO_L) / (LOGO_B - LOGO_T)), h);
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas c) {
+            // the whole picture is scaled so the robot's box fills this view; the margin falls outside it
+            float full = getHeight() / (LOGO_B - LOGO_T);
+            d.setBounds(Math.round(-LOGO_L * full), Math.round(-LOGO_T * full), Math.round((1 - LOGO_L) * full), Math.round((1 - LOGO_T) * full));
+            d.draw(c);
+        }
     }
 }

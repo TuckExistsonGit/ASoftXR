@@ -67,6 +67,14 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
         leave(pick);
     }
 
+    /** The existing port request (it asks what it reads and asks for root first); this page stays under it. */
+    @Override
+    public void tellUs() {
+        if (!demo) {
+            PortRequestFlow.forNewPort(this);
+        }
+    }
+
     @Override
     public void onBackPressed() {
         skip();

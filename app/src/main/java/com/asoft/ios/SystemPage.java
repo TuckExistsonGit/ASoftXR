@@ -29,19 +29,25 @@ final class SystemPage extends LinearLayout {
     private int selected;
     private boolean refreshQueued;
 
-    SystemPage(Activity a, int stageHeightDp) {
+    /** The stage's height range in dp: it takes the free height of the page, but never less than @minDp or more than @maxDp. */
+    private final int minStagePx, maxStagePx;
+
+    SystemPage(Activity a, int minStageDp, int maxStageDp) {
         super(a);
         this.a = a;
+        minStagePx = Ui.dp(a, minStageDp);
+        maxStagePx = Ui.dp(a, Math.max(minStageDp, maxStageDp));
         setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_HORIZONTAL);
+        // whatever height the page leaves over is shared above and below the block, so it stays balanced
+        setGravity(Gravity.CENTER);
         stage = new StageView(a);
         stage.setTap(this::tapped);
-        addView(stage, new LayoutParams(-1, Ui.dp(a, stageHeightDp)));
+        addView(stage, new LayoutParams(-1, minStagePx));
         tabs = new LinearLayout(a);
         tabs.setOrientation(HORIZONTAL);
         tabs.setGravity(Gravity.CENTER);
-        LayoutParams tlp = new LayoutParams(-2, -2);
-        tlp.topMargin = Ui.dp(a, 14);
+        LayoutParams tlp = new LayoutParams(-1, -2);
+        tlp.topMargin = Ui.dp(a, 10);
         addView(tabs, tlp);
         line = Ui.stateLine(a);
         LayoutParams llp = new LayoutParams(-1, -2);
@@ -73,6 +79,25 @@ final class SystemPage extends LinearLayout {
         LayoutParams rlp = new LayoutParams(-2, -2);
         rlp.topMargin = Ui.dp(a, 4);
         addView(linkRow, rlp);
+    }
+
+    /**
+     * The stage gets the height the rest of the block leaves (a tall phone gets a tall device, up to the maximum); the rest of the
+     * block is measured at the stage's minimum first.
+     */
+    @Override
+    protected void onMeasure(int wSpec, int hSpec) {
+        LayoutParams slp = (LayoutParams) stage.getLayoutParams();
+        slp.height = minStagePx;
+        if (MeasureSpec.getMode(hSpec) != MeasureSpec.EXACTLY) {
+            super.onMeasure(wSpec, hSpec);
+            return;
+        }
+        super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int rest = getMeasuredHeight() - minStagePx;
+        int room = MeasureSpec.getSize(hSpec) - rest - Ui.dp(a, 8);
+        slp.height = Math.max(minStagePx, Math.min(maxStagePx, room));
+        super.onMeasure(wSpec, hSpec);
     }
 
     /** Shows @list (one or two systems); @keep the name that stays selected if it is still there. */
@@ -118,19 +143,33 @@ final class SystemPage extends LinearLayout {
         tabs.removeAllViews();
         tabViews.clear();
         tabBars.clear();
+        if (systems.size() == 1) {
+            // one system: just its name, large and centred; nothing to choose, so no underline
+            TextView t = new TextView(a);
+            t.setText(systems.get(0).name());
+            t.setTextSize(26);
+            t.setTypeface(Ui.SEMI);
+            t.setTextColor(Ui.TEXT);
+            t.setLetterSpacing(-0.02f);
+            t.setGravity(Gravity.CENTER);
+            tabs.addView(t, new LayoutParams(-2, -2));
+            tabViews.add(t);
+            tabBars.add(null);
+            return;
+        }
         for (int i = 0; i < systems.size(); i++) {
             final int idx = i;
             LinearLayout col = new LinearLayout(a);
             col.setOrientation(VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
-            col.setPadding(Ui.dp(a, 13), Ui.dp(a, 4), Ui.dp(a, 13), Ui.dp(a, 4));
+            col.setPadding(Ui.dp(a, 14), Ui.dp(a, 4), Ui.dp(a, 14), Ui.dp(a, 4));
             col.setOnClickListener(v -> select(idx));
             TextView t = new TextView(a);
             t.setText(systems.get(i).name());
             t.setTextSize(17);
             t.setTypeface(Ui.SEMI);
             col.addView(t);
-            // the ring's gradient under the selected tab
+            // the ring's gradient under the selected tab's text only (the bar is as wide as the text: the column's padding is outside it)
             View bar = new View(a);
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Ui.RING_A, Ui.RING_B});
             g.setCornerRadius(Ui.dp(a, 1));
@@ -183,8 +222,10 @@ final class SystemPage extends LinearLayout {
             stage.setShot(i, s.thumbnail(), there, there);
             stage.setDescription(i, s.name() + ". " + s.line().text());
             boolean on = i == selected;
-            tabViews.get(i).setTextColor(on ? Ui.TEXT : Ui.FAINT);
-            tabBars.get(i).setVisibility(on && systems.size() > 0 ? VISIBLE : INVISIBLE);
+            tabViews.get(i).setTextColor(on || systems.size() == 1 ? Ui.TEXT : Ui.FAINT);
+            if (tabBars.get(i) != null) {
+                tabBars.get(i).setVisibility(on ? VISIBLE : INVISIBLE);
+            }
         }
         HomeSystem s = current();
         if (s == null) {
@@ -228,13 +269,22 @@ final class SystemPage extends LinearLayout {
     }
 
     static void showDetails(Activity a, HomeSystem s) {
-        Sheet sh = Sheet.with(a).title(s.name() + " · Details").text(s.detailText());
+        // one sentence under the title; the long paragraph is its own sheet, behind "About this ..." at the end of the plain rows
+        String text = s.detailText();
+        Sheet sh = Sheet.with(a).title(s.name() + " \u00b7 Details").text(DetailText.firstSentence(text));
+        List<HomeSystem.Row> plain = new ArrayList<>(), red = new ArrayList<>();
         for (HomeSystem.Row r : s.detailRows()) {
-            if (r.danger) {
-                sh.row(r.label, r.value, r.action, Ui.RED);
-            } else {
-                sh.row(r.label, r.value, r.action);
-            }
+            (r.danger ? red : plain).add(r);
+        }
+        for (HomeSystem.Row r : plain) {
+            sh.row(r.label, r.value, r.action);
+        }
+        if (DetailText.hasMore(text)) {
+            sh.row("About this " + s.name(), "", () -> Sheet.with(a).title("About this " + s.name()).text(text).show());
+        }
+        // the ones that take something away come last, in red
+        for (HomeSystem.Row r : red) {
+            sh.row(r.label, r.value, r.action, Ui.RED);
         }
         sh.show();
     }

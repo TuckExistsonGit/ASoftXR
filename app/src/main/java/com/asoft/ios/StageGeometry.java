@@ -33,7 +33,7 @@ final class StageGeometry {
     static Box[] boxes(float[] aspect, float w, float h) {
         Box[] out = new Box[aspect.length];
         if (aspect.length == 1) {
-            out[0] = fit(aspect[0], w * 0.80f, h * 0.92f, (w) / 2, h / 2);
+            out[0] = fit(aspect[0], w * 0.80f, h * 0.84f, (w) / 2, h / 2);
             return out;
         }
         // the first: low at the left; the second: high at the right
@@ -44,6 +44,14 @@ final class StageGeometry {
         out[0] = new Box(ax, ay, a.w, a.h);
         out[1] = new Box(bx, by, b.w, b.h);
         return out;
+    }
+
+    /**
+     * The glow's reach along one axis: @want, but never past the stage's edge from the centre @c on a stage @size long, so the
+     * glow's last ring (alpha 0) lies inside the view. A glow cut by the view's edge shows as a rectangle.
+     */
+    static float glowRadius(float c, float size, float want) {
+        return Math.max(1f, Math.min(want, Math.min(c, size - c)));
     }
 
     /** The largest box of @aspect inside maxW x maxH, centred on (cx, cy) (the top-left corner when cx and cy are 0). */

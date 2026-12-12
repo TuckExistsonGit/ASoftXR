@@ -32,6 +32,10 @@ final class DeviceView extends View implements ShotDevice {
     private int kind = ISLAND;
     private Bitmap shot;
     private boolean present = true, awake;
+    private String label;
+    /** The picture the flat check last ran on, and its answer (a bitmap is sampled once, not at every draw). */
+    private Bitmap checked;
+    private boolean checkedFlat;
     private int[] tint = {0xff5a9bff, 0xff4a5df0, 0xff5b36cf};
 
     DeviceView(Context c, int kind, int[] tint) {
@@ -50,6 +54,23 @@ final class DeviceView extends View implements ShotDevice {
         this.present = present;
         this.awake = awake;
         invalidate();
+    }
+
+    @Override
+    public void setLabel(String label) {
+        this.label = label;
+    }
+
+    /** True when the picture can be drawn: there is one and it is not (nearly) one colour. */
+    private boolean usable() {
+        if (shot == null || shot.isRecycled()) {
+            return false;
+        }
+        if (shot != checked) {
+            checked = shot;
+            checkedFlat = ScreenLook.unusable(Wallpaper.sample(shot));
+        }
+        return !checkedFlat;
     }
 
     private float dp(float v) {
@@ -184,7 +205,7 @@ final class DeviceView extends View implements ShotDevice {
             float k = s.width() * 0.13f;
             c.drawLine(s.centerX() - k, s.centerY(), s.centerX() + k, s.centerY(), p);
             c.drawLine(s.centerX(), s.centerY() - k, s.centerX(), s.centerY() + k, p);
-        } else if (shot != null && !shot.isRecycled()) {
+        } else if (usable()) {
             // centre crop
             float want = s.width() / s.height(), have = (float) shot.getWidth() / shot.getHeight();
             int sw = shot.getWidth(), sh = shot.getHeight();
@@ -198,7 +219,7 @@ final class DeviceView extends View implements ShotDevice {
         } else if (kind == WATCH) {
             rings(c);
         } else {
-            homeScreen(c);
+            Wallpaper.draw(c, s, label, p, d);
         }
         if (present && !awake) {
             p.setShader(null);

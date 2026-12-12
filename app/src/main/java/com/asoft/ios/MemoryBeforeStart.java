@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -111,7 +110,7 @@ final class MemoryBeforeStart {
                 + "Android 14 and later do it through the Wireless debugging pairing; without one, Android 13 and "
                 + "older still let this app end its own background processes.", 11.5f, Ui.FAINT);
         note.setPadding(0, Ui.dp(a, 10), 0, 0);
-        AlertDialog dlg = new AlertDialog.Builder(a)
+        Ask.Shown dlg = new Ask(a)
                 .setTitle("Memory before " + what)
                 .setView(box)
                 .setPositiveButton("Start", (d, w) -> go.run())

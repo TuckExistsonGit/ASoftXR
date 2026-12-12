@@ -20,9 +20,12 @@ interface HomeSystem {
         final Runnable action;
         final boolean danger;
 
+        /** A label never carries its value ("Display: automatic..." is "Display", "Automatic") nor a trailing "...". */
         Row(String label, String value, Runnable action, boolean danger) {
-            this.label = label;
-            this.value = value == null ? "" : value;
+            String v = value == null ? "" : value;
+            String[] parts = v.isEmpty() ? DetailText.split(label) : new String[] {DetailText.noEllipsis(label), v};
+            this.label = parts[0];
+            this.value = parts[1];
             this.action = action;
             this.danger = danger;
         }

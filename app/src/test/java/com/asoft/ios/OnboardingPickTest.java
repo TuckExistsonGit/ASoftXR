@@ -239,4 +239,42 @@ public class OnboardingPickTest {
         assertEquals("iOS 27 fits this phone", p.title);
         assertTrue(p.also.endsWith("This phone has root: iOS 27 can also run in rooted mode. The first Start asks which."));
     }
+
+    @Test
+    public void aStrongPhoneAnswersYesPerSystemAndProposesOneGet() {
+        OnboardingPick.Pick p = OnboardingPick.decide(strong());
+        assertEquals(4, p.systems.size());
+        assertEquals("iOS 27", p.systems.get(0).name);
+        assertTrue(p.systems.get(0).yes);
+        assertEquals("yes", p.systems.get(0).value);
+        assertTrue(p.systems.get(1).yes);
+        assertEquals("watchOS", p.systems.get(3).name);
+        assertTrue(p.systems.get(3).yes);
+        assertEquals("Get iOS 27", OnboardingPick.getButton(p.button));
+        assertEquals("from Apple \u00b7 about an hour", p.hint);
+        assertFalse(p.nothingNative);
+    }
+
+    @Test
+    public void aWeakPhoneSaysNoWithAShortReasonAndIsTheHonestPage() {
+        OnboardingPick.Pick p = OnboardingPick.decide(weak());
+        assertTrue(p.nothingNative);
+        OnboardingPick.Row r27 = p.systems.get(0);
+        assertFalse(r27.yes);
+        assertEquals("", r27.guest);
+        assertTrue(r27.value, r27.value.split(" ").length <= OnboardingPick.SHORT_WORDS + 1);
+        assertTrue(r27.detail.startsWith("iOS 27:"));
+        assertFalse(p.systems.get(1).yes);
+        assertTrue(p.systems.get(2).yes);
+        assertEquals("iOS 16", p.systems.get(2).name);
+    }
+
+    @Test
+    public void aReasonIsCutShort() {
+        assertEquals("a Mali GPU", OnboardingPick.shortReason("a Mali GPU. And more."));
+        assertEquals("one two three four five six\u2026", OnboardingPick.shortReason("one two three four five six seven"));
+        assertEquals("", OnboardingPick.shortReason(null));
+        assertEquals("Get iOS 16 anyway", OnboardingPick.getButton("Set up iOS 16 anyway"));
+        assertEquals("Close", OnboardingPick.getButton("Close"));
+    }
 }

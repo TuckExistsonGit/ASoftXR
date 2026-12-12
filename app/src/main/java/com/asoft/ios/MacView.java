@@ -29,6 +29,9 @@ final class MacView extends View implements ShotDevice {
     private final Path clip = new Path();
     private Bitmap shot;
     private boolean present = true, awake;
+    private String label;
+    private Bitmap checked;
+    private boolean checkedFlat;
 
     MacView(Context c) {
         super(c);
@@ -41,6 +44,22 @@ final class MacView extends View implements ShotDevice {
         this.present = present;
         this.awake = awake;
         invalidate();
+    }
+
+    @Override
+    public void setLabel(String label) {
+        this.label = label;
+    }
+
+    private boolean usable() {
+        if (shot == null || shot.isRecycled()) {
+            return false;
+        }
+        if (shot != checked) {
+            checked = shot;
+            checkedFlat = ScreenLook.unusable(Wallpaper.sample(shot));
+        }
+        return !checkedFlat;
     }
 
     private float dp(float v) {
@@ -122,7 +141,7 @@ final class MacView extends View implements ShotDevice {
             float k = s.height() * 0.13f;
             c.drawLine(s.centerX() - k, s.centerY(), s.centerX() + k, s.centerY(), p);
             c.drawLine(s.centerX(), s.centerY() - k, s.centerX(), s.centerY() + k, p);
-        } else if (shot != null && !shot.isRecycled()) {
+        } else if (usable()) {
             float want = s.width() / s.height(), have = (float) shot.getWidth() / shot.getHeight();
             int sw = shot.getWidth(), sh = shot.getHeight();
             if (have > want) {
@@ -133,11 +152,7 @@ final class MacView extends View implements ShotDevice {
             src.set((shot.getWidth() - sw) / 2, (shot.getHeight() - sh) / 2, (shot.getWidth() + sw) / 2, (shot.getHeight() + sh) / 2);
             c.drawBitmap(shot, src, s, p);
         } else {
-            // no picture yet: the logo's blue-violet wash
-            p.setShader(new LinearGradient(s.left, s.top, s.right, s.bottom, new int[] {0xff1a2150, 0xff3b3fb8, 0xff35c2ff},
-                    new float[] {0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
-            c.drawRect(s, p);
-            p.setShader(null);
+            Wallpaper.draw(c, s, label, p, d);
         }
         if (present && !awake) {
             p.setShader(null);
