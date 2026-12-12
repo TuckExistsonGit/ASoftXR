@@ -242,6 +242,10 @@ final class PortProbe {
             f.add(PortFacts.HOST, "page=" + r.pageSize);
             f.add(PortFacts.HOST, "va_bits=" + r.userVaBits);
             f.add(PortFacts.HOST, "pac=" + (r.pac == null ? "unknown" : r.pac));
+            f.add(PortFacts.HOST, "depac=" + (r.runsWithoutPac() ? "on" : r.depac ? "on, but the CPU lacks LSE or crypto" : "off"));
+            if (r.lse != null) {
+                f.add(PortFacts.HOST, "cpu_features=LSE " + r.lse + ", crypto " + r.crypto + ", CRC32 " + r.crc32 + ", JSCVT " + r.jscvt + ", FCMA " + r.fcma + ", LRCPC " + r.lrcpc);
+            }
             f.add(PortFacts.HOST, "exec_memfd=" + (r.memfdExec == null ? "unknown" : r.memfdExec));
             f.add(PortFacts.HOST, "seccomp=" + (r.seccomp == null ? "unknown" : r.seccomp));
             f.add(PortFacts.HOST, "engine_check=" + (r.ok() ? "passed" : r.problem() == null ? "unknown" : "failed"));

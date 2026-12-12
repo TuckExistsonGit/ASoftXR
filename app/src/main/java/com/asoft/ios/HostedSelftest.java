@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
  * selftest: this host can run xnuhost
  * </pre>
  * and exits 0, or ends with "this host lacks something xnuhost needs (see above)" and exits 1. The verdict is the engine's own
- * (page size at most 16 KiB, a user address space of 39 bits or more, PAC with one key set for threads and forks, an executable
- * shared memfd mapping, seccomp trapping); this class only reads the facts to say which of them failed, in words for the screen.
+ * (page size at most 16 KiB, a user address space of 39 bits or more, PAC with one key set for threads and forks, or no PAC and
+ * the engine's depac mode with LSE atomics and the crypto extension, an executable shared memfd mapping, seccomp trapping); this
+ * class only reads the facts to say which of them failed, in words for the screen.
  * No Android in here: the JVM tests run it on the S25's real output and on invented failing ones (HostedSelftestTest).
  */
 final class HostedSelftest {
@@ -28,6 +29,8 @@ final class HostedSelftest {
     private static final Pattern HOST = Pattern.compile("host: page (\\d+), user VA (\\d+) bits, counter (\\d+) Hz, PAC ([^\\r\\n]*)");
     private static final Pattern MEMFD = Pattern.compile("selftest: executable shared memfd mapping: ([^\\r\\n]*)");
     private static final Pattern SECCOMP = Pattern.compile("system-call trapping \\(seccomp\\): (\\w+)");
+    /** "selftest: CPU features: LSE yes, crypto NO (AES PMULL SHA1 SHA2), CRC32 yes, JSCVT no, FCMA no, LRCPC yes" (engines from the PAC-less work on). */
+    private static final Pattern CPU = Pattern.compile("selftest: CPU features: LSE (\\w+), crypto (\\w+) \\([^)]*\\), CRC32 (\\w+), JSCVT (\\w+), FCMA (\\w+), LRCPC (\\w+)");
     private static final Pattern MAP_COUNT = Pattern.compile("vm\\.max_map_count is (\\d+)");
 
     /** The parsed answer; {@link #problem()} is the reason text, null when the phone passed. */
@@ -45,6 +48,10 @@ final class HostedSelftest {
         /** "yes" or "NO"; null when the line is missing (the task factory did not start). */
         String seccomp;
         boolean taskFactoryStarted;
+        /** The engine's "depac: on" line: it makes iOS's code plain (no pointer authentication needed). */
+        boolean depac;
+        /** The CPU facts line, "yes"/"NO"/"no" each; null when the line is missing (an engine from before the PAC-less work). */
+        String lse, crypto, crc32, jscvt, fcma, lrcpc;
         /** vm.max_map_count as the engine read it (0: not readable for an app); -1 when it did not say. */
         long mapCount = -1;
         /** The engine's verdict line: OK, LACKS or null (none). */
@@ -60,6 +67,11 @@ final class HostedSelftest {
         /** The phone can run xnuhost: the engine said so and exited 0. */
         boolean ok() {
             return !timedOut && VERDICT_OK.equals(verdict) && exitedWith(0);
+        }
+
+        /** The CPU has no usable pointer authentication and the engine goes on without it (depac): LSE and the crypto extension are there. */
+        boolean runsWithoutPac() {
+            return pac != null && !pac.startsWith("yes") && depac && "yes".equals(lse) && "yes".equals(crypto);
         }
 
         /**
@@ -90,7 +102,13 @@ final class HostedSelftest {
             if (userVaBits >= 0 && userVaBits < 39) {
                 return "This phone's kernel gives apps a " + userVaBits + "-bit address space; iOS 27 needs 39 bits or more.";
             }
-            if (pac != null && !pac.startsWith("yes")) {
+            if (pac != null && !pac.startsWith("yes") && !runsWithoutPac()) {
+                if (pac.startsWith("no") && depac && "NO".equals(lse)) {
+                    return "This phone's CPU has no pointer authentication and no LSE atomics (Armv8.1); iOS 27 can run without the first but not without the second.";
+                }
+                if (pac.startsWith("no") && depac && "NO".equals(crypto)) {
+                    return "This phone's CPU has no pointer authentication and no crypto extension (AES and SHA-2 instructions); iOS 27 can run without the first but not without the second.";
+                }
                 if (pac.startsWith("no")) {
                     return "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.";
                 }
@@ -134,6 +152,9 @@ final class HostedSelftest {
             }
             if (pac != null) {
                 s.append(", PAC ").append(pac.indexOf(',') > 0 ? pac.substring(0, pac.indexOf(',')) : pac);
+                if (depac) {
+                    s.append(" (depac").append(lse == null ? "" : ", LSE " + lse + ", crypto " + crypto).append(")");
+                }
             }
             if (memfdExec != null) {
                 s.append(", exec memfd ").append(memfdExec);
@@ -176,6 +197,16 @@ final class HostedSelftest {
             r.seccomp = m.group(1);
         }
         r.taskFactoryStarted = text.contains("selftest: task factory: started");
+        r.depac = text.contains("depac: on");
+        m = CPU.matcher(text);
+        if (m.find()) {
+            r.lse = m.group(1);
+            r.crypto = m.group(2);
+            r.crc32 = m.group(3);
+            r.jscvt = m.group(4);
+            r.fcma = m.group(5);
+            r.lrcpc = m.group(6);
+        }
         m = MAP_COUNT.matcher(text);
         if (m.find()) {
             r.mapCount = toLong(m.group(1));
@@ -200,7 +231,7 @@ final class HostedSelftest {
 
     /** Whether a line is one {@link #parse} reads. */
     private static boolean relevant(String line) {
-        return line.contains("xnuhost: session ABI") || line.contains("host: ") || line.contains("selftest: ") || line.contains("vm.max_map_count is");
+        return line.contains("xnuhost: session ABI") || line.contains("host: ") || line.contains("selftest: ") || line.contains("vm.max_map_count is") || line.contains("depac: on");
     }
 
     /**
