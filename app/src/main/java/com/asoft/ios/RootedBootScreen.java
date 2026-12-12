@@ -115,7 +115,9 @@ public final class RootedBootScreen {
             log("back: the return's screen, following return.log");
         }
         Bitmap logo = loadLogo(order.apk);
-        art = RootedBootArt.start(order.apk, order.back, RootedBootFrame.word(new File(order.stage, "bin/guest.set")),
+        // null = iOS 27: this version's session starts nothing else and does not read bin/guest.set, and a word left there
+        // by a build with macOS says nothing about this start. With macOS in, the session's own system goes here.
+        art = RootedBootArt.start(order.apk, order.back, null,
                 SystemClock.elapsedRealtime());
         try {
             SurfaceControl layer = buildLayer();
