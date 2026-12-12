@@ -64,8 +64,8 @@ public class GuestService extends Service {
         PendingIntent save = PendingIntent.getService(this, 1,
                 new Intent(this, GuestService.class).setAction("save"), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("ASoftware iOS")
+                .setSmallIcon(R.drawable.ic_stat_asoft)
+                .setContentTitle(Brand.NAME)
                 .setContentText(text)
                 .setContentIntent(open)
                 .setOngoing(true);

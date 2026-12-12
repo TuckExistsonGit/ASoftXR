@@ -157,9 +157,9 @@ final class OnboardingView extends LinearLayout {
     }
 
     private void buildIntro(Context c) {
-        TextView title = centred(c, intro, "ASoftware iOS", 22, Ui.TEXT, 0);
+        TextView title = centred(c, intro, Brand.NAME, 22, Ui.TEXT, 0);
         title.setTypeface(Ui.MEDIUM);
-        centred(c, intro, "iOS, right on this phone. First, a look at what this phone can run.", 15, Ui.DIM, 8);
+        centred(c, intro, Brand.tagline() + ". First, a look at what this phone can run.", 15, Ui.DIM, 8);
         TextView go = Ui.capsule(c, "Check this phone", false, v -> startCheck());
         LayoutParams lp = new LayoutParams(-2, -2);
         lp.topMargin = dp(20);

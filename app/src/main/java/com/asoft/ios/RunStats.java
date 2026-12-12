@@ -170,6 +170,12 @@ final class RunStats {
         return booted > 0 ? booted : chosen;
     }
 
+    /** How long the run RunStats.start last saw has been going, in ms; 0 before any (the home page's "Running · 12 min"). */
+    static long ageMs() {
+        long t = t0;
+        return t == 0 ? 0 : Math.max(0, SystemClock.elapsedRealtime() - t);
+    }
+
     /** The start of QEMU @p; @t0Ms is SystemClock.elapsedRealtime() taken just before it was spawned. */
     static void start(Context c, int p, int os, boolean resumed, long t0Ms) {
         Context a = c.getApplicationContext();

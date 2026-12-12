@@ -64,7 +64,7 @@ final class HostedSetupText {
 
     /** The notification the finished run leaves. */
     static String notification(boolean setOk) {
-        return setOk ? "iOS 27's image set is made: open ASoftware iOS and start iOS 27" : PARTIAL;
+        return setOk ? "iOS 27's image set is made: open " + Brand.NAME + " and start iOS 27" : PARTIAL;
     }
 
     /**

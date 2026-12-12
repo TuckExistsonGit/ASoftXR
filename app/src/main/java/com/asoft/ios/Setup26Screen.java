@@ -351,7 +351,7 @@ final class Setup26Screen {
             android.widget.Toast.makeText(a, "The log is copied", android.widget.Toast.LENGTH_SHORT).show();
         });
         gpuLink("Share log", v -> a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "ASoftware iOS GPU check: " + android.os.Build.MODEL)
+                .putExtra(Intent.EXTRA_SUBJECT, Brand.NAME + " GPU check: " + android.os.Build.MODEL)
                 .putExtra(Intent.EXTRA_TEXT, r.report), "Send the GPU check's log")));
         gpuLink("Check again", v -> runCheck());
     }

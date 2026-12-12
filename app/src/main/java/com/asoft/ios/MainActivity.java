@@ -16,6 +16,8 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -30,13 +32,15 @@ import java.io.InputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The home screen: the devices on this phone. Each system (iOS 26, iOS 16, watchOS) is its device, drawn with
- * what its screen last showed (DeviceView), its state in a line, and the one thing to do next as its button;
- * what is rarely needed (a boot without the save, its screen and memory, erasing or removing it) is behind its "more"
- * corner. Under the devices the few settings of the app itself, and the engine test for comparing phones.
+ * The home screen (DESIGN.md, home B): a top bar (the small logo, the name, the overflow "\u22ef" with the app's own entries), the
+ * stage with the front systems (iOS 27, and macOS while Brand.MACOS_ON_HOME is on) drawn as devices with their real last screen,
+ * under it their names as tabs, one state line, one primary button and one link (SystemPage). What the old cards held beyond
+ * that is in each system's Details sheet. At the bottom a quiet "More systems" row (iOS 26, iOS 16, watchOS) opens a page of
+ * the same kind for each; the engine test and the app's few settings are in the overflow.
  */
 public class MainActivity extends Activity {
     /** The crash notification's extra (CrashReport): the record's id, whose report this screen opens. */
@@ -45,33 +49,179 @@ public class MainActivity extends Activity {
     private static final int BG = Color.BLACK, LINE = 0xff26262a, TEXT = 0xfff5f5f7, DIM = 0xff8e8e93, FAINT = 0xff636366,
             LINK = 0xff6cb2ff, RED = 0xffff5a50, GREEN = 0xff32d74b, ORANGE = 0xffff9f0a;
 
-    /** One system's panel. */
-    private final class Panel {
+    /**
+     * One system's page state (iOS 26, iOS 16, watchOS): what refresh26 / refresh16 / refreshWatch work out with the logic the cards
+     * always had, kept as the page reads it (HomeSystem): a kind and one line, the button's old word, the device's picture,
+     * and the old card's extra lines (the way back, the crash, the .ipa apps) that now sit in the Details sheet.
+     */
+    private final class Panel implements HomeSystem {
         final int os;
-        LinearLayout root;
-        DeviceView device;
-        View dot;
-        TextView status, detail, primary, secondary, back, menu;
-        /** iOS 26 only: "Install an .ipa…" and the one line of the apps added that way (Ipa26.apps). */
-        TextView ipa, apps;
-        /** "Works on this phone? Add it to the list of tested phones." (WorksReport.offered) */
-        TextView works;
-        /** "Report this crash", while the system's last end was its own (CrashReport.pendingFor). */
-        TextView report;
+        final int[] tint;
+        SystemLine.Kind kind = SystemLine.Kind.CHECKING;
+        /** The page's one line after its first word, the button's old word ("Start", "Open", "Show", "Set up"), the old paragraph. */
+        String lineText = "", primaryLabel = "Start", detailText = "";
+        /** A run of this system is up and Turn off may be shown; its files are on the phone; its device is drawn whole. */
+        boolean turnOff, there, present;
+        /** On the More systems row: watchOS only while its files are there or its setup runs. */
+        boolean visible = true;
         /** The picture on the device, and the file's time it was read at. */
         Bitmap shot;
         long shotTime;
+        /** The way back after a Turn off, "Report this crash" while the system's last end was its own, the apps added by .ipa (iOS 26). */
+        Guest.Snap back;
+        CrashReport.Record crash;
+        String apps = "";
+        Runnable listener;
 
-        Panel(int os) {
+        Panel(int os, int[] tint) {
             this.os = os;
+            this.tint = tint;
+        }
+
+        @Override
+        public String name() {
+            return systemName(os);
+        }
+
+        @Override
+        public Device device() {
+            return os == Guest.WATCH ? Device.WATCH : os == Guest.IOS16 ? Device.IPHONE_HOME : Device.IPHONE;
+        }
+
+        @Override
+        public int[] tint() {
+            return tint;
+        }
+
+        @Override
+        public Bitmap thumbnail() {
+            return shot;
+        }
+
+        @Override
+        public boolean present() {
+            return present;
+        }
+
+        @Override
+        public SystemLine line() {
+            return SystemLine.of(kind, name(), lineText, primaryLabel, kind == SystemLine.Kind.RUNNING ? RunStats.ageMs() : 0, hasDetails(), turnOff);
+        }
+
+        @Override
+        public void onButton() {
+            primaryAction(os);
+        }
+
+        @Override
+        public void onLink(SystemLine.Link link) {
+            if (link == SystemLine.Link.TURN_OFF) {
+                askTurnOff();
+            } else if (link == SystemLine.Link.WHAT_HAPPENED) {
+                if (crash != null) {
+                    CrashReport.show(MainActivity.this, crash);
+                } else {
+                    SystemPage.showDetails(MainActivity.this, this);
+                }
+            }
+        }
+
+        @Override
+        public boolean hasDetails() {
+            return there || !detailText.isEmpty();
+        }
+
+        @Override
+        public String detailText() {
+            return detailText + (apps.isEmpty() ? "" : (detailText.isEmpty() ? "" : "\n") + "Added from .ipa files: " + apps);
+        }
+
+        @Override
+        public void setListener(Runnable l) {
+            listener = l;
+        }
+
+        /** What the page shows: the state's kind, its one line, the button's old word, whether Turn off may show. */
+        void put(SystemLine.Kind k, String text, String primary, boolean turnOffOk) {
+            kind = k;
+            lineText = text == null ? "" : text;
+            primaryLabel = primary;
+            turnOff = turnOffOk;
+            changed();
+        }
+
+        /** The device's picture and whether it is drawn whole. */
+        void show(Bitmap picture, boolean whole) {
+            shot = picture;
+            present = whole;
+            changed();
+        }
+
+        /** Tells the page and the More systems row that the state moved (from any thread). */
+        void changed() {
+            Runnable l = listener;
+            if (l != null) {
+                runOnUiThread(l);
+            }
+            runOnUiThread(MainActivity.this::updateMore);
+        }
+
+        /** The old card's menu and extra lines, as the Details sheet's rows; the same handlers. */
+        @Override
+        public List<Row> detailRows() {
+            List<Row> rows = new ArrayList<>();
+            if (!there) {
+                return rows;
+            }
+            boolean up = Guest.running() && Guest.os(MainActivity.this) == os;
+            // the crash of its own while it stands (the old "Report this crash" line), else the newest record (the menu's entry)
+            CrashReport.Record rec = crash != null ? crash : CrashReport.latestFor(MainActivity.this, os);
+            if (rec != null) {
+                rows.add(Row.of(crash != null ? "Report this crash" : "Report the last crash…", "", () -> CrashReport.show(MainActivity.this, rec)));
+            }
+            if (back != null) {
+                final Guest.Snap snap = back;
+                rows.add(Row.of("Go back to the save of " + nice(snap.date), "", () -> goBack(os, snap)));
+            }
+            if (!up) {
+                rows.add(Row.of("Boot, not from the save", "", () -> bootCold(os)));
+            }
+            if (os == Guest.IOS26) {
+                rows.add(Row.of("Screen", Guest.scale26(MainActivity.this) == 2 ? "2x (faster)" : "3x (sharp)", MainActivity.this::chooseScale26));
+            }
+            rows.add(Row.of("Memory", Guest.ramMiB(MainActivity.this, os) / 1024 + " GB", () -> chooseRam(os)));
+            rows.add(Row.of("Saves…", "", () -> openSaves(os)));
+            if (hasSmallWindow()) {
+                rows.add(Row.of(SmallWindow.menuItem(Guest.smallWindow(MainActivity.this, os)), "", () -> toggleSmallWindow(os)));
+            }
+            if (os == Guest.IOS26) {
+                rows.add(Row.of("Install an .ipa…", "", MainActivity.this::installIpa));
+            }
+            // the works report: whenever a good run of this app version is kept (the old menu's rule), or its offer stands (the quiet line's)
+            if (WorksOffer.menuEntry(WorksReport.run(MainActivity.this, WorksReport.guestKey(os)), WorksReport.version(MainActivity.this))
+                    || WorksReport.offered(os)) {
+                rows.add(Row.of(WorksOffer.MENU_ITEM, "", () -> WorksReport.show(MainActivity.this, os, MainActivity.this::showWorks)));
+            }
+            rows.add(Row.danger(os == Guest.WATCH ? "Erase the watch…" : "Erase the iPhone…", () -> askErase(os)));
+            rows.add(Row.danger("Remove from this phone…", () -> askRemove(os)));
+            return rows;
         }
     }
 
-    private LinearLayout box;
-    private final Panel p26 = new Panel(Guest.IOS26), p16 = new Panel(Guest.IOS16), pWatch = new Panel(Guest.WATCH);
-    private TextView hint, powerWarn, freeRamValue, setupScreenValue, heatWaitValue, wadbValue, setupWindowValue, updateValue, logsValue, footer, engineLog;
+    private LinearLayout box, home, systemView, moreItems;
+    private FrameLayout root;
+    private SystemPage homePage, sysPage;
+    private HostedPanel hosted;
+    private final MacHomeSystem mac = new MacHomeSystem();
+    private final Panel p26 = new Panel(Guest.IOS26, new int[] {0xff5a9bff, 0xff4a5df0, 0xff5b36cf}),
+            p16 = new Panel(Guest.IOS16, new int[] {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9}), pWatch = new Panel(Guest.WATCH, null);
+    private TextView hint, powerWarn, footer, engineLog;
     private LinearLayout updateBar, advanced;
     private TextView updateText, updateNote, updateGet, updateDismiss;
+    /** The names of the systems the home page and the More systems row show now: they are rebuilt only when these change. */
+    private String frontKey = "", moreKey = "";
+    /** A system's own page is open (Back returns to the home page). */
+    private Panel openPage;
     /**
      * The clock check again every 10 s while this screen shows: at onResume the phone has just
      * lifted its CPU cap for the app's launch (A71: 2.21 GHz then, 1.56 a few seconds later).
@@ -129,7 +279,11 @@ public class MainActivity extends Activity {
                 shown = now;
                 refresh();
             } else {
-                showSettings();
+                // (the minutes of a run move without a change of state: the pages read them again)
+                homePage.refresh();
+                if (openPage != null) {
+                    sysPage.refresh();
+                }
             }
             footer.postDelayed(this, 1500);
         }
@@ -206,158 +360,6 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private LinearLayout buildPanel(Panel c, String name, int kind, int[] tint) {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setGravity(Gravity.CENTER_VERTICAL);
-        root.setPadding(dp(18), dp(18), dp(12), dp(18));
-        root.setBackground(surface(26));
-        c.root = root;
-
-        c.device = new DeviceView(this, kind, tint);
-        c.device.setOnClickListener(v -> primaryAction(c.os));
-        root.addView(c.device, new LinearLayout.LayoutParams(dp(80), dp(kind == DeviceView.WATCH ? 132 : 164)));
-
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
-        clp.leftMargin = dp(18);
-        root.addView(col, clp);
-
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(head, name, 21, TEXT);
-        title.setTypeface(MEDIUM);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        c.menu = new TextView(this);
-        c.menu.setText("⋯");        // the "more" corner
-        c.menu.setTextSize(22);
-        c.menu.setTextColor(DIM);
-        c.menu.setGravity(Gravity.CENTER);
-        c.menu.setContentDescription("More for " + name);
-        c.menu.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, round(Color.WHITE, 20)));
-        c.menu.setOnClickListener(v -> showMenu(c));
-        head.addView(c.menu, new LinearLayout.LayoutParams(dp(40), dp(40)));
-        col.addView(head);
-
-        LinearLayout st = new LinearLayout(this);
-        st.setOrientation(LinearLayout.HORIZONTAL);
-        st.setGravity(Gravity.CENTER_VERTICAL);
-        c.dot = new View(this);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
-        dlp.rightMargin = dp(8);
-        st.addView(c.dot, dlp);
-        c.status = text(st, "", 14.5f, DIM);
-        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(-1, -2);
-        stlp.rightMargin = dp(8);
-        col.addView(st, stlp);
-
-        c.detail = text(col, "", 12.5f, DIM);
-        c.detail.setLineSpacing(dp(1.5f), 1f);
-        LinearLayout.LayoutParams dtl = top(new LinearLayout.LayoutParams(-1, -2), dp(8));
-        dtl.rightMargin = dp(8);
-        c.detail.setLayoutParams(dtl);
-
-        c.report = link("Report this crash", RED, v -> {
-            if (v.getTag() instanceof CrashReport.Record) {
-                CrashReport.show(this, (CrashReport.Record) v.getTag());
-            }
-        });
-        c.report.setTextSize(13.5f);
-        c.report.setPadding(0, dp(8), dp(8), dp(2));
-        c.report.setVisibility(View.GONE);
-        col.addView(c.report, new LinearLayout.LayoutParams(-2, -2));
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        c.primary = capsule("", v -> primaryAction(c.os));
-        actions.addView(c.primary, new LinearLayout.LayoutParams(-2, -2));
-        c.secondary = link("Turn off", RED, v -> askTurnOff());
-        c.secondary.setVisibility(View.GONE);
-        actions.addView(c.secondary, new LinearLayout.LayoutParams(-2, -2));
-        col.addView(actions, top(new LinearLayout.LayoutParams(-1, -2), dp(14)));
-
-        c.back = link("", LINK, v -> goBack(c.os, (Guest.Snap) v.getTag()));
-        c.back.setTextSize(13.5f);
-        c.back.setPadding(0, dp(10), dp(8), dp(2));
-        c.back.setVisibility(View.GONE);
-        col.addView(c.back, new LinearLayout.LayoutParams(-2, -2));
-
-        c.ipa = link("Install an .ipa…", LINK, v -> installIpa());
-        c.ipa.setTextSize(13.5f);
-        c.ipa.setPadding(0, dp(10), dp(8), dp(2));
-        c.ipa.setVisibility(View.GONE);
-        col.addView(c.ipa, new LinearLayout.LayoutParams(-2, -2));
-        c.apps = text(col, "", 12.5f, FAINT);
-        c.apps.setVisibility(View.GONE);
-        // the works report's one quiet line (WorksReport), shown only while the home screen's offer for this system stands
-        c.works = link("Works on this phone? Add it to the list of tested phones.", LINK, v -> WorksReport.show(this, c.os, this::showWorks));
-        c.works.setTextSize(13.5f);
-        c.works.setPadding(0, dp(10), dp(8), dp(2));
-        c.works.setVisibility(View.GONE);
-        col.addView(c.works, new LinearLayout.LayoutParams(-2, -2));
-        return root;
-    }
-
-    /** iOS 27, the hosted XNU mode: a panel that follows itself (HostedPanel), in a build that carries its engine. */
-    private boolean buildHostedPanel() {
-        if (HostedDevice.panelShown(this)) {
-            box.addView(new HostedPanel(this), new LinearLayout.LayoutParams(-1, -2));
-            return true;
-        }
-        return false;
-    }
-
-    /** A rounded group of rows. */
-    private LinearLayout group(LinearLayout to, int topPx) {
-        LinearLayout g = new LinearLayout(this);
-        g.setOrientation(LinearLayout.VERTICAL);
-        g.setBackground(surface(22));
-        g.setClipToOutline(true);
-        to.addView(g, top(new LinearLayout.LayoutParams(-1, -2), topPx));
-        return g;
-    }
-
-    /** A row in a group: its name on the left, its value (the returned view) on the right; a thin line above all but the first. */
-    private TextView row(LinearLayout group, String label, View.OnClickListener l) {
-        if (group.getChildCount() > 0) {
-            View line = new View(this);
-            line.setBackgroundColor(LINE);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.75f)));
-            lp.leftMargin = dp(18);
-            group.addView(line, lp);
-        }
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(18), dp(14), dp(16), dp(14));
-        r.setMinimumHeight(dp(54));
-        android.util.TypedValue tv = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-        r.setBackgroundResource(tv.resourceId);
-        r.setOnClickListener(l);
-        TextView name = text(r, label, 16, TEXT);
-        name.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView value = text(r, "", 15, DIM);
-        value.setGravity(Gravity.END);
-        value.setMaxWidth(dp(170));
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
-        vlp.leftMargin = dp(12);
-        value.setLayoutParams(vlp);
-        TextView chevron = text(r, "›", 19, FAINT);
-        chevron.setPadding(dp(8), 0, 0, dp(2));
-        group.addView(r);
-        return value;
-    }
-
-    private void heading(LinearLayout to, String s) {
-        TextView t = text(to, s, 13, DIM);
-        t.setTypeface(MEDIUM);
-        t.setPadding(dp(18), dp(30), dp(18), dp(10));
-    }
-
     private TextView banner(int bg, int color) {
         TextView t = new TextView(this);
         t.setTextSize(14);
@@ -368,6 +370,47 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /** The stage's height: the design's device pair needs room, a short phone gets less, a tall one more (a font scale only moves the text under it). */
+    private int stageDp() {
+        int h = getResources().getConfiguration().screenHeightDp;
+        return Math.max(220, Math.min(340, Math.round(h * 0.36f)));
+    }
+
+    /** The top bar: @left (a back word, or the small logo and the name), and at the right the overflow "⋯" when @menu. */
+    private LinearLayout topBar(boolean backBar, String title) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(20), dp(10), dp(8), dp(4));
+        if (backBar) {
+            TextView back = text(bar, getString(R.string.common_home_back), 17, TEXT);
+            back.setTypeface(Ui.SEMI);
+            back.setMinHeight(dp(44));
+            back.setGravity(Gravity.CENTER_VERTICAL);
+            back.setPadding(0, 0, dp(16), 0);
+            back.setOnClickListener(v -> showHome());
+        } else {
+            ImageView logo = Ui.logo(this, 34);
+            bar.addView(logo);
+            TextView name = text(bar, title, 17, TEXT);
+            name.setTypeface(Ui.SEMI);
+            name.setPadding(dp(10), 0, 0, 0);
+        }
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        if (!backBar) {
+            TextView more = new TextView(this);
+            more.setText("⋯");       // the overflow: the app's own entries
+            more.setTextSize(24);
+            more.setTextColor(DIM);
+            more.setGravity(Gravity.CENTER);
+            more.setContentDescription(getString(R.string.home_menu_desc));
+            more.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, round(Color.WHITE, 22)));
+            more.setOnClickListener(v -> openMenu());
+            bar.addView(more, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        }
+        return bar;
+    }
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -375,47 +418,38 @@ public class MainActivity extends Activity {
         if (HostArch.notArm(android.os.Build.SUPPORTED_ABIS)) {
             notArmDialog();
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
-        scroll.setFitsSystemWindows(true);
-        scroll.setVerticalScrollBarEnabled(false);
-        box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(20), dp(16), dp(28));
-        scroll.addView(box);
-        setContentView(scroll);
+        // edge to edge: the status and navigation bars' insets pad the whole page, so nothing sits under them
+        root = new FrameLayout(this);
+        root.setBackgroundColor(BG);
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            v.setPadding(0, ins.getSystemWindowInsetTop(), 0, ins.getSystemWindowInsetBottom());
+            return ins;
+        });
+        setContentView(root);
         if (Onboarding.shouldShow(this)) {
             startActivity(new Intent(this, OnboardingActivity.class));
         }
 
-        // the logo's iPhone and the name
-        LinearLayout brand = new LinearLayout(this);
-        brand.setOrientation(LinearLayout.HORIZONTAL);
-        brand.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher_foreground);
-        logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        brand.addView(logo, new LinearLayout.LayoutParams(dp(52), dp(52)));
-        LinearLayout names = new LinearLayout(this);
-        names.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(names, "ASoftware", 25, TEXT);
-        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        title.setLetterSpacing(-0.01f);
-        text(names, "iPhone and Apple Watch software, on this phone", 13, DIM);
-        brand.addView(names);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, -2);
-        blp.leftMargin = -dp(8);
-        blp.bottomMargin = dp(18);
-        box.addView(brand, blp);
+        home = new LinearLayout(this);
+        home.setOrientation(LinearLayout.VERTICAL);
+        home.addView(topBar(false, Brand.NAME));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(4), dp(16), dp(16));
+        scroll.addView(box, new FrameLayout.LayoutParams(-1, -2));
+        home.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(home, new FrameLayout.LayoutParams(-1, -1));
 
         addUpdateBar();
         // a setup that failed or the app's own end the user has not seen yet (RecordNotice): asks for its log
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.bottomMargin = dp(12);
         box.addView(new RecordNotice(this, null).view(), nlp);
-        // nothing set up yet: the panels below say what each needs; this says where to begin
-        hint = text(box, "Nothing is set up yet. Tap Set up on iOS 26 or iOS 16 below: it downloads from Apple and is built on this phone.",
-                14, DIM);
+        // nothing set up yet: the page below says what each needs; this says where to begin
+        hint = text(box, "Nothing is set up yet. Tap Get on a system: it downloads from Apple and is built on this phone.", 14, DIM);
         hint.setLineSpacing(dp(1.5f), 1f);
         hint.setPadding(dp(4), 0, dp(4), dp(14));
         hint.setVisibility(View.GONE);
@@ -427,50 +461,75 @@ public class MainActivity extends Activity {
         box.addView(powerWarn, wlp);
         powerWarn.setVisibility(View.GONE);
 
-        // iOS 27 (the hosted mode, in a build that carries its engine) goes first: it is the one that runs on the phone itself
-        boolean hostedFirst = buildHostedPanel();
-        box.addView(buildPanel(p26, "iOS 26", DeviceView.ISLAND, new int[] {0xff5a9bff, 0xff4a5df0, 0xff5b36cf}),
-                hostedFirst ? top(new LinearLayout.LayoutParams(-1, -2), dp(12)) : new LinearLayout.LayoutParams(-1, -2));
-        box.addView(buildPanel(p16, "iOS 16", DeviceView.HOME, new int[] {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9}),
-                top(new LinearLayout.LayoutParams(-1, -2), dp(12)));
-        box.addView(buildPanel(pWatch, "watchOS", DeviceView.WATCH, null), top(new LinearLayout.LayoutParams(-1, -2), dp(12)));
+        // iOS 27 (the hosted mode, in a build that carries its engine) is the front system: it runs on the phone's own chip
+        if (HostedDevice.panelShown(this)) {
+            hosted = new HostedPanel(this);
+        }
+        homePage = new SystemPage(this, stageDp());
+        box.addView(homePage, new LinearLayout.LayoutParams(-1, -2));
 
-        heading(box, getString(R.string.settings_title));
-        LinearLayout settings = group(box, 0);
-        freeRamValue = row(settings, getString(R.string.settings_free_memory_title), v -> toggleFreeRam());
-        setupScreenValue = row(settings, getString(R.string.settings_keep_screen_title), v -> toggleSetupScreen());
-        // (HoldRule.SWITCH_LABEL is a shared label, not this screen's: it stays as it is)
-        heatWaitValue = row(settings, HoldRule.SWITCH_LABEL, v -> toggleHeatWait());
-        wadbValue = row(settings, getString(R.string.settings_wadb_title), v -> wirelessDebugging());
-        ((View) wadbValue.getParent()).setVisibility(WirelessAdb.supported() ? View.VISIBLE : View.GONE);
-        // (a system's own settings, its small window among them, are in its panel's menu; the setup's are here)
-        setupWindowValue = row(settings, getString(R.string.settings_setup_window_title), v -> toggleSetupWindow());
-        ((View) setupWindowValue.getParent()).setVisibility(hasSmallWindow() ? View.VISIBLE : View.GONE);
-        updateValue = row(settings, getString(R.string.settings_updates_title), v -> {
-            UpdateCheck.setEnabled(this, !UpdateCheck.enabled(this));
-            showUpdate();
-            UpdateCheck.check(this, this::showUpdate);
-        });
-        row(settings, getString(R.string.settings_setup_system_title), v -> startActivity(new Intent(this, SetupActivity.class)));
-        logsValue = row(settings, getString(R.string.settings_logs_title), v -> startActivity(new Intent(this, LogsActivity.class)));
-        row(settings, getString(R.string.settings_credits_title), v -> startActivity(new Intent(this, CreditsActivity.class)));
-        row(settings, getString(R.string.settings_engine_test_title), v -> advanced.setVisibility(advanced.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        // the app's own quiet line, kept attached (the follow loop runs on it); it is read in the menu
+        footer = text(box, "", 12.5f, FAINT);
+        footer.setVisibility(View.GONE);
 
+        // More systems: the quiet row at the bottom
+        LinearLayout more = new LinearLayout(this);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setPadding(dp(20), dp(12), dp(12), dp(10));
+        View hair = new View(this);
+        hair.setBackgroundColor(LINE);
+        home.addView(hair, new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.75f))));
+        more.addView(Ui.sectionLabel(this, "More systems"));
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        moreItems = new LinearLayout(this);
+        moreItems.setOrientation(LinearLayout.HORIZONTAL);
+        moreItems.setGravity(Gravity.CENTER_VERTICAL);
+        hs.addView(moreItems);
+        more.addView(hs, top(new LinearLayout.LayoutParams(-1, -2), dp(4)));
+        home.addView(more, new LinearLayout.LayoutParams(-1, -2));
+
+        // a system's own page: the same stage with one device
+        systemView = new LinearLayout(this);
+        systemView.setOrientation(LinearLayout.VERTICAL);
+        systemView.addView(topBar(true, ""));
+        ScrollView sscroll = new ScrollView(this);
+        sscroll.setVerticalScrollBarEnabled(false);
+        sscroll.setFillViewport(true);
+        LinearLayout sbox = new LinearLayout(this);
+        sbox.setOrientation(LinearLayout.VERTICAL);
+        sbox.setPadding(dp(16), dp(4), dp(16), dp(16));
+        sysPage = new SystemPage(this, stageDp());
+        sbox.addView(sysPage, new LinearLayout.LayoutParams(-1, -2));
+        sscroll.addView(sbox, new FrameLayout.LayoutParams(-1, -2));
+        systemView.addView(sscroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        systemView.setVisibility(View.GONE);
+        root.addView(systemView, new FrameLayout.LayoutParams(-1, -1));
+
+        buildEngineTest();
+        updateFront();
+        updateMore();
+        root.requestApplyInsets();
+
+        if (saved == null) {
+            showCrashOf(getIntent());
+        }
+    }
+
+    /** The engine test's explanation, button and log preview (opened from the menu); the log follows the test while it is on screen. */
+    private void buildEngineTest() {
         advanced = new LinearLayout(this);
         advanced.setOrientation(LinearLayout.VERTICAL);
-        advanced.setVisibility(View.GONE);
-        advanced.setPadding(dp(4), dp(12), dp(4), 0);
-        box.addView(advanced);
+        advanced.setPadding(0, dp(8), 0, dp(8));
         text(advanced, "Runs iOS-style code on this phone's CPU the way iOS 16 does here, and reports its speed: "
                 + "useful when trying another phone. Its log opens with a tap; there it can be copied and shared.",
-                13, DIM).setPadding(dp(14), 0, dp(14), dp(12));
+                13, DIM).setPadding(0, 0, 0, dp(12));
         TextView run = capsule("Run the engine test", v -> {
             EngineService.start(this, 2, 2, 120);
             engineLog.setVisibility(View.VISIBLE);
         });
         fill(run, true);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, -2);
-        rlp.leftMargin = dp(14);
         advanced.addView(run, rlp);
         engineLog = text(advanced, "", 11, 0xffcfcfcf);
         engineLog.setTypeface(Typeface.MONOSPACE);
@@ -484,14 +543,140 @@ public class MainActivity extends Activity {
         engineLog.setLayoutParams(top(new LinearLayout.LayoutParams(-1, -2), dp(12)));
         engineLog.setVisibility(new File(getExternalFilesDir(null), EngineService.LOG).exists() ? View.VISIBLE : View.GONE);
         engineLog.post(engineRefresh);
+    }
 
-        footer = text(box, "", 12.5f, FAINT);
-        footer.setGravity(Gravity.CENTER);
-        footer.setLayoutParams(top(new LinearLayout.LayoutParams(-1, -2), dp(26)));
-
-        if (saved == null) {
-            showCrashOf(getIntent());
+    /** The overflow "⋯": the app's own entries (today's settings rows, Logs, Credits, Set up a system, the engine test), same handlers. */
+    private void openMenu() {
+        boolean can = MemoryCleaner.supported(this);
+        String on = getString(R.string.settings_toggle_on), off = getString(R.string.settings_toggle_off);
+        Sheet s = Sheet.with(this).title(getString(R.string.settings_title)).text(footer.getText().toString());
+        s.row(getString(R.string.settings_free_memory_title), can ? MemoryCleaner.enabled(this) ? on : off
+                : getString(R.string.settings_free_memory_pair_first), this::toggleFreeRam);
+        s.row(getString(R.string.settings_keep_screen_title), SetupService.keepScreen(this) ? on : off, this::toggleSetupScreen);
+        // (HoldRule.SWITCH_LABEL is a shared label, not this screen's: it stays as it is)
+        s.row(HoldRule.SWITCH_LABEL, SetupService.heatWait(this) ? on : off, this::toggleHeatWait);
+        if (WirelessAdb.supported()) {
+            String pairing = WadbPairService.state;
+            s.row(getString(R.string.settings_wadb_title), pairing != null ? getString(R.string.settings_wadb_pairing)
+                    : !WirelessAdb.paired(this) ? getString(R.string.settings_wadb_not_paired)
+                    : WirelessAdb.refused(this) ? getString(R.string.settings_wadb_pair_again) : WirelessAdb.connected() ? getString(R.string.settings_wadb_connected)
+                    : WirelessAdb.switchedOn(this) == 0 ? getString(R.string.settings_wadb_paired_off) : getString(R.string.settings_wadb_paired),
+                    this::wirelessDebugging);
         }
+        // (a system's own settings, its small window among them, are in its Details; the setup's are here)
+        if (hasSmallWindow()) {
+            // (SmallWindow.label is shared with each system's own panel: it stays as it is)
+            s.row(getString(R.string.settings_setup_window_title), SmallWindow.label(SetupService.smallWindow(this)), this::toggleSetupWindow);
+        }
+        s.row(getString(R.string.settings_updates_title), UpdateCheck.enabled(this) ? "On" : "Off", () -> {
+            UpdateCheck.setEnabled(this, !UpdateCheck.enabled(this));
+            showUpdate();
+            UpdateCheck.check(this, this::showUpdate);
+        });
+        s.row(getString(R.string.settings_setup_system_title), "", () -> startActivity(new Intent(this, SetupActivity.class)));
+        int records = CrashReport.files(this).size();
+        s.row(getString(R.string.settings_logs_title), records == 0 ? ""
+                : getResources().getQuantityString(R.plurals.settings_logs_records, records, records),
+                () -> startActivity(new Intent(this, LogsActivity.class)));
+        s.row(getString(R.string.settings_credits_title), "", () -> startActivity(new Intent(this, CreditsActivity.class)));
+        s.row(getString(R.string.settings_engine_test_title), "", () -> Sheet.with(this).title(getString(R.string.settings_engine_test_title))
+                .view(advanced).show());
+        s.show();
+    }
+
+    // -- the pages: the home page's front systems, the More systems row, a system's own page
+
+    /** iOS 27 (else iOS 26) first; macOS beside it while the build shows it (Brand.MACOS_ON_HOME). */
+    private List<HomeSystem> frontSystems() {
+        List<HomeSystem> l = new ArrayList<>();
+        l.add(hosted != null ? hosted : p26);
+        if (Brand.MACOS_ON_HOME) {
+            l.add(mac);
+        }
+        return l;
+    }
+
+    /** Every system a page of its own is for, in order: those not in front go on the More systems row. */
+    private List<Panel> moreSystems() {
+        List<Panel> l = new ArrayList<>();
+        for (Panel c : new Panel[] {p26, p16, pWatch}) {
+            if (c.visible && frontSystems().get(0) != c) {
+                l.add(c);
+            }
+        }
+        return l;
+    }
+
+    private void updateFront() {
+        List<HomeSystem> front = frontSystems();
+        StringBuilder k = new StringBuilder();
+        for (HomeSystem s : front) {
+            k.append(s.name()).append('|');
+        }
+        if (!k.toString().equals(frontKey)) {
+            frontKey = k.toString();
+            homePage.setSystems(front, null);
+        } else {
+            homePage.refresh();
+        }
+    }
+
+    /** The More systems row: a tiny device and the name of each, a dot while it runs. */
+    private void updateMore() {
+        if (moreItems == null) {
+            return;
+        }
+        List<Panel> list = moreSystems();
+        StringBuilder k = new StringBuilder();
+        for (Panel c : list) {
+            k.append(c.os).append(c.kind == SystemLine.Kind.RUNNING || c.kind == SystemLine.Kind.STARTING ? "+" : "-").append('|');
+        }
+        if (k.toString().equals(moreKey)) {
+            return;
+        }
+        moreKey = k.toString();
+        moreItems.removeAllViews();
+        for (Panel c : list) {
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setMinimumHeight(dp(44));
+            item.setPadding(0, dp(4), dp(22), dp(4));
+            item.setContentDescription(c.name());
+            int[] sz = MiniDevice.sizeDp(c.device());
+            MiniDevice icon = new MiniDevice(this, c.device());
+            icon.setOn(c.kind == SystemLine.Kind.RUNNING || c.kind == SystemLine.Kind.STARTING);
+            item.addView(icon, new LinearLayout.LayoutParams(dp(sz[0]), dp(sz[1])));
+            TextView t = text(item, c.name(), 13, DIM);
+            t.setPadding(dp(8), 0, 0, 0);
+            item.setOnClickListener(v -> openSystem(c));
+            moreItems.addView(item);
+        }
+    }
+
+    /** A system's own page: the home's stage with this one device, the same line, button, link and Details. */
+    private void openSystem(Panel c) {
+        openPage = c;
+        List<HomeSystem> one = new ArrayList<>();
+        one.add(c);
+        sysPage.setSystems(one, null);
+        home.setVisibility(View.GONE);
+        systemView.setVisibility(View.VISIBLE);
+    }
+
+    private void showHome() {
+        openPage = null;
+        systemView.setVisibility(View.GONE);
+        home.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (openPage != null) {
+            showHome();
+            return;
+        }
+        super.onBackPressed();
     }
 
     /** Opened again from the crash notification (CLEAR_TOP | SINGLE_TOP): its report. */
@@ -526,11 +711,17 @@ public class MainActivity extends Activity {
         showUpdate();
         UpdateCheck.check(this, this::showUpdate);
         powerWarn.postDelayed(powerRecheck, 3_000);
+        if (hosted != null) {
+            hosted.resume();
+        }
     }
 
     @Override
     protected void onPause() {
         unregisterReceiver(powerChanged);
+        if (hosted != null) {
+            hosted.pause();
+        }
         powerWarn.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);
         super.onPause();
@@ -600,7 +791,6 @@ public class MainActivity extends Activity {
             updateNote.setText(n.text == null ? "" : n.text);
             updateNote.setVisibility(n.text == null ? View.GONE : View.VISIBLE);
         }
-        updateValue.setText(UpdateCheck.enabled(this) ? "On" : "Off");
     }
 
     private void showPowerWarning() {
@@ -664,56 +854,6 @@ public class MainActivity extends Activity {
         } else if (installed(os)) {
             open(os);
         }
-    }
-
-    /** What is rarely needed for one system: a boot without its save, its screen and memory, erasing or removing it. */
-    private void showMenu(Panel c) {
-        int os = c.os;
-        if (!installed(os)) {
-            return;
-        }
-        PopupMenu m = new PopupMenu(this, c.menu, Gravity.END);
-        boolean up = Guest.running() && Guest.os(this) == os;
-        if (!up) {
-            m.getMenu().add(0, 1, 0, "Boot, not from the save");
-        }
-        if (os == Guest.IOS26) {
-            m.getMenu().add(0, 2, 0, "Screen: " + (Guest.scale26(this) == 2 ? "2x (faster)" : "3x (sharp)"));
-        }
-        m.getMenu().add(0, 3, 0, "Memory: " + Guest.ramMiB(this, os) / 1024 + " GB");
-        m.getMenu().add(0, 9, 0, "Saves…");
-        if (hasSmallWindow()) {
-            m.getMenu().add(0, 8, 0, SmallWindow.menuItem(Guest.smallWindow(this, os)));
-        }
-        CrashReport.Record crash = CrashReport.latestFor(this, os);     // (three small files)
-        if (crash != null) {
-            m.getMenu().add(0, 6, 0, "Report the last crash…");
-        }
-        if (os == Guest.IOS26) {
-            m.getMenu().add(0, 7, 0, "Install an .ipa…");
-        }
-        // the works report, whenever a good run of this app version is kept: the quiet line under the card has stricter rules
-        if (WorksOffer.menuEntry(WorksReport.run(this, WorksReport.guestKey(os)), WorksReport.version(this))) {
-            m.getMenu().add(0, 10, 0, WorksOffer.MENU_ITEM);
-        }
-        m.getMenu().add(0, 4, 0, os == Guest.WATCH ? "Erase the watch…" : "Erase the iPhone…");
-        m.getMenu().add(0, 5, 0, "Remove from this phone…");
-        m.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 10: WorksReport.show(this, os, this::showWorks); break;
-                case 1: bootCold(os); break;
-                case 2: chooseScale26(); break;
-                case 3: chooseRam(os); break;
-                case 4: askErase(os); break;
-                case 6: CrashReport.show(this, crash); break;
-                case 7: installIpa(); break;
-                case 8: toggleSmallWindow(os); break;
-                case 9: openSaves(os); break;
-                default: askRemove(os);
-            }
-            return true;
-        });
-        m.show();
     }
 
     // -- Saves... (the card menu): a system's saves, with Rename and Delete
@@ -1156,28 +1296,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** iOS 26's "Install an .ipa…" (only while it is set up) and the line of the apps added that way. */
-    private static void showIpa(Panel c, boolean there, String apps) {
-        c.ipa.setVisibility(there ? View.VISIBLE : View.GONE);
-        c.apps.setText("Added from .ipa files: " + apps);
-        c.apps.setVisibility(there && !apps.isEmpty() ? View.VISIBLE : View.GONE);
-    }
-
-    /** Shows @c's way back @snap (null: hides it). */
-    private static void showBack(Panel c, Guest.Snap snap) {
-        c.back.setTag(snap);
-        c.back.setVisibility(snap == null ? View.GONE : View.VISIBLE);
-        if (snap != null) {
-            c.back.setText("Go back to the save of " + nice(snap.date));
-        }
-    }
-
-    /** Shows @c's "Report this crash" for @r (null: hides it). */
-    private static void showCrash(Panel c, CrashReport.Record r) {
-        c.report.setTag(r);
-        c.report.setVisibility(r == null ? View.GONE : View.VISIBLE);
-    }
-
     /** The detail's first line for a system whose last end was its own: "Crashed at 23:10: <short cause>". */
     private static String crashLine(CrashReport.Record r) {
         if (r == null) {
@@ -1347,31 +1465,7 @@ public class MainActivity extends Activity {
         }, "ram-change-note").start();
     }
 
-    // -- the panels' states
-
-    private static final int OFF = 0, READY = 1, STARTING = 2, RUNNING = 3;
-
-    /** The panel's line: @how colours its dot (none for a system that is not there). */
-    private void state(Panel c, int how, String s) {
-        c.status.setText(s);
-        c.status.setTextColor(how == RUNNING ? GREEN : how == STARTING ? ORANGE : DIM);
-        c.dot.setVisibility(how == OFF ? View.GONE : View.VISIBLE);
-        c.dot.setBackground(round(how == RUNNING ? GREEN : how == STARTING ? ORANGE : 0xff48484a, 4));
-    }
-
-    private static void detail(Panel c, String s) {
-        c.detail.setText(s);
-        c.detail.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE);
-    }
-
-    /** The panel's button: @primary, filled for a system that is there; "Turn off" beside it while it is @up. */
-    private void buttons(Panel c, String primary, boolean up) {
-        boolean there = installed(c.os);
-        c.primary.setText(primary);
-        fill(c.primary, !there);
-        c.secondary.setVisibility(up && !Guest.setupOwns() ? View.VISIBLE : View.GONE);
-        c.menu.setVisibility(there ? View.VISIBLE : View.INVISIBLE);
-    }
+    // -- the pages' states
 
     /** The device's picture: what its screen last showed, read again when the file changed. Not on the UI thread. */
     private Bitmap shot(Panel c) {
@@ -1406,134 +1500,174 @@ public class MainActivity extends Activity {
         return !up && err != null && Guest.selected(this) == os ? "Did not start: " + err + "\n" : "";
     }
 
+    /** The first line of @s ("" for null): the page's one line has room for no more. */
+    private static String firstLine(String s) {
+        if (s == null) {
+            return "";
+        }
+        int nl = s.indexOf('\n');
+        return (nl < 0 ? s : s.substring(0, nl)).trim();
+    }
+
     /** @os is on its way up: the step before its QEMU runs (Guest.prepare), or QEMU loads its save. */
     private boolean starting(int os) {
         return "preparing".equals(Guest.state) && Guest.selected(this) == os
                 || Guest.running() && Guest.os(this) == os && "resuming".equals(Guest.state);
     }
 
-    /** iOS 26's panel: shown without its files too (its button leads to Set up, which installs it from Apple). */
+    private boolean turningOff(int os) {
+        return Guest.turningOff() && Guest.os(this) == os;
+    }
+
+    /**
+     * The state of a system whose files are there, worked out off the UI thread: the kind and the page's line. A run is up, or on
+     * its way (@starting); else an end of its own (@crash: "Stopped."), else a start that did not run, else ready with @ready,
+     * the line that says what the next start does.
+     */
+    private Object[] guestState(int os, boolean up, boolean starting, CrashReport.Record crash, String ready) {
+        if (turningOff(os)) {
+            return new Object[] {SystemLine.Kind.STOPPING, ""};
+        }
+        if (up) {
+            return new Object[] {starting ? SystemLine.Kind.STARTING : SystemLine.Kind.RUNNING, ""};
+        }
+        if (crash != null) {
+            return new Object[] {SystemLine.Kind.STOPPED, CrashText.shortCause(crash.cause)};
+        }
+        String err = Guest.startError;
+        if (err != null && Guest.selected(this) == os) {
+            return new Object[] {SystemLine.Kind.FAILED, firstLine(err)};
+        }
+        return new Object[] {SystemLine.Kind.READY, ready};
+    }
+
+    /** iOS 26's page: shown without its files too (its button leads to Set up, which installs it from Apple). */
     private void refresh26() {
         Panel c = p26;
         boolean debug = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         String missing = Guest.missing26(this);
         boolean twoX = Guest.scale26(this) == 2;
         boolean up = Guest.running() && Guest.os(this) == Guest.IOS26;
+        c.there = missing == null;
         if (missing != null) {
             boolean busy = SetupService.busy() && SetupState.settingUp(this, Guest.IOS26);
-            state(c, busy ? STARTING : OFF, busy ? settingUp(Guest.IOS26) : "Not installed");
-            detail(c, busy ? SetupService.state.text : "Downloads about 10 GB from Apple and builds it on this phone."
-                    + (debug ? " (No " + new File(Guest.dir26(this), missing).getName() + ".)" : ""));
-            buttons(c, busy ? "Show" : "Set up", false);
-            showIpa(c, false, "");
-            showBack(c, null);
-            showCrash(c, null);
-            c.device.show(null, false, false);
+            c.detailText = busy ? SetupService.state.text : "Downloads about 10 GB from Apple and builds it on this phone."
+                    + (debug ? " (No " + new File(Guest.dir26(this), missing).getName() + ".)" : "");
+            c.apps = "";
+            c.back = null;
+            c.crash = null;
+            c.show(null, false);
+            c.put(busy ? SystemLine.Kind.SETTING_UP : SystemLine.Kind.NOT_THERE, busy ? settingUp(Guest.IOS26) : "from Apple · about 10 GB",
+                    busy ? "Show" : "Set up", false);
             return;
         }
         if ("preparing".equals(Guest.state) && Guest.selected(this) == Guest.IOS26) {
             String what = Guest.preparing;
-            state(c, STARTING, "Starting…");
-            detail(c, what == null ? "" : what);
-            buttons(c, "Open", false);
-            showIpa(c, true, "");
-            showBack(c, null);
-            showCrash(c, null);
+            c.detailText = what == null ? "" : what;
+            c.apps = "";
+            c.back = null;
+            c.crash = null;
+            c.put(SystemLine.Kind.STARTING, what == null ? "" : what, "Open", false);
             return;
         }
         boolean starting = starting(Guest.IOS26);
-        state(c, starting ? STARTING : up ? RUNNING : READY, starting ? "Starting…" : up ? "Running" : "Ready");
-        buttons(c, up ? "Open" : "Start", up);
+        c.put(starting ? SystemLine.Kind.STARTING : up ? SystemLine.Kind.RUNNING : SystemLine.Kind.READY, c.lineText, up ? "Open" : "Start",
+                up && !Guest.setupOwns());
         new Thread(() -> {
             List<Guest.Snap> list = up || Guest.userDisk(this, Guest.IOS26).exists()
                     ? Guest.snapshots(this, Guest.IOS26) : java.util.Collections.emptyList();
             Guest.Snap quick = quickOf(list);
             Guest.Snap back = !up && Guest.isWayBack(this, Guest.IOS26, quick) ? quick : null;
-            String st, info;
+            String info, ready;
             if (up) {
-                st = starting ? "Starting…" : "Running";
                 info = "";
+                ready = "";
             } else if (back != null) {
-                st = "Turned off";
                 info = (Guest.otherHardware(this, Guest.IOS26, back.tag) ? "Boots with " + Guest.ramMiB(this, Guest.IOS26) / 1024
                         + " GB next time" : "Boots next time") + ": about 3 min, then slow for about 15 min while iOS finishes starting.";
+                ready = "turned off · boots next time, about 3 min";
             } else if (quick != null) {
                 // the last close, or an automatic save (AutoSave: settled after a boot, or before a crash)
-                st = "Ready";
                 info = "Continues from " + nice(quick.date) + ".";
+                ready = "continues from " + nice(quick.date);
             } else {
                 // measured 2026-11-05 (APK-PLAN §6.20): every vCPU busy for ~13 min after a boot, idle after ~15
-                st = "Ready";
                 info = "Starts with a boot: about 3 min, then slow for about 15 min while iOS finishes starting.";
+                ready = "starts with a boot, about 3 min";
             }
             CrashReport.Record crash = up ? null : CrashReport.pendingFor(this, Guest.IOS26);
             String text = (crashLine(crash) + error(Guest.IOS26, up) + info).trim();
-            String statusText = st + (twoX && !up ? "  ·  2x screen" : "");
             Bitmap shot = shot(c);
             String apps = Ipa26.apps(this);
+            Object[] st = guestState(Guest.IOS26, up, starting, crash, ready + (twoX && !up ? " · 2x screen" : ""));
             runOnUiThread(() -> {
-                state(c, starting ? STARTING : up ? RUNNING : READY, statusText);
-                showIpa(c, true, apps);
-                detail(c, text);
-                showBack(c, back);
-                showCrash(c, crash);
-                c.device.show(shot, true, up);
+                c.apps = apps;
+                c.detailText = text;
+                c.back = back;
+                c.crash = crash;
+                c.show(shot, true);
+                c.put((SystemLine.Kind) st[0], (String) st[1], up ? "Open" : "Start", up && !Guest.setupOwns());
             });
         }, "home-refresh26").start();
     }
 
-    /** watchOS's panel: only when its files are on the phone (WatchProfile.dir), in every build. */
+    /** watchOS's page: only when its files are on the phone (WatchProfile.dir), in every build. */
     private void refreshWatch() {
         Panel c = pWatch;
         boolean have = WatchProfile.available(this);
         boolean busy = !have && SetupService.busy() && SetupState.settingUp(this, Guest.WATCH);
-        c.root.setVisibility(have || busy ? View.VISIBLE : View.GONE);
+        c.there = have;
+        boolean was = c.visible;
+        c.visible = have || busy;
+        if (was != c.visible) {
+            updateMore();
+        }
         if (!have) {
-            showCrash(c, null);
-            showBack(c, null);
+            c.crash = null;
+            c.back = null;
             if (busy) {
                 // being set up (from iOS 26's Set up): the device shows it, as iOS 26's and iOS 16's do
-                state(c, STARTING, settingUp(Guest.WATCH));
-                detail(c, SetupService.state.text);
-                buttons(c, "Show", false);
-                c.device.show(null, false, false);
+                c.detailText = SetupService.state.text;
+                c.show(null, false);
+                c.put(SystemLine.Kind.SETTING_UP, settingUp(Guest.WATCH), "Show", false);
             }
             return;
         }
         boolean up = Guest.running() && Guest.os(this) == Guest.WATCH;
         boolean starting = starting(Guest.WATCH);
-        state(c, starting ? STARTING : up ? RUNNING : READY, starting ? "Starting…" : up ? "Running" : "Ready");
-        buttons(c, up ? "Open" : "Start", up);
+        c.put(starting ? SystemLine.Kind.STARTING : up ? SystemLine.Kind.RUNNING : SystemLine.Kind.READY, c.lineText, up ? "Open" : "Start",
+                up && !Guest.setupOwns());
         new Thread(() -> {
             List<Guest.Snap> list = up || Guest.userDisk(this, Guest.WATCH).exists()
                     ? Guest.snapshots(this, Guest.WATCH) : java.util.Collections.emptyList();
             Guest.Snap quick = quickOf(list);
             Guest.Snap back = !up && Guest.isWayBack(this, Guest.WATCH, quick) ? quick : null;
-            String st, info;
+            String info, ready;
             if (up) {
-                st = starting ? "Starting…" : "Running";
                 info = "";
+                ready = "";
             } else if (back != null) {
-                st = "Turned off";
                 info = (Guest.otherHardware(this, Guest.WATCH, back.tag) ? "Boots with " + Guest.ramMiB(this, Guest.WATCH) / 1024
                         + " GB next time" : "Boots next time") + ": 5 to 7 min to the watch face.";
+                ready = "turned off · boots next time, 5 to 7 min";
             } else if (quick != null) {
-                st = "Ready";
                 info = "Continues from " + nice(quick.date) + ".";
+                ready = "continues from " + nice(quick.date);
             } else {
                 // measured 2026-11-07 (WATCHOS.md §2k): the face 5-7 minutes after a boot on our phone
-                st = "Ready";
                 info = "Starts with a boot: 5 to 7 min to the watch face.";
+                ready = "starts with a boot, 5 to 7 min";
             }
             CrashReport.Record crash = up ? null : CrashReport.pendingFor(this, Guest.WATCH);
             String text = (crashLine(crash) + error(Guest.WATCH, up) + info).trim();
             Bitmap shot = shot(c);
+            Object[] st = guestState(Guest.WATCH, up, starting, crash, ready);
             runOnUiThread(() -> {
-                state(c, starting ? STARTING : up ? RUNNING : READY, st);
-                detail(c, text);
-                showBack(c, back);
-                showCrash(c, crash);
-                c.device.show(shot, true, up);
+                c.detailText = text;
+                c.back = back;
+                c.crash = crash;
+                c.show(shot, true);
+                c.put((SystemLine.Kind) st[0], (String) st[1], up ? "Open" : "Start", up && !Guest.setupOwns());
             });
         }, "home-refresh-watch").start();
     }
@@ -1547,49 +1681,47 @@ public class MainActivity extends Activity {
     private void refresh16() {
         Panel c = p16;
         boolean up = Guest.running() && Guest.os(this) == Guest.IOS16;
-        // the setup from Apple runs (its last step starts iOS once, in the background): the panel follows it
+        c.there = Guest.available(this);
+        // the setup from Apple runs (its last step starts iOS once, in the background): the page follows it
         if (SetupService.busy() && SetupState.settingUp(this, Guest.IOS16)) {
-            state(c, STARTING, settingUp(Guest.IOS16));
-            detail(c, SetupService.state.text);
-            buttons(c, "Show", false);
-            c.menu.setVisibility(View.INVISIBLE);
-            showBack(c, null);
-            showCrash(c, null);
-            c.device.show(null, false, false);
+            c.detailText = SetupService.state.text;
+            c.back = null;
+            c.crash = null;
+            c.show(null, false);
+            c.put(SystemLine.Kind.SETTING_UP, settingUp(Guest.IOS16), "Show", false);
             return;
         }
-        if (!Guest.available(this)) {
-            state(c, OFF, "Not installed");
-            detail(c, "Installs from Apple's servers on this phone (about 1.5 hours), or comes from your PC.");
-            buttons(c, "Set up", false);
-            showBack(c, null);
-            showCrash(c, null);
-            c.device.show(null, false, false);
+        if (!c.there) {
+            c.detailText = "Installs from Apple's servers on this phone (about 1.5 hours), or comes from your PC.";
+            c.back = null;
+            c.crash = null;
+            c.show(null, false);
+            c.put(SystemLine.Kind.NOT_THERE, "from Apple · about 1.5 hours", "Set up", false);
             return;
         }
         boolean starting = starting(Guest.IOS16);
-        state(c, starting ? STARTING : up ? RUNNING : READY, starting ? "Starting…" : up ? "Running" : "Ready");
-        buttons(c, up ? "Open" : "Start", up);
+        c.put(starting ? SystemLine.Kind.STARTING : up ? SystemLine.Kind.RUNNING : SystemLine.Kind.READY, c.lineText, up ? "Open" : "Start",
+                up && !Guest.setupOwns());
         new Thread(() -> {
             List<Guest.Snap> list = up || Guest.userDisk(this, Guest.IOS16).exists()
                     ? Guest.snapshots(this, Guest.IOS16) : java.util.Collections.emptyList();
             Guest.Snap quick = quickOf(list);
             Guest.Snap back = !up && Guest.isWayBack(this, Guest.IOS16, quick) ? quick : null;
-            String st, info;
+            String info, ready;
             if (up) {
-                st = starting ? "Starting…" : "Running";
                 info = "";
+                ready = "";
             } else if (back != null) {
-                st = "Turned off";
                 info = Guest.otherHardware(this, Guest.IOS16, back.tag)
                         ? "Boots with " + Guest.ramMiB(this, Guest.IOS16) / 1024 + " GB next time: 2 to 4 min."
                         : "Boots next time: 2 to 4 min.";
+                ready = "turned off · boots next time, 2 to 4 min";
             } else if (quick != null) {
-                st = "Ready";
                 info = "Continues from " + nice(quick.date) + ".";
+                ready = "continues from " + nice(quick.date);
             } else {
-                st = "Ready";
                 info = "Starts with a boot: 2 to 4 min.";
+                ready = "starts with a boot, 2 to 4 min";
             }
             int named = list.size() - (quick != null ? 1 : 0);
             if (!up && named > 0) {
@@ -1601,32 +1733,21 @@ public class MainActivity extends Activity {
             CrashReport.Record crash = up ? null : CrashReport.pendingFor(this, Guest.IOS16);
             String text = (crashLine(crash) + error(Guest.IOS16, up) + info).trim();
             Bitmap shot = shot(c);
+            Object[] st = guestState(Guest.IOS16, up, starting, crash, ready);
             runOnUiThread(() -> {
-                state(c, starting ? STARTING : up ? RUNNING : READY, st);
-                detail(c, text);
-                showBack(c, back);
-                showCrash(c, crash);
-                c.device.show(shot, true, up);
+                c.detailText = text;
+                c.back = back;
+                c.crash = crash;
+                c.show(shot, true);
+                c.put((SystemLine.Kind) st[0], (String) st[1], up ? "Open" : "Start", up && !Guest.setupOwns());
             });
         }, "home-refresh").start();
     }
 
-    // -- the app's settings
+    // -- the app's settings (the menu reads their values when it opens; their handlers below call this to stay in step)
 
     private void showSettings() {
-        boolean can = MemoryCleaner.supported(this);
-        freeRamValue.setText(can ? MemoryCleaner.enabled(this) ? getString(R.string.settings_toggle_on) : getString(R.string.settings_toggle_off)
-                : getString(R.string.settings_free_memory_pair_first));
-        setupScreenValue.setText(SetupService.keepScreen(this) ? getString(R.string.settings_toggle_on) : getString(R.string.settings_toggle_off));
-        heatWaitValue.setText(SetupService.heatWait(this) ? getString(R.string.settings_toggle_on) : getString(R.string.settings_toggle_off));
-        // (SmallWindow.label is shared with each system's own panel: it stays as it is)
-        setupWindowValue.setText(SmallWindow.label(SetupService.smallWindow(this)));
-        int records = CrashReport.files(this).size();
-        logsValue.setText(records == 0 ? "" : getResources().getQuantityString(R.plurals.settings_logs_records, records, records));
-        String pairing = WadbPairService.state;
-        wadbValue.setText(pairing != null ? getString(R.string.settings_wadb_pairing) : !WirelessAdb.paired(this) ? getString(R.string.settings_wadb_not_paired)
-                : WirelessAdb.refused(this) ? getString(R.string.settings_wadb_pair_again) : WirelessAdb.connected() ? getString(R.string.settings_wadb_connected)
-                : WirelessAdb.switchedOn(this) == 0 ? getString(R.string.settings_wadb_paired_off) : getString(R.string.settings_wadb_paired));
+        // nothing is kept on screen: openMenu builds its rows from the current values
     }
 
     private void toggleFreeRam() {
@@ -1889,12 +2010,13 @@ public class MainActivity extends Activity {
         }, "wadb-test").start();
     }
 
-    /** The works report's line under each system that has an offer (WorksReport.refresh works them out off the UI thread). */
+    /** The works report's offer: worked out off the UI thread, then each page is told (its Details has the entry while it stands). */
     private void showWorks() {
         WorksReport.refresh(this, () -> {
             for (Panel c : new Panel[] {p26, pWatch, p16}) {
-                c.works.setVisibility(WorksReport.offered(c.os) ? View.VISIBLE : View.GONE);
+                c.changed();
             }
+            homePage.refresh();
         });
     }
 
@@ -1904,15 +2026,12 @@ public class MainActivity extends Activity {
         refreshWatch();
         refresh16();
         showWorks();
-        if (Guest.turningOff()) {
-            Panel c = Guest.os(this) == Guest.WATCH ? pWatch : Guest.os(this) == Guest.IOS26 ? p26 : p16;
-            state(c, STARTING, "Turning off…");
-        }
-        showSettings();
         showPowerWarning();
         hint.setVisibility(HomeHint.show(Guest.available(this), Guest.available26(this), WatchProfile.available(this),
                 HostedDevice.panelShown(this) && PhoneSetupHosted.installed(this), SetupService.busy()) ? View.VISIBLE : View.GONE);
-        footer.setText(String.format(java.util.Locale.ROOT, "ASoftware iOS %s  ·  %.1f GB free on this phone",
+        footer.setText(String.format(java.util.Locale.ROOT, "%s %s  ·  %.1f GB free on this phone", Brand.NAME,
                 UpdateCheck.version(this), getFilesDir().getUsableSpace() / 1e9));
+        updateFront();
+        updateMore();
     }
 }

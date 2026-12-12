@@ -273,8 +273,8 @@ public class HostedService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, HostedService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("ASoftware iOS 27")
+                .setSmallIcon(R.drawable.ic_stat_asoft)
+                .setContentTitle(Brand.titled("iOS 27"))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)
@@ -330,7 +330,7 @@ public class HostedService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 3, new Intent(this, Ipa27Activity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_IPA, new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setSmallIcon(R.drawable.ic_stat_asoft)
                     .setContentTitle("Installing " + l.name + " in iOS 27")
                     .setContentText(text)
                     .setProgress(100, Math.max(0, l.pct), l.pct < 0)
@@ -348,7 +348,7 @@ public class HostedService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 4, new Intent(this, Ipa27Activity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_IPA_DONE, new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
+                    .setSmallIcon(R.drawable.ic_stat_asoft)
                     .setContentTitle(ok ? "App installed in iOS 27" : "App not installed in iOS 27")
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -368,7 +368,7 @@ public class HostedService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_END, new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setSmallIcon(R.drawable.ic_stat_asoft)
                     .setContentTitle("iOS 27 was turned off")
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))

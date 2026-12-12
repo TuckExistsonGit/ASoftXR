@@ -68,8 +68,8 @@ public class WadbPairService extends Service {
         // high: it has to come up over Settings' pairing dialog, where the user is
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Pairing with Wireless debugging", NotificationManager.IMPORTANCE_HIGH));
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-                .setContentTitle("ASoftware iOS: pairing")
+                .setSmallIcon(R.drawable.ic_stat_asoft)
+                .setContentTitle(Brand.titled("pairing"))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setOngoing(ongoing)

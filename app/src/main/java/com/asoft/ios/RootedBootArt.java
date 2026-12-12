@@ -173,13 +173,13 @@ final class RootedBootArt {
                 BootClip c = clip;
                 c.set(shownMs / (double) c.durationMs());
                 fr.choose(c.frameA(), c.frameB(), c.frameAhead(), nowMs, scene, c.fraction());
-                scene.setSleeping(false, nowMs);
+                scene.setSleeping(false, nowMs, 0);
             } else {
                 BootStory st = story;
                 st.tick(nowMs, ring, frozen);
                 fr.choose(st.frameA(), st.frameB(), st.frameAhead(), nowMs, scene, st.fraction());
                 // the sleeping robot's letters run by the clock
-                scene.setSleeping(st.sleeping(), nowMs);
+                scene.setSleeping(st.sleeping(), nowMs, BootZ.lid(st.position()));
             }
             if (fr.broken()) {
                 fail("frames could not be decoded");

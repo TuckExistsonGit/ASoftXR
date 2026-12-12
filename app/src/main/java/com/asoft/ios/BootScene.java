@@ -18,6 +18,7 @@ final class BootScene implements BootPainter.Scene {
     private float fraction;
     private boolean sleeping;
     private long sleepMs;
+    private double sleepLid;
 
     /** What the next picture shows: {@code a} (null: nothing), {@code b} over it at {@code fraction} (null: none). */
     void set(Bitmap a, Bitmap b, float fraction) {
@@ -26,8 +27,9 @@ final class BootScene implements BootPainter.Scene {
         this.fraction = b == null ? 0f : fraction;
     }
 
-    /** The sleeping robot's "z" letters show over the picture ({@code millis}: the clock they run by). */
-    void setSleeping(boolean sleeping, long millis) {
+    /** The sleeping robot's "z" letters show over the picture ({@code millis}: the clock they run by, {@code lid}: {@link BootZ#lid}). */
+    void setSleeping(boolean sleeping, long millis, double lid) {
+        this.sleepLid = lid;
         this.sleeping = sleeping;
         this.sleepMs = millis;
     }
@@ -56,7 +58,7 @@ final class BootScene implements BootPainter.Scene {
             canvas.drawBitmap(b, null, square, paint);
         }
         if (sleeping) {
-            BootZ.draw(canvas, square.left, square.top, side, share, sleepMs);
+            BootZ.draw(canvas, square.left, square.top, side, share, sleepMs, sleepLid);
         }
     }
 }

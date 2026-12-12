@@ -270,7 +270,7 @@ public class SetupService extends Service {
         String shown = worker != null && slow != null && !(state.held && state.holdNote != null) ? text + "\n" + slow : text;
         shown = PauseAfter.noteText(shown, worker != null && state.pauseAfter, state.paused || pause);
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(R.drawable.ic_stat_asoft)
                 .setContentTitle(title(state, state.finished))
                 .setContentText(shown)
                 .setStyle(new Notification.BigTextStyle().bigText(shown))
@@ -686,7 +686,7 @@ public class SetupService extends Service {
                 worker = null;
                 if (state.finished) {
                     post(update ? HostedUpdate.doneText(new RootedPrefs(this).grantedBefore()) : HOSTED27.equals(target) ? hostedDoneNote(this)
-                            : a26 ? "Set up: open ASoftware iOS and choose iOS 26 or watchOS" : "iOS 16 is set up: open ASoftware iOS and tap Start iOS 16", 100);
+                            : a26 ? "Set up: open " + Brand.NAME + " and choose iOS 26 or watchOS" : "iOS 16 is set up: open " + Brand.NAME + " and tap Start iOS 16", 100);
                     Quiet.run(this, "stopForeground", () -> stopForeground(STOP_FOREGROUND_DETACH));
                 } else if (state.error != null) {
                     post("Stopped: " + state.error, -1);

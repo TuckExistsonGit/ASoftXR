@@ -646,7 +646,7 @@ final class CrashReport {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, NOTE_ID, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setSmallIcon(R.drawable.ic_stat_asoft)
                 .setContentTitle(guest + (crash ? " crashed" : " stopped by itself"))
                 .setContentText(CrashText.shortCause(cause))
                 .setStyle(new Notification.BigTextStyle().bigText(cause))
@@ -1041,7 +1041,7 @@ final class CrashReport {
             return;
         }
         a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "ASoftware iOS: " + subject)
+                .putExtra(Intent.EXTRA_SUBJECT, Brand.titled(subject))
                 .putExtra(Intent.EXTRA_TEXT, text + END_MARK), "Share the log"));
     }
 
@@ -1075,7 +1075,7 @@ final class CrashReport {
                 }
                 Uri u = ShareProvider.uri(a, f);
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, "ASoftware iOS: " + subject)
+                        .putExtra(Intent.EXTRA_SUBJECT, Brand.titled(subject))
                         .putExtra(Intent.EXTRA_STREAM, u)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 send.setClipData(ClipData.newRawUri(f.getName(), u));

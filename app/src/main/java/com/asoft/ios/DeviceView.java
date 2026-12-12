@@ -18,7 +18,7 @@ import android.view.View;
  * watchOS a watch with its crown and band. Without a picture yet the screen is a home screen in the logo's
  * colours (the watch: its rings); a system that is not installed is an empty, faint device with a plus.
  */
-final class DeviceView extends View {
+final class DeviceView extends View implements ShotDevice {
     static final int ISLAND = 0, HOME = 1, WATCH = 2;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
@@ -44,7 +44,8 @@ final class DeviceView extends View {
     }
 
     /** @shot: the system's last picture or null; @present: it is installed; @awake: it runs now. */
-    void show(Bitmap shot, boolean present, boolean awake) {
+    @Override
+    public void show(Bitmap shot, boolean present, boolean awake) {
         this.shot = shot;
         this.present = present;
         this.awake = awake;
