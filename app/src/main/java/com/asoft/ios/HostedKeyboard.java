@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -33,6 +34,8 @@ final class HostedKeyboard {
         typist = new Typist(activity);
         row = new HostedKeyRow(activity, keys, this::hide);
         frame.addView(typist, new FrameLayout.LayoutParams(1, 1));
+        // the keyboard's height comes to the window as an inset (never a panned window: the guest's picture stays put)
+        activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         // Before Android 11 an app does not learn where the keyboard is: the row stays at the top there.
         int edge = Build.VERSION.SDK_INT >= 30 ? Gravity.BOTTOM : Gravity.TOP;
         frame.addView(row, new FrameLayout.LayoutParams(-1, -2, edge));
