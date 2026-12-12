@@ -364,7 +364,8 @@ public final class HostedSetupHarness {
             Map<String, String> shas = new java.util.LinkedHashMap<>();
             for (Object o : (List<Object>) t.get("files")) {
                 Map<String, Object> f = (Map<String, Object>) o;
-                sizes.put((String) f.get("path"), new long[] {((Number) f.get("bytes")).longValue()});
+                // (iOS 27's kit.json says "bytes", the one mk-mac-kits.py writes says "size")
+                sizes.put((String) f.get("path"), new long[] {((Number) (f.containsKey("bytes") ? f.get("bytes") : f.get("size"))).longValue()});
                 shas.put((String) f.get("path"), (String) f.get("sha256"));
             }
             boolean same = sizes.size() == kit.files.size();
