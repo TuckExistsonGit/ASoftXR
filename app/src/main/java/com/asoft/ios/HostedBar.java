@@ -38,6 +38,9 @@ final class HostedBar {
 
         /** Touches on the picture go to iOS (false) or nowhere (true). */
         void touchLock(boolean locked);
+
+        /** Shows or hides the on-screen keyboard (there is a button for it only where the guest takes one: macOS). */
+        void keyboard();
     }
 
     private static final String PREFS = "guest";
@@ -54,7 +57,7 @@ final class HostedBar {
     private long downAt;
     private boolean moved;
 
-    HostedBar(Activity a, Actions actions) {
+    HostedBar(Activity a, Actions actions, boolean withKeyboard) {
         this.activity = a;
         this.actions = actions;
         this.name = HostedService.system().name;
@@ -75,6 +78,9 @@ final class HostedBar {
         items.addView(button(R.drawable.ic_bar_power, "Side button: lock or wake " + name, actions::sideButton));
         touchLockButton = button(R.drawable.ic_bar_touch, "Touch lock: touches do not reach " + name, this::toggleTouchLock);
         items.addView(touchLockButton);
+        if (withKeyboard) {
+            items.addView(button(R.drawable.ic_bar_keyboard, "Keyboard: Android's own, with the Mac keys", actions::keyboard));
+        }
         pinButton = button(R.drawable.ic_bar_pin, "Pin the app: Android's edge swipes stay away from " + name, this::togglePin);
         items.addView(pinButton);
         items.addView(button(R.drawable.ic_bar_off, "Turn " + name + " off", this::askTurnOff));

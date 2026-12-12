@@ -25,6 +25,8 @@ import android.widget.TextView;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.io.InputStream;
 import java.io.FileReader;
 import java.io.IOException;
 
@@ -53,6 +55,8 @@ public class HostedScreenActivity extends Activity {
     private HostedScreenView screenView;
     private TextView cover;
     private HostedBar bar;
+    /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
+    private HostedKeyboard keyboard;
     private int coverState = COVER_NONE;
     private File session;
     /** In the small window (picture-in-picture) now. */
@@ -108,6 +112,11 @@ public class HostedScreenActivity extends Activity {
         FrameLayout frame = new FrameLayout(this);
         frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (HostedService.system() == HostedSystem.MACOS && engineTakesKeys()) {
+            HostedScreenView v = screenView;
+            keyboard = new HostedKeyboard(this, frame, v::sendKey);
+            v.onLift(keyboard::clicked);
+        }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
             @Override
@@ -126,7 +135,14 @@ public class HostedScreenActivity extends Activity {
                     screenView.setTouchLocked(locked);
                 }
             }
-        });
+
+            @Override
+            public void keyboard() {
+                if (keyboard != null) {
+                    keyboard.toggle();
+                }
+            }
+        }, keyboard != null);
         frame.addView(bar.view(), bar.layoutParams());
         frame.addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> {
             if (b2 - t != ob - ot) {
@@ -145,6 +161,19 @@ public class HostedScreenActivity extends Activity {
         pollSmallWindow();
         ui.post(poll);
         Log.i(TAG, "screen: showing " + session.getPath());
+    }
+
+    private boolean engineTakesKeys() {
+        try (InputStream in = getAssets().open("hosted/runtime.json")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] part = new byte[4096];
+            for (int n; (n = in.read(part)) > 0; ) {
+                out.write(part, 0, n);
+            }
+            return HostedRun.engineHas(new String(out.toByteArray(), StandardCharsets.UTF_8), "keyboard");
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 
     // Black, so the panel shows nothing while there is no picture; it takes every touch (none reaches the guest).
@@ -293,6 +322,9 @@ public class HostedScreenActivity extends Activity {
         small = inSmallWindow;
         if (screenView == null) {
             return;
+        }
+        if (inSmallWindow && keyboard != null) {
+            keyboard.hide();
         }
         // the bar's buttons could not be touched in the small window, and would cover a third of it
         bar.view().setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
@@ -480,6 +512,9 @@ public class HostedScreenActivity extends Activity {
     @Override
     protected void onPause() {
         keepThumb(true);
+        if (keyboard != null) {
+            keyboard.hide();
+        }
         super.onPause();
     }
 

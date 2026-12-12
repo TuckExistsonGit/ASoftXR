@@ -28,6 +28,8 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private final HostedTouch touch;
     private final HostedHardware hardware;
     private boolean touchLocked;
+    /** Told when the last finger left the picture (the on-screen keyboard's latched modifiers end with the click). */
+    private Runnable lifted;
     /** The mouse's right button is down: its events are not touches (HostedHardware made the right click). */
     private boolean secondaryDown;
 
@@ -200,8 +202,20 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return true;
     }
 
+    void onLift(Runnable r) {
+        lifted = r;
+    }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        boolean taken = touched(e);
+        if (lifted != null && !touchLocked && e.getActionMasked() == MotionEvent.ACTION_UP) {
+            lifted.run();               // after the last finger's frame: a latched Command is still down for it
+        }
+        return taken;
+    }
+
+    private boolean touched(MotionEvent e) {
         if (touchLocked) {
             return true;
         }
