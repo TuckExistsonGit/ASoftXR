@@ -244,7 +244,7 @@ public final class RootedBootScreen {
             long shownMs = now - shownSinceMs;
             // iOS 27's story in the ring's middle: a failed start (a warning) keeps the picture where it is
             if (art != null) {
-                art.step(now, ring, picture.warn && !order.back, shownMs, watch.stepOfReturn());
+                art.step(now, ring, picture.warn && !order.back, shownMs);
             }
             boolean storyFast = art != null && art.fast(shownMs);
             boolean storyCreeps = art != null && art.creeping();
@@ -268,7 +268,8 @@ public final class RootedBootScreen {
                     BootPainter.Motion m = new BootPainter.Motion();
                     m.ring = ring;
                     m.logoScale = RootedBootMotion.popScale(shownMs - lead);
-                    m.logoAlpha = RootedBootMotion.popAlpha(shownMs - lead);
+                    // the way back's picture is there from the start: it is the clip that arrives, not a logo after the closing
+                    m.logoAlpha = RootedBootMotion.popAlpha(shownMs - (order.back && art != null && !art.logoWanted() ? 0 : lead));
                     m.opening = opening;
                     m.black = order.back ? 1f : RootedBootMotion.fadeIn(shownMs);
                     m.closing = order.back ? RootedBootMotion.closing(shownMs) : 0f;
@@ -296,7 +297,7 @@ public final class RootedBootScreen {
                     }
                 }
             }
-            Thread.sleep(fast ? FRAME_MS : storyCreeps ? RootedBootArt.CREEP_MS : ROUND_MS);
+            Thread.sleep(fast ? FRAME_MS : storyCreeps ? art.creepMs() : ROUND_MS);
         }
     }
 

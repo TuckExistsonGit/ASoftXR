@@ -75,7 +75,7 @@ public class BootPackTest {
             sum += p.frameCount(i);
         }
         assertEquals(sum + 1, p.frames());
-        assertEquals(9, p.parts());
+        assertEquals(10, p.parts());
         byte[] into = new byte[p.longestFrame()];
         for (int i = 0; i < p.frames(); i++) {
             int n = p.readFrame(i, into);
@@ -170,23 +170,5 @@ public class BootPackTest {
         b.position(7);
         assertNotNull(BootPack.parse(b));
         assertEquals(7, b.position());
-    }
-
-    @Test
-    public void aPackThatDeclaresMoreExtraFramesIsReadOnlyAsThat() {
-        BootPack p = BootPack.parse(pack(TWO, 5, 2), 2);
-        assertNotNull(p);
-        assertEquals(7, p.frames());
-        assertEquals(2, p.extraFrames());
-        assertEquals(1, BootPack.parse(pack(TWO, 5)).extraFrames());
-        // the declared number is exact: one more or one less is no pack
-        assertNull(BootPack.parse(pack(TWO, 5, 2)));
-        assertNull(BootPack.parse(pack(TWO, 5), 2));
-        assertNull(BootPack.parse(pack(TWO, 5, 3), 2));
-        assertNull(BootPack.parse(pack(TWO, 5), 0));
-        // and the other checks still hold
-        ByteBuffer b = pack(TWO, 5, 2);
-        b.putInt(4, 2);
-        assertNull(BootPack.parse(b, 2));
     }
 }

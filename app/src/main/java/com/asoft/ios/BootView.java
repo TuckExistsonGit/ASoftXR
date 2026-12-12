@@ -79,8 +79,8 @@ final class BootView extends View {
     private volatile BootFrames frames;
 
     // UI thread only from here
-    private BootPlay play;
-    private boolean snapped, snapPlay, reopened;
+    private BootStory story;
+    private boolean snapped, snapPlay, reopened, storyRefused;
     private long firstDrawAt, openedAt;
     private boolean small;
     private float cornerRadius = -1f;
@@ -301,21 +301,26 @@ final class BootView extends View {
         float opening = RootedBootMotion.reveal(drawsForMs);
 
         BootPack loaded = pack;
-        if (loaded != null && play == null) {
-            play = new BootPlay(loaded);
+        if (loaded != null && story == null && !storyRefused) {
+            try {
+                story = new BootStory(loaded, BootStory.ROOTLESS_HOLD_MS, false);
+            } catch (IllegalArgumentException e) {
+                storyRefused = true;
+                Log.i(TAG, "boot: the picture pack is not the story's: " + e.getMessage());
+            }
             snapPlay = snapPlay || snapped;
         }
         boolean fast = false;
         scene.set(null, null, 0f);
         BootFrames fr = frames;
-        if (play != null && fr != null && !fr.broken()) {
+        if (story != null && fr != null && !fr.broken()) {
             if (snapPlay) {
-                play.snapTo(play.targetOf(ring));
+                story.snapTo(ring);
                 snapPlay = false;
             }
-            play.tick(now, ring);
-            fast = play.playing();
-            fr.choose(play.frameA(), play.frameB(), play.frameAhead(), now, scene, play.fraction());
+            story.tick(now, ring, false);
+            fast = story.moving();
+            fr.choose(story.frameA(), story.frameB(), story.frameAhead(), now, scene, story.fraction());
         }
 
         BootPainter.Motion m = motionNow;
@@ -340,7 +345,7 @@ final class BootView extends View {
         fast = fast || motion.moving() || edge > 0f || RootedBootMotion.revealing(drawsForMs)
                 || shownMs < RootedBootMotion.ARRIVE_MS + RootedBootMotion.POP_FADE_MS + FAST_MS
                 || shownMs < RootedBootMotion.FADE_IN_MS + FAST_MS;
-        long delay = fast ? FAST_MS : play != null && !play.whole() ? CREEP_MS : STILL_MS;
+        long delay = fast ? FAST_MS : story != null && story.creeping() ? CREEP_MS : STILL_MS;
         removeCallbacks(redraw);
         postOnAnimationDelayed(redraw, delay);
     }
@@ -419,12 +424,12 @@ final class BootView extends View {
             packFailed = true;
             return;
         }
-        BootFrames made = new BootFrames(new BootPack[] {p}, null, id -> {
+        BootFrames made = new BootFrames(new BootPack[] {p}, id -> {
             Handler h = bg;
             if (h != null) {
                 h.sendMessage(Message.obtain(h, MSG_DECODE, id, 0));
             }
-        }, RECENT_MS);
+        }, RECENT_MS, 8);
         made.onLate(this::postInvalidateOnAnimation);
         frames = made;
         pack = p;

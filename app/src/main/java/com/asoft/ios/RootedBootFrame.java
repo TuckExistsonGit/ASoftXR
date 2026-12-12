@@ -20,8 +20,8 @@ final class RootedBootFrame {
     static final String TITLE_BACK = "Returning to Android";
     static final String LOGO_ENTRY = "assets/rooted/bootlogo.webp";
     /** The picture packs of iOS 27's story (RootedBootArt), as the apk holds them (stored, not compressed). */
-    static final String PACK_ENTRY = "assets/boot/boot-seed.pack";
     static final String PACK_ROOTED_ENTRY = "assets/boot/boot-seed-rooted.pack";
+    static final String PACK_BACK_ENTRY = "assets/boot/boot-back.pack";
 
     private static final Charset UTF8 = StandardCharsets.UTF_8;
     private static final int TAKE_LIMIT = 1048576;
@@ -341,11 +341,6 @@ final class RootedBootFrame {
             if (display.contains(NATIVE_MARK)) {
                 nativePanel = true;
             }
-        }
-
-        /** The last step of the return that was read (the return's screen); 0 before the first. */
-        int stepOfReturn() {
-            return returnStep;
         }
 
         /** True once the display helper has put the panel on its native mode. */

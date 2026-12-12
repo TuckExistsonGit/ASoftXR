@@ -2,7 +2,6 @@ package com.asoft.ios;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -11,9 +10,8 @@ import android.util.Log;
  * the drawing one. Both screens use it (BootView, RootedBootArt); it has no Context. The owner supplies the thread
  * through {@link Poster}: it must call {@link #decode} on it, in order.
  *
- * <p>A frame is named by an id: its pack (the packs given at the start), its number in that pack, and whether the shut
- * eyes of {@link Overlay} are laid over it. The overlay is painted into the bitmap when the frame is decoded, so a frame
- * with it is still one opaque picture and the cross-fade of two of them is still a true lerp.
+ * <p>A frame is named by an id: its pack (the packs given at the start) and its number in that pack. Frames are opaque
+ * pictures, so the cross-fade of two of them is a true lerp.
  *
  * <p>Any failure of a frame (also running out of memory) only counts: after {@link #MAX_FAILS} in a row {@link #broken}
  * says the pictures are not to be relied on, and the owner draws without them.
@@ -24,29 +22,13 @@ final class BootFrames {
         void post(int id);
     }
 
-    /** A rectangle of one frame laid over others (pack units of 720): the robot's shut eyes. */
-    static final class Overlay {
-        final int pack, frame, x, y, width, height;
-
-        Overlay(int pack, int frame, int x, int y, int width, int height) {
-            this.pack = pack;
-            this.frame = frame;
-            this.x = x;
-            this.y = y;
-            this.width = width;
-            this.height = height;
-        }
-    }
-
     static final int MAX_FAILS = 8;
     private static final String TAG = "boot-frames";
-    private static final int SLOTS = 8;
-    private static final int LAYER = 1 << 16;
     private static final int PACK_SHIFT = 17;
 
-    /** The id of frame {@code frame} of pack {@code pack}, with the overlay laid over it when {@code overlaid}. */
-    static int id(int pack, int frame, boolean overlaid) {
-        return (pack << PACK_SHIFT) | (overlaid ? LAYER : 0) | frame;
+    /** The id of frame {@code frame} of pack {@code pack}. */
+    static int id(int pack, int frame) {
+        return (pack << PACK_SHIFT) | frame;
     }
 
     static int packOf(int id) {
@@ -54,11 +36,7 @@ final class BootFrames {
     }
 
     static int frameOf(int id) {
-        return id & (LAYER - 1);
-    }
-
-    static boolean overlaid(int id) {
-        return (id & LAYER) != 0;
+        return id & ((1 << PACK_SHIFT) - 1);
     }
 
     /** One bitmap of the set, and which frame it holds. Under {@link #lock}, but for the pixels. */
@@ -71,11 +49,11 @@ final class BootFrames {
     }
 
     private final BootPack[] packs;
-    private final Overlay overlay;
+    private final int maxSlots;
     private final Poster poster;
     private final long recentMs;
     private final Object lock = new Object();
-    private final Slot[] slots = new Slot[SLOTS];
+    private final Slot[] slots;
     private final int[] pending = new int[8];
     private int pendingCount;
     private final int[] wanted = {-1, -1, -1};
@@ -88,16 +66,16 @@ final class BootFrames {
     // the thread's own
     private final byte[] scratch;
     private final BitmapFactory.Options options = new BitmapFactory.Options();
-    private Bitmap eyes;
-    private boolean eyesTried;
 
     /**
      * {@code recentMs}: a bitmap is not written to for this long after it was drawn (a hardware canvas reads it a frame or
-     * two later; a software one has read it when the picture is posted, so 0).
+     * two later; a software one has read it when the picture is posted, so 0). {@code maxSlots}: the most bitmaps held at
+     * once (at least 4: the frames wanted and the one before); the least are made, and a free one is used before a new one.
      */
-    BootFrames(BootPack[] packs, Overlay overlay, Poster poster, long recentMs) {
+    BootFrames(BootPack[] packs, Poster poster, long recentMs, int maxSlots) {
         this.packs = packs.clone();
-        this.overlay = overlay;
+        this.maxSlots = Math.max(4, maxSlots);
+        this.slots = new Slot[this.maxSlots];
         this.poster = poster;
         this.recentMs = recentMs;
         int longest = 1;
@@ -256,16 +234,7 @@ final class BootFrames {
     private Bitmap decodeInto(int id, Bitmap reuse) {
         BootPack p = packs[packOf(id)];
         int n = p.readFrame(frameOf(id), scratch);
-        Bitmap out = decodeBytes(n, reuse);
-        if (out != null && overlaid(id)) {
-            Bitmap cut = eyes();
-            if (cut == null) {
-                fails = MAX_FAILS;
-                return null;
-            }
-            new Canvas(out).drawBitmap(cut, overlay.x, overlay.y, null);
-        }
-        return out;
+        return decodeBytes(n, reuse);
     }
 
     private Bitmap decodeBytes(int n, Bitmap reuse) {
@@ -286,32 +255,6 @@ final class BootFrames {
         return out;
     }
 
-    /** The robot's shut eyes: the overlay's rectangle of its still, cut out once. */
-    private Bitmap eyes() {
-        if (eyes != null || eyesTried || overlay == null) {
-            return eyes;
-        }
-        eyesTried = true;
-        try {
-            int n = packs[overlay.pack].readFrame(overlay.frame, scratch);
-            Bitmap still = decodeBytes(n, null);
-            if (still != null) {
-                int w = Math.min(overlay.width, still.getWidth() - overlay.x);
-                int h = Math.min(overlay.height, still.getHeight() - overlay.y);
-                if (w > 0 && h > 0) {
-                    eyes = Bitmap.createBitmap(still, overlay.x, overlay.y, w, h);
-                }
-                if (eyes != still) {
-                    still.recycle();
-                }
-            }
-        } catch (RuntimeException | OutOfMemoryError e) {
-            Log.i(TAG, "the shut eyes could not be cut: " + e);
-            eyes = null;
-        }
-        return eyes;
-    }
-
     private boolean isWanted(int id) {
         for (int w : wanted) {
             if (w == id) {
@@ -321,16 +264,15 @@ final class BootFrames {
         return false;
     }
 
-    /** Under lock: a slot to write into, or null when every one is in use. */
+    /** Under lock: a slot to write into, or null when every one is in use. A free one is used before a new one is made. */
     private Slot pickSlot(long now) {
-        for (int i = 0; i < slots.length; i++) {
-            if (slots[i] == null) {
-                slots[i] = new Slot();
-                return slots[i];
-            }
-        }
         Slot best = null;
+        int made = 0;
         for (Slot s : slots) {
+            if (s == null) {
+                continue;
+            }
+            made++;
             if (s.decoding) {
                 continue;
             }
@@ -342,7 +284,18 @@ final class BootFrames {
                 best = s;
             }
         }
-        return best;
+        if (best != null) {
+            return best;
+        }
+        if (made < slots.length) {
+            for (int i = 0; i < slots.length; i++) {
+                if (slots[i] == null) {
+                    slots[i] = new Slot();
+                    return slots[i];
+                }
+            }
+        }
+        return null;
     }
 
     private void removePending(int id) {
@@ -367,10 +320,6 @@ final class BootFrames {
                 slots[i] = null;
             }
             pendingCount = 0;
-        }
-        if (eyes != null) {
-            eyes.recycle();
-            eyes = null;
         }
     }
 

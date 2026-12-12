@@ -9,8 +9,9 @@ import java.util.zip.ZipFile;
 
 /**
  * The picture in the middle of the rooted mode's boot screen for iOS 27: the story of BootStory (a seed dropped into a
- * glass robot grows into a tree, the robot goes; the way back in reverse), with its packs read from the apk and its frames
- * decoded off the drawing thread. It runs in RootedBootScreen's process, which has no Context and no Looper.
+ * glass robot, asleep, grows into a tree, the robot goes), or on the way back the clip of boot-back.pack (the robot comes
+ * back, throws the tree out, cheers). The pack is read from the apk and its frames decoded off the drawing thread. Only the
+ * pack of the case is loaded. It runs in RootedBootScreen's process, which has no Context and no Looper.
  *
  * <p>It must never cost the screen anything. Any failure (a pack that is missing or bad, a frame that cannot be made, running
  * out of memory, a load that takes too long) makes {@link #logoWanted} true, and the screen draws today's logo with today's
@@ -24,8 +25,8 @@ final class RootedBootArt {
     /** The time between two pictures while the playhead only creeps with the ring. */
     static final long CREEP_MS = 100;
     private static final long MAX_PACK_BYTES = 64L << 20;
-    // The robot's shut eyes in the rooted pack's last still, in the packs' own 720 units
-    private static final int EYES_X = 250, EYES_Y = 280, EYES_W = 220, EYES_H = 55;
+    /** The most bitmaps held at once: the frames wanted, the one before and one to spare; a software canvas has read a bitmap when it is posted. */
+    private static final int SLOTS = 5;
     private static final String GUEST_MAC = "hostedmac";
 
     private final AtomicInteger state = new AtomicInteger(LOADING);
@@ -34,6 +35,7 @@ final class RootedBootArt {
     private final BootScene scene = new BootScene();
     private final BootFrames.Worker worker;
     private volatile BootStory story;
+    private volatile BootClip clip;
     private volatile BootFrames frames;
 
     private RootedBootArt(final String apk, boolean back, long now) {
@@ -82,24 +84,32 @@ final class RootedBootArt {
 
     private void load(String apk) {
         try {
-            BootPack seed = BootPack.parse(readEntry(apk, RootedBootFrame.PACK_ENTRY), 1);
-            BootPack rooted = BootPack.parse(readEntry(apk, RootedBootFrame.PACK_ROOTED_ENTRY), 2);
-            if (seed == null || rooted == null) {
-                throw new IllegalStateException("a picture pack is missing or not valid");
+            BootPack pack = BootPack.parse(readEntry(apk, back ? RootedBootFrame.PACK_BACK_ENTRY
+                    : RootedBootFrame.PACK_ROOTED_ENTRY));
+            if (pack == null) {
+                throw new IllegalStateException("the picture pack is missing or not valid");
             }
-            BootStory made = new BootStory(rooted, seed, back);
-            BootFrames.Overlay eyes = new BootFrames.Overlay(BootStory.ROOTED, rooted.frames() - 1, EYES_X, EYES_Y,
-                    EYES_W, EYES_H);
-            // index 0 is the pack of the tree's growth, 1 the rooted one (BootStory.SEED, BootStory.ROOTED)
-            BootFrames made2 = new BootFrames(new BootPack[] {seed, rooted}, eyes, worker, 0);
+            BootStory madeStory = null;
+            BootClip madeClip = null;
+            if (back) {
+                // one part and a last frame: the clip plays by the clock from the screen's first picture
+                if (pack.parts() != 1) {
+                    throw new IllegalStateException("the way back's pack has " + pack.parts() + " parts");
+                }
+                madeClip = new BootClip(0, pack.firstFrame(0), pack.frameCount(0), pack.durationMs(0), pack.frames() - 1);
+            } else {
+                madeStory = new BootStory(pack, BootStory.ROOTED_HOLD_MS, true);
+            }
+            BootFrames made2 = new BootFrames(new BootPack[] {pack}, worker, 0, SLOTS);
             worker.use(made2);
-            story = made;
+            story = madeStory;
+            clip = madeClip;
             frames = made2;
             if (state.compareAndSet(LOADING, READY)) {
-                log("the story's packs are loaded: " + seed.frames() + " + " + rooted.frames() + " frames");
+                log("the story's pack is loaded: " + pack.frames() + " frames");
             }
         } catch (Throwable t) {
-            fail("the story's packs could not be loaded: " + t);
+            fail("the story's pack could not be loaded: " + t);
         }
     }
 
@@ -146,27 +156,31 @@ final class RootedBootArt {
 
     /**
      * Moves the story to {@code nowMs} and takes its frames. {@code ring}: the ring's value; {@code frozen}: a failed start,
-     * the picture stays; {@code shownMs}: since the screen came up; {@code returnStep}: the return's last step read (the way
-     * back). Never throws.
+     * the picture stays; {@code shownMs}: since the screen came up (the way back's clip runs by it). Never throws.
      */
-    void step(long nowMs, float ring, boolean frozen, long shownMs, int returnStep) {
+    void step(long nowMs, float ring, boolean frozen, long shownMs) {
         int s = state.get();
         if (s == LOADING && nowMs - startedAt > LOAD_MS) {
-            fail("the story's packs took more than " + LOAD_MS + " ms");
+            fail("the story's pack took more than " + LOAD_MS + " ms");
             return;
         }
         if (s != READY) {
             return;
         }
         try {
-            BootStory st = story;
             BootFrames fr = frames;
             if (back) {
-                st.tickBack(nowMs, shownMs, returnStep);
+                BootClip c = clip;
+                c.set(shownMs / (double) c.durationMs());
+                fr.choose(c.frameA(), c.frameB(), c.frameAhead(), nowMs, scene, c.fraction());
+                scene.setSleeping(false, nowMs);
             } else {
+                BootStory st = story;
                 st.tick(nowMs, ring, frozen);
+                fr.choose(st.frameA(), st.frameB(), st.frameAhead(), nowMs, scene, st.fraction());
+                // the sleeping robot's letters run by the clock
+                scene.setSleeping(st.sleeping(), nowMs);
             }
-            fr.choose(st.frameA(), st.frameB(), st.frameAhead(), nowMs, scene, st.fraction());
             if (fr.broken()) {
                 fail("frames could not be decoded");
             }
@@ -191,12 +205,21 @@ final class RootedBootArt {
             return false;
         }
         BootFrames fr = frames;
-        return story.moving(shownMs) || (fr != null && fr.starved());
+        boolean moves = back ? shownMs < clip.durationMs() : story.moving();
+        return moves || (fr != null && fr.starved());
     }
 
-    /** True while the playhead creeps with the ring (about 10 pictures a second). */
+    /**
+     * True while the picture only creeps (the playhead with the ring, or the sleeping robot's letters): not fast, but it
+     * wants {@link #creepMs} between two pictures.
+     */
     boolean creeping() {
-        return state.get() == READY && !back && story.creeping();
+        return state.get() == READY && !back && (story.creeping() || story.sleeping());
+    }
+
+    /** The time between two pictures while {@link #creeping}: 50 ms while the letters show, else 100 ms. */
+    long creepMs() {
+        return state.get() == READY && !back && story.sleeping() ? BootZ.REDRAW_MS : CREEP_MS;
     }
 
     /** Ends the thread and frees the bitmaps. */
