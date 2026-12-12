@@ -7,7 +7,11 @@
   _toast. Placeholders are always numbered (%1$s, %1$d).
 -->
 <resources>
+    <!-- The launcher label. Brand.NAME is the same word (BrandTest keeps them equal): change both. -->
+    <string name="app_name">ASoftware</string>
+
     <!-- Common -->
+    <string name="home_menu_desc">Menu</string>
     <string name="common_home_back">‹ Home</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_close">Close</string>
