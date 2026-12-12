@@ -44,8 +44,13 @@ final class RootedPrefs {
      * names it (the return's own lines say nothing about which guest ran, and the stage's guest.set is root's to read).
      */
     void sessionStarted(int bootCount, long epochSeconds, HostedSystem s) {
-        p.edit().putInt("session_boot", bootCount).putLong("session_at", epochSeconds).putString("session_system", s.id)
-                .putString("last_session_system", s.id).remove("session_inplace").commit();
+        p.edit().putInt("session_boot", bootCount).putLong("session_at", epochSeconds).putLong("last_start_at", epochSeconds)
+                .putString("session_system", s.id).putString("last_session_system", s.id).remove("session_inplace").commit();
+    }
+
+    /** When this app last started a rooted session, in epoch seconds, kept after the notice has been said; 0 = never. */
+    long lastStartAt() {
+        return p.getLong("last_start_at", 0);
     }
 
     /** The system of the session that is unaccounted for; iOS 27 when the record has none (an older build's start was iOS 27's). */
@@ -112,9 +117,9 @@ final class RootedPrefs {
         putBoolean("stage_made", v);
     }
 
-    /** A rooted copy is recorded: seen by a status, or its image set was listed (an earlier version did not keep the first). */
+    /** A rooted copy is recorded: seen by a status, or an image set (iOS 27's or macOS's) was listed for it (an earlier version did not keep the first). */
     boolean stageKnown() {
-        return stageMade() || !imageStamp().isEmpty();
+        return stageMade() || !imageStamp().isEmpty() || !imageStamp(HostedSystem.MACOS).isEmpty();
     }
 
     /** The app version (versionCode) whose warnings were read to the end; 0 = never. */

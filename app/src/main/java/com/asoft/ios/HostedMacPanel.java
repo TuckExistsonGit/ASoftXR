@@ -2,6 +2,7 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -23,6 +24,7 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * The home screen's panel for macOS (HostedSystem.MACOS), the hosted XNU mode's second system: a macOS 27 image set made on a PC
@@ -43,7 +45,7 @@ final class HostedMacPanel extends LinearLayout {
     private final View dot;
     private final TextView status, detail, primary, stop, log, menu, details;
     private String full = "";
-    private boolean checking, polling, ready, erasing;
+    private boolean checking, polling, ready, erasing, removingAll;
     private HostedImage.Check image;
     private HostedGate.Verdict verdict;
     private long dataBytes = -1, freeBytes = -1;
@@ -70,7 +72,12 @@ final class HostedMacPanel extends LinearLayout {
      * build carries macOS's setup (assets/setup/hostedmac.json: the card's "Set up" is the way in).
      */
     static boolean shown(Activity a) {
-        return HostedDevice.carried(a) && (HostedRun.root(a, SYS).isDirectory() || PhoneSetupHosted.hasPlan(a, SYS));
+        return onPhone(a);
+    }
+
+    /** macOS is on this phone: an engine is in this build, and its folder is there or this build carries its setup. */
+    static boolean onPhone(Context c) {
+        return HostedDevice.carried(c) && (HostedRun.root(c, SYS).isDirectory() || PhoneSetupHosted.hasPlan(c, SYS));
     }
 
     HostedMacPanel(Activity a) {
@@ -346,7 +353,7 @@ final class HostedMacPanel extends LinearLayout {
     // -- the button
 
     private void primaryAction() {
-        if (erasing) {
+        if (erasing || removingAll) {
             return;
         }
         if (HostedService.running(SYS)) {
@@ -541,11 +548,14 @@ final class HostedMacPanel extends LinearLayout {
         PopupMenu m = new PopupMenu(activity, menu, Gravity.END);
         m.getMenu().add(0, 1, 0, "Show the log");
         m.getMenu().add(0, 2, 1, "Rooted mode for macOS");
-        if (dataThere) {
+        if (dataThere && !removingAll) {
             m.getMenu().add(0, 3, 2, "Erase the Mac…");
         }
         if (update != null && update.needed() && !HostedService.running(SYS) && !SetupService.state.running) {
             m.getMenu().add(0, 4, 3, HostedUpdate.menuUpdate(SYS));
+        }
+        if (HostedRun.root(activity, SYS).isDirectory() && !removingAll) {
+            m.getMenu().add(0, 5, 4, HostedMacRemove.MENU_ITEM);
         }
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
@@ -560,6 +570,9 @@ final class HostedMacPanel extends LinearLayout {
                     return true;
                 case 4:
                     startUpdate();
+                    return true;
+                case 5:
+                    askRemoveAll();
                     return true;
                 default:
                     return false;
@@ -583,6 +596,9 @@ final class HostedMacPanel extends LinearLayout {
 
     /** Deletes macOS's Data store (HostedData.erase): it starts as new from its seed; the image set stays. Not while it runs. */
     private void askErase() {
+        if (removingAll) {
+            return;
+        }
         if (erasing || HostedService.running(SYS) || HostedService.guestAlive(activity, SYS)) {
             Toast.makeText(activity, "Turn macOS off first (Stop)", Toast.LENGTH_LONG).show();
             return;
@@ -612,5 +628,73 @@ final class HostedMacPanel extends LinearLayout {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** What deleting macOS's folder and its work folder gives back (HostedMacRemove words it). */
+    private static long freedNow(Context c) {
+        return Installer.freedBytes(Arrays.asList(HostedRun.root(c, SYS), PhoneSetupHosted.work(c, SYS)));
+    }
+
+    /** "Remove macOS from this phone?": the image set and the Mac's data together; not while macOS runs or another install does. */
+    private void askRemoveAll() {
+        if (removingAll) {
+            return;
+        }
+        String no = SetupHostedScreen.removeRefusal(SYS);
+        if (no == null && HostedService.guestAlive(activity, SYS)) {
+            no = "Turn macOS off first (Stop)";
+        }
+        if (no != null) {
+            Toast.makeText(activity, no, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final File root = HostedRun.root(activity, SYS);
+        new Thread(() -> {
+            long bytes = freedNow(activity);
+            long data = HostedData.bytes(HostedRun.data(root), SIZER);
+            String extra = RootedRemove.panelExtra(new RootedPrefs(activity).stageKnown());
+            post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                new AlertDialog.Builder(activity).setTitle(HostedMacRemove.TITLE)
+                        .setMessage(HostedMacRemove.text(bytes > 0 ? HostedData.size(bytes) : null, data, extra))
+                        .setPositiveButton(HostedMacRemove.YES, (d, w) -> removeAll())
+                        .setNegativeButton(HostedMacRemove.KEEP, null)
+                        .show();
+            });
+        }, "mac-remove-ask").start();
+    }
+
+    /** Deletes macOS's image set, work folder and Data store, off the UI thread (the same as Remove, then what is left of the folder). */
+    private void removeAll() {
+        if (removingAll) {
+            return;
+        }
+        removingAll = true;
+        final File root = HostedRun.root(activity, SYS);
+        new Thread(() -> {
+            long freed = -1;
+            int left = 0;
+            String error = null;
+            try {
+                freed = freedNow(activity);
+                // the folders first, with no link followed; then Remove's own bookkeeping (the unfinished setup, the account),
+                // whose deletes find nothing left
+                left = HostedMacRemove.deleteAll(root) + HostedMacRemove.deleteAll(PhoneSetupHosted.work(activity, SYS));
+                PhoneSetupHosted.remove(activity, SYS);
+                SetupService.forget(activity, SYS.id);
+                AppLog.note(activity, "mac-panel: macOS removed from this phone, " + left + " entries left");
+            } catch (RuntimeException e) {
+                AppLog.note(activity, "mac-panel: removing macOS from this phone failed: " + e.getMessage());
+                error = "Not removed: " + e.getMessage();
+            }
+            final String text = error != null ? error : HostedMacRemove.done(freed, left);
+            post(() -> {
+                removingAll = false;
+                Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+                check();
+            });
+        }, "mac-remove").start();
     }
 }

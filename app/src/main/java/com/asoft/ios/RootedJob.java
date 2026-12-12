@@ -348,12 +348,13 @@ final class RootedJob {
             RootedPrefs p = new RootedPrefs(app);
             p.setStageMade(false);
             p.setImageStamp("");
+            p.setImageStamp(HostedSystem.MACOS, "");
             p.setStartMode(RootedRemove.modeAfter(StartChoice.Mode.of(p.startMode())).word);
-            String said = RootedRemove.result(r.reply.results);
+            String said = RootedRemove.result(r.reply.results, HostedMacPanel.onPhone(app));
             AppLog.note(app, "rooted: " + said);
             // what the page shows is the stage as it is now (none): one more status, as the check reads it
             try {
-                read(app, root, status(root), mine(app));
+                read(app, root, status(root), mine(app, null));
             } catch (Failed e) {
                 AppLog.note(app, "rooted: the status after removing the copy could not be read: " + e.getMessage());
             }

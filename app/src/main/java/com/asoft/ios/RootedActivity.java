@@ -260,7 +260,7 @@ public class RootedActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle(RootedRemove.TITLE)
-                .setMessage(RootedRemove.TEXT)
+                .setMessage(RootedRemove.text(HostedMacPanel.onPhone(this)))
                 .setPositiveButton(RootedRemove.YES, (d, w) -> RootedJob.removeStage(this))
                 .setNegativeButton(RootedRemove.KEEP, null)
                 .show();
