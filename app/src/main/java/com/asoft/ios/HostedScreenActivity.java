@@ -38,7 +38,8 @@ import java.io.IOException;
  * iOS's display. The bar's side button presses iOS's side button (KEY_POWER): iOS locks and its display goes off, or
  * a display that is off wakes to the lock screen. That needs the kernel of the 2026-11-23 kit, whose buttons device
  * iOS takes as its lock button; a set made before it ignores the key. With that kernel the volume keys no longer wake
- * a display that is off (as on an iPhone). Until the guest's first frame (session/ready) the cover says it is starting.
+ * a display that is off (as on an iPhone). Until the guest's first frame (session/ready) the boot screen (BootView) is over the picture: a ring, an animation, the stage; at
+ * the first frame a round opening grows from its middle and shows iOS.
  *
  * Leaving the screen (Home, another app from Recents) keeps it on the display as a small window, Android's
  * picture-in-picture, unless the setting is off (SmallWindow says why: a visible window keeps the guest's speed). The
@@ -52,6 +53,9 @@ public class HostedScreenActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private HostedScreenView screenView;
     private TextView cover;
+    /** The boot screen over the picture while iOS starts (null when none is up); the cover below is only for iOS's display being off. */
+    private BootView boot;
+    private FrameLayout frame;
     private HostedBar bar;
     private int coverState = COVER_NONE;
     private File session;
@@ -94,14 +98,14 @@ public class HostedScreenActivity extends Activity {
         setShowWhenLocked(true);
         if (!HostedService.running()) {
             // a restore from Recents after the guest ended: nothing to show, and nothing to start from here
-            Toast.makeText(this, "iOS 27 is not running", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, BootText.TITLE + " is not running", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
         session = HostedRun.session(HostedRun.root(this));
         screenView = new HostedScreenView(this, session);
         cover = makeCover();
-        FrameLayout frame = new FrameLayout(this);
+        frame = new FrameLayout(this);
         frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
@@ -150,7 +154,7 @@ public class HostedScreenActivity extends Activity {
         c.setTextColor(Color.rgb(110, 110, 110));
         c.setTextSize(SmallWindow.textSize(false, 16));
         c.setGravity(Gravity.CENTER);
-        c.setText(SmallWindow.coverText(COVER_STARTING, false));
+        c.setText(SmallWindow.coverText(COVER_OFF, false));
         c.setVisibility(View.GONE);
         c.setClickable(true);                 // it swallows the touches while it is up, whatever it says
         c.setOnClickListener(v -> {
@@ -166,29 +170,64 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         // a missing display-power file is "on": xnuhost writes it only at the guest's first change and removes it at its start
-        boolean ready = new File(session, "ready").exists();
+        // "ready" counts only from the run's own clearing of the session folder: until then it may be the run before's
+        boolean ready = HostedService.sessionIsThisRuns() && new File(session, "ready").exists();
         boolean off = "0".equals(readSmall(new File(session, "display-power")));
         int want = !ready ? COVER_STARTING : off ? COVER_OFF : COVER_NONE;
         if (want == coverState) {
             return;
         }
+        int before = coverState;
         coverState = want;
         coverSince = SystemClock.uptimeMillis();
         showCover();
+        showBoot(before);
         keepDisplay();
         Log.i(TAG, "screen: cover " + (want == COVER_NONE ? "hidden" : want == COVER_OFF ? "shown: iOS's display is off" : "shown: starting"));
     }
 
-    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. */
+    /**
+     * The boot screen follows the start: made when the state becomes "starting" (never when iOS already runs as this opens),
+     * opened onto iOS's first picture when it leaves it. A start that begins while the last one's opening still runs
+     * replaces it.
+     */
+    private void showBoot(int before) {
+        if (coverState == COVER_STARTING) {
+            if (boot != null) {
+                dropBoot();
+            }
+            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), v -> {
+                if (boot == v) {
+                    boot = null;
+                }
+            });
+            boot.setSmall(small);
+            int at = bar == null ? -1 : frame.indexOfChild(bar.view());
+            frame.addView(boot, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (before == COVER_STARTING && boot != null) {
+            boot.open();
+        }
+    }
+
+    private void dropBoot() {
+        BootView old = boot;
+        boot = null;
+        if (old != null) {
+            old.release();
+            frame.removeView(old);
+        }
+    }
+
+    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one. */
     private void showCover() {
         if (cover == null) {
             return;
         }
-        if (coverState != COVER_NONE) {
+        if (coverState == COVER_OFF) {
             cover.setTextSize(SmallWindow.textSize(small, 16));
             cover.setText(SmallWindow.coverText(coverState, small));
         }
-        cover.setVisibility(coverState == COVER_NONE ? View.GONE : View.VISIBLE);
+        cover.setVisibility(coverState == COVER_OFF ? View.VISIBLE : View.GONE);
     }
 
     /** FLAG_KEEP_SCREEN_ON as SmallWindow.keepsDisplayOn says: always on the full screen, in the small window while iOS's display is on. */
@@ -314,10 +353,13 @@ public class HostedScreenActivity extends Activity {
             bar.view().post(bar::place);
         }
         showCover();
+        if (boot != null) {
+            boot.setSmall(inSmallWindow);
+        }
         keepDisplay();
         pollBrightness();
         if (inSmallWindow && HostedPrefs.smallWindowFirstTime(this)) {
-            Toast.makeText(this, SmallWindow.firstTimeToast("iOS 27"), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, SmallWindow.firstTimeToast(BootText.TITLE), Toast.LENGTH_LONG).show();
         }
         Log.i(TAG, "screen: " + (inSmallWindow ? "in the small window" : "back from the small window"));
     }
@@ -464,7 +506,7 @@ public class HostedScreenActivity extends Activity {
      */
     private void keepThumb(boolean now) {
         long up = SystemClock.uptimeMillis();
-        if (screenView == null || session == null || coverState != COVER_NONE || small || !new File(session, "ready").exists()) {
+        if (screenView == null || session == null || coverState != COVER_NONE || small || boot != null || !new File(session, "ready").exists()) {
             return;
         }
         if (!now && (up - coverSince < 1_000 || up - thumbAt < 20_000 || up - thumbTryAt < 2_500)) {
@@ -483,6 +525,10 @@ public class HostedScreenActivity extends Activity {
     @Override
     protected void onDestroy() {
         ui.removeCallbacks(poll);
+        if (boot != null) {
+            boot.release();
+            boot = null;
+        }
         if (screenView != null) {
             screenView.release();
             screenView = null;

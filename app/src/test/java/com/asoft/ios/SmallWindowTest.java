@@ -75,13 +75,12 @@ public class SmallWindowTest {
         assertTrue(SmallWindow.coverText(SmallWindow.COVER_OFF, false).contains("tap to wake"));
         assertFalse(SmallWindow.coverText(SmallWindow.COVER_OFF, true).contains("tap"));
         assertTrue(SmallWindow.coverText(SmallWindow.COVER_OFF, true).contains("off"));
-        assertTrue(SmallWindow.coverText(SmallWindow.COVER_STARTING, false).contains("about a minute"));
-        assertTrue(SmallWindow.coverText(SmallWindow.COVER_STARTING, true).contains("starting"));
+        // the start has no cover text any more: the boot screen is drawn there
+        assertEquals("", SmallWindow.coverText(SmallWindow.COVER_STARTING, false));
+        assertEquals("", SmallWindow.coverText(SmallWindow.COVER_STARTING, true));
         // short lines: the window is about 135 dp wide
-        for (int state : new int[] {SmallWindow.COVER_OFF, SmallWindow.COVER_STARTING}) {
-            for (String line : SmallWindow.coverText(state, true).split("\n")) {
-                assertTrue(line, line.length() <= 14);
-            }
+        for (String line : SmallWindow.coverText(SmallWindow.COVER_OFF, true).split("\n")) {
+            assertTrue(line, line.length() <= 14);
         }
     }
 

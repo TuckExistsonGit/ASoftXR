@@ -932,4 +932,17 @@ public class RootedBootFrameTest {
         assertEquals("Returning to Android", RootedBootFrame.TITLE_BACK);
         assertEquals("assets/rooted/bootlogo.webp", RootedBootFrame.LOGO_ENTRY);
     }
+
+    @Test
+    public void theRootlessScreensPictureHasATitleALineAndTheSecondsAndNothingElse() {
+        RootedBootFrame.Picture p = RootedBootFrame.picture("iOS 27", "Starting launchd", 6, 12);
+        assertEquals("iOS 27", p.title);
+        assertEquals("Starting launchd", p.line);
+        assertEquals(6, p.bar);
+        assertEquals(12, p.seconds);
+        assertFalse(p.warn);
+        assertFalse(p.hint);
+        assertFalse(p.emptying);
+        assertEquals(0, RootedBootFrame.picture("iOS 27", "", 0, -4).seconds);
+    }
 }

@@ -206,6 +206,14 @@ final class RootedBootFrame {
     }
 
     /**
+     * A picture of a boot that is read from the engine's log, shown by the rootless screen: a title, one line, no
+     * warning, no hint about the volume keys, a ring filling with {@code bar}.
+     */
+    static Picture picture(String title, String line, int bar, long seconds) {
+        return new Picture(title, line, false, bar, Math.max(0, seconds), false, false);
+    }
+
+    /**
      * The step number of a step line of the return's log ({@code === [<digit>/5] <title> ===}, with or without the
      * time in front of it), else 0.
      */

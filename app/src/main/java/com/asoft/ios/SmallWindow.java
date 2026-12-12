@@ -18,7 +18,7 @@ package com.asoft.ios;
 final class SmallWindow {
     private SmallWindow() {}
 
-    /** What iOS 27's cover says: iOS is starting, or its display is off. */
+    /** What iOS 27's screen shows over the picture: the boot screen while iOS starts, or the cover when its display is off. */
     static final int COVER_STARTING = 1, COVER_OFF = 2;
 
     /**
@@ -64,14 +64,15 @@ final class SmallWindow {
     }
 
     /**
-     * iOS 27's cover. The full screen's cover says how to wake iOS; the small window takes no touches and is about
-     * a third as wide, so it says the state alone, in one short line each.
+     * iOS 27's cover for its display being off. The full screen's cover says how to wake iOS; the small window takes no
+     * touches and is about a third as wide, so it says the state alone, in one short line each. (The start has no cover
+     * text: the boot screen, BootView, is there until iOS's first picture.)
      */
     static String coverText(int cover, boolean small) {
-        if (cover == COVER_OFF) {
-            return small ? "iOS's screen\nis off" : "iOS's screen is off\n\ntap to wake";
+        if (cover != COVER_OFF) {
+            return "";
         }
-        return small ? "starting\niOS 27" : "starting iOS 27\n\nthe first picture comes after about a minute";
+        return small ? "iOS's screen\nis off" : "iOS's screen is off\n\ntap to wake";
     }
 
     /** A cover's text size (sp) in the small window (about 135 dp wide on the S25 Ultra) for one of @full sp on the full screen. */

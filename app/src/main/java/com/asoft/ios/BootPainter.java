@@ -1,0 +1,312 @@
+package com.asoft.ios;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RectF;
+import android.graphics.SweepGradient;
+import android.graphics.Typeface;
+
+import java.util.List;
+
+/**
+ * One picture of the boot screen: the ground, the light along the panel's edges, the ten-part ring, the middle picture,
+ * the texts and the round opening. Both boot screens draw with it: the rooted mode's (RootedBootScreen, a process of
+ * its own that has no Context) and the rootless one's (BootView). Nothing here needs a Context or the app's resources.
+ *
+ * <p>One painter per screen, used from one thread: it keeps its paints, so a picture allocates little. It must be made
+ * after the system's fonts are loaded, as it takes its typeface at once.
+ */
+final class BootPainter {
+    // ASoftware's own colours, as on its site: violet-blue to blue to cyan.
+    static final int BRAND_A = 0xFF7A7CFF;
+    static final int BRAND_B = 0xFF4F9DFF;
+    static final int BRAND_C = 0xFF38C6F4;
+
+    /** What moves in one picture; see {@link RootedBootMotion}. */
+    static final class Motion {
+        /** The ring's fill in parts. */
+        float ring;
+        /** The logo while it arrives. */
+        float logoScale;
+        float logoAlpha;
+        /** 0 = this screen covers the panel, up to 1 = a round opening has grown over all of it. */
+        float opening;
+        /** How black the ground is (below 1 while the screen comes over what the panel shows). */
+        float black;
+        /** The return's screen: how much of the panel is still open (1 = all), shrinking to 0. */
+        float closing;
+        /** How bright the light along the panel's edges is. */
+        float edge;
+        /** How much of the ring and the texts shows while the screen comes up. */
+        float arrive = 1f;
+        /** That light's turn, in degrees. */
+        float turn;
+        /** The panel's corner radius in pixels. */
+        float corner;
+        /**
+         * The small window (picture-in-picture): the ring is as large as the window allows and sits in its middle, and
+         * there are no texts.
+         */
+        boolean small;
+        /**
+         * The round opening is made by leaving that disc out of everything drawn (a clip), not by clearing it
+         * afterwards: for a view that is drawn over a surface, which must show through, without a layer of its own.
+         */
+        boolean holeByClip;
+    }
+
+    /**
+     * The picture in the ring's middle, drawn before the ring so the ring stays on top. {@code side} is the square's
+     * side in pixels, {@code share} its opacity (0 to 1).
+     */
+    interface Scene {
+        void draw(Canvas canvas, float centreX, float centreY, float side, float share);
+    }
+
+    /** The scene's square is this many ring radii across. */
+    static final float SCENE_SIDE = 2.2f;
+
+    /** The ring's radius for a panel of {@code width} x {@code height}. */
+    static float ringRadius(int width, int height, boolean small) {
+        if (small) {
+            return 0.4f * Math.min(width, height);
+        }
+        return Math.min(0.4f * width, 112f * RootedBootFrame.unit(width, height));
+    }
+
+    /** The ring's radius around a scene: larger, as the picture in it is the screen's subject, and clear of the panel's top. */
+    static float sceneRingRadius(int width, int height) {
+        return Math.min(0.4f * width, 0.3f * height);
+    }
+
+    /** The ring's centre height as a share of the panel's. */
+    static float ringCentreShare(boolean small) {
+        return small ? 0.5f : 0.36f;
+    }
+
+    private final Paint titlePaint = text(true);
+    private final Paint linePaint = text(false);
+    private final Paint secondsPaint = text(false);
+    private final Paint hintPaint = text(false);
+    private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lit = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint filtered = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint clear = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF circle = new RectF();
+    private final RectF frame = new RectF();
+    private final RectF square = new RectF();
+    private final Matrix matrix = new Matrix();
+    private final Path holePath = new Path();
+    private final float[][] edgeLayers = {{14f, 0.10f}, {8f, 0.18f}, {3f, 0.9f}};
+    private final float[] edgeStops = {0f, 0.25f, 0.5f, 0.75f, 1f};
+    private final float[] brandStops = {0f, 0.35f, 0.7f, 1f};
+    private final int[] brandColours = new int[4];
+    private final int[] edgeColours = {BRAND_A, 0x0038C6F4, BRAND_C, 0x007A7CFF, BRAND_A};
+
+    // the folded lines are kept while the text and the width stay the same: they are asked for every picture
+    private String foldedText;
+    private float foldedWidth;
+    private int foldedMax;
+    private float foldedSize;
+    private List<String> folded;
+
+    BootPainter() {
+        clear.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        rim.setStyle(Paint.Style.STROKE);
+        track.setStyle(Paint.Style.STROKE);
+        track.setStrokeCap(Paint.Cap.ROUND);
+        edgeLine.setStyle(Paint.Style.STROKE);
+    }
+
+    private static Paint text(boolean bold) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        return p;
+    }
+
+    private static Paint textPaint(Paint p, int color, float size) {
+        p.setColor(color);
+        p.setTextSize(size);
+        return p;
+    }
+
+    /** The colour with its opacity scaled by {@code share} (0 to 1). */
+    static int faded(int color, float share) {
+        int alpha = Math.round((color >>> 24) * Math.max(0f, Math.min(1f, share)));
+        return (alpha << 24) | (color & 0x00FFFFFF);
+    }
+
+    /** The brand's colours once round the point, starting at the top; {@code share} scales the opacity. */
+    private SweepGradient brandRound(float x, float y, float share) {
+        brandColours[0] = faded(BRAND_A, share);
+        brandColours[1] = faded(BRAND_B, share);
+        brandColours[2] = faded(BRAND_C, share);
+        brandColours[3] = faded(BRAND_A, share);
+        SweepGradient g = new SweepGradient(x, y, brandColours, brandStops);
+        matrix.setRotate(-90f, x, y);
+        g.setLocalMatrix(matrix);
+        return g;
+    }
+
+    /** The paint's own measure, at the size the paint draws with. */
+    private static RootedBootFrame.Ruler ruler(final Paint paint) {
+        return new RootedBootFrame.Ruler() {
+            @Override
+            public float width(String text) {
+                return paint.measureText(text);
+            }
+        };
+    }
+
+    private List<String> fold(String text, float maxWidth, int maxLines, Paint p) {
+        if (folded == null || !text.equals(foldedText) || maxWidth != foldedWidth || maxLines != foldedMax
+                || p.getTextSize() != foldedSize) {
+            folded = RootedBootFrame.fold(text, maxWidth, maxLines, ruler(p));
+            foldedText = text;
+            foldedWidth = maxWidth;
+            foldedMax = maxLines;
+            foldedSize = p.getTextSize();
+        }
+        return folded;
+    }
+
+    /**
+     * One picture; what moves in it is in {@code m}. {@code logo} (drawn over the ring, popping in) and {@code scene}
+     * (drawn under the ring, no pop) are both optional.
+     */
+    void paint(Canvas canvas, int width, int height, Bitmap logo, Scene scene, RootedBootFrame.Picture picture,
+            Motion m) {
+        float u = RootedBootFrame.unit(width, height);
+        float middle = width / 2f;
+        float centreY = ringCentreShare(m.small) * height;
+        float opening = m.opening;
+        float radius = scene != null && !m.small ? sceneRingRadius(width, height) : ringRadius(width, height, m.small);
+        float stroke = Math.max(2f, 4f * u);
+        float far = (float) Math.hypot(Math.max(middle, width - middle), Math.max(centreY, height - centreY));
+        float open = Math.max(opening, m.closing);
+        float hole = open * (far + stroke);
+        boolean clipped = m.holeByClip && open > 0f;
+        if (clipped) {
+            // Everything below leaves the disc alone, so what lies under this view shows in it
+            holePath.rewind();
+            holePath.addCircle(middle, centreY, hole, Path.Direction.CW);
+            canvas.save();
+            canvas.clipOutPath(holePath);
+        }
+        // The whole layer is written, so nothing of the frame before is left where this one is clear. While the
+        // screen comes up its ground is not yet black, and what the panel showed before is seen through it.
+        canvas.drawColor(faded(Color.BLACK, m.black), PorterDuff.Mode.SRC);
+        // While the opening grows, the ring and the texts go and the logo grows a little and goes too.
+        float staying = (1f - Math.min(1f, opening * 2f)) * m.arrive;
+
+        if (m.edge > 0f) {
+            // The light along the panel's edges: the brand's colours on two opposite sides, turning slowly, as a
+            // sharp line with two wide faint ones under it. It follows the panel's own corner radius.
+            float inset = 2f * u;
+            frame.set(inset, inset, width - inset, height - inset);
+            float corner = Math.max(0f, m.corner - inset);
+            SweepGradient light = new SweepGradient(width / 2f, height / 2f, edgeColours, edgeStops);
+            matrix.setRotate(m.turn, width / 2f, height / 2f);
+            light.setLocalMatrix(matrix);
+            edgeLine.setShader(light);
+            for (float[] layer : edgeLayers) {
+                edgeLine.setStrokeWidth(layer[0] * u);
+                edgeLine.setAlpha(Math.round(255f * Math.min(1f, m.edge * layer[1])));
+                canvas.drawRoundRect(frame, corner, corner, edgeLine);
+            }
+        }
+
+        float sceneShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
+        if (scene != null && sceneShare > 0f) {
+            scene.draw(canvas, middle, centreY, SCENE_SIDE * radius, Math.min(1f, sceneShare));
+        }
+
+        if (staying > 0f) {
+            circle.set(middle - radius, centreY - radius, middle + radius, centreY + radius);
+            track.setStrokeWidth(stroke);
+            track.setColor(faded(0xFF2A2A2A, staying));
+            lit.set(track);
+            lit.setColor(0xFFFFFFFF);
+            lit.setShader(brandRound(middle, centreY, staying));
+            int parts = RootedBootStage.TOP;
+            float part = 360f / parts;
+            float gap = 3f;
+            float filled = picture.emptying ? parts - m.ring : m.ring;
+            for (int i = 0; i < parts; i++) {
+                float from = -90f + i * part + gap;
+                float sweep = part - 2f * gap;
+                canvas.drawArc(circle, from, sweep, false, track);
+                float share = Math.max(0f, Math.min(1f, filled - i));
+                if (share > 0f) {
+                    canvas.drawArc(circle, from, sweep * share, false, lit);
+                }
+            }
+        }
+
+        float logoShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
+        if (logo != null && logoShare > 0f && m.logoScale > 0f) {
+            float side = radius * 150f / 112f * m.logoScale * (1f + 0.3f * opening);
+            square.set(middle - side / 2f, centreY - side / 2f, middle + side / 2f, centreY + side / 2f);
+            filtered.setAlpha(Math.round(255f * Math.min(1f, logoShare)));
+            canvas.drawBitmap(logo, null, square, filtered);
+        }
+
+        if (staying > 0f && !m.small) {
+            // The texts keep their places whether there is a logo or not.
+            float titleBase = centreY + radius + 56f * u;
+            canvas.drawText(picture.title, middle, titleBase, textPaint(titlePaint, faded(0xFFFFFFFF, staying), 22f * u));
+
+            float lineStart = titleBase + 34f * u;
+            float lastBase = lineStart;
+            if (!picture.line.isEmpty()) {
+                final Paint p = textPaint(linePaint, faded(picture.warn ? 0xFFFFB454 : 0xFFB8BCC4, staying), 16.5f * u);
+                List<String> lines = fold(picture.line, width - 48f * u, 3, p);
+                for (int i = 0; i < lines.size(); i++) {
+                    lastBase = lineStart + 23f * u * i;
+                    canvas.drawText(lines.get(i), middle, lastBase, p);
+                }
+            }
+
+            if (picture.bar > 0 && picture.seconds > 0) {
+                canvas.drawText(picture.seconds + " s", middle, lastBase + 22f * u,
+                        textPaint(secondsPaint, faded(0xFF666B73, staying), 12f * u));
+            }
+
+            if (picture.hint) {
+                Paint hint = textPaint(hintPaint, faded(0xFF8A8F98, staying), 14f * u);
+                List<String> hintLines = RootedBootFrame.fold(RootedBootFrame.HINT, width - 56f * u, 2, ruler(hint));
+                for (int i = 0; i < hintLines.size(); i++) {
+                    float base = height - 56f * u - 21f * u * (hintLines.size() - 1 - i);
+                    canvas.drawText(hintLines.get(i), middle, base, hint);
+                }
+            }
+        }
+
+        // A round opening, from the ring's middle: it grows over the panel when iOS has drawn (what is under this
+        // screen shows in it), and on the return's screen it shrinks from the whole panel to nothing.
+        if (clipped) {
+            canvas.restore();
+        }
+        if (open > 0f) {
+            if (!m.holeByClip) {
+                canvas.drawCircle(middle, centreY, hole, clear);
+            }
+            float rimShare = m.closing > 0f ? 1f - m.closing : 1f - Math.min(1f, opening / 0.6f);
+            if (rimShare > 0f) {
+                rim.setStrokeWidth(Math.max(2f, 5f * u));
+                rim.setColor(0xFFFFFFFF);
+                rim.setShader(brandRound(middle, centreY, rimShare));
+                canvas.drawCircle(middle, centreY, hole, rim);
+            }
+        }
+    }
+}

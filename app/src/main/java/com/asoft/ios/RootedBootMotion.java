@@ -68,6 +68,19 @@ final class RootedBootMotion {
         return value;
     }
 
+    /**
+     * Puts the ring on {@code stages} at once, with no filling: for a screen opened again well after the start, which
+     * must not fill from zero as if the boot had just begun. The slow creep goes on from here.
+     */
+    void jumpTo(long nowMs, int stages) {
+        target = Math.max(0, Math.min(RootedBootStage.TOP, stages));
+        value = target;
+        began = true;
+        lastMs = nowMs;
+        reached = true;
+        reachedMs = nowMs;
+    }
+
     /** True while a part is filling fast, so the screen should draw every frame. */
     boolean moving() {
         return began && value < target;
