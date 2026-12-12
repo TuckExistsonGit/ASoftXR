@@ -46,6 +46,8 @@ public class BrandTest {
     @Test
     public void taglineFollowsWhetherMacOSIsOnTheHome() {
         assertEquals("iOS and macOS on your Android phone", Brand.tagline(true));
+        assertEquals("ASoftware is an Android app that runs iOS 27 and macOS on the phone itself.", Brand.sentence(true));
+        assertEquals("ASoftware is an Android app that runs iOS 27 on the phone itself.", Brand.sentence(false));
         assertEquals("iOS on your Android phone", Brand.tagline(false));
         assertEquals(Brand.tagline(Brand.MACOS_ON_HOME), Brand.tagline());
         assertEquals("ASoftware: pairing", Brand.titled("pairing"));

@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/readme/banner.png" alt="ASoftware: iOS and macOS on your Android phone. Apple's real kernel, on this phone's own chip." width="100%">
+  <img src="docs/readme/banner.png" alt="ASoftware is an Android app that runs iOS 27 and macOS on the phone itself." width="100%">
 </p>
 
 # iOS and macOS on your Android phone
 
-Apple's real kernel runs on the phone's own CPU, so iOS behaves like iOS, from the lock screen to the side button. <!-- VERIFY macOS: that this sentence (design brief, notes/rebrand/DESIGN.md) is true for macOS in the rebrand release; this worktree has no macOS facts -->
+ASoftware is an Android app that runs iOS 27 and macOS on the phone itself. Apple's real kernel runs on the phone's own CPU, so iOS behaves like iOS, from the lock screen to the side button. <!-- VERIFY macOS: that the second sentence (design brief, notes/rebrand/DESIGN.md) is true for macOS in the rebrand release; this worktree has no macOS facts -->
 
-ASoftware is an Android app that runs iOS 27 and macOS on the phone itself. iOS 26, iOS 16 and watchOS run in it too. It is a research preview: some systems are slow next to a real iPhone, a setup can take hours, and some phones hit problems that are not solved yet. The app and this repository contain no Apple files. The app downloads iOS from Apple's servers on the phone and builds it there. No PC is needed. <!-- VERIFY macOS: that macOS also downloads from Apple on the phone and that no PC is needed for it -->
+iOS 26, iOS 16 and watchOS run in it too. It is a research preview: some systems are slow next to a real iPhone, a setup can take hours, and some phones hit problems that are not solved yet. The app and this repository contain no Apple files. The app downloads iOS from Apple's servers on the phone and builds it there. No PC is needed. <!-- VERIFY macOS: that macOS also downloads from Apple on the phone and that no PC is needed for it -->
 
 <!-- TODO: demo video or GIF of a start: docs/readme/start.gif (shown here when it exists) -->
 

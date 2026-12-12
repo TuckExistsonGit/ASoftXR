@@ -30,9 +30,18 @@ final class Brand {
     /** The second line, where there is room. */
     static final String SECOND_LINE = "Apple's real kernel, on this phone's own chip";
 
-    /** The one sentence (about pages, store text). */
-    static final String SENTENCE = "iOS and macOS on your Android phone: Apple's real kernel runs on the phone's own CPU, so iOS behaves like iOS,"
-            + " from the lock screen to the side button.";
+    /** The one sentence, for the systems this build shows (about pages, store text). It comes first wherever both are said. */
+    static String sentence() {
+        return sentence(MACOS_ON_HOME);
+    }
+
+    static String sentence(boolean withMac) {
+        return NAME + " is an Android app that runs " + (withMac ? "iOS 27 and macOS" : "iOS 27") + " on the phone itself.";
+    }
+
+    /** The sentence after it: how. */
+    static final String HOW = "Apple's real kernel runs on the phone's own CPU, so iOS behaves like iOS, from the lock screen to the side"
+            + " button.";
 
     /** "Name: what", the shape of a notification title or a share subject. */
     static String titled(String what) {
