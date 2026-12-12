@@ -549,21 +549,22 @@ public class RootedActivity extends Activity {
         h.setTypeface(Ui.MEDIUM);
         h.setPadding(dp(18), dp(26), dp(18), dp(10));
         LinearLayout g = group(0);
+        final String os = sys.ios27() ? "iOS" : sys.name;
         final boolean fast = prefs.fast();
         final boolean hz60 = prefs.hz60();
         final boolean fps = prefs.fps();
         final boolean cell = prefs.cell();
-        row(g, "Screen", "2x draws iOS at two thirds of the width and of the height (@2x instead of @3x) and enlarges it to "
+        row(g, "Screen", "2x draws " + os + " at two thirds of the width and of the height (@2x instead of @3x) and enlarges it to "
                 + "the panel: about half of the GPU's work for a frame, and a cooler phone. Full draws every pixel.",
                 fast ? "2x (faster)" : "Full", sessionOpen ? null : v -> flip(() -> prefs.setFast(!fast)));
-        row(g, "Frame rate", "60 Hz tells iOS that the panel runs at 60 Hz, so it draws at most 60 frames a second: less heat "
+        row(g, "Frame rate", "60 Hz tells " + os + " that the panel runs at 60 Hz, so it draws at most 60 frames a second: less heat "
                 + "and battery than the panel's own rate (120 Hz on the phones with a port).",
                 hz60 ? "60 Hz" : "The panel's", sessionOpen ? null : v -> flip(() -> prefs.setHz60(!hz60)));
-        row(g, "Frame counter", "Counts the frames iOS shows: a line a second in the engine's log of the session (under Most "
+        row(g, "Frame counter", "Counts the frames " + os + " shows: a line a second in the engine's log of the session (under Most "
                 + "recent session), with the slowest frame's time.", fps ? "On" : "Off",
                 sessionOpen ? null : v -> flip(() -> prefs.setFps(!fps)));
-        row(g, "Mobile network", "On gives iOS the phone's modem and SIM while it runs: the signal, and what this phone's "
-                + "port carries of calls, SMS and mobile data. Off: iOS has no mobile network (Wi-Fi is not affected).",
+        row(g, "Mobile network", "On gives " + os + " the phone's modem and SIM while it runs: the signal, and what this phone's "
+                + "port carries of calls, SMS and mobile data. Off: " + os + " has no mobile network (Wi-Fi is not affected).",
                 cell ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setCell(!cell)));
         if (sys == HostedSystem.MACOS) {
             macInputRows(g, sessionOpen);
@@ -573,24 +574,60 @@ public class RootedActivity extends Activity {
         n.setPadding(dp(18), dp(8), dp(18), 0);
     }
 
-    /** macOS's rows of the same group: the trackpad and its pointer speed, and the keyboard on the screen. */
+    /**
+     * macOS's rows of the same group, in the order of the screen's use: the keyboard on the screen and its look, then the trackpad and
+     * its pointer speed.
+     */
     private void macInputRows(LinearLayout g, boolean sessionOpen) {
         final boolean pad = prefs.macTrackpad();
         final boolean keys = prefs.macKeyboard();
-        final char look = prefs.macKeyboardLook();
+        row(g, "Keyboard on the screen", "A round button at the right edge of macOS's screen opens a Mac keyboard with Command, "
+                + "Option, Control and the arrows. Off: no button and no keyboard.", keys ? "On" : "Off",
+                sessionOpen ? null : v -> flip(() -> prefs.setMacKeyboard(!keys)));
+        if (keys) {
+            lookRow(g, sessionOpen);
+        }
         row(g, "Trackpad", "On, the screen is a trackpad: one finger moves the pointer, a tap clicks, two fingers tap for a "
                 + "right click and slide to scroll, and a tap followed by a touch that stays drags. Off, you touch what you "
-                + "want to click." + (keys ? " The keyboard on the screen switches between the two while macOS runs." : ""),
+                + "want to click." + (keys ? " The keyboard's trackpad key switches between the two while macOS runs." : ""),
                 pad ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setMacTrackpad(!pad)));
         if (pad || keys) {
             speedRow(g, sessionOpen);
         }
-        row(g, "Keyboard on the screen", "A round button on macOS's screen opens a Mac keyboard with Command, Option, Control "
-                + "and the arrows.", keys ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setMacKeyboard(!keys)));
-        if (keys) {
-            row(g, "Keyboard look", "", look == 'a' ? "Silver" : look == 'b' ? "Black" : "Glass",
-                    sessionOpen ? null : v -> flip(() -> prefs.setMacKeyboardLook(look == 'c' ? 'a' : look == 'a' ? 'b' : 'c')));
+    }
+
+    /** The keyboard's look: its name on the right, and under the title the three looks drawn small; a tap on one chooses it. */
+    private void lookRow(LinearLayout g, boolean sessionOpen) {
+        final char look = prefs.macKeyboardLook();
+        row(g, "Keyboard look", "", MacKeyboardLook.name(look), null);
+        LinearLayout r = (LinearLayout) g.getChildAt(g.getChildCount() - 1);
+        LinearLayout col = (LinearLayout) r.getChildAt(0);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        final char[] looks = {MacKeyboardLook.SILVER, MacKeyboardLook.BLACK, MacKeyboardLook.GLASS};
+        for (int i = 0; i < looks.length; i++) {
+            final char l = looks[i];
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            MacKeyboardPreview pic = new MacKeyboardPreview(this, l);
+            pic.choose(l == look);
+            item.addView(pic, new LinearLayout.LayoutParams(-1, dp(64)));
+            TextView name = Ui.text(this, item, MacKeyboardLook.name(l), 12.5f, l == look ? Ui.TEXT : Ui.DIM);
+            name.setPadding(0, dp(6), 0, 0);
+            item.setContentDescription(MacKeyboardLook.name(l) + " keyboard" + (l == look ? ", chosen" : ""));
+            if (!sessionOpen) {
+                item.setOnClickListener(v -> flip(() -> prefs.setMacKeyboardLook(l)));
+            } else {
+                item.setAlpha(0.6f);
+            }
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, -2, 1f);
+            ilp.leftMargin = i == 0 ? 0 : dp(10);
+            strip.addView(item, ilp);
         }
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = dp(10);
+        col.addView(strip, slp);
     }
 
     /** A row with a slider under its title: the trackpad's pointer speed, kept as the finger moves it. */
