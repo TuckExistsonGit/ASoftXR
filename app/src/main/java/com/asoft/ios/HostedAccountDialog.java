@@ -135,8 +135,9 @@ final class HostedAccountDialog {
     private static EditText field(Context c, LinearLayout to, String hint, int type) {
         EditText e = new EditText(c);
         e.setHint(hint);
-        e.setInputType(type);
+        // (setSingleLine puts its own transformation in: after setInputType it takes a password field's dots away)
         e.setSingleLine(true);
+        e.setInputType(type);
         e.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_NEXT);
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         to.addView(e, new LinearLayout.LayoutParams(-1, -2));
