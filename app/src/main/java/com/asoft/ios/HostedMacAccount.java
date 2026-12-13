@@ -51,6 +51,12 @@ final class HostedMacAccount {
             "procview", "qtss", "root", "sandbox", "securityagent", "shared", "spotlight", "sshd", "staff", "sys", "teamsserver", "tokend",
             "tty", "unknown", "utmp", "uucp", "wheel", "windowserver", "www"};
     static final String FILE = "account.json", SEED_RECORD = "account.seed";
+    /**
+     * The wallpaper a new Mac starts with: a still that changes with the time of day. macOS's own default is a video whose first frame
+     * stops the screen for minutes on the phone. It is in the account, and an account without it stays without it: the account file
+     * decides the seed's bytes, and a set made again for a Mac that has data must get the seed that data was made from.
+     */
+    static final String NEW_WALLPAPER = "sequoia";
     /** loginwindow's obfuscation key for kcpassword. */
     private static final int[] KC_KEY = {0x7D, 0x89, 0x52, 0x23, 0xD2, 0xBC, 0xDD, 0xEA, 0xA3, 0xB9, 0x1F};
 
@@ -62,14 +68,17 @@ final class HostedMacAccount {
     }
 
     final String name, realname, guid, salt, entropy, kcpassword;
+    /** NEW_WALLPAPER, or null: macOS's own default (the reference account, and accounts made before the key). */
+    final String wallpaper;
 
-    private HostedMacAccount(String name, String realname, String guid, String salt, String entropy, String kcpassword) {
+    private HostedMacAccount(String name, String realname, String guid, String salt, String entropy, String kcpassword, String wallpaper) {
         this.name = name;
         this.realname = realname;
         this.guid = guid;
         this.salt = salt;
         this.entropy = entropy;
         this.kcpassword = kcpassword;
+        this.wallpaper = wallpaper;
     }
 
     /** The account logs in by itself (kcpassword and the loginwindow preference go into the seed). */
@@ -231,7 +240,7 @@ final class HostedMacAccount {
             ByteBuffer bb = ByteBuffer.wrap(g);
             String guid = new UUID(bb.getLong(), bb.getLong()).toString().toUpperCase(Locale.ROOT);
             return new HostedMacAccount(name, realname.trim(), guid, hex(salt), hex(pbkdf2(pw, salt, ITERATIONS)),
-                    autoLogin ? hex(kcpassword(pw)) : null);
+                    autoLogin ? hex(kcpassword(pw)) : null, NEW_WALLPAPER);
         } finally {
             Arrays.fill(password, '\0');
             if (again != null) {
@@ -260,6 +269,9 @@ final class HostedMacAccount {
         m.put("iterations", (long) ITERATIONS);
         m.put("entropy", entropy);
         m.put("kcpassword", kcpassword == null ? MiniJson.JNULL : kcpassword);
+        if (wallpaper != null) {
+            m.put("wallpaper", wallpaper);
+        }
         return m;
     }
 
@@ -293,7 +305,10 @@ final class HostedMacAccount {
         } else if (kc != null && kc != MiniJson.JNULL) {
             throw new IOException("the account has no usable kcpassword");
         }
-        return new HostedMacAccount(name, real, guid, salt, entropy, kcp);
+        if (m.containsKey("wallpaper") && !NEW_WALLPAPER.equals(m.get("wallpaper"))) {
+            throw new IOException("the account has a wallpaper this app does not know");
+        }
+        return new HostedMacAccount(name, real, guid, salt, entropy, kcp, (String) m.get("wallpaper"));
     }
 
     static HostedMacAccount parse(String json) throws IOException {
@@ -371,7 +386,7 @@ final class HostedMacAccount {
     boolean isReference(HostedSetupPlan plan) {
         HostedMacAccount r = reference(plan);
         return r != null && r.guid.equals(guid) && r.salt.equals(salt) && r.entropy.equals(entropy) && java.util.Objects.equals(r.kcpassword, kcpassword)
-                && r.name.equals(name) && r.realname.equals(realname);
+                && r.name.equals(name) && r.realname.equals(realname) && java.util.Objects.equals(r.wallpaper, wallpaper);
     }
 
     /** The plan's reference account (asoft, what the PC's set has), or null for a plan that has none. */

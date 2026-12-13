@@ -229,20 +229,22 @@ final class HostedSetupPlan {
          * macOS's seed is made for an account the user writes, so what it must be is pinned by counts and not by a hash: the plain seed
          * (the template's copy of /private/var) by SHA-256 and size, and what the setup skip adds to it: @changed entries it changes,
          * @added it adds with the automatic login and @addedNoLogin without (kcpassword and the loginwindow preference are the two
-         * more). The reference account and its seed (the PC's set) are the one account whose seed is a known one. All -1 and null for iOS 27.
+         * more), and @addedWallpaper more when the account names a wallpaper. The reference account and its seed (the PC's set) are the
+         * one account whose seed is a known one. All -1 and null for iOS 27.
          */
         final String plainSha256;
-        final long plainBytes, changed, added, addedNoLogin;
+        final long plainBytes, changed, added, addedNoLogin, addedWallpaper;
         final HostedMacAccount referenceAccount;
         final String referenceSeedSha256;
         final long referenceSeedBytes;
 
         Seed(long epoch, int scale, long entries, String roottweakArgs, List<Expect> expect) {
-            this(epoch, scale, entries, roottweakArgs, expect, null, -1, -1, -1, -1, null, null, -1);
+            this(epoch, scale, entries, roottweakArgs, expect, null, -1, -1, -1, -1, -1, null, null, -1);
         }
 
         Seed(long epoch, int scale, long entries, String roottweakArgs, List<Expect> expect, String plainSha256, long plainBytes, long changed,
-                long added, long addedNoLogin, HostedMacAccount referenceAccount, String referenceSeedSha256, long referenceSeedBytes) {
+                long added, long addedNoLogin, long addedWallpaper, HostedMacAccount referenceAccount, String referenceSeedSha256,
+                long referenceSeedBytes) {
             this.epoch = epoch;
             this.scale = scale;
             this.entries = entries;
@@ -253,17 +255,18 @@ final class HostedSetupPlan {
             this.changed = changed;
             this.added = added;
             this.addedNoLogin = addedNoLogin;
+            this.addedWallpaper = addedWallpaper;
             this.referenceAccount = referenceAccount;
             this.referenceSeedSha256 = referenceSeedSha256;
             this.referenceSeedBytes = referenceSeedBytes;
         }
 
-        /** The entries and counts seed.json must say for an account that logs in by itself or not (macOS); null for iOS 27. */
-        long[] counts(boolean autoLogin) {
+        /** The entries and counts seed.json must say for an account that logs in by itself or not and names a wallpaper or not; null for iOS 27. */
+        long[] counts(boolean autoLogin, boolean wallpaper) {
             if (plainSha256 == null) {
                 return null;
             }
-            long a = autoLogin ? added : addedNoLogin;
+            long a = (autoLogin ? added : addedNoLogin) + (wallpaper ? addedWallpaper : 0);
             return new long[] {entries + a, a, changed};
         }
 
@@ -1092,7 +1095,7 @@ final class HostedSetupPlan {
         }
         String plain = hex(m, "plainSha256", 64, what, true);
         long plainBytes = whole(m, "plainBytes", what), changed = whole(m, "changed", what), added = whole(m, "added", what),
-                noLogin = whole(m, "addedNoLogin", what);
+                noLogin = whole(m, "addedNoLogin", what), wallpaper = whole(m, "addedWallpaper", what);
         if (plainBytes <= 0 || noLogin > added) {
             throw bad(what + " has counts that cannot be a seed (" + plainBytes + " bytes, " + added + " added, " + noLogin + " without the login)");
         }
@@ -1106,6 +1109,9 @@ final class HostedSetupPlan {
         if (!account.autoLogin()) {
             throw bad(what + "'s reference.account has no kcpassword: the reference seed logs in by itself");
         }
+        if (account.wallpaper != null) {
+            throw bad(what + "'s reference.account names a wallpaper: the reference seed has macOS's own");
+        }
         String refSha = hex(ref, "seedSha256", 64, what + "'s reference", true);
         long refBytes = whole(ref, "seedBytes", what + "'s reference");
         if (refBytes <= 0) {
@@ -1113,7 +1119,7 @@ final class HostedSetupPlan {
         }
         List<Expect> expect = new ArrayList<>();
         expect.add(new Expect("", refSha, refBytes, new ArrayList<>(), "/private/var", entries + added, added, changed));
-        return new Seed(epoch, 0, entries, "", expect, plain, plainBytes, changed, added, noLogin, account, refSha, refBytes);
+        return new Seed(epoch, 0, entries, "", expect, plain, plainBytes, changed, added, noLogin, wallpaper, account, refSha, refBytes);
     }
 
     /** The longest name a kit file may have: the in.tar of the job (ustar) holds it as kit/PATH in at most 100 bytes. */

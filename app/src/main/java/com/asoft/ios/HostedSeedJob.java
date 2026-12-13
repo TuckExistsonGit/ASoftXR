@@ -329,7 +329,7 @@ final class HostedSeedJob {
                 throw wrong("seed.json has no whole number \"" + keys[i] + "\"");
             }
         }
-        long[] pinned = ios ? null : seed.counts(account == null || account.autoLogin());
+        long[] pinned = ios ? null : seed.counts(account == null || account.autoLogin(), account != null && account.wallpaper != null);
         if (pinned != null) {
             // the Mac's seed is pinned by counts (the account is the user's, so its bytes are not): the plain copy plus what the skip adds
             if (n[0] != pinned[0] || n[1] != pinned[1] || n[2] != pinned[2]) {

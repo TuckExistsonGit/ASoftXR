@@ -140,6 +140,23 @@ public class HostedMacAccountTest {
 
     // -- the file -----------------------------------------------------------------------------------------------------
 
+    /** The account file decides the seed's bytes: one from before the wallpaper must stay as it was, or a set made again would not fit the Mac's data. */
+    @Test
+    public void aNewMacStartsWithTheStillWallpaperAndAnOldAccountStaysAsItWas() throws Exception {
+        HostedMacAccount a = make(REAL, NAME, PASSWORD, true);
+        assertEquals("sequoia", a.wallpaper);
+        assertEquals("sequoia", HostedMacAccount.parse(a.toJson()).wallpaper);
+        String old = a.toJson().replace(",\n \"wallpaper\": \"sequoia\"", "");
+        assertFalse(old, old.contains("wallpaper"));
+        HostedMacAccount b = HostedMacAccount.parse(old);
+        assertNull(b.wallpaper);
+        assertEquals(old, b.toJson());
+        assertNull(HostedMacAccount.reference(plan).wallpaper);
+        for (String bad : new String[] {"\"aerial\"", "null", "1"}) {
+            assertThrows(bad, java.io.IOException.class, () -> HostedMacAccount.parse(a.toJson().replace("\"sequoia\"", bad)));
+        }
+    }
+
     @Test
     public void theFileRoundTripsHoldsNoPasswordAndIsOwnerOnlyWhereTheSystemHasIt() throws Exception {
         HostedMacAccount a = make(REAL, NAME, PASSWORD, true);
@@ -151,7 +168,7 @@ public class HostedMacAccountTest {
         assertEquals(1.0, m.get("format"));
         assertEquals(NAME, m.get("name"));
         assertEquals(50000.0, m.get("iterations"));
-        assertEquals(java.util.Arrays.asList("format", "name", "realname", "guid", "salt", "iterations", "entropy", "kcpassword"),
+        assertEquals(java.util.Arrays.asList("format", "name", "realname", "guid", "salt", "iterations", "entropy", "kcpassword", "wallpaper"),
                 new ArrayList<>(((Map<?, ?>) m).keySet()));
         HostedMacAccount b = HostedMacAccount.read(f);
         assertEquals(a.entropy, b.entropy);

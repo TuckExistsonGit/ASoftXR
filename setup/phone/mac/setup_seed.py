@@ -6,7 +6,10 @@
 
 ACCOUNT_JSON is made by the app (the user's own account; this script computes no hash and never sees the password):
   {"format": 1, "name", "realname", "guid" (UUID, upper case), "salt" (64 hex), "iterations", "entropy" (256 hex: PBKDF2-HMAC-SHA512
-   of the password, 128 bytes), "kcpassword" (hex, loginwindow's XOR form of the password, or null: no automatic login)}
+   of the password, 128 bytes), "kcpassword" (hex, loginwindow's XOR form of the password, or null: no automatic login),
+   "wallpaper" (only "sequoia"; an account without the key gets macOS's own default)}
+The same account file always gives the same seed: a set made again for a Mac that has data must not get another one, so what is new
+for new Macs is asked for by the account and never added to every seed.
 Every refusal prints one plain reason on stderr, never a value of the file, and exits non-zero: 2 = the file is not of this form,
 3 = the name is one the template has (a user or group of its dslocal) or one macOS keeps (root, a name with a leading "_").
 
@@ -25,12 +28,17 @@ What it adds (what macOS-DroidVM's stage-gpu-plugin.py --setup-done --user does,
                                               automatic login (only with a kcpassword)
   Library/Preferences/com.apple.Bluetooth.plist
                                               no Bluetooth keyboard/mouse search at login when none is attached
+  Library/User Template/Non_localized/Library/Application Support/com.apple.wallpaper/Store/Index.plist, .../Library/Preferences/
+  com.apple.wallpaper.plist                   only with "wallpaper": a new user's desktop and screen saver are Sequoia, a still that
+                                              changes with the time of day. macOS's own default is a video: its first frame stops
+                                              the screen for minutes (two long shader compiles) and it keeps the desktop at 120 fps
 
 Members that are not changed are copied byte for byte (PAX headers and xattrs untouched). Changed and new members are
 appended after them: each parent folder is in the archive already. The output's SHA-256 is taken while it is written
 (the helper VM has 3 GB of RAM and the seed is 1.1 GB). The last line printed is one JSON object, with no account value in it:
   {"entries", "kept", "changed", "added", "size", "sha256"}
 """
+import datetime
 import hashlib
 import io
 import json
@@ -48,9 +56,15 @@ SKIP_ITEMS = ['Accessibility', 'AdditionalPrivacySettings', 'Appearance', 'Apple
               'DisplayTone', 'EnableLockdownMode', 'FileVault', 'iCloudDiagnostics', 'iCloudStorage', 'Intelligence', 'Location',
               'OSShowcase', 'Privacy', 'Restore', 'Safety', 'ScreenTime', 'Siri', 'SoftwareUpdate', 'TermsOfAddress', 'TextSize',
               'TOS', 'TouchIDPrompt', 'UnlockWithWatch', 'Wallpaper', 'Welcome']
+# what macOS copies into every new home; WallpaperAgent's provider of the default wallpaper; the version of its store's migrations
+# (26B131's own value): with a lower one, or none, it runs the old ones, and one of them turns Sequoia into the system default
+TEMPLATE = 'Library/User Template/Non_localized/Library'
+WALLPAPERS = {'sequoia': 'com.apple.wallpaper.choice.sequoia'}
+WALLPAPER_MIGRATIONS = 10
 # names macOS keeps whatever the template's dslocal says
 RESERVED = {'root', 'daemon', 'nobody', 'guest', 'admin', 'staff', 'wheel', 'shared', 'everyone', 'localaccounts'}
 KEYS = {'format', 'name', 'realname', 'guid', 'salt', 'iterations', 'entropy', 'kcpassword'}
+OPTIONAL = {'wallpaper'}
 
 
 class Refusal(Exception):
@@ -79,7 +93,7 @@ def read_account(path):
             a = json.load(f)
     except (OSError, ValueError):
         raise Refusal('account file: cannot be read as JSON') from None
-    if not isinstance(a, dict) or set(a) != KEYS:
+    if not isinstance(a, dict) or set(a) - OPTIONAL != KEYS:
         raise Refusal('account file: the keys are not the ones of format 1')
     if a['format'] != 1 or isinstance(a['format'], bool):
         raise Refusal('account file: format is not 1')
@@ -98,9 +112,12 @@ def read_account(path):
     if not isinstance(it, int) or isinstance(it, bool) or not 1000 <= it <= 10_000_000:
         raise Refusal('account file: iterations is not a whole number from 1000 to 10000000')
     kc = a['kcpassword']
+    paper = a.get('wallpaper')
+    if 'wallpaper' in a and (not isinstance(paper, str) or paper not in WALLPAPERS):
+        raise Refusal('account file: wallpaper is not one this script knows')
     return {'name': name, 'realname': real, 'guid': guid, 'iterations': it,
             'salt': hexbytes(a['salt'], 'salt', 32), 'entropy': hexbytes(a['entropy'], 'entropy', 128),
-            'kcpassword': None if kc is None else hexbytes(kc, 'kcpassword', multiple=12)}
+            'kcpassword': None if kc is None else hexbytes(kc, 'kcpassword', multiple=12), 'wallpaper': paper}
 
 
 def template_names(tf):
@@ -119,7 +136,28 @@ def template_names(tf):
     return names
 
 
-def new_files(tf, acct):
+def wallpaper_files(provider, epoch):
+    """The wallpaper store of a new user as WallpaperAgent writes it, with @provider where it has 'default', and its settings."""
+    when = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc).replace(tzinfo=None)
+
+    def linked():
+        # linked: the desktop and the screen saver are one choice
+        return {'Type': 'linked', 'Linked': {'LastSet': when, 'LastUse': when, 'Content': {
+            'Choices': [{'Provider': provider, 'Files': [], 'Configuration': b''}], 'Shuffle': '$null', 'EncodedOptionValues': '$null'}}}
+
+    support = TEMPLATE + '/Application Support'
+    return {
+        support: (None, 0o755),
+        support + '/com.apple.wallpaper': (None, 0o755),
+        support + '/com.apple.wallpaper/Store': (None, 0o755),
+        support + '/com.apple.wallpaper/Store/Index.plist': (plistlib.dumps(
+            {'AllSpacesAndDisplays': linked(), 'SystemDefault': linked(), 'Spaces': {}, 'Displays': {}}, fmt=plistlib.FMT_BINARY), 0o644),
+        TEMPLATE + '/Preferences/com.apple.wallpaper.plist': (plistlib.dumps(
+            {'StoreIndexMigrationVersion': WALLPAPER_MIGRATIONS, 'SonomaFirstRunMigrationPerformed': True}, fmt=plistlib.FMT_BINARY), 0o644),
+    }
+
+
+def new_files(tf, acct, epoch):
     """path -> (content, mode) for every member to write; content None is a folder."""
     name, guid = acct['name'], acct['guid']
     shadow = plistlib.dumps({'SALTED-SHA512-PBKDF2': {'entropy': acct['entropy'], 'iterations': acct['iterations'], 'salt': acct['salt']}},
@@ -156,6 +194,8 @@ def new_files(tf, acct):
         files['private/etc/kcpassword'] = (acct['kcpassword'], 0o600)
     files['Library/Preferences/com.apple.Bluetooth.plist'] = (
         plistlib.dumps({'BluetoothAutoSeekKeyboard': 0, 'BluetoothAutoSeekPointingDevice': 0}, fmt=plistlib.FMT_BINARY), 0o644)
+    if acct['wallpaper'] is not None:
+        files.update(wallpaper_files(WALLPAPERS[acct['wallpaper']], epoch))
     return files
 
 
@@ -201,7 +241,7 @@ def make_seed(src, out, acct, epoch):
     by_name = {m.name for m in members}
     if acct['name'] in template_names(tf):
         raise Refusal('the name is a user or group of the template', 3)
-    files = new_files(tf, acct)
+    files = new_files(tf, acct, epoch)
     for path in files:
         parent = path.rsplit('/', 1)[0]
         assert parent in by_name or parent in files, 'a new member has no parent folder'

@@ -92,9 +92,10 @@ public class HostedMacSetupTest {
         assertEquals(3, p.kernelKit.place.size());
         assertEquals("gpu-addon", p.kernelKit.placeFor("kernel.kc.gpuaddon").format);
         assertNull(p.kernelKit.placeFor("overlay/userland/owner-trust.json").format);
-        assertEquals(19298, p.seed.counts(true)[0]);
-        assertEquals(19296, p.seed.counts(false)[0]);
-        assertArrayEquals(new long[] {19296, 7, 2}, p.seed.counts(false));
+        assertArrayEquals(new long[] {19298, 9, 2}, p.seed.counts(true, false));
+        assertArrayEquals(new long[] {19296, 7, 2}, p.seed.counts(false, false));
+        assertArrayEquals(new long[] {19303, 14, 2}, p.seed.counts(true, true));
+        assertArrayEquals(new long[] {19301, 12, 2}, p.seed.counts(false, true));
         assertNotNull(p.seed.referenceAccount);
         assertEquals(1, p.seed.expect.size());
         assertEquals(p.seed.referenceSeedSha256, p.seed.expectFor("").seedSha256);
@@ -136,6 +137,8 @@ public class HostedMacSetupTest {
         refused(t -> block(t, "seed").put("user", "asoft"), "hostedmac.json", "its account is the user's");
         refused(t -> block(t, "seed").remove("plainSha256"), "hostedmac.json", "plainSha256");
         refused(t -> block(block(t, "seed"), "reference").put("account", HostedMacFixture.obj("format", 1L)), "hostedmac.json", "reference.account");
+        refused(t -> block(t, "seed").remove("addedWallpaper"), "hostedmac.json", "addedWallpaper");
+        refused(t -> block(block(block(t, "seed"), "reference"), "account").put("wallpaper", "sequoia"), "hostedmac.json", "names a wallpaper");
         refused(t -> block(block(block(t, "seed"), "reference"), "account").put("kcpassword", MiniJson.JNULL), "hostedmac.json", "logs in by itself");
         refused(t -> ((List<Object>) block(t, "kernelKit").get("files")).remove(0), "hostedmac.json", "has no file bin/oneios-tool");
     }
@@ -389,30 +392,35 @@ public class HostedMacSetupTest {
     @Test
     public void theAnswerIsCheckedAgainstTheCountsOfTheAccountsLogin() throws Exception {
         HostedMacAccount login = account(true), noLogin = account(false);
-        File ok = answer("ok", 19298, 9, 2), ok2 = answer("ok2", 19296, 7, 2);
+        File ok = answer("ok", 19303, 14, 2), ok2 = answer("ok2", 19301, 12, 2), old = answer("old", 19298, 9, 2);
         HostedSeedJob.Answer got = HostedSeedJob.verifyOut(ok, s.plan, p -> { }, () -> false, login);
         assertEquals(HostedK2Fixture.sha256(s.seed), got.seedSha256);
         assertTrue(got.overlay.isEmpty());
         HostedSeedJob.verifyOut(ok2, s.plan, p -> { }, () -> false, noLogin);
         // the other login's counts are the wrong ones
         IOException e = assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(ok2, s.plan, p -> { }, () -> false, login));
-        assertTrue(e.getMessage(), e.getMessage().contains("the pins say 19298, 9, 2"));
+        assertTrue(e.getMessage(), e.getMessage().contains("the pins say 19303, 14, 2"));
         assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(ok, s.plan, p -> { }, () -> false, noLogin));
-        assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(answer("bad", 19298, 9, 3), s.plan, p -> { }, () -> false, login));
+        assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(answer("bad", 19303, 14, 3), s.plan, p -> { }, () -> false, login));
+        // an account from before the wallpaper, or the reference account: the counts without it, and only those
+        HostedMacAccount ref = HostedMacAccount.reference(s.plan);
+        HostedSeedJob.verifyOut(old, s.plan, p -> { }, () -> false, ref);
+        assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(ok, s.plan, p -> { }, () -> false, ref));
+        assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(old, s.plan, p -> { }, () -> false, login));
         // no hook-info.json is asked for, and an overlay is refused
-        File withOverlay = answer("ov", 19298, 9, 2);
+        File withOverlay = answer("ov", 19303, 14, 2);
         Files.createDirectories(new File(withOverlay, "seedwork/overlay/userland").toPath());
         Files.write(new File(withOverlay, "seedwork/overlay/userland/x").toPath(), new byte[1]);
         Files.write(new File(withOverlay, "seedwork/sums.txt").toPath(), (HostedK2Fixture.sha256(s.seed) + "  data.seed\n" + HostedK2Fixture.sha256(new byte[1])
                 + "  overlay/userland/x\n").getBytes(StandardCharsets.UTF_8));
         e = assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(withOverlay, s.plan, p -> { }, () -> false, login));
         assertTrue(e.getMessage(), e.getMessage().contains("has no overlay"));
-        File noReport = answer("none", 19298, 9, 2);
+        File noReport = answer("none", 19303, 14, 2);
         new File(noReport, "seedwork/seed.json").delete();
         assertTrue(assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(noReport, s.plan, p -> { }, () -> false, login)).getMessage()
                 .contains("seed.json is missing"));
         // damaged on the way out
-        File damaged = answer("dam", 19298, 9, 2);
+        File damaged = answer("dam", 19303, 14, 2);
         Files.write(new File(damaged, "seedwork/data.seed").toPath(), new byte[s.seed.length]);
         assertTrue(assertThrows(IOException.class, () -> HostedSeedJob.verifyOut(damaged, s.plan, p -> { }, () -> false, login)).getMessage()
                 .contains("damaged on the way out"));
@@ -423,7 +431,7 @@ public class HostedMacSetupTest {
         File ov = new File(image, "overlay/userland/owner-trust.json");
         ov.getParentFile().mkdirs();
         Files.write(ov.toPath(), "kept".getBytes(StandardCharsets.UTF_8));
-        File dir = answer("place", 19298, 9, 2);
+        File dir = answer("place", 19303, 14, 2);
         HostedSeedJob.place(dir, image, HostedSeedJob.keep(root), RECIPE);
         assertArrayEquals(s.seed, read(new File(image, "data.seed")));
         assertEquals("kept", new String(read(ov), StandardCharsets.UTF_8));
@@ -572,7 +580,7 @@ public class HostedMacSetupTest {
         HostedSetupCore.hashes(env);
         HostedSetupCore.verify(env);
         HostedKit.run(env);
-        File a = answer("seed-" + dir.getName() + "-" + System.nanoTime(), 19298, 9, 2);
+        File a = answer("seed-" + dir.getName() + "-" + System.nanoTime(), 19303, 14, 2);
         HostedSeedJob.verifyOut(a, small.plan, p -> { }, () -> false, account(true));
         HostedSeedJob.place(a, HostedSetupCore.image(dir), HostedSeedJob.keep(dir), RECIPE_NOW);
         HostedSetupCore.kernel(env);

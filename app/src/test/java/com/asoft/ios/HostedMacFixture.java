@@ -182,7 +182,7 @@ final class HostedMacFixture {
         }
         tree.put("manifest", manifest);
         tree.put("seed", obj("epoch", 1791936000L, "entries", 19289L, "plainSha256", FAKE64, "plainBytes", 1138000000L, "changed", 2L, "added", 9L,
-                "addedNoLogin", 7L, "reference", obj("account", REFERENCE_ACCOUNT(), "seedSha256", referenceEntry(ref, "data.seed").get("sha256"),
+                "addedNoLogin", 7L, "addedWallpaper", 5L, "reference", obj("account", REFERENCE_ACCOUNT(), "seedSha256", referenceEntry(ref, "data.seed").get("sha256"),
                         "seedBytes", referenceEntry(ref, "data.seed").get("size"))));
         tree.put("kit", fakeKit(HELPER_KIT_NAME, HELPER_PATHS));
         Map<String, Object> kk = fakeKit(KERNEL_KIT_NAME, KERNEL_PATHS);
