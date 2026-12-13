@@ -14,6 +14,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <jni.h>
+#include <linux/sync_file.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
@@ -23,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -400,6 +402,109 @@ static void ring_on_release(void *context, int fence)
   if (fence >= 0) close(fence);
 }
 
+// ---- present reports for xnuhost's vsync lock (asoft-vsync-lock; XHDW with flags 1) ----------------------------------------
+// xnuhost puts the guest's display tick on the panel's vsync grid. Choreographer's times (XHDV, below) are *expected* present
+// times; to place its frames before surfaceflinger's latch it also needs when they were really presented and how long before that
+// surfaceflinger latched them. Each transaction's completion (setOnComplete, a binder thread) gives the latch time and the present
+// fence of the frame that showed it; the fence signals at the real present, later, so the completion only queues it and the pacing
+// thread reads the fence's signal time when it has signalled and sends
+//   { "XHDT", sequence, low, high of the present time (CLOCK_MONOTONIC ns; 0: not latched), ns from the latch to it (0xffffffff: not known) }.
+// Only while xnuhost asks for them; an older xnuhost never does.
+#define PRESENT_QUEUE 32
+static struct {
+  pthread_mutex_t lock;
+  volatile int on;                          // XHDW's flags 1, for this ring
+  unsigned n;
+  struct { uint32_t gen, seq; int64_t latch; int fence; uint64_t queued; } q[PRESENT_QUEUE];
+  unsigned long sent, unlatched, dropped;
+} g_present = { .lock = PTHREAD_MUTEX_INITIALIZER };
+
+// A transaction's completion: its latch time and the present fence, queued (the fence is ours to close).
+static void present_take(void *context, ASurfaceTransactionStats *stats)
+{
+  if (!g_present.on) return;
+  uintptr_t v = (uintptr_t)context;
+  const uint32_t gen = (uint32_t)(v >> 8 & 0xffff), seq = (uint32_t)(v >> 24);
+  const int64_t latch = ASurfaceTransactionStats_getLatchTime(stats);
+  const int fence = ASurfaceTransactionStats_getPresentFenceFd(stats);
+  pthread_mutex_lock(&g_present.lock);
+  if (g_present.n < PRESENT_QUEUE) {
+    g_present.q[g_present.n].gen = gen;
+    g_present.q[g_present.n].seq = seq;
+    g_present.q[g_present.n].latch = latch;
+    g_present.q[g_present.n].fence = fence;
+    g_present.q[g_present.n].queued = now_ns();
+    g_present.n++;
+  } else {
+    g_present.dropped++;
+    if (fence >= 0) close(fence);
+  }
+  pthread_mutex_unlock(&g_present.lock);
+}
+
+static void ring_on_present(void *context, ASurfaceTransactionStats *stats) { present_take(context, stats); }
+
+// 1 with the fence's signal time (the latest of its fences), 0 while it has not signalled, -1 when it cannot be read.
+static int present_fence_time(int fd, int64_t *at)
+{
+  struct sync_file_info info;
+  memset(&info, 0, sizeof info);
+  if (ioctl(fd, SYNC_IOC_FILE_INFO, &info) < 0) return -1;
+  if (info.status == 0) return 0;
+  if (info.status < 0 || !info.num_fences || info.num_fences > 16) return -1;
+  struct sync_fence_info fences[16];
+  memset(fences, 0, sizeof fences);
+  const uint32_t n = info.num_fences;
+  memset(&info, 0, sizeof info);
+  info.num_fences = n;
+  info.sync_fence_info = (uint64_t)(uintptr_t)fences;
+  if (ioctl(fd, SYNC_IOC_FILE_INFO, &info) < 0 || info.status != 1) return info.status == 0 ? 0 : -1;
+  uint64_t latest = 0;
+  for (uint32_t i = 0; i < n && i < 16; i++) if (fences[i].timestamp_ns > latest) latest = fences[i].timestamp_ns;
+  if (!latest) return -1;
+  *at = (int64_t)latest;
+  return 1;
+}
+
+// The pacing thread: the queued presents whose fences have signalled go to xnuhost; one not signalled after a second is dropped.
+static void present_poll(void)
+{
+  pthread_mutex_lock(&g_present.lock);
+  unsigned keep = 0;
+  for (unsigned i = 0; i < g_present.n; i++) {
+    int64_t present = 0;
+    int got = 0;
+    const int64_t latch = g_present.q[i].latch;
+    if (latch > 0 && g_present.q[i].fence >= 0) got = present_fence_time(g_present.q[i].fence, &present);
+    else if (latch <= 0) got = 1;                                 // not latched: replaced before surfaceflinger took it
+    else got = -1;                                                // no present fence on this device: nothing to say
+    if (got == 0 && now_ns() - g_present.q[i].queued < 1000000000ull) { g_present.q[keep++] = g_present.q[i]; continue; }
+    if (got == 1) {
+      const uint32_t before = latch > 0 && present > latch && present - latch < 1000000000ll ? (uint32_t)(present - latch) : 0xffffffffu;
+      struct xhd_message m = { { 'X', 'H', 'D', 'T' }, g_present.q[i].seq, (uint32_t)(uint64_t)present, (uint32_t)((uint64_t)present >> 32), before };
+      pthread_mutex_lock(&g_ring.lock);
+      if (g_ring.fd >= 0 && (g_ring.gen & 0xffff) == g_present.q[i].gen &&
+          send(g_ring.fd, &m, sizeof m, MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)sizeof m) {
+        if (present) g_present.sent++; else g_present.unlatched++;
+      }
+      pthread_mutex_unlock(&g_ring.lock);
+    } else g_present.dropped++;
+    if (g_present.q[i].fence >= 0) close(g_present.q[i].fence);
+  }
+  g_present.n = keep;
+  pthread_mutex_unlock(&g_present.lock);
+}
+
+// The ring's end: no more reports, the queued fences closed.
+static void present_end(void)
+{
+  g_present.on = 0;
+  pthread_mutex_lock(&g_present.lock);
+  for (unsigned i = 0; i < g_present.n; i++) if (g_present.q[i].fence >= 0) close(g_present.q[i].fence);
+  g_present.n = 0;
+  pthread_mutex_unlock(&g_present.lock);
+}
+
 // setOnComplete: the transaction with buffer index and sequence seq was presented, so every buffer shown before it is
 // no longer read. The one that was on screen until now gets the previous release fence; one that was replaced before it
 // reached the screen was never read and is free at once.
@@ -421,6 +526,7 @@ static void ring_on_complete(void *context, ASurfaceTransactionStats *stats)
     g_ring.current = (int)index;
   }
   pthread_mutex_unlock(&g_ring.lock);
+  present_take(context, stats);
 }
 
 // The layer off the view and our reference dropped. ASurfaceControl_release alone keeps a layer that has a buffer on screen
@@ -538,9 +644,11 @@ static int ring_wait_answer(struct context *c, uint32_t *count)
 // xnuhost asks for them (XHDW, only with asoft-pacing on; an engine without it never does) and holds a frame that would share a
 // panel refresh with the one before it until the next refresh's window. It needs to know where the panel's refreshes are: a thread of
 // its own with a Looper asks Choreographer's frame timeline (Android 13) every interval for the expected present time of the frame
-// it is about to produce, which is a point of the panel's present grid, and sends it as { "XHDV", low, high of CLOCK_MONOTONIC ns, 0, 0 }.
-// One Choreographer callback every 100 ms is cheap: it does not keep the app on the vsync cadence. The same message gives the panel's
-// rate, which the layer then votes for (setFrameRate), so that the panel does not settle on a lower mode while the guest draws.
+// it is about to produce, which is a point of the panel's present grid, and sends it as { "XHDV", low, high of CLOCK_MONOTONIC ns, period, 0 }
+// (period: the frame timelines' spacing in ns, the panel's period as surfaceflinger's vsync model has it; 0 where there is one
+// timeline). One Choreographer callback every 100 ms is cheap: it does not keep the app on the vsync cadence. The same message gives
+// the panel's rate, which the layer then votes for (setFrameRate), so that the panel does not settle on a lower mode while the guest
+// draws. With flags 1 in XHDW (asoft-vsync-lock) the same thread also sends the present reports (XHDT, above).
 typedef struct AChoreographerFrameCallbackData_ AChoreographerFrameCallbackData_;
 typedef void (*pace_vsync_cb)(const AChoreographerFrameCallbackData_ *, void *);
 static struct {
@@ -554,19 +662,32 @@ static struct {
   void (*post)(void *, pace_vsync_cb, void *);
   size_t (*preferred)(const AChoreographerFrameCallbackData_ *);
   int64_t (*present)(const AChoreographerFrameCallbackData_ *, size_t);
+  size_t (*length)(const AChoreographerFrameCallbackData_ *);   // NULL: no period hint
+  uint32_t last_period;
 } g_pace;
 
 static void pace_on_vsync(const AChoreographerFrameCallbackData_ *data, void *arg)
 {
   (void)arg;
   const int64_t t = g_pace.present(data, g_pace.preferred(data));
-  struct xhd_message m = { { 'X', 'H', 'D', 'V' }, (uint32_t)(uint64_t)t, (uint32_t)((uint64_t)t >> 32), 0, 0 };
+  uint32_t period = 0;
+  const size_t n = g_pace.length ? g_pace.length(data) : 0;
+  if (n >= 2) {
+    const int64_t first = g_pace.present(data, 0), last = g_pace.present(data, n - 1);
+    const int64_t p = (last - first) / (int64_t)(n - 1);
+    if (p >= 2000000 && p <= 50000000) period = (uint32_t)p;
+  }
+  struct xhd_message m = { { 'X', 'H', 'D', 'V' }, (uint32_t)(uint64_t)t, (uint32_t)((uint64_t)t >> 32), period, 0 };
   pthread_mutex_lock(&g_ring.lock);
   if (g_ring.fd >= 0 && (g_ring.gen & 0xffff) == (g_pace.gen & 0xffff) && t > 0) {
     if (send(g_ring.fd, &m, sizeof m, MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)sizeof m) g_pace.sent++;
-    if (g_pace.sent == 1) LOGI("screen: pacing: the first vsync time sent to xnuhost: %lld ns (CLOCK_MONOTONIC; now %llu)", (long long)t, (unsigned long long)now_ns());
+    if (g_pace.sent == 1) LOGI("screen: pacing: the first vsync time sent to xnuhost: %lld ns (CLOCK_MONOTONIC; now %llu), period %u ns",
+                               (long long)t, (unsigned long long)now_ns(), period);
+    else if (period && g_pace.last_period && (period > g_pace.last_period + g_pace.last_period / 50 || period + period / 50 < g_pace.last_period))
+      LOGI("screen: pacing: the panel's period is now %u ns (was %u)", period, g_pace.last_period);
   }
   pthread_mutex_unlock(&g_ring.lock);
+  if (period) g_pace.last_period = period;
   g_pace.done = 1;
 }
 
@@ -580,14 +701,21 @@ static void *pace_main(void *arg)
     uint64_t t0 = now_ns();
     g_pace.done = 0;
     g_pace.post(choreographer, pace_on_vsync, NULL);
-    while (!g_pace.done && !g_pace.stop && now_ns() - t0 < 1000000000ull) ALooper_pollOnce(20, NULL, NULL, NULL);
-    while (!g_pace.stop && now_ns() - t0 < (uint64_t)g_pace.interval_ms * 1000000ull) usleep(5000);
+    while (!g_pace.done && !g_pace.stop && now_ns() - t0 < 1000000000ull) {
+      ALooper_pollOnce(g_present.on ? 5 : 20, NULL, NULL, NULL);
+      if (g_present.on) present_poll();
+    }
+    while (!g_pace.stop && now_ns() - t0 < (uint64_t)g_pace.interval_ms * 1000000ull) {
+      usleep(5000);
+      if (g_present.on) present_poll();
+    }
   }
   return NULL;
 }
 
-// The vote for the panel's rate on the layer, and the vsync thread. Once per ring (a second XHDW is ignored).
-static void pace_start(ASurfaceControl *layer, uint32_t gen, uint32_t interval_ms, uint32_t hz)
+// The vote for the panel's rate on the layer, and the vsync thread. Once per ring (a second XHDW is ignored). flags 1: present
+// reports as well (asoft-vsync-lock).
+static void pace_start(ASurfaceControl *layer, uint32_t gen, uint32_t interval_ms, uint32_t hz, uint32_t flags)
 {
   if (g_pace.running) return;
   typedef void (*set_rate_fn)(ASurfaceTransaction *, ASurfaceControl *, float, int8_t, int8_t);
@@ -605,6 +733,7 @@ static void pace_start(ASurfaceControl *layer, uint32_t gen, uint32_t interval_m
   g_pace.post = (void (*)(void *, pace_vsync_cb, void *))dlsym(RTLD_DEFAULT, "AChoreographer_postVsyncCallback");
   g_pace.preferred = (size_t (*)(const AChoreographerFrameCallbackData_ *))dlsym(RTLD_DEFAULT, "AChoreographerFrameCallbackData_getPreferredFrameTimelineIndex");
   g_pace.present = (int64_t (*)(const AChoreographerFrameCallbackData_ *, size_t))dlsym(RTLD_DEFAULT, "AChoreographerFrameCallbackData_getFrameTimelineExpectedPresentationTimeNanos");
+  g_pace.length = (size_t (*)(const AChoreographerFrameCallbackData_ *))dlsym(RTLD_DEFAULT, "AChoreographerFrameCallbackData_getFrameTimelinesLength");
   if (!g_pace.choreographer || !g_pace.post || !g_pace.preferred || !g_pace.present) {
     LOGI("screen: pacing: Choreographer's frame timeline is not in this Android (13 and later have it): no vsync times, xnuhost names every frame at once");
     return;
@@ -612,10 +741,17 @@ static void pace_start(ASurfaceControl *layer, uint32_t gen, uint32_t interval_m
   g_pace.stop = 0;
   g_pace.gen = gen;
   g_pace.sent = 0;
+  g_pace.last_period = 0;
   g_pace.interval_ms = interval_ms >= 20 && interval_ms <= 2000 ? (int)interval_ms : 100;
-  if (pthread_create(&g_pace.thread, NULL, pace_main, NULL)) { LOGE("screen: pacing: the vsync thread: %s", strerror(errno)); return; }
+  present_end();                                   // a completion that came after the last ring's end left its fence queued
+  pthread_mutex_lock(&g_present.lock);
+  g_present.sent = g_present.unlatched = g_present.dropped = 0;
+  pthread_mutex_unlock(&g_present.lock);
+  g_present.on = (flags & 1) != 0;
+  if (pthread_create(&g_pace.thread, NULL, pace_main, NULL)) { g_present.on = 0; LOGE("screen: pacing: the vsync thread: %s", strerror(errno)); return; }
   g_pace.running = true;
-  LOGI("screen: pacing: vsync times every %d ms for xnuhost", g_pace.interval_ms);
+  LOGI("screen: pacing: vsync times every %d ms for xnuhost%s", g_pace.interval_ms,
+       g_present.on ? ", and every frame's present time (the vsync lock)" : "");
 }
 
 static void pace_stop(void)
@@ -624,7 +760,10 @@ static void pace_stop(void)
   g_pace.stop = 1;
   pthread_join(g_pace.thread, NULL);
   g_pace.running = false;
+  const int presents = g_present.on;
+  present_end();
   LOGI("screen: pacing: %lu vsync times were sent", g_pace.sent);
+  if (presents) LOGI("screen: pacing: %lu present times were sent, %lu frames not latched, %lu presents not read", g_present.sent, g_present.unlatched, g_present.dropped);
 }
 
 // RING_UNSUPPORTED (nothing of the ring is left behind, the socket is still good for nRun), else as nRun.
@@ -751,7 +890,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     ssize_t n = recv(c->fd, &m, sizeof m, MSG_DONTWAIT);
     if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
     if (n <= 0) { result = 0; break; }
-    if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHDW", 4)) { pace_start(layer, gen, m.a, m.b); continue; }
+    if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHDW", 4)) { pace_start(layer, gen, m.a, m.b, m.c); continue; }
     if (n != (ssize_t)sizeof m || memcmp(m.magic, "XHDS", 4) || m.a >= made) continue;          // flushes: the memfd's, not shown now
     unsigned index = m.a;
     uint32_t seq = m.b;
@@ -760,6 +899,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     void *context = (void *)ring_context(index, gen, seq);
     if (set_release) {
       set_release(t, layer, buffers[index], -1, context, ring_on_release);
+      if (g_present.on) ASurfaceTransaction_setOnComplete(t, context, ring_on_present);   // the vsync lock's present report
     } else {
       pthread_mutex_lock(&g_ring.lock);
       g_ring.held[index] = true;
