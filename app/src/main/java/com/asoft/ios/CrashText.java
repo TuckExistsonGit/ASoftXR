@@ -1001,7 +1001,8 @@ final class CrashText {
     private static final Pattern PATHS = Pattern.compile(
             "(?:/storage|/sdcard|/mnt|/data/user|/data/data|/data/media)(?=[/\\s\"',):]|$)(?:[^\"',):\\r\\n]|:(?![\\s]|$))*");
     private static final Pattern HOME = Pattern.compile("/home/[^/\\s]+/");
-    private static final Pattern USERS = Pattern.compile("/Users/[^/\\s]+/");
+    /** (with or without more path behind it: macOS's log has "/Users/NAME:" and "/Users/NAME" too) */
+    private static final Pattern USERS = Pattern.compile("/Users/[^/\\s\"',:;)\\]]+");
     private static final Pattern WIN_USERS = Pattern.compile("([A-Za-z]):\\\\Users\\\\[^\\\\\\s]+\\\\");
     /** (a domain that starts with a letter: iOS's "AppIcon60x60@2x.png" is no address) */
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
@@ -1033,7 +1034,7 @@ final class CrashText {
         s = APP_LIBS.matcher(s).replaceAll("<lib>");
         s = PATHS.matcher(s).replaceAll("<path>");
         s = HOME.matcher(s).replaceAll("/home/~/");
-        s = USERS.matcher(s).replaceAll("/Users/~/");
+        s = USERS.matcher(s).replaceAll("/Users/~");
         s = WIN_USERS.matcher(s).replaceAll("$1:\\\\Users\\\\~\\\\");
         s = EMAIL.matcher(s).replaceAll("<email>");
         s = MAC.matcher(s).replaceAll("<mac>");

@@ -244,6 +244,10 @@ public class CrashTextTest {
                 CrashText.scrub("found adb-R5GYB4V4PKL-AbCdEf._adb-tls-connect._tcp", pre));
         assertEquals("built in /home/~/reims/target", CrashText.scrub("built in /home/alper/reims/target", pre));
         assertEquals("/Users/~/src and C:\\Users\\~\\src", CrashText.scrub("/Users/alper/src and C:\\Users\\alper\\src", pre));
+        // a Mac's log: the account's home folder with nothing behind it
+        assertEquals("asoft-relock: /Users/~/Library/Preferences/x.plist: not set",
+                CrashText.scrub("asoft-relock: /Users/ali/Library/Preferences/x.plist: not set", pre));
+        assertEquals("home '/Users/~', /Users/~: 2, (/Users/~)", CrashText.scrub("home '/Users/ali', /Users/ali: 2, (/Users/ali)", pre));
     }
 
     @Test
