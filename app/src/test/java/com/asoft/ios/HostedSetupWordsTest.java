@@ -89,6 +89,23 @@ public class HostedSetupWordsTest {
     }
 
     @Test
+    public void aPausedDownloadDoesNotNeedItsRoomTwice() {
+        // seen on the S25: 11.5 GB were in, 23.3 GB free, and Resume refused because the whole setup's 25.3 GB were asked for again
+        long start = HostedSetupWords.needBytes(M, null, s -> false);
+        long paused = HostedSetupWords.lessOnDisk(M, null, start, 11_500_000_000L);
+        assertEquals(start - 11_500_000_000L, paused);
+        assertTrue(paused < 23_300_000_000L);
+        assertEquals(start, HostedSetupWords.lessOnDisk(M, null, start, 0));
+        // never less than what the steps after the download need
+        long after = HostedSetupWords.needBytes(M, null, "fetch"::equals);
+        assertEquals(after, HostedSetupWords.lessOnDisk(M, null, start, 40_000_000_000L), 2);
+        // iOS 27's: the next step's own need
+        long ios = HostedSetupWords.needFrom(I, null, 0);
+        assertEquals(ios - 5_000_000_000L, HostedSetupWords.lessOnDisk(I, null, ios, 5_000_000_000L));
+        assertEquals(1_500_000_000L, HostedSetupWords.lessOnDisk(I, null, ios, 40_000_000_000L), 2);
+    }
+
+    @Test
     public void noRoomIsAnOwnAnswerWithTheNumbers() {
         String w = HostedSetupWords.noRoom(12_300_000_000L, 25_200_000_000L, "Set up");
         assertEquals("Not enough room: 12.3 GB free, about 25.2 GB needed. Free some space, then tap Set up.", w);

@@ -558,9 +558,24 @@ final class PhoneSetupHosted {
         return needBytes(step -> done(c, step));
     }
 
-    /** As above for @system (macOS's: every step still to run, HostedSetupWords.needBytes). */
+    /**
+     * As above for @system (macOS's: every step still to run, HostedSetupWords.needBytes), less what a download that was paused or broken
+     * off has on the disk.
+     */
     static long needBytes(Context c, HostedSystem system) {
-        return HostedSetupWords.needBytes(system, planOnce(c, system), step -> done(c, system, step));
+        HostedSetupPlan plan = planOnce(c, system);
+        long need = HostedSetupWords.needBytes(system, plan, step -> done(c, system, step));
+        return done(c, system, "fetch") ? need : HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root(c, system)));
+    }
+
+    /** The blocks the download's files hold (they are sparse until every chunk is in). */
+    private static long fetchedBytes(File root) {
+        long n = 0;
+        File[] there = HostedSetupCore.ipsw(root).listFiles();
+        for (File f : there == null ? new File[0] : there) {
+            n += PhoneSetup.allocated(f);
+        }
+        return n;
     }
 
     /** As above for a given set of finished steps (the tests'). */
@@ -736,6 +751,9 @@ final class PhoneSetupHosted {
                     throw new IOException("stopped");
                 }
                 long need = HostedSetupWords.needFrom(system, plan, i), free = c.getFilesDir().getUsableSpace();
+                if ("fetch".equals(s[0])) {
+                    need = HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root(c, system)));
+                }
                 if (free < need) {
                     throw new IOException(OwnAnswer.noRoom(free, need));
                 }

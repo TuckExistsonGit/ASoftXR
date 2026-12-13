@@ -106,6 +106,14 @@ final class HostedSetupWords {
         return (long) ((gb + MARGIN_GB) * 1e9);
     }
 
+    /**
+     * @need (needBytes or needFrom of a setup whose fetch is not done) less the part of the download that is on the disk already: a paused
+     * or broken-off download does not need that room a second time. @onDisk counts at most as the whole download.
+     */
+    static long lessOnDisk(HostedSystem s, HostedSetupPlan plan, long need, long onDisk) {
+        return need - Math.min(Math.max(0, onDisk), (long) (addGB(s, plan, "fetch") * 1e9));
+    }
+
     /** The words of "not enough room", with the numbers; an own answer (OwnAnswer.NO_ROOM starts it). */
     static String noRoom(long freeBytes, long needBytes, String then) {
         return String.format(Locale.ROOT, OwnAnswer.NO_ROOM + " %.1f GB free, about %.1f GB needed. Free some space, then tap %s.",
