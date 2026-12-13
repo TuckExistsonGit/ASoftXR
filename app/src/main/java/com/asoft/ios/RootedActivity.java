@@ -85,7 +85,8 @@ public class RootedActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 32));
+        box.setPadding(Ui.dp(this, 24), Ui.dp(this, 10), Ui.dp(this, 24), Ui.dp(this, 32));
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
         scroll.addView(box);
         setContentView(scroll);
         if (saved == null && getIntent().getBooleanExtra(EXTRA_PORT_REQUEST, false)
@@ -135,102 +136,163 @@ public class RootedActivity extends Activity {
         return Ui.dp(this, v);
     }
 
-    private TextView text(String s, float sp, int color) {
-        return Ui.text(this, box, s, sp, color);
+    /**
+     * Texts that a page shows cut to their first sentence and tells in full under its "Details" (the page's long paragraphs
+     * are not on the page: DESIGN.md "no paragraphs on a page"). Emptied whenever a page is drawn.
+     */
+    private final List<String> more = new ArrayList<>();
+    /** The sheet that is open and what runs when it has closed (a row that opens a dialog waits for the sheet to go). */
+    private Sheet openSheet;
+    private Runnable sheetThen;
+
+    private LinearLayout.LayoutParams centered(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = dp(topDp);
+        return lp;
     }
 
-    private LinearLayout group(int topDp) {
+    /** A page's title: big and tight, as the home's name. */
+    private TextView title(String s, int topDp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(28);
+        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        t.setLetterSpacing(-0.02f);
+        t.setTextColor(Ui.TEXT);
+        t.setGravity(Gravity.CENTER);
+        box.addView(t, Ui.top(dp(topDp)));
+        return t;
+    }
+
+    /** One short grey sentence under a title. */
+    private TextView body(String s, int color, int topDp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(14.5f);
+        t.setTextColor(color);
+        t.setGravity(Gravity.CENTER);
+        t.setLineSpacing(dp(1.5f), 1f);
+        box.addView(t, Ui.top(dp(topDp)));
+        return t;
+    }
+
+    /** The page's one filled button. */
+    private TextView primary(String label, Runnable go) {
+        TextView b = Ui.primaryButton(this, label, v -> go.run());
+        box.addView(b, centered(24));
+        return b;
+    }
+
+    private TextView quiet(String label, int color, Runnable go) {
+        TextView l = Ui.quietLink(this, label, v -> go.run());
+        l.setTextColor(color);
+        return l;
+    }
+
+    /** Quiet links in one centred line, a dot between them; null entries are left out. */
+    private void linkRow(View... links) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        boolean any = false;
+        for (View v : links) {
+            if (v == null) {
+                continue;
+            }
+            if (any) {
+                TextView dot = Ui.quietLink(this, "·", null);
+                dot.setClickable(false);
+                dot.setBackground(null);
+                dot.setPadding(0, 0, 0, 0);
+                row.addView(dot);
+            }
+            row.addView(v);
+            any = true;
+        }
+        if (any) {
+            box.addView(row, centered(4));
+        }
+    }
+
+    /** @s cut to its first sentence when it is longer than @max; the whole text then waits under "Details". */
+    private String shorten(String s, int max) {
+        String t = s == null ? "" : s.trim();
+        if (t.length() <= max) {
+            return t;
+        }
+        String first = DetailText.firstSentence(t);
+        if (first.isEmpty() || first.length() >= t.length()) {
+            return t;
+        }
+        more.add(t);
+        return first;
+    }
+
+    /** The page's "Details" link when something was cut short or held back (more); it opens them in a sheet. */
+    private View detailsLink(String sheetTitle) {
+        if (more.isEmpty()) {
+            return null;
+        }
+        final List<String> texts = new ArrayList<>(more);
+        return quiet("Details", Ui.FAINT, () -> {
+            Sheet sh = Sheet.with(this).title(sheetTitle);
+            for (String t : texts) {
+                sh.text(t);
+            }
+            sh.show();
+        });
+    }
+
+    /** A title with a grey sentence under it, left aligned, for the page's list of short facts. */
+    private LinearLayout factRow(LinearLayout list, String title, String sub, float subSp) {
+        if (list.getChildCount() > 0) {
+            Ui.line(this, list, 0, 0);
+        }
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(0, dp(12), 0, dp(12));
+        TextView t = Ui.text(this, r, title, 15.5f, Ui.TEXT);
+        t.setTypeface(Ui.MEDIUM);
+        if (!sub.isEmpty()) {
+            TextView s = Ui.text(this, r, sub, subSp, Ui.DIM);
+            s.setLineSpacing(dp(1.5f), 1f);
+            s.setPadding(0, dp(3), 0, 0);
+        }
+        list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return r;
+    }
+
+    private LinearLayout column(int topDp) {
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
-        // no card: the rows sit on the page, hairlines between them (DESIGN.md)
         box.addView(g, Ui.top(dp(topDp)));
         return g;
     }
 
-    /** A row of a group: @title, with @sub under it when there is one, and @value on the right; @click makes it a button. */
-    private void row(LinearLayout g, String title, String sub, String value, View.OnClickListener click) {
-        if (g.getChildCount() > 0) {
-            View line = new View(this);
-            line.setBackgroundColor(Ui.LINE);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.75f)));
-            lp.leftMargin = dp(18);
-            g.addView(line, lp);
-        }
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(18), dp(13), dp(16), dp(13));
-        r.setMinimumHeight(dp(52));
-        if (click != null) {
-            android.util.TypedValue tv = new android.util.TypedValue();
-            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-            r.setBackgroundResource(tv.resourceId);
-            r.setOnClickListener(click);
-        }
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView t = Ui.text(this, col, title, 15.5f, Ui.TEXT);
-        if (!sub.isEmpty()) {
-            TextView s = Ui.text(this, col, sub, 13, Ui.DIM);
-            s.setLineSpacing(dp(1.5f), 1f);
-            s.setPadding(0, dp(3), 0, 0);
-        }
-        if (!value.isEmpty()) {
-            TextView v = Ui.text(this, r, value, 14.5f, Ui.DIM);
-            v.setGravity(Gravity.END);
-            v.setMaxWidth(dp(190));
-            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
-            vlp.leftMargin = dp(12);
-            v.setLayoutParams(vlp);
-        }
-        if (click != null) {
-            TextView chev = Ui.text(this, r, "›", 19, Ui.FAINT);
-            chev.setPadding(dp(8), 0, 0, dp(2));
-        }
-        g.addView(r);
-        t.setTypeface(Ui.MEDIUM);
-    }
-
-    private TextView banner(int bg, int color, String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(14);
-        t.setTextColor(color);
-        t.setLineSpacing(dp(1.5f), 1f);
-        t.setPadding(dp(16), dp(12), dp(16), dp(12));
-        t.setBackground(Ui.round(this, bg, 18));
-        box.addView(t, Ui.top(dp(14)));
-        return t;
-    }
-
-    private TextView note(String s, int color) {
-        TextView t = text(s, 13.5f, color);
-        t.setLineSpacing(dp(1.5f), 1f);
-        t.setPadding(dp(4), dp(12), dp(4), 0);
-        return t;
-    }
-
-    private void header() {
+    /** The top line: a quiet way home, and (pages other than the state page) the corner menu of the report and the removal. */
+    private void header(boolean menu) {
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(Ui.link(this, "‹ Home", Ui.LINK, v -> finish()));
+        TextView home = Ui.quietLink(this, "‹ Home", v -> finish());
+        home.setPadding(0, dp(8), dp(12), dp(8));
+        top.addView(home);
         final boolean reportEntry = PortStatusReport.menuEntry(prefs.lastStartAt());
         final boolean removeEntry = RootedRemove.menuEntry(prefs.grantedBefore(), prefs.lastStartAt(), prefs.stageKnown());
-        if (reportEntry || removeEntry) {
-            // the corner menu, as the cards' on home: how a session went can be reported once one was started here, and the
-            // rooted copy can be removed once root was allowed (the app cannot see the stage without asking root)
+        if (menu && (reportEntry || removeEntry)) {
+            // the corner menu: how a session went can be reported once one was started here, and the rooted copy can be removed
+            // once root was allowed (the app cannot see the stage without asking root). The state page has both in its Details.
             top.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1f));
-            TextView more = new TextView(this);
-            more.setText("⋯");
-            more.setTextSize(22);
-            more.setTextColor(Ui.DIM);
-            more.setGravity(Gravity.CENTER);
-            more.setContentDescription("More");
-            more.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, Ui.round(this, Color.WHITE, 20)));
-            more.setOnClickListener(v -> {
-                PopupMenu m = new PopupMenu(this, more, Gravity.END);
+            TextView corner = new TextView(this);
+            corner.setText("⋯");
+            corner.setTextSize(22);
+            corner.setTextColor(Ui.DIM);
+            corner.setGravity(Gravity.CENTER);
+            corner.setContentDescription("More");
+            corner.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, Ui.round(this, Color.WHITE, 20)));
+            corner.setOnClickListener(v -> {
+                PopupMenu m = new PopupMenu(this, corner, Gravity.END);
                 if (reportEntry) {
                     m.getMenu().add(0, 1, 0, PortStatusReport.MENU_ITEM);
                 }
@@ -247,16 +309,9 @@ public class RootedActivity extends Activity {
                 });
                 m.show();
             });
-            top.addView(more, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            top.addView(corner, new LinearLayout.LayoutParams(dp(40), dp(40)));
         }
         box.addView(top, new LinearLayout.LayoutParams(-1, -2));
-        TextView t = text("iOS 27", 25, Ui.TEXT);
-        t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        t.setLetterSpacing(-0.01f);
-        t.setPadding(dp(4), dp(6), 0, 0);
-        TextView sub = text("Rooted mode, experimental: iOS runs on this phone's own kernel, not in an emulator.", 13.5f, Ui.DIM);
-        sub.setPadding(dp(4), dp(4), dp(4), 0);
-        sub.setLineSpacing(dp(1.5f), 1f);
     }
 
     /** "Remove the rooted copy?": root is asked only when the user confirms, and the job runs off the UI thread. */
@@ -272,15 +327,6 @@ public class RootedActivity extends Activity {
                 .show();
     }
 
-    private void actions(View... views) {
-        LinearLayout a = new LinearLayout(this);
-        a.setOrientation(LinearLayout.HORIZONTAL);
-        a.setGravity(Gravity.CENTER_VERTICAL);
-        for (View v : views) {
-            a.addView(v, new LinearLayout.LayoutParams(-2, -2));
-        }
-        box.addView(a, Ui.top(dp(18)));
-    }
 
     // -- the pages
 
@@ -295,9 +341,13 @@ public class RootedActivity extends Activity {
         bar = null;
         barText = null;
         box.removeAllViews();
-        header();
+        more.clear();
         String unsupported = RootedDevice.whyNot(RootedDevice.here());
         PortFlags flags = RootedDevice.flagsHere();
+        // the state page has the report and the removal in its Details; every other page keeps them in the corner menu
+        boolean statePage = unsupported == null && !flags.blocked() && s.openLog == null
+                && !(warningsAgain || prefs.warningsRead() < versionCode) && s.status != null;
+        header(!statePage);
         if (unsupported != null) {
             unsupportedPage(unsupported);
         } else if (flags.blocked()) {
@@ -408,15 +458,25 @@ public class RootedActivity extends Activity {
         }
     }
 
-    private void busyLine(RootedJob.State s) {
-        TextView t = text(s.message == null ? "Working…" : s.message, 14.5f, Ui.TEXT);
-        t.setPadding(dp(4), dp(18), dp(4), 0);
+    /** The wait: what is going on in one line and a thin bar under it (it fills when the byte counts are known). */
+    private void busyLine(RootedJob.State s, int topDp) {
+        TextView t = body(s.message == null ? "Working…" : s.message, Ui.TEXT, topDp);
+        t.setTextSize(15);
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setProgressTintList(ColorStateList.valueOf(Ui.LINK));
+        ColorStateList ring = ColorStateList.valueOf(Ui.RING_B);
+        bar.setProgressTintList(ring);
+        bar.setIndeterminateTintList(ring);
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.LINE));
         bar.setIndeterminate(s.total <= 0);
-        box.addView(bar, Ui.top(dp(10)));
-        barText = text("", 12.5f, Ui.FAINT);
-        barText.setPadding(dp(4), dp(6), 0, 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(200), dp(3));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = dp(14);
+        box.addView(bar, lp);
+        barText = new TextView(this);
+        barText.setTextSize(12.5f);
+        barText.setTextColor(Ui.FAINT);
+        barText.setGravity(Gravity.CENTER);
+        box.addView(barText, Ui.top(dp(8)));
     }
 
     private void unsupportedPage(String why) {
@@ -430,34 +490,37 @@ public class RootedActivity extends Activity {
                 render(RootedJob.state());
             });
         }
-        banner(0xff1b1b1f, Ui.TEXT, offer ? MadePort.OFFER_TITLE + "." : "Not supported on this phone yet.");
-        note(why, Ui.DIM);
+        title(offer ? MadePort.OFFER_TITLE + "." : "Not supported on this phone yet.", 26);
+        body(shorten(why, 130), Ui.DIM, 10);
         if (offer) {
-            note(MadePort.NOTE, Ui.TEXT);
-            note("Experimental. \"" + MadePort.TRY_BUTTON + "\" asks for root and reads whether this phone can run iOS 27 at all "
-                    + "(the processor, the kernel and the GPU). It reads only and changes nothing.", Ui.DIM);
+            body(shorten(MadePort.NOTE, 130), Ui.DIM, 6);
+            more.add("Experimental. \"" + MadePort.TRY_BUTTON + "\" asks for root and reads whether this phone can run iOS 27 at all "
+                    + "(the processor, the kernel and the GPU). It reads only and changes nothing.");
         } else {
-            note("The rooted mode needs the runtime's profile of the phone: the clocks, the panel, the touch and the heat limits are "
-                    + "different on every model. Nothing was changed on this phone.", Ui.DIM);
+            more.add("The rooted mode needs the runtime's profile of the phone: the clocks, the panel, the touch and the heat limits are "
+                    + "different on every model. Nothing was changed on this phone.");
         }
         if (portCheckNote != null) {
-            note(portCheckNote, Ui.TEXT);
+            body(shorten(portCheckNote, 130), Ui.TEXT, 14);
         }
         // a port may have come to GitHub since this app was built: one plain read of ports/bundle.json, no data about the phone
-        View request = Ui.capsule(this, StartChoice.REQUEST_PORT, !offer, v -> PortRequestFlow.forNewPort(this));
-        View check = Ui.capsule(this, portChecking ? "Reading GitHub…" : PortBundle.CHECK_BUTTON, true, v -> checkForPort());
+        View request = quiet(StartChoice.REQUEST_PORT, Ui.DIM, () -> PortRequestFlow.forNewPort(this));
+        View check = quiet(portChecking ? "Reading GitHub…" : PortBundle.CHECK_BUTTON, Ui.DIM, this::checkForPort);
         if (offer) {
-            actions(Ui.capsule(this, MadePort.TRY_BUTTON, false, v -> MadeUpFlow.offer(this, () -> {
+            primary(MadePort.TRY_BUTTON, () -> MadeUpFlow.offer(this, () -> {
                 shownKey = "";
                 render(RootedJob.state());
             }, null, text -> new Ask(this).setTitle(MadePort.OFFER_TITLE).setMessage(text)
                     .setPositiveButton("OK", (d, w) -> {
                         shownKey = "";
                         render(RootedJob.state());
-                    }).show())), request, check);
+                    }).show()));
+            linkRow(request, check);
         } else {
-            actions(request, check);
+            primary(StartChoice.REQUEST_PORT, () -> PortRequestFlow.forNewPort(this));
+            linkRow(check);
         }
+        linkRow(detailsLink("iOS 27"));
     }
 
     /** "Check for a port": reads ports/bundle.json from GitHub (off the UI thread), then draws the page again with what it found. */
@@ -518,36 +581,52 @@ public class RootedActivity extends Activity {
 
     /** A port its maintainer marked as needing an update: the reason, and the request for the update; nothing starts. */
     private void heldPage(PortFlags flags) {
-        banner(0xff241b0b, Ui.ORANGE, StartChoice.BLOCKED_TITLE + ".");
-        note(StartChoice.blockedText(flags), Ui.DIM);
-        if (flags.port.auto) {
-            actions(Ui.capsule(this, StartChoice.REQUEST_PORT, false, v -> PortRequestFlow.forNewPort(this)));
-        } else {
-            actions(Ui.capsule(this, StartChoice.REQUEST_UPDATE, false, v -> PortRequestFlow.forUpdate(this, flags.port, flags.needsUpdate)));
+        title(StartChoice.BLOCKED_TITLE, 26);
+        String text = StartChoice.blockedText(flags);
+        int para = text.indexOf("\n\n");
+        // the reason is the page's sentence; the rest of the text (what happens, what a request shows) waits under Details
+        body(para < 0 ? text : text.substring(0, para), Ui.DIM, 10);
+        if (para >= 0) {
+            more.add(text.substring(para + 2));
         }
+        if (flags.port.auto) {
+            primary(StartChoice.REQUEST_PORT, () -> PortRequestFlow.forNewPort(this));
+        } else {
+            primary(StartChoice.REQUEST_UPDATE, () -> PortRequestFlow.forUpdate(this, flags.port, flags.needsUpdate));
+        }
+        linkRow(detailsLink("iOS 27"));
     }
 
+    /** {title, the line the page shows, the full text (Details)}. */
     private static final String[][] WARNINGS = {
-        {"Experimental", "It can crash, freeze, or end in a restart of the phone."},
-        {"Needs root", "Root is asked for when you continue, never before. Your root manager shows its own question."},
-        {"Android stops while iOS runs", "No calls, SMS, alarms or notifications from Android, emergency calls included. "
+        {"Experimental", "It can crash, freeze, or end in a restart of the phone.",
+            "It can crash, freeze, or end in a restart of the phone."},
+        {"Needs root", "Root is asked for when you continue, never before.",
+            "Root is asked for when you continue, never before. Your root manager shows its own question."},
+        {"Android stops while iOS runs", "No calls, SMS, alarms or notifications from Android, emergency calls included.",
+            "No calls, SMS, alarms or notifications from Android, emergency calls included. "
                 + "Android's apps are closed without saving."},
-        {"The way back", "Press both volume keys together for 3 seconds. It works whatever iOS does. "
+        {"The way back", "Press both volume keys together for 3 seconds.",
+            "Press both volume keys together for 3 seconds. It works whatever iOS does. "
                 + "If Android cannot be brought back in place, the phone restarts."},
-        {"A minute or more before iOS", "From the switch until iOS draws its first picture the display shows ASoftware's boot "
+        {"A minute or more before iOS", "The display shows ASoftware's boot screen until iOS draws its first picture.",
+            "From the switch until iOS draws its first picture the display shows ASoftware's boot "
                 + "screen and how far the boot has got (it is dark if that cannot be drawn). Longer the first time: iOS makes its data then."},
-        {"Heat", "The phone gets hot and slows itself down while iOS runs, and iOS may show its own cool-down screen. "
+        {"Heat", "The phone gets hot and slows itself down while iOS runs.",
+            "The phone gets hot and slows itself down while iOS runs, and iOS may show its own cool-down screen. "
                 + "The start is refused on a battery under 30% off the charger, or a warm one."},
-        {"Tested phones", "Most tested on the Galaxy S25 Ultra. What owners of other phones reported is in the list of tested phones."},
+        {"Tested phones", "Most tested on the Galaxy S25 Ultra.",
+            "Most tested on the Galaxy S25 Ultra. What owners of other phones reported is in the list of tested phones."},
     };
 
     private void warningsPage() {
-        banner(0xff241b0b, Ui.ORANGE, "Read this first. iOS 27 here is not an app of Android's: it takes the phone over.");
-        LinearLayout g = group(14);
+        title("Read this first", 26);
+        body("iOS 27 here is not an app of Android's: it takes the phone over.", Ui.DIM, 10);
+        LinearLayout g = column(14);
         for (String[] w : WARNINGS) {
-            row(g, w[0], w[1], "", null);
+            factRow(g, w[0], w[1], 13.5f);
         }
-        TextView go = Ui.capsule(this, "I understand, continue", false, v -> {
+        primary("I understand, continue", () -> {
             prefs.setWarningsRead(versionCode);
             warningsAgain = false;
             shownKey = "";
@@ -557,86 +636,115 @@ public class RootedActivity extends Activity {
                 RootedJob.check(this);
             }
         });
-        actions(go, Ui.link(this, "Not now", Ui.DIM, v -> finish()));
+        // each warning in full, one tap down (the page keeps to its first sentence)
+        View full = quiet("Details", Ui.FAINT, () -> {
+            LinearLayout list = new LinearLayout(this);
+            list.setOrientation(LinearLayout.VERTICAL);
+            for (String[] w : WARNINGS) {
+                factRow(list, w[0], w[2], 13.5f);
+            }
+            Sheet.with(this).title("Read this first").view(list).show();
+        });
+        linkRow(quiet("Not now", Ui.DIM, this::finish), full);
     }
 
     private void rootPage(RootedJob.State s) {
-        TextView t = text("Root access", 20, Ui.TEXT);
-        t.setTypeface(Ui.MEDIUM);
-        t.setPadding(dp(4), dp(22), 0, 0);
-        note("Your root manager asks now, once. The app runs one command as root (the id of the user) to see that it is allowed; "
-                + "after that it only runs its own script, pinned by its SHA-256, kept in /data/adb/asoft-ios.", Ui.DIM);
+        title("Root access", 26);
+        body("Your root manager asks now, once.", Ui.DIM, 10);
+        more.add("The app runs one command as root (the id of the user) to see that it is allowed; "
+                + "after that it only runs its own script, pinned by its SHA-256, kept in /data/adb/asoft-ios.");
         if (s.busy()) {
-            busyLine(s);
+            busyLine(s, 22);
             return;
         }
         if (s.message != null) {
-            note(s.message, s.failed ? Ui.RED : Ui.DIM);
+            body(shorten(s.message, 140), s.failed ? Ui.RED : Ui.DIM, 14);
         }
-        actions(Ui.capsule(this, s.failed ? "Ask again" : "Allow root", false, v -> RootedJob.grant(this)),
-                Ui.link(this, "Read the warnings again", Ui.LINK, v -> {
-                    warningsAgain = true;
-                    render(RootedJob.state());
-                }));
+        primary(s.failed ? "Ask again" : "Allow root", () -> RootedJob.grant(this));
+        linkRow(quiet("Read the warnings again", Ui.DIM, () -> {
+            warningsAgain = true;
+            render(RootedJob.state());
+        }), detailsLink("Root access"));
     }
 
     private void statePage(RootedJob.State s) {
         final RootedStatus st = s.status;
         final RootedCheck ck = s.check;
         final boolean ready = ck.ready();
-        // the device and the state, as the home screen draws them
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.HORIZONTAL);
-        hero.setGravity(Gravity.CENTER_VERTICAL);
-        hero.setPadding(dp(18), dp(18), dp(12), dp(18));
-        DeviceView dev = new DeviceView(this, DeviceView.ISLAND, TINT);
-        dev.show(null, ck.image != null, st.sessionOpen);
-        hero.addView(dev, new LinearLayout.LayoutParams(dp(80), dp(164)));
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
-        clp.leftMargin = dp(18);
-        hero.addView(col, clp);
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
-        Ui.dot(this, dot, st.sessionOpen ? Ui.ORANGE : ready ? Ui.GREEN : Ui.FAINT);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(8), dp(8));
-        dlp.rightMargin = dp(8);
-        line.addView(dot, dlp);
-        Ui.text(this, line, st.sessionOpen ? "A session is open" : ready ? "Ready to start" : "Not ready", 17, Ui.TEXT)
-                .setTypeface(Ui.MEDIUM);
-        col.addView(line);
-        TextView why = Ui.text(this, col, st.sessionOpen ? "iOS runs now, or a session did not return. Press both volume keys together "
-                + "for 3 seconds, or go back from here."
-                : ready ? "The image set and the runtime are in place, and the preflight passed."
-                : (ck.notReady() == null ? "Not set up." : ck.notReady()), 13, Ui.DIM);
-        why.setLineSpacing(dp(1.5f), 1f);
-        why.setPadding(0, dp(8), dp(8), 0);
-        box.addView(hero, Ui.top(dp(16)));
-
-        if (s.busy()) {
-            busyLine(s);
-        } else {
-            if (s.message != null) {
-                TextView m = note(s.message, s.failed ? Ui.RED : Ui.DIM);
-                m.setPadding(dp(4), dp(12), dp(4), 0);
-            }
-            View primary = null;
-            if (st.sessionOpen) {
-                primary = Ui.capsule(this, "Back to Android", false, v -> askBack());
-            } else if (ready || !ck.preflightAsked && ck.mayStart() && ck.setUp()) {
-                primary = Ui.capsule(this, "Start iOS 27", false, v -> askStart());
-            } else if (!ck.setUp()) {
-                primary = Ui.capsule(this, "Set up", false, v -> RootedJob.setUp(this));
-            }
-            if (primary != null) {
-                actions(primary, Ui.link(this, "Check again", Ui.LINK, v -> RootedJob.check(this)));
-            } else {
-                actions(Ui.capsule(this, "Check again", true, v -> RootedJob.check(this)));
-            }
+        // what the one button does, as it always decided
+        String primaryText = null;
+        Runnable primaryGo = null;
+        if (st.sessionOpen) {
+            primaryText = "Back to Android";
+            primaryGo = this::askBack;
+        } else if (ready || !ck.preflightAsked && ck.mayStart() && ck.setUp()) {
+            primaryText = "Start iOS 27";
+            primaryGo = this::askStart;
+        } else if (!ck.setUp()) {
+            primaryText = "Set up";
+            primaryGo = () -> RootedJob.setUp(this);
         }
+        final Runnable check = () -> RootedJob.check(this);
+        if (primaryGo == null) {
+            // nothing else to do: Checking again is the one button
+            primaryText = "Check again";
+            primaryGo = check;
+        }
+        final boolean checkIsPrimary = primaryGo == check;
+        final Runnable tapGo = primaryGo;
+
+        // the stage, as the home draws it: the device (a tap on it is the button), then the name
+        StageView stage = new StageView(this);
+        List<HomeSystem> one = new ArrayList<>();
+        one.add(new StageFace(ck.image != null));
+        stage.build(one, 0);
+        stage.setShot(0, null, ck.image != null, st.sessionOpen);
+        stage.setDescription(0, "iOS 27");
+        if (!s.busy()) {
+            stage.setTap(i -> tapGo.run());
+        }
+        box.addView(stage, Ui.top(dp(290)));
+        TextView name = title("iOS 27", 6);
+        name.setTextSize(26);
+
+        // ONE state line, from what the page said in its paragraph and beside its dot
+        final String sentence;
+        TextView line = Ui.stateLine(this);
+        if (s.busy()) {
+            sentence = "";
+            busyLine(s, 8);
+        } else {
+            String word, rest;
+            int color = 0;
+            if (st.sessionOpen) {
+                word = "A session is open";
+                rest = " \u00b7 iOS runs now, or a session did not return";
+                sentence = "Press both volume keys together for 3 seconds, or go back from here.";
+            } else if (ready) {
+                word = "Ready";
+                color = Ui.ROBOT;
+                rest = " \u00b7 rooted mode";
+                sentence = "The image set and the runtime are in place, and the preflight passed.";
+            } else {
+                word = "Not ready";
+                String why = ck.notReady() == null ? "Not set up." : ck.notReady();
+                String shown = shorten(why, 80);
+                rest = " \u00b7 " + lower(shown);
+                sentence = why;
+            }
+            Ui.setStateLine(line, word, color, rest);
+            box.addView(line, Ui.top(dp(8)));
+            if (s.message != null) {
+                body(shorten(s.message, 140), s.failed ? Ui.RED : Ui.DIM, 6).setTextSize(13.5f);
+            }
+            primary(primaryText, tapGo);
+            View checkAgain = checkIsPrimary ? null : quiet("Check again", Ui.DIM, check);
+            linkRow(checkAgain, quiet("Details", Ui.FAINT, this::details));
+        }
+        // the state's own sentence, and what was cut short on the page, are the first things Details says
+        stateSentence = sentence;
+        stateMore = new ArrayList<>(more);
+        more.clear();
 
         // a session on a made-up port has ended (or its start failed): the app asks by itself, once for that session
         if (!madeUpAsked && PortStatusReport.askByItself(prefs.lastStartMadeUp(), prefs.lastStartAt(), prefs.reportedAt(),
@@ -644,123 +752,279 @@ public class RootedActivity extends Activity {
             madeUpAsked = true;
             box.post(this::askHowItWent);
         }
+        noteSessionSaid(s, st);
+    }
 
-        // one quiet line, no pop-up: a session was started since the last report and none is open now
-        if (PortStatusReport.quietLine(prefs.lastStartAt(), prefs.reportedAt(), st.sessionOpen)) {
-            box.addView(Ui.link(this, PortStatusReport.QUIET_LINE, Ui.LINK, v -> report()), Ui.top(dp(8)));
+    /** The state's sentence for the Details sheet (what the page's old paragraph said). */
+    private String stateSentence = "";
+    private List<String> stateMore = new ArrayList<>();
+
+    private static String lower(String s) {
+        String t = s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+        // "This build's ..." reads as a continuation; "SHA ..." or "A55 ..." keep their capitals
+        if (t.length() > 1 && Character.isUpperCase(t.charAt(0)) && Character.isLowerCase(t.charAt(1))) {
+            return Character.toLowerCase(t.charAt(0)) + t.substring(1);
+        }
+        return t;
+    }
+
+    /** The one device of the state page for StageView; it draws only, and the page tells it the rest. */
+    private static final class StageFace implements HomeSystem {
+        private final boolean present;
+
+        StageFace(boolean present) {
+            this.present = present;
         }
 
-        startSettings(st.sessionOpen);
+        @Override public String name() {
+            return "iOS 27";
+        }
 
-        TextView h = text("On this phone", 13, Ui.DIM);
-        h.setTypeface(Ui.MEDIUM);
-        h.setPadding(dp(18), dp(26), dp(18), dp(10));
-        LinearLayout g = group(0);
-        RootedDevice.Phone ph = RootedDevice.here();
-        row(g, "Phone", "", ph.model + " (" + ph.soc + ")", null);
-        row(g, "Root", "", "Allowed", null);
-        PortFlags portFlags = RootedDevice.flagsHere();
-        if (portFlags != null) {
-            if (portFlags.port.auto) {
-                row(g, "Port", StartChoice.portNote(portFlags), MadePort.portWords(portFlags.port), null);
-                row(g, "Port from", "", "Worked out from this phone", null);
-            } else {
-                row(g, "Port", StartChoice.portNote(portFlags), portFlags.port.name + ", " + portFlags.port.tier, null);
-                row(g, "Port from", "", portFlags.port.fromGithub() ? "GitHub, " + StartChoice.fetchedDate(portFlags.port.fetchedAt)
-                        + ", revision " + portFlags.port.revision : "This app", null);
+        @Override public int[] tint() {
+            return TINT;
+        }
+
+        @Override public Device device() {
+            return Device.IPHONE;
+        }
+
+        @Override public android.graphics.Bitmap thumbnail() {
+            return null;
+        }
+
+        @Override public boolean present() {
+            return present;
+        }
+
+        @Override public SystemLine line() {
+            return null;
+        }
+
+        @Override public void onButton() {
+        }
+
+        @Override public void onLink(SystemLine.Link link) {
+        }
+
+        @Override public boolean hasDetails() {
+            return false;
+        }
+
+        @Override public String detailText() {
+            return "";
+        }
+
+        @Override public List<Row> detailRows() {
+            return new ArrayList<>();
+        }
+
+        @Override public void setListener(Runnable l) {
+        }
+    }
+
+    // -- the Details sheet of the state page
+
+    /**
+     * Every setting and fact the page used to carry, one tap down: what the next start takes (a tap flips one, in place; not
+     * while a session is open), the last session, this phone, the development tools, the report, the warnings and the removal.
+     */
+    private void details() {
+        final RootedJob.State s = RootedJob.state();
+        if (s.status == null || s.check == null) {
+            return;
+        }
+        final RootedStatus st = s.status;
+        final RootedCheck ck = s.check;
+        String sentence = stateSentence.isEmpty() ? "Rooted mode, experimental: iOS runs on this phone's own kernel, not in an emulator."
+                : stateSentence;
+        final Sheet sh = Sheet.with(this).title("iOS 27 \u00b7 Details").text(sentence);
+        for (String t : stateMore) {
+            if (!t.equals(sentence)) {
+                sh.text(t);
             }
         }
-        row(g, "iOS image set", ck.image == null ? "The image set is the one the iOS 27 panel's setup made. "
-                + "Not ready: run that setup first." : "", ck.image == null ? "Not ready"
-                : "iOS " + ck.image.version + " (" + ck.image.build + ")" + (ck.image.bytes > 0 ? ", " + bytes(ck.image.bytes) : ""), null);
-        row(g, "Runtime (xnuhost)", ck.runtime == null
-                ? "The runtime comes with this app; root copies it when setting up." : "",
-                ck.runtime == null ? "Not copied yet" : ck.runtime.version, null);
-        row(g, "Session", "", st.sessionOpen ? "Open" + (st.sessionState == null ? "" : " (" + st.sessionState + ")") : "None", null);
-
+        openSheet = sh;
+        sheetThen = null;
+        sh.onClosed(() -> {
+            Runnable go = sheetThen;
+            sheetThen = null;
+            openSheet = null;
+            if (go != null && !isFinishing() && !isDestroyed()) {
+                go.run();
+            }
+        });
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        startSettings(list, st.sessionOpen);
+        lastSession(list, s, st);
+        thisPhone(list, ck, st);
         if (RootedDev.on(this)) {
-            devTools(st);
+            devTools(list, st);
         }
-
-        lastSession(s, st);
-
-        TextView again = Ui.link(this, "Read the warnings again", Ui.LINK, v -> {
+        section(list, "More");
+        if (PortStatusReport.menuEntry(prefs.lastStartAt())
+                || PortStatusReport.quietLine(prefs.lastStartAt(), prefs.reportedAt(), st.sessionOpen)) {
+            sheetRow(list, "How did it go? Send a report", "", "", true, Ui.TEXT, this::report);
+        }
+        sheetRow(list, "Read the warnings again", "", "", true, Ui.TEXT, () -> {
             warningsAgain = true;
             render(RootedJob.state());
         });
-        box.addView(again, Ui.top(dp(20)));
+        if (RootedRemove.menuEntry(prefs.grantedBefore(), prefs.lastStartAt(), prefs.stageKnown())) {
+            sheetRow(list, DetailText.noEllipsis(RootedRemove.MENU_ITEM), "", "", true, Ui.RED, this::askRemove);
+        }
+        sh.view(list);
+        sh.show();
+    }
+
+    private void section(LinearLayout list, String label) {
+        TextView t = Ui.sectionLabel(this, label);
+        t.setTag("label");
+        t.setPadding(0, dp(list.getChildCount() == 0 ? 10 : 24), 0, dp(2));
+        list.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /**
+     * A hairline row of the sheet: @title, an optional dim @sub line, @value at the right, a chevron. @go closes the sheet and
+     * then runs (so a dialog it opens is not behind it); null makes it a plain fact. The row's layout is returned (its value
+     * is child 1 when there is one).
+     */
+    private LinearLayout sheetRow(LinearLayout list, String title, String sub, String value, boolean chevron, int color, Runnable go) {
+        View.OnClickListener click = go == null ? null : v -> {
+            sheetThen = go;
+            if (openSheet != null) {
+                openSheet.close();
+            }
+        };
+        return sheetRow(list, title, sub, value, chevron && go != null, color, click);
+    }
+
+    private LinearLayout sheetRow(LinearLayout list, String title, String sub, String value, boolean chevron, int color,
+            View.OnClickListener click) {
+        View last = list.getChildCount() == 0 ? null : list.getChildAt(list.getChildCount() - 1);
+        if (last != null && !"label".equals(last.getTag())) {
+            Ui.line(this, list, 0, 0);
+        }
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout r = Ui.listRow(this, title, value, chevron, color, null);
+        wrap.addView(r);
+        if (!sub.isEmpty()) {
+            r.setPadding(0, dp(10), 0, dp(2));
+            TextView t = new TextView(this);
+            t.setText(sub);
+            t.setTextSize(12.5f);
+            t.setTextColor(Ui.DIM);
+            t.setLineSpacing(dp(1.5f), 1f);
+            t.setPadding(0, 0, 0, dp(10));
+            wrap.addView(t);
+        }
+        if (click != null) {
+            android.util.TypedValue tv = new android.util.TypedValue();
+            getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+            wrap.setBackgroundResource(tv.resourceId);
+            wrap.setOnClickListener(click);
+        }
+        list.addView(wrap, new LinearLayout.LayoutParams(-1, -2));
+        return r;
+    }
+
+    /** A setting that a tap flips in place: the value changes under the finger and the page behind is drawn again. */
+    private void toggleRow(LinearLayout list, String title, String sub, boolean sessionOpen, java.util.function.Supplier<String> value,
+            Runnable change) {
+        final LinearLayout[] row = new LinearLayout[1];
+        row[0] = sheetRow(list, title, sub, value.get(), false, Ui.TEXT, sessionOpen ? null : (View.OnClickListener) v -> {
+            change.run();
+            ((TextView) row[0].getChildAt(1)).setText(value.get());
+            shownKey = "";
+            render(RootedJob.state());
+        });
     }
 
     /**
      * What the next start takes (RootedPrefs, sent to root as the start's word, RootedLauncher.screen): the render size,
-     * the frame rate, the frame counter and the mobile network. A tap flips one; not while a session is open.
+     * the frame rate, the frame counter and the mobile network. A tap flips one; not while a session is open. Each says in
+     * one line what it does (the longer explanation of each was on the page; the lines are cut from it).
      */
-    private void startSettings(boolean sessionOpen) {
-        TextView h = text("When iOS 27 starts", 13, Ui.DIM);
-        h.setTypeface(Ui.MEDIUM);
-        h.setPadding(dp(18), dp(26), dp(18), dp(10));
-        LinearLayout g = group(0);
-        final boolean fast = prefs.fast();
-        final boolean hz60 = prefs.hz60();
-        final boolean fps = prefs.fps();
-        final boolean cell = prefs.cell();
-        row(g, "Screen", "2x draws iOS at two thirds of the width and of the height (@2x instead of @3x) and enlarges it to "
-                + "the panel: about half of the GPU's work for a frame, and a cooler phone. Full draws every pixel.",
-                fast ? "2x (faster)" : "Full", sessionOpen ? null : v -> flip(() -> prefs.setFast(!fast)));
-        row(g, "Frame rate", "60 Hz tells iOS that the panel runs at 60 Hz, so it draws at most 60 frames a second: less heat "
-                + "and battery than the panel's own rate (120 Hz on the phones with a port).",
-                hz60 ? "60 Hz" : "The panel's", sessionOpen ? null : v -> flip(() -> prefs.setHz60(!hz60)));
-        row(g, "Frame counter", "Counts the frames iOS shows: a line a second in the engine's log of the session (under Most "
-                + "recent session), with the slowest frame's time.", fps ? "On" : "Off",
-                sessionOpen ? null : v -> flip(() -> prefs.setFps(!fps)));
-        row(g, "Mobile network", "On gives iOS the phone's modem and SIM while it runs: the signal, and what this phone's "
-                + "port carries of calls, SMS and mobile data. Off: iOS has no mobile network (Wi-Fi is not affected).",
-                cell ? "On" : "Off", sessionOpen ? null : v -> flip(() -> prefs.setCell(!cell)));
-        TextView n = text(sessionOpen ? "Used from the next start on: iOS runs now." : "Used from the next start on.", 12.5f,
-                Ui.FAINT);
-        n.setPadding(dp(18), dp(8), dp(18), 0);
+    private void startSettings(LinearLayout list, boolean sessionOpen) {
+        section(list, "When iOS 27 starts");
+        toggleRow(list, "Screen", "2x draws smaller: about half the GPU work, a cooler phone", sessionOpen,
+                () -> prefs.fast() ? "2x (faster)" : "Full", () -> prefs.setFast(!prefs.fast()));
+        toggleRow(list, "Frame rate", "60 Hz: at most 60 frames a second, less heat and battery", sessionOpen,
+                () -> prefs.hz60() ? "60 Hz" : "The panel's", () -> prefs.setHz60(!prefs.hz60()));
+        toggleRow(list, "Frame counter", "A line a second in the session log, with the slowest frame", sessionOpen,
+                () -> prefs.fps() ? "On" : "Off", () -> prefs.setFps(!prefs.fps()));
+        toggleRow(list, "Mobile network", "Gives iOS the phone's modem and SIM; Wi-Fi is not affected", sessionOpen,
+                () -> prefs.cell() ? "On" : "Off", () -> prefs.setCell(!prefs.cell()));
+        TextView n = new TextView(this);
+        n.setText(sessionOpen ? "Used from the next start on: iOS runs now." : "Used from the next start on.");
+        n.setTextSize(12.5f);
+        n.setTextColor(Ui.FAINT);
+        n.setPadding(0, dp(8), 0, 0);
+        list.addView(n, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private void flip(Runnable change) {
-        change.run();
-        shownKey = "";
-        render(RootedJob.state());
+    /** What the phone, the port and the staged image set and runtime are: facts, no taps. */
+    private void thisPhone(LinearLayout list, RootedCheck ck, RootedStatus st) {
+        section(list, "On this phone");
+        RootedDevice.Phone ph = RootedDevice.here();
+        sheetRow(list, "Phone", "", ph.model + " (" + ph.soc + ")", false, Ui.TEXT, (Runnable) null);
+        sheetRow(list, "Root", "", "Allowed", false, Ui.TEXT, (Runnable) null);
+        PortFlags portFlags = RootedDevice.flagsHere();
+        if (portFlags != null) {
+            if (portFlags.port.auto) {
+                sheetRow(list, "Port", StartChoice.portNote(portFlags), MadePort.portWords(portFlags.port), false, Ui.TEXT, (Runnable) null);
+                sheetRow(list, "Port from", "", "Worked out from this phone", false, Ui.TEXT, (Runnable) null);
+            } else {
+                sheetRow(list, "Port", StartChoice.portNote(portFlags), portFlags.port.name + ", " + portFlags.port.tier, false, Ui.TEXT,
+                        (Runnable) null);
+                sheetRow(list, "Port from", "", portFlags.port.fromGithub() ? "GitHub, " + StartChoice.fetchedDate(portFlags.port.fetchedAt)
+                        + ", revision " + portFlags.port.revision : "This app", false, Ui.TEXT, (Runnable) null);
+            }
+        }
+        // the longer sentence of the two rows below was: "The image set is the one the iOS 27 panel's setup made. Not ready: run that
+        // setup first." and "The runtime comes with this app; root copies it when setting up."
+        sheetRow(list, "iOS image set", ck.image == null ? "Made by the iOS 27 panel's setup: run that first" : "",
+                ck.image == null ? "Not ready"
+                : "iOS " + ck.image.version + " (" + ck.image.build + ")" + (ck.image.bytes > 0 ? ", " + bytes(ck.image.bytes) : ""),
+                false, Ui.TEXT, (Runnable) null);
+        sheetRow(list, "Runtime (xnuhost)", ck.runtime == null ? "Comes with this app; root copies it when setting up" : "",
+                ck.runtime == null ? "Not copied yet" : ck.runtime.version, false, Ui.TEXT, (Runnable) null);
+        sheetRow(list, "Session", "", st.sessionOpen ? "Open" + (st.sessionState == null ? "" : " (" + st.sessionState + ")") : "None",
+                false, Ui.TEXT, (Runnable) null);
     }
 
     /** Development builds only: the tools of RootedDev and this build's own preflight. None of them starts a session. */
-    private void devTools(RootedStatus st) {
-        TextView h = text("For development", 13, Ui.DIM);
-        h.setTypeface(Ui.MEDIUM);
-        h.setPadding(dp(18), dp(26), dp(18), dp(10));
-        LinearLayout g = group(0);
-        row(g, "Preflight with this build's scripts", "Copies the scripts this app carries into the app's own stage over the "
-                + "ones there, and asks the preflight. Nothing is stopped or started.", "Run", st.sessionOpen ? null : v -> askSetUp());
-        row(g, "Boot screen by itself", "Shows the boot screen over Android for " + RootedDev.BOOT_SECONDS
-                + " seconds, walking through its lines, then removes it. No session is started.", "Show",
-                st.sessionOpen ? null : v -> askBootScreen());
+    private void devTools(LinearLayout list, RootedStatus st) {
+        section(list, "For development");
+        // what each does is said by the question it opens
+        Runnable setUp = st.sessionOpen ? null : this::askSetUp;
+        Runnable bootScreen = st.sessionOpen ? null : this::askBootScreen;
+        sheetRow(list, "Preflight with this build's scripts", "", "Run", true, Ui.TEXT, setUp);
+        sheetRow(list, "Boot screen by itself", "", "Show", true, Ui.TEXT, bootScreen);
     }
 
-    /** How the last session ended and its logs: the second half of the page, once there has been one. */
-    private void lastSession(RootedJob.State s, RootedStatus st) {
-        // the page says how the session that was started ended: no notice is owed for it any more
+    /** The page says how the session that was started ended: no notice is owed for it any more. */
+    private void noteSessionSaid(RootedJob.State s, RootedStatus st) {
         RootedPrefs kept = new RootedPrefs(this);
         if (kept.sessionPending() && st.answered && !st.sessionOpen && st.lastReturn != null && st.lastReturnAt >= kept.sessionAt()) {
             RootedReturnNote.said(this);
         }
+    }
+
+    /** How the last session ended and its logs: a section of the sheet, once there has been one. */
+    private void lastSession(LinearLayout list, RootedJob.State s, RootedStatus st) {
         if (st.lastReturn == null && (s.logs == null || s.logs.isEmpty())) {
             return;
         }
-        TextView h = text("Most recent session", 13, Ui.DIM);
-        h.setTypeface(Ui.MEDIUM);
-        h.setPadding(dp(18), dp(26), dp(18), dp(10));
-        LinearLayout g = group(0);
+        section(list, "Most recent session");
         if (st.lastReturn != null) {
-            row(g, RootedLogs.returnLine(st.lastReturn),
+            sheetRow(list, RootedLogs.returnLine(st.lastReturn),
                     st.lastReturn.equals("failsafe") && st.lastReturnDetail != null ? st.lastReturnDetail : "",
-                    st.lastReturnAt > 0 ? when(st.lastReturnAt) : "", null);
+                    st.lastReturnAt > 0 ? when(st.lastReturnAt) : "", false, Ui.TEXT, (Runnable) null);
             // why it came back and whether iOS had started (return.cause is that session's; a session that is open has none)
             if (st.lastCause != null && !st.sessionOpen) {
-                row(g, RootedReturn.why(st.lastCause), RootedReturn.booted(st.lastCause), "", null);
+                sheetRow(list, RootedReturn.why(st.lastCause), RootedReturn.booted(st.lastCause), "", false, Ui.TEXT, (Runnable) null);
             }
         }
         String ending = "";
@@ -775,40 +1039,38 @@ public class RootedActivity extends Activity {
             }
         }
         if (!ending.isEmpty()) {
-            row(g, ending, "", "", null);
+            sheetRow(list, ending, "", "", false, Ui.TEXT, (Runnable) null);
         }
         if (s.logs != null) {
             for (final RootedLogs.Log e : s.logs) {
-                row(g, e.heading(), "", bytes(e.length) + (e.changedSec > 0 ? "  ·  " + when(e.changedSec) : ""),
-                        v -> RootedJob.openLog(this, e.id));
+                sheetRow(list, e.heading(), "", bytes(e.length) + (e.changedSec > 0 ? "  \u00b7  " + when(e.changedSec) : ""), true,
+                        Ui.TEXT, () -> RootedJob.openLog(this, e.id));
             }
         } else {
-            row(g, "Session logs", "", "Read", v -> RootedJob.readLogs(this));
+            sheetRow(list, "Session logs", "", "Read", true, Ui.TEXT, () -> RootedJob.readLogs(this));
         }
     }
 
     private void logPage(RootedJob.State s) {
-        TextView t = text(RootedLogs.heading(s.openLog), 20, Ui.TEXT);
-        t.setTypeface(Ui.MEDIUM);
-        t.setPadding(dp(4), dp(20), 0, 0);
+        title(RootedLogs.heading(s.openLog), 22).setTextSize(25);
         final List<String> lines = s.openLines == null ? new ArrayList<String>() : s.openLines;
         final String all = String.join("\n", lines);
-        LinearLayout a = new LinearLayout(this);
-        a.setOrientation(LinearLayout.HORIZONTAL);
-        a.setPadding(-dp(14), dp(8), 0, dp(4));
-        a.addView(Ui.link(this, "Share as a file", Ui.LINK, v -> CrashReport.shareFile(this, RootedLogs.heading(s.openLog), all)));
-        a.addView(Ui.link(this, "Close", Ui.LINK, v -> RootedJob.closeLog()));
-        box.addView(a);
+        // a file to share, and the way back to the page: quiet, the text is what this page is for
+        linkRow(quiet("Share as a file", Ui.DIM, () -> CrashReport.shareFile(this, RootedLogs.heading(s.openLog), all)),
+                quiet("Close", Ui.DIM, RootedJob::closeLog));
         if (s.busy()) {
-            busyLine(s);
+            busyLine(s, 14);
             return;
         }
-        TextView body = text(all.isEmpty() ? "(empty)" : all, 11, 0xffcfcfcf);
+        TextView body = new TextView(this);
+        body.setText(all.isEmpty() ? "(empty)" : all);
+        body.setTextSize(11);
+        body.setTextColor(0xffcfcfcf);
         body.setTypeface(Typeface.MONOSPACE);
         body.setTextIsSelectable(true);
         body.setPadding(dp(12), dp(10), dp(12), dp(10));
         body.setBackground(Ui.round(this, 0xff111113, 12));
-        body.setLayoutParams(Ui.top(dp(8)));
+        box.addView(body, Ui.top(dp(10)));
     }
 
     // -- what asks first
