@@ -273,6 +273,29 @@ public class PortRequestTest {
     }
 
     @Test
+    public void noPacIsNotAFailedFloorWhereTheEngineMakesTheCodePlain() {
+        PortProbe.App app = PortFixtures.app();
+        app.selftest.pac = "no, per-thread key control";
+        app.selftest.depac = true;
+        app.selftest.lse = "yes";
+        app.selftest.crypto = "yes";
+        PortFacts f = PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app);
+        assertEquals("on", f.get(PortFacts.HOST, "depac"));
+        PortRequest.Floor pac = PortRequest.floors(f).get(0);
+        assertEquals("Pointer authentication (PAC)", pac.what);
+        assertEquals("pass", pac.result);
+        assertEquals("no, iOS 27's code is made plain (depac)", pac.detail);
+        assertEquals("pass", PortRequest.floorsVerdict(PortRequest.floors(f)));
+        // the engine's depac without LSE or crypto does not count, and neither does a CPU line that is missing
+        app.selftest.crypto = "NO";
+        PortFacts weak = PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app);
+        assertEquals("fail", PortRequest.floors(weak).get(0).result);
+        app.selftest.crypto = "yes";
+        app.selftest.depac = false;
+        assertEquals("fail", PortRequest.floors(PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app)).get(0).result);
+    }
+
+    @Test
     public void floorsPassAndFail() {
         PortFacts good = PortFixtures.s25Facts();
         assertEquals("pass", PortRequest.floorsVerdict(PortRequest.floors(good)));

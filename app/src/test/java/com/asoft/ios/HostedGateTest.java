@@ -163,11 +163,70 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.kernelRelease = "5.4.147-qgki-24152309-abG991USQU4AUKB";      // a Snapdragon 888 phone on its launch kernel
         HostedGate.Verdict v = HostedGate.decide(f);
-        assertEquals(Arrays.asList("This phone's GPU driver is too old for iOS 27 (Linux kernel 5.4; it needs 5.10 or newer)."), v.reasons);
+        assertEquals(Arrays.asList("This phone's GPU driver is too old for iOS 27 (Linux kernel 5.4; it needs 5.10 or newer; the engine's own test of the driver could not be read)."),
+                v.reasons);
+    }
+
+    /** An engine's output with the probe line of the GPU driver in it (what the self-test prints on an Adreno phone). */
+    private static HostedSelftest.Result probed(String probe) {
+        return HostedSelftest.parse(HostedSelftestTest.S25_APP.replace("[ 15544.990] xnuhost E memory",
+                "[ 15544.990] xnuhost I selftest: kgsl import: " + probe + "\n[ 15544.990] xnuhost E memory"), 0, false);
     }
 
     @Test
-    public void theKernelFloorIs5Point10() {
+    public void anOldKernelWhoseDriverTookTheImportFromTheHelperThreadPasses() {
+        HostedGate.Facts f = s25();
+        f.kernelRelease = "5.4.147-qgki-24152309-abG991USQU4AUKB";      // the msm-5.4 driver: refuses the memfd in place, takes it from the thread
+        f.selftest = probed("variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0");
+        HostedGate.Verdict v = HostedGate.decide(f);
+        assertTrue(v.reasons.toString(), v.ok());
+        f.kernelRelease = "4.19.157-perf";
+        assertTrue(HostedGate.decide(f).ok());
+    }
+
+    @Test
+    public void aDriverThatTakesTheImportInPlaceNeedsNoKernelNumber() {
+        HostedGate.Facts f = s25();
+        f.selftest = probed("variant=direct direct=ok thread=ok node=/dev/kgsl-3d0");
+        f.kernelRelease = "";
+        assertTrue(HostedGate.decide(f).ok());
+        f.kernelRelease = "custom";
+        assertTrue(HostedGate.decide(f).ok());
+    }
+
+    @Test
+    public void aDriverThatRefusesBothWaysIsOutWithWhatEachSaid() {
+        HostedGate.Facts f = s25();
+        f.kernelRelease = "5.4.147-qgki";
+        f.selftest = probed("variant=none direct=EINVAL thread=EPERM node=/dev/kgsl-3d0");
+        assertEquals(Arrays.asList("This phone's GPU driver (Linux kernel 5.4) does not take the guest's memory from iOS 27's engine,"
+                + " neither directly nor through its helper thread (EINVAL / EPERM)."), HostedGate.decide(f).reasons);
+        f.kernelRelease = "";                                   // the words do not need the number
+        assertTrue(HostedGate.decide(f).problem().startsWith("This phone's GPU driver does not take"));
+        // even a new kernel is judged by what the engine saw
+        f.kernelRelease = "6.6.30";
+        assertFalse(HostedGate.decide(f).ok());
+    }
+
+    @Test
+    public void aProbeThatFoundNoNodeFallsBackToTheKernelNumber() {
+        HostedGate.Facts f = s25();
+        f.selftest = probed("variant=absent node=/dev/kgsl-3d0 error=Permission denied");
+        assertTrue(HostedGate.decide(f).ok());                  // 6.6: as before
+        f.kernelRelease = "5.4.147-qgki";
+        assertTrue(HostedGate.decide(f).problem().contains("too old"));
+    }
+
+    @Test
+    public void theKernelSkipAlsoSkipsTheProbe() {
+        HostedGate.Facts f = s25();
+        f.selftest = probed("variant=none direct=EINVAL thread=EPERM node=/dev/kgsl-3d0");
+        f.skip = HostedGate.skips(Arrays.asList("kernel"));
+        assertTrue(HostedGate.decide(f).ok());
+    }
+
+    @Test
+    public void theKernelFloorIs5Point10WhenTheProbeLineIsMissing() {
         HostedGate.Facts f = s25();
         for (String ok : new String[] {"5.10.0", "5.10.168-android12-9-00001-gfd9", "5.15.74-android13-8", "6.1.75", "6.6.30-android15-8", "7.0.1", "10.2"}) {
             f.kernelRelease = ok;
