@@ -235,9 +235,9 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-fdf80f96/hostedmac-kernel-kit-26B131-TESTONLY.tar",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-a6a6e349/hostedmac-kernel-kit-26B131-TESTONLY.tar",
   "size": 52439040,
-  "sha256": "fdf80f961323f4539f7d592e43162deeeb68194d674e0a73203d00a71d0c7edd",
+  "sha256": "a6a6e349162beef46e80902c3a552fb463f1522f922307e75929807ac8a9d301",
   "files": [
    {
     "path": "bin/oneios-tool",
@@ -261,8 +261,8 @@
    },
    {
     "path": "macos/xnuhost.conf",
-    "size": 1005,
-    "sha256": "916670ca4e031f2bf0b5fea16592e23be7d93b59dd1bd698eb11e4d3dc29b50a"
+    "size": 999,
+    "sha256": "b73624a3f5e8d058fe3fd41e7ef9ad5319e9433d78984110e223c93d25416598"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",

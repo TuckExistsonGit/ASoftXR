@@ -870,4 +870,32 @@ public class HostedMacSetupTest {
         // its words say no iOS either
         assertFalse(IOS_WORDS.matcher(p.title() + " " + HostedKernelImport.neededText(new File("import"), p)).find());
     }
+
+    /**
+     * The set's conf, the engine in this build and the plan belong together: the engine refuses to start on a setting it does
+     * not know ("bad setting map-trim", 2026-12-13 on the phone), and the plan must pin the conf that is in the tree.
+     */
+    @Test
+    public void theConfOfTheSetFitsTheEngineOfThisBuild() throws Exception {
+        byte[] conf = Files.readAllBytes(new File("../setup/phone/mac/xnuhost.conf").toPath());
+        HostedSetupPlan.KitFile pin = HostedSetupPlan.load(new File("../setup/hostedmac.json")).kernelKit.kit.file("macos/xnuhost.conf");
+        assertEquals(conf.length, pin.size);
+        assertEquals(RootedRoot.sha256(conf), pin.sha256);
+
+        File engine = new File("src/oneios/jniLibs/arm64-v8a/libxnuhost.so");
+        assumeTrue("the engine is not there (pull-xnuhost.sh)", engine.isFile());
+        // (one char per byte: a setting the engine knows is in it as a C string, or as the tail of one)
+        String e = new String(Files.readAllBytes(engine.toPath()), StandardCharsets.ISO_8859_1);
+        int n = 0;
+        for (String line : new String(conf, StandardCharsets.US_ASCII).split("\n")) {
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            String key = line.substring(0, line.indexOf('='));
+            assertTrue("the engine does not know the setting " + key, e.contains(key + "\0"));
+            n++;
+        }
+        assertTrue(n > 5);
+        assertFalse(e.contains("no-such-setting\0"));
+    }
 }
