@@ -144,6 +144,7 @@ public final class HostedSetupHarness {
                     case "kernelkit": failed += kernelKit(plan, env, dir); break;
                     case "identity": failed += identity(plan, dir); break;
                     case "seedout": failed += seedOut(plan, dir); break;
+                    case "setmanifest": failed += setManifest(plan, env, dir, reference); break;
                     case "kernel": failed += kernelStep(plan, env, dir); break;
                     case "kernelintar": failed += kernelInTar(plan, env); break;
                     case "kernelout": failed += kernelOut(plan, new File(System.getenv().getOrDefault("HOSTED_KERNEL_OUT",
@@ -578,6 +579,36 @@ public final class HostedSetupHarness {
             }
         }
         return same ? 0 : 1;
+    }
+
+    /**
+     * The real manifest step (HostedSetupCore.manifest) over DIR/root once everything else is in: the images, lists and identity of fetch
+     * to hashes, the kernel and its placed files ("kernel"), and the seed that "seedout" checked (moved here from DIR/seed-answer-image and
+     * DIR/seed-answer-keep). It writes image/manifest.json and HostedImage.check has to find the whole set; then that file is compared with
+     * HOSTED_REFERENCE as the phone writes it, line by line.
+     */
+    @SuppressWarnings("unchecked")
+    private static int setManifest(HostedSetupPlan plan, HostedSetupCore.Env env, File dir, File reference) throws IOException {
+        File image = HostedSetupCore.image(env.root), keep = new File(env.root, "setup/seed");
+        File seed = new File(new File(dir, "seed-answer-image"), "data.seed"), info = new File(new File(dir, "seed-answer-keep"), "seed.json");
+        if (seed.isFile()) {
+            keep.mkdirs();
+            Files.copy(info.toPath(), new File(keep, "seed.json").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(seed.toPath(), new File(image, "data.seed").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        HostedSetupCore.manifest(env);
+        byte[] written = Files.readAllBytes(new File(image, HostedImage.MANIFEST).toPath());
+        say("PASS the manifest step wrote " + written.length + " bytes and HostedImage.check found the whole set");
+        Map<String, Object> ref = HostedSetupCore.readObject(reference);
+        byte[] expected = HostedManifest.dumps(ref, 1).getBytes(StandardCharsets.UTF_8);
+        boolean same = java.util.Arrays.equals(written, expected);
+        say((same ? "PASS " : "DIFF ") + "image/manifest.json against " + reference + " as the phone writes it (" + written.length + " vs " + expected.length + " bytes)");
+        if (!same) {
+            for (String d : diff(expected, written)) {
+                say("  differs at line " + d);
+            }
+        }
+        return 0;
     }
 
     private static String findPlan() {
