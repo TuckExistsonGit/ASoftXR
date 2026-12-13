@@ -59,6 +59,11 @@ final class HostedSelftest {
         boolean taskFactoryStarted;
         /** The engine's "depac: on" line: it makes iOS's code plain (no pointer authentication needed). */
         boolean depac;
+        /**
+         * Whether the pinned depac code map fits the set this build installs: "ok" or "no: why" (HostedDepac.fact), put here by
+         * HostedDevice.selftest for a CPU without PAC (the port request keeps it); null when not asked.
+         */
+        String depacMap;
         /** The CPU facts line, "yes"/"NO"/"no" each; null when the line is missing (an engine from before the PAC-less work). */
         String lse, crypto, crc32, jscvt, fcma, lrcpc;
         /** The probe's variant: "direct", "thread", "none" or "absent"; null when the engine printed no such line (an older engine). */

@@ -169,6 +169,26 @@ final class HostedPrefs {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
     }
 
+    private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
+
+    /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */
+    static int pacing(Context c) {
+        return HostedPacing.clamp(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_PACING, 0));
+    }
+
+    static void setPacing(Context c, int mode) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_PACING, HostedPacing.clamp(mode)).apply();
+    }
+
+    /** Lock to the panel's refresh (HostedPacing): off unless turned on. Read when a run starts. */
+    static boolean vsyncLock(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_VSYNC_LOCK, false);
+    }
+
+    static void setVsyncLock(Context c, boolean on) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_VSYNC_LOCK, on).apply();
+    }
+
     private static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
 
     /** The small window (SmallWindow): leaving iOS 27's screen keeps it on the display in picture-in-picture. On unless switched off. */

@@ -114,6 +114,10 @@ final class HostedDevice {
         f.skip = debuggable(c) ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
         if ("arm64-v8a".equals(f.abi) && f.sdk >= HostedGate.MIN_SDK) {
             f.selftest = selftest(c);
+            // a CPU without PAC runs iOS 27 only with a code map made for this build's set and plug-in (HostedDepac)
+            if (f.selftest != null && f.selftest.runsWithoutPac()) {
+                f.depacMapProblem = HostedDepac.mismatchForSetup(c);
+            }
         }
         return f;
     }
@@ -161,6 +165,14 @@ final class HostedDevice {
      * minute. Null when the engine is not in this build. Blocking.
      */
     static synchronized HostedSelftest.Result selftest(Context c) {
+        HostedSelftest.Result r = selftestRun(c);
+        if (r != null && r.runsWithoutPac()) {
+            r.depacMap = HostedDepac.fact(c);
+        }
+        return r;
+    }
+
+    private static HostedSelftest.Result selftestRun(Context c) {
         File engine = HostedRun.engineFile(c);
         if (!engine.isFile()) {
             return null;

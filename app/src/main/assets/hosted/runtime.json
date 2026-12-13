@@ -38,7 +38,26 @@
     "source": "built on a PC without Xcode from the same pins as the seed's plug-in (NativeMetal b0d6a07, metal2vulkan 624bab3, mesa-droidvm cecc0e96 + 30 patches); D:\\asoft-android\\tmp-oneios-sync\\metal\\local-build\\cand0",
     "shipped_in": "debug builds only (app/src/debug/assets/hosted, gitignored): pull-gpuaddon.sh puts it there and checks this hash; a release carries no plug-in bytes and downloads the file from the url setup/hosted27.json pins (gpuAddon, same size and SHA-256; not uploaded yet, so a release has no plug-in until the owner publishes it and iOS 27 starts with the plug-in of its seed)"
   },
-  "screen": {
+  "depac_map": {
+    "file": "depac.map",
+    "size": 284796,
+    "sha256": "1e10c90e23072bf2b0878456c4a3bce6feb4d16336789b3e82f2c577e3dce401",
+    "made_for": {
+      "build": "24A446",
+      "device": "iPhone18,2",
+      "image_files": {
+        "os": "bba6accc32d9163cac4f6b7562c7955a3af042bfe1b3340d1c2df0b663522ed4",
+        "systemos": "a41d72a64d6e671239c72f6fef039a8b3d31cbcc1258b87948de00f23ba11a4b"
+      },
+      "gpu_addons": [
+        "c9436ae8ab4dcc9c5f4df39738e4551a08da051a46422a7b0c09b39d7f5f4b51",
+        "4ee85d918a240af91c15a6420e961978fcfe47415286b6da938ac16fe28e5776"
+      ]
+    },
+    "what": "the code map of the engine's depac mode (iOS 27 on a CPU without pointer authentication): which executable pages hold data that the PAC rewrite must not touch, and the corecrypto integrity seals as the rewritten text gives them. The app uses it only when the CPU has no PAC, the image set is the one named here and the GPU plug-in beside its kernel is one of these two; otherwise that phone gets 'not supported with this set' instead of a kernel panic in the FIPS self-test. It is made again whenever the plug-in or the image set changes.",
+    "source": "pacscan (engine tools/depac) over the shared cache, the root file system of 24A446 and the Mach-O files of the two plug-ins: out-b2's map (shared cache + root file system) merged with the maps of c9436ae8 (the set's plug-in) and 4ee85d91 (the merged plug-in); D:\\asoft-android\\tmp-agents\\pacless\\b3\\make-map.sh, output out-b3\\depac.map",
+    "shipped_in": "every build (app/src/main/assets/hosted/depac.map, tracked): the app copies it to files/hosted27/depac/ at a start and gives the engine its path"
+  },  "screen": {
     "library": "libxhscreen.so",
     "source": "app/src/main/cpp/xhscreen.c (adapted from OneiOS runtime/display/src/jni.c) + xhd.c / xhd.h (as they are)",
     "origin_commit": "68834630e5f7808314339e7ddf85f16b13c98cb9"

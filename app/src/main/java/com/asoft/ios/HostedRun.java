@@ -235,6 +235,26 @@ final class HostedRun {
         return helperProblem(engine, runtimeJson);
     }
 
+    /**
+     * Whether the pinned engine accepts the setting @key (runtime.json, engine.settings: the keys of the settings it reads that an
+     * older engine rejects: "depac", "kgsl-import", "asoft-pacing", "asoft-vsync-lock"). An entry without the list is an engine from
+     * before them: the app passes none of them, so a start never meets a "bad setting" it could have avoided.
+     */
+    static boolean engineKnows(String runtimeJson, String key) {
+        Object root = MiniJson.parse(runtimeJson);
+        Object e = root instanceof Map ? ((Map<?, ?>) root).get("engine") : null;
+        Object l = e instanceof Map ? ((Map<?, ?>) e).get("settings") : null;
+        if (!(l instanceof List)) {
+            return false;
+        }
+        for (Object o : (List<?>) l) {
+            if (key.equals(MiniJson.str(o))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The helper's file beside the engine (the native library folder). */
     static File audioHelperFile(File engine) {
         return new File(engine.getAbsoluteFile().getParentFile(), AUDIO_HELPER);

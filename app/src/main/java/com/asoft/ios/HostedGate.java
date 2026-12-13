@@ -83,6 +83,11 @@ final class HostedGate {
         /** ActivityManager.MemoryInfo.totalMem. */
         long totalRamBytes;
         String model = "";
+        /**
+         * Why the pinned code map does not fit the set this build installs (HostedDepac.mismatchForSetup); null when it fits or was not
+         * asked for. Only read for a CPU without PAC.
+         */
+        String depacMapProblem;
         /** Checks to leave out (dev builds only; {@link #skips}). */
         Set<String> skip = new HashSet<>();
     }
@@ -115,6 +120,9 @@ final class HostedGate {
             String why = f.selftest.problem();
             if (why != null) {
                 v.reasons.add(why);
+            } else if (f.selftest.runsWithoutPac() && f.depacMapProblem != null) {
+                // no PAC: the engine makes iOS's code plain, and that needs a code map made for this very set and plug-in
+                v.reasons.add(HostedDepac.refusal(f.depacMapProblem));
             }
         } else if ("arm64-v8a".equals(f.abi) && f.sdk >= MIN_SDK) {
             // the checks above passed and the engine was not run: it is not in this build, and without its check nothing says the
