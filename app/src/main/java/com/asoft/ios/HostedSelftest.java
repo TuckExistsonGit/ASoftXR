@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
  * <pre>
  * host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads, per-thread key control
  * selftest: executable shared memfd mapping: yes
+ * selftest: kgsl import: variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0
  * memory: vm.max_map_count is 0 and could not be raised to 1048576 (not root?): the kernel's mappings may run out
  * selftest: task factory: started; system-call trapping (seccomp): yes
  * selftest: this host can run xnuhost
@@ -31,6 +32,14 @@ final class HostedSelftest {
     private static final Pattern SECCOMP = Pattern.compile("system-call trapping \\(seccomp\\): (\\w+)");
     /** "selftest: CPU features: LSE yes, crypto NO (AES PMULL SHA1 SHA2), CRC32 yes, JSCVT no, FCMA no, LRCPC yes" (engines from the PAC-less work on). */
     private static final Pattern CPU = Pattern.compile("selftest: CPU features: LSE (\\w+), crypto (\\w+) \\([^)]*\\), CRC32 (\\w+), JSCVT (\\w+), FCMA (\\w+), LRCPC (\\w+)");
+    /**
+     * The engine's probe of the GPU driver: one import of a memfd mapping whose descriptor stays open, tried in place and from a helper
+     * thread: "variant=direct|thread|none|absent direct=ok|EINVAL ... thread=ok|..." (direct: the driver takes it as it is, kernel 5.10 and
+     * newer; thread: only from the thread, the old msm-5.4 driver; none: neither; absent: no GPU node to open).
+     */
+    private static final Pattern KGSL = Pattern.compile("selftest: kgsl import: variant=(\\w+)([^\\r\\n]*)");
+    private static final Pattern KGSL_DIRECT = Pattern.compile("\\bdirect=(\\S+)");
+    private static final Pattern KGSL_THREAD = Pattern.compile("\\bthread=(\\S+)");
     private static final Pattern MAP_COUNT = Pattern.compile("vm\\.max_map_count is (\\d+)");
 
     /** The parsed answer; {@link #problem()} is the reason text, null when the phone passed. */
@@ -52,6 +61,10 @@ final class HostedSelftest {
         boolean depac;
         /** The CPU facts line, "yes"/"NO"/"no" each; null when the line is missing (an engine from before the PAC-less work). */
         String lse, crypto, crc32, jscvt, fcma, lrcpc;
+        /** The probe's variant: "direct", "thread", "none" or "absent"; null when the engine printed no such line (an older engine). */
+        String kgslImport;
+        /** What each way answered ("ok" or an errno name such as EINVAL); null when not said. */
+        String kgslDirect, kgslThread;
         /** vm.max_map_count as the engine read it (0: not readable for an app); -1 when it did not say. */
         long mapCount = -1;
         /** The engine's verdict line: OK, LACKS or null (none). */
@@ -165,6 +178,10 @@ final class HostedSelftest {
             if (mapCount >= 0) {
                 s.append(", max_map_count ").append(mapCount);
             }
+            if (kgslImport != null) {
+                s.append(", kgsl import ").append(kgslImport).append(" (").append(kgslDirect == null ? "?" : kgslDirect).append("/")
+                        .append(kgslThread == null ? "?" : kgslThread).append(")");
+            }
             s.append(", verdict ").append(verdict == null ? "none" : verdict.equals(VERDICT_OK) ? "ok" : "lacks");
             return s.toString();
         }
@@ -195,6 +212,15 @@ final class HostedSelftest {
         m = SECCOMP.matcher(text);
         if (m.find()) {
             r.seccomp = m.group(1);
+        }
+        m = KGSL.matcher(text);
+        if (m.find()) {
+            String v = m.group(1);
+            r.kgslImport = v.equals("direct") || v.equals("thread") || v.equals("none") || v.equals("absent") ? v : null;
+            Matcher d = KGSL_DIRECT.matcher(m.group(2));
+            r.kgslDirect = d.find() ? d.group(1) : null;
+            Matcher t = KGSL_THREAD.matcher(m.group(2));
+            r.kgslThread = t.find() ? t.group(1) : null;
         }
         r.taskFactoryStarted = text.contains("selftest: task factory: started");
         r.depac = text.contains("depac: on");
