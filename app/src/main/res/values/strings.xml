@@ -41,7 +41,7 @@
 
     <!-- Logs screen. Report text, the GPU check's own summary and the app's log lines stay English. -->
     <string name="logs_title">Activity</string>
-    <string name="logs_intro_body">What the app kept when something went wrong, newest first, and the logs of the system that runs now: the guest\'s console and QEMU\'s own output, readable at any time, not only after a failure. Nothing is sent by itself: Share and Report on GitHub show you the text first; paths inside the app are shortened and nothing personal is in it.</string>
+    <string name="logs_intro_body">What went wrong, newest first. Nothing is sent by itself: you see the text before you share it.</string>
     <string name="logs_empty_body">Nothing went wrong so far: no records.</string>
     <string name="logs_app_logs_title">The app\'s own logs</string>
     <string name="logs_app_log_title">App log</string>

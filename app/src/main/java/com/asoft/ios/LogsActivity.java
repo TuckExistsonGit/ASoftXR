@@ -201,8 +201,9 @@ public class LogsActivity extends Activity {
             for (CrashReport.Record r : recs) {
                 String cause = CrashText.shortCause(r.cause);
                 // a red dot: it ended by itself; the dot is bright while the record is unseen
-                activityRow(Ui.RED, unseen.contains(r.id) ? 1f : 0.55f, r.summary(),
-                        ActivityText.sub(MainActivity.nice(r.time), cause, r.summary()), v -> askRecord(r, cause));
+                String when = MainActivity.nice(r.time);
+                activityRow(Ui.RED, unseen.contains(r.id) ? 1f : 0.55f, ActivityText.title(r.summary()),
+                        ActivityText.sub(when, ActivityText.rest(r.summary(), cause), ""), v -> askRecord(r, cause));
             }
         }
         TextView h = Ui.sectionLabel(this, getString(R.string.logs_app_logs_title));

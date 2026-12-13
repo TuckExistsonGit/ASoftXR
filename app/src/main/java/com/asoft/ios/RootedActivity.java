@@ -528,7 +528,7 @@ public class RootedActivity extends Activity {
     }
 
     private static final String[][] WARNINGS = {
-        {"Experimental", "So far only a Galaxy S25 Ultra has run it. It can crash, freeze, or end in a restart of the phone."},
+        {"Experimental", "It can crash, freeze, or end in a restart of the phone."},
         {"Needs root", "Root is asked for when you continue, never before. Your root manager shows its own question."},
         {"Android stops while iOS runs", "No calls, SMS, alarms or notifications from Android, emergency calls included. "
                 + "Android's apps are closed without saving."},
@@ -538,7 +538,7 @@ public class RootedActivity extends Activity {
                 + "screen and how far the boot has got (it is dark if that cannot be drawn). Longer the first time: iOS makes its data then."},
         {"Heat", "The phone gets hot and slows itself down while iOS runs, and iOS may show its own cool-down screen. "
                 + "The start is refused on a battery under 30% off the charger, or a warm one."},
-        {"One phone", "Tested on the Galaxy S25 Ultra only. The Galaxy S24 Ultra has a profile in the runtime that nobody has run here."},
+        {"Tested phones", "Most tested on the Galaxy S25 Ultra. What owners of other phones reported is in the list of tested phones."},
     };
 
     private void warningsPage() {
@@ -860,7 +860,7 @@ public class RootedActivity extends Activity {
                         + "included, and Android's apps close without saving.\n\n"
                         + "The display shows the boot screen for a minute or more (dark if it cannot be drawn). The way back: press "
                         + "both volume keys together for 3 seconds; if Android cannot be brought back in place, the phone restarts.\n\n"
-                        + "Experimental. The phone gets hot. Tested on the Galaxy S25 Ultra only."
+                        + "Experimental. The phone gets hot. Most tested on the Galaxy S25 Ultra."
                         + (portNote.isEmpty() ? "" : "\n\n" + portNote))
                 .setNegativeButton("Cancel", null);
         if (flags != null && flags.warns()) {

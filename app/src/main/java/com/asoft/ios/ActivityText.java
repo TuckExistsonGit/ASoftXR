@@ -8,6 +8,21 @@ package com.asoft.ios;
 final class ActivityText {
     private ActivityText() {}
 
+    /** The row's title: the summary up to its first colon ("The app was closed by Android while iOS 27 was running"). */
+    static String title(String summary) {
+        int i = summary.indexOf(": ");
+        return i < 0 ? summary : summary.substring(0, i);
+    }
+
+    /** What the title left out of the summary, else the short cause the summary does not already say; "" for neither. */
+    static String rest(String summary, String cause) {
+        int i = summary.indexOf(": ");
+        if (i >= 0) {
+            return summary.substring(i + 2);
+        }
+        return cause == null || summary.contains(cause) ? "" : cause;
+    }
+
     /** The row's second line: when, and the short cause when the record has one. */
     static String sub(String when, String cause, String summary) {
         boolean add = cause != null && !cause.isEmpty() && !summary.contains(cause);

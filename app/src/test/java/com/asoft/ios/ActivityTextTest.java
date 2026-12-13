@@ -22,4 +22,15 @@ public class ActivityTextTest {
         assertEquals("Today", ActivityText.sub("Today", "crashed", "iOS 26 crashed"));
         assertEquals("Today \u00b7 out of memory", ActivityText.sub("Today", "out of memory", "iOS 26 crashed"));
     }
+
+    @Test
+    public void aLongSummaryIsSplitAtItsColon() {
+        String s = "The app was closed by Android while iOS 27 was running: killed (signal 9), usually Android freeing memory";
+        assertEquals("The app was closed by Android while iOS 27 was running", ActivityText.title(s));
+        assertEquals("killed (signal 9), usually Android freeing memory", ActivityText.rest(s, "x"));
+        assertEquals("iOS 27 crashed", ActivityText.title("iOS 27 crashed"));
+        assertEquals("the kernel panicked", ActivityText.rest("iOS 27 crashed", "the kernel panicked"));
+        assertEquals("", ActivityText.rest("iOS 27 crashed", "crashed"));
+        assertEquals("", ActivityText.rest("iOS 27 crashed", null));
+    }
 }
