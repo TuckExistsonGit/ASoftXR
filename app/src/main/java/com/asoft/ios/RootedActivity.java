@@ -698,12 +698,19 @@ public class RootedActivity extends Activity {
         List<HomeSystem> one = new ArrayList<>();
         one.add(new StageFace(ck.image != null));
         stage.build(one, 0);
-        stage.setShot(0, null, ck.image != null, st.sessionOpen);
+        // what iOS 27 last showed (the home's picture), read once: a small JPEG
+        if (lastShot == null && !lastShotRead) {
+            lastShotRead = true;
+            java.io.File thumb = HostedThumb.file(HostedRun.root(this));
+            lastShot = thumb.isFile() ? android.graphics.BitmapFactory.decodeFile(thumb.getPath()) : null;
+        }
+        stage.setShot(0, lastShot, ck.image != null, ck.image != null);
         stage.setDescription(0, "iOS 27");
         if (!s.busy()) {
             stage.setTap(i -> tapGo.run());
         }
-        box.addView(stage, Ui.top(dp(290)));
+        // (a height, not a margin: Ui.top would leave the stage empty)
+        box.addView(stage, new LinearLayout.LayoutParams(-1, dp(290)));
         TextView name = title("iOS 27", 6);
         name.setTextSize(26);
 
@@ -769,6 +776,9 @@ public class RootedActivity extends Activity {
     }
 
     /** The one device of the state page for StageView; it draws only, and the page tells it the rest. */
+    private android.graphics.Bitmap lastShot;
+    private boolean lastShotRead;
+
     private static final class StageFace implements HomeSystem {
         private final boolean present;
 
