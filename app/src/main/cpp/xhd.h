@@ -24,6 +24,10 @@
 //   show    { "XHDS", index, sequence, 0, 0 }
 // and the helper gives each back once surfaceflinger no longer reads it:
 //   release { "XHDR", index, sequence, 1 with a fence, 0 } + the release fence (SCM_RIGHTS)
+// With asoft-pacing on xnuhost, after its answer, asks the helper for the panel's vsync times and the helper sends them:
+//   want    { "XHDW", interval in ms (100), the panel's hz, 0, 0 }     (the helper may vote that rate for its layer)
+//   vsync   { "XHDV", low, high of a panel present time in CLOCK_MONOTONIC ns, 0, 0 }     (Choreographer's expected present time)
+// A helper that does not know XHDW ignores it; an xnuhost without pacing never sends it.
 struct xhd_message { char magic[4]; uint32_t a, b, c, d; };
 // Android 16's first release (Skia's AHardwareBufferUtils of android16-release) gives a B,G,R,A buffer the colour type
 // kBGRA_8888, which its GLES RenderEngine cannot wrap (GrGLCaps: RGBA8 has no BGRA colour type on GLES): surfaceflinger
