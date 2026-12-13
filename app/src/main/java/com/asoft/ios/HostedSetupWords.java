@@ -154,6 +154,7 @@ final class HostedSetupWords {
             for (HostedSetupPlan.FileSpec f : plan.files) {
                 set += f.size;
             }
+            set += plan.seed.plainBytes;
         }
         return (plan == null ? s.name : plan.os + " " + plan.version) + " for the hosted mode, from Apple's own servers"
                 + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". The phone decrypts the OS image itself, "

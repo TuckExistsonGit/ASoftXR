@@ -254,16 +254,16 @@ final class SetupHostedScreen {
             Battery.askOnce(a, "The setup takes about an hour", true, () -> SetupService.startHosted(a, system));
             return;
         }
-        // (the battery question first: the account is written only by a form that is going on to the start)
-        Battery.askOnce(a, "The setup takes about an hour", true, this::startAfterQuestions);
+        startAfterChecks();
     }
 
     /**
      * macOS's Set up: the phone's gate, the account decision, the kits and the room are asked first, off the UI thread, and none of them
      * changes anything (PhoneSetupHosted.prestart). A stop is said in a dialog with its words; an account to ask opens the form; a kept
-     * or the reference account goes straight on to the service.
+     * or the reference account goes straight on to the service. The battery question comes between: a setup that cannot begin does not
+     * ask it, and the form that writes the account comes last.
      */
-    private void startAfterQuestions() {
+    private void startAfterChecks() {
         if (checkingStart) {
             return;
         }
@@ -281,11 +281,15 @@ final class SetupHostedScreen {
                 if (o.kind == HostedSetupStart.Kind.STOP) {
                     new android.app.AlertDialog.Builder(a).setTitle("Set up cannot begin").setMessage(o.words)
                             .setPositiveButton("OK", null).show();
-                } else if (o.kind == HostedSetupStart.Kind.ASK) {
-                    HostedAccountDialog.ask(a, PhoneSetupHosted.root(c, system), () -> SetupService.startHosted(a, system));
-                } else {
-                    SetupService.startHosted(a, system);
+                    return;
                 }
+                Battery.askOnce(a, "The setup takes about an hour", true, () -> {
+                    if (o.kind == HostedSetupStart.Kind.ASK) {
+                        HostedAccountDialog.ask(a, PhoneSetupHosted.root(c, system), () -> SetupService.startHosted(a, system));
+                    } else {
+                        SetupService.startHosted(a, system);
+                    }
+                });
             });
         }, "setup-hosted-prestart").start();
     }
