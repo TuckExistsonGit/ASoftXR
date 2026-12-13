@@ -265,6 +265,26 @@ public class HostedInputLinkTest {
         assertEquals(1439, HostedTouch.map(10f, 1440, 0));          // a view with no size yet counts as one pixel wide
     }
 
+    @Test
+    public void aTouchMeetsTheFittedPicture() {
+        // a frame of the view's own shape fills it: nothing changes
+        assertArrayEquals(new int[] {0, 0, 1440, 3120}, HostedTouch.fit(1440, 3120, 1440, 3120));
+        assertArrayEquals(new int[] {0, 0, 720, 1560}, HostedTouch.fit(1440, 3120, 720, 1560));
+        // a Mac's wide frame on an upright phone: a band in the middle (measured on the S25: rows 1227 to 1892)
+        int[] mac = HostedTouch.fit(3120, 1440, 1440, 3120);
+        assertArrayEquals(new int[] {0, 1227, 1440, 665}, mac);
+        // the Apple menu, seen at view (13, 1234), is at the frame's top; its touch went to the middle of the frame before
+        assertEquals(15, HostedTouch.map(1234f - mac[1], 1440, mac[3]));
+        assertEquals(28, HostedTouch.map(13f - mac[0], 3120, mac[2]));
+        // the bars belong to the nearest edge
+        assertEquals(0, HostedTouch.map(300f - mac[1], 1440, mac[3]));
+        assertEquals(1439, HostedTouch.map(3000f - mac[1], 1440, mac[3]));
+        // an upright frame on a phone turned sideways: bars left and right
+        assertArrayEquals(new int[] {1227, 0, 665, 1440}, HostedTouch.fit(1440, 3120, 3120, 1440));
+        // no size yet
+        assertArrayEquals(new int[] {0, 0, 0, 0}, HostedTouch.fit(1440, 3120, 0, 0));
+    }
+
     // -- the bar's Home swipe and the bar's place
 
     @Test

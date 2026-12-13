@@ -154,4 +154,26 @@ final class HostedTouch {
         int vs = Math.max(1, viewSize);
         return Math.max(0, Math.min(frameSize - 1, (int) (v * frameSize / vs)));
     }
+
+    /**
+     * Where the frame stands in the view, {x, y, width, height}: the largest size that fits, centred, black bars beside or
+     * above it. The same numbers as the drawing's (xhd_fit in cpp/xhd.c), so a touch meets what is under the finger: a Mac's
+     * wide picture on an upright phone is a band in the middle of the view. Anything without a size: the whole view.
+     */
+    static int[] fit(int frameW, int frameH, int viewW, int viewH) {
+        if (frameW <= 0 || frameH <= 0 || viewW <= 0 || viewH <= 0) {
+            return new int[] {0, 0, viewW, viewH};
+        }
+        long w, h;
+        if ((long) frameW * viewH <= (long) frameH * viewW) {
+            h = viewH;
+            w = ((long) frameW * viewH + frameH / 2) / frameH;
+        } else {
+            w = viewW;
+            h = ((long) frameH * viewW + frameW / 2) / frameW;
+        }
+        w = Math.max(1, Math.min(viewW, w));
+        h = Math.max(1, Math.min(viewH, h));
+        return new int[] {(int) ((viewW - w) / 2), (int) ((viewH - h) / 2), (int) w, (int) h};
+    }
 }

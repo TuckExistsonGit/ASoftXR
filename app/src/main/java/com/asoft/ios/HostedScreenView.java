@@ -111,11 +111,19 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     // ---- touch ----------------------------------------------------------------------------------------------------
 
     private int mapX(float x) {
-        return HostedTouch.map(x, screen.frameWidth() > 0 ? screen.frameWidth() : DEFAULT_W, getWidth());
+        final int[] at = pictureAt();
+        return HostedTouch.map(x - at[0], pictureWidth(), at[2]);
     }
 
     private int mapY(float y) {
-        return HostedTouch.map(y, screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H, getHeight());
+        final int[] at = pictureAt();
+        return HostedTouch.map(y - at[1], pictureHeight(), at[3]);
+    }
+
+    // Where the picture is in the view: {x, y, width, height}.
+    private int[] pictureAt() {
+        return screen.fitted() ? HostedTouch.fit(pictureWidth(), pictureHeight(), getWidth(), getHeight())
+                : new int[] {0, 0, getWidth(), getHeight()};
     }
 
     /**
