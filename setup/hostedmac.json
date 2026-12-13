@@ -236,9 +236,9 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-a6a6e349/hostedmac-kernel-kit-26B131-TESTONLY.tar",
-  "size": 52439040,
-  "sha256": "a6a6e349162beef46e80902c3a552fb463f1522f922307e75929807ac8a9d301",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-43eed0a3/hostedmac-kernel-kit-26B131-TESTONLY.tar",
+  "size": 50022400,
+  "sha256": "43eed0a383a65733c12e2a55eb599cdc76dee128a2da5f5e6ecf0f0da405fc52",
   "files": [
    {
     "path": "bin/oneios-tool",
@@ -252,13 +252,13 @@
    },
    {
     "path": "macos/kernel.kc.gpuaddon",
-    "size": 12408184,
-    "sha256": "7ffa79ad56d769b14f345350f958f6b3e3dfa9fdd7220498c46fa32076826f5e"
+    "size": 9986456,
+    "sha256": "0351f07ddf0b09757101dd8dd813117ee148ccbba4f975cb6a06f942844a814d"
    },
    {
     "path": "macos/owner-trust.json",
     "size": 288,
-    "sha256": "c3ea91027033962aa0c85aee8a611b13908086c83cc18f3dddd43556205fdc76"
+    "sha256": "da0943b5d6718cc940cff53ca69cea8f7807678a804e89fcc96c314389a00c07"
    },
    {
     "path": "macos/xnuhost.conf",
