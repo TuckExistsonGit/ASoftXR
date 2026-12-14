@@ -1,7 +1,7 @@
 # Ported into guests-020 (app) and asoft/engine-020-all (engine)
 
-Engine base: eda956b7 (asoft/engine-020-macos-ram-sigsafe). Result: 3e255056 (WSL ios-emu, /root/wt/guests-engine-all, branch
-asoft/engine-020-all), libxnuhost.so sha256 6c4503d7d97a6f4c65e9725633e205f140caadc1191ef009849dd6b288bf54ea.
+Engine base: eda956b7 (asoft/engine-020-macos-ram-sigsafe). Result: fa0199a4 (WSL ios-emu, /root/wt/guests-engine-all, branch
+asoft/engine-020-all), libxnuhost.so sha256 62b5359e7da02b99cec33e571de2b20df12ef3ae26141f842cb05d55868f1bff.
 
 ## Engine commits taken (source trees untouched)
 - asoft/watch-engine 0d782fd: e382534 (ppi=), 0d782fd (breakpoint reason line)  [+ 9e87823 test_imageset, from asoft/ios16-engine]
