@@ -515,6 +515,14 @@ final class HostedSetupPlan {
         this.kernelKit = kernelKit;
     }
 
+    /**
+     * The build the kernel collection names: the kernel kit's (watchOS and iOS 16 are prelinked against iOS 27.0.1's kernelcache,
+     * 24A446), else the plan's own.
+     */
+    String kernelBuild() {
+        return kernelKit != null && kernelKit.build != null && !kernelKit.build.isEmpty() ? kernelKit.build : build;
+    }
+
     /** The file's name, as the errors say it: "hosted27.json", "hostedmac.json". */
     String fileName() {
         return system.planFile();

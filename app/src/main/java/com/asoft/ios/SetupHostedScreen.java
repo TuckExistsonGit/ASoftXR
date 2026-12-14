@@ -381,7 +381,7 @@ final class SetupHostedScreen {
                         throw new IOException(to.getName() + " is " + part.length() + " bytes: that is not the kernel's hash list (about 3 KB)");
                     }
                 } else {
-                    String why = HostedKernelImport.problem(part, PhoneSetupHosted.plan(c, system).build, () -> false);
+                    String why = HostedKernelImport.problem(part, PhoneSetupHosted.plan(c, system).kernelBuild(), () -> false);
                     if (why != null) {
                         throw new IOException(why.replace(part.getName(), "The file you chose"));
                     }

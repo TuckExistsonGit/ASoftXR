@@ -841,7 +841,7 @@ final class HostedSetupCore {
      */
     static String kernelProblem(Env e, File image) throws IOException {
         File k = new File(image, HostedKernelImport.KERNEL), l = new File(image, HostedKernelImport.HASHES);
-        String why = HostedKernelImport.problem(k, e.plan.build, e.cancelled, e.plan.system);
+        String why = HostedKernelImport.problem(k, e.plan.kernelBuild(), e.cancelled, e.plan.system);
         if (why != null) {
             return why;
         }
