@@ -91,7 +91,7 @@ final class HostedDisplay {
         }
     }
 
-    /** "WIDTHxHEIGHT" as {width, height}, upright (the screen is held upright: HostedScreenActivity is portrait); null when it is not one. */
+    /** "WIDTHxHEIGHT" as {width, height}, upright (iOS's screen is held upright: HostedScreenActivity is portrait for iOS; macOS's is landscape, HostedOrientation, and takes no size here); null when it is not one. */
     static int[] parseSize(String s) {
         if (s == null) {
             return null;
