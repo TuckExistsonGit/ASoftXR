@@ -174,9 +174,9 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-kernel-kit-24S118-TESTONLY-130faee8/hostedwatch-kernel-kit-24S118-TESTONLY.tar",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-kernel-kit-24S118-TESTONLY-1c8bd4d5/hostedwatch-kernel-kit-24S118-TESTONLY.tar",
   "size": 39669760,
-  "sha256": "130faee88be2399f3454c679d96a32f11bd4d90d9c71c86d6b3d42d5bbc3821a",
+  "sha256": "1c8bd4d52ade3bffc1eb69609aecbe9869bad973458e816f53d2be2105e40cb2",
   "files": [
    {
     "path": "bin/oneios-tool",
@@ -245,8 +245,8 @@
    },
    {
     "path": "watch/xnuhost.conf",
-    "size": 2891,
-    "sha256": "68d16bfa5ddd6b1683fc8e699318db6dba4e39d643376f595c702b749ec7380b"
+    "size": 2927,
+    "sha256": "be04768fc5afb4b903bebdb03488bb62d4db40222541f8527e1d1acbb2b84b13"
    }
   ],
   "build": "24A446",
