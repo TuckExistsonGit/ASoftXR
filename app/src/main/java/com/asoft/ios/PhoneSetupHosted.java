@@ -860,7 +860,7 @@ final class PhoneSetupHosted {
         env.kitUrl = localKit(env.root, plan);
         env.kernelKitUrl = localKernelKit(env.root, plan);
         if (plan.kernelKit != null) {
-            env.kernelJob = (e, kitDir, to) -> HostedKernelJob.run(c, e, cpus, kitDir, to);
+            env.kernelJob = (e, kitDir, to) -> HostedKernelJob.run(c, e, kitDir, to);
         }
         String asset = kitAsset(c, plan);
         if (asset != null) {

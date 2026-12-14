@@ -1,0 +1,22 @@
+[package]
+name = "asoft-setup"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+# Built by tools/build-setup-native.sh as a member of OneiOS's oneios-tool workspace (it takes oneios-prelink and oneios-image
+# from there). The binary is packed as libasoftsetup.so: the app runs it from nativeLibraryDir, the one place an app may exec from.
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+oneios-common = { workspace = true }
+oneios-image = { workspace = true }
+oneios-prelink = { workspace = true }
+sha2 = { workspace = true }
+libc = { workspace = true }
+rayon = { workspace = true }
+base64 = "0.22"
+
+[[bin]]
+name = "asoft-setup"
+path = "src/main.rs"
