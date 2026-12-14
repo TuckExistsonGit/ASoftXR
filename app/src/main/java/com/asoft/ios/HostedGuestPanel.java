@@ -22,7 +22,7 @@ import java.util.List;
 
 /**
  * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
- * (HomeSystem). Both are put on the phone from a PC (tools/watch/put-watch-set.sh, tools/ios16/put-ios16-set.sh) into their own
+ * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page shows the system once
  * its folder is there and the build carries the engine (shown). Start checks the phone and Android's child process limit as iOS
  * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
