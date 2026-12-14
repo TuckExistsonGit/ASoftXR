@@ -1,6 +1,6 @@
 {
  "format": 1,
- "about": "macOS 27.2.1 (26B131) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_mac_pins.py (tmp-macos-setup/kits) from the reference set of the PC (phone-setup1's manifest.json, the set the phone has: the seed with the first-boot setup skipped), OneiOS's profiles/macos-27.2.1-VirtualMac2,1.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hosted27.json, with these differences: system = hostedmac, os = macOS; members are 13 as there; files[] has identity.adt as well (\"from\": \"devicetree\" = the IM4P payload of the input member of that role); manifest.kernel and manifest.tweaks are null as the reference manifest has them (no hook, no overlay of ours in the seed). seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for System/Library/Templates/Data, plainSha256/plainBytes the plain seed the job must make of it (checked before anything else is done with it); the account is the user's own (account.json, made by the app), so the final seed differs per phone: changed (2 groups) and added (9 members, 7 without automatic login, addedWallpaper more for an account that names a wallpaper, as every account the app makes) say what setup_seed.py does to the plain seed; reference = the account of the PC's set (asoft / ASoftware, password asoft, no wallpaper) and the seed it gives (b9c7b6f5...), which a set made anew with that account must reproduce byte for byte: a seed with another hash makes the guest erase its Data store. kit = imagetool.py and setup_seed.py; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc: place says which file of the kit becomes which file of the set (role and format as the manifest lists them; no format for the trust list, as the reference has none). NOTHING IS UPLOADED YET: the addresses of the two kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh mac). THE KITS PINNED HERE ARE TEST KITS (standin-44b67606; -TESTONLY is in their names and addresses): the kernel in them is not the one to release. Run gen_mac_pins.py again with the real kernel's kits before this file goes into a build.",
+ "about": "macOS 27.2.1 (26B131) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_mac_pins.py (tmp-macos-setup/kits) from the reference set of the PC (phone-setup1's manifest.json, the set the phone has: the seed with the first-boot setup skipped), OneiOS's profiles/macos-27.2.1-VirtualMac2,1.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hosted27.json, with these differences: system = hostedmac, os = macOS; members are 13 as there; files[] has identity.adt as well (\"from\": \"devicetree\" = the IM4P payload of the input member of that role); manifest.kernel and manifest.tweaks are null as the reference manifest has them (no hook, no overlay of ours in the seed). seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for System/Library/Templates/Data, plainSha256/plainBytes the plain seed the job must make of it (checked before anything else is done with it); the account is the user's own (account.json, made by the app), so the final seed differs per phone: changed (2 groups) and added (9 members, 7 without automatic login, addedWallpaper more for an account that names a wallpaper, as every account the app makes) say what setup_seed.py does to the plain seed; reference = the account of the PC's set (asoft / ASoftware, password asoft, no wallpaper) and the seed it gives (b9c7b6f5...), which a set made anew with that account must reproduce byte for byte: a seed with another hash makes the guest erase its Data store. kit = imagetool.py and setup_seed.py; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc: place says which file of the kit becomes which file of the set (role and format as the manifest lists them; no format for the trust list, as the reference has none). NOTHING IS UPLOADED YET: the addresses of the two kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh mac). THE KITS PINNED HERE ARE TEST KITS (cmb14-standin-5ed106f1; -TESTONLY is in their names and addresses): the kernel in them is not the one to release. Run gen_mac_pins.py again with the real kernel's kits before this file goes into a build.",
  "id": "macos-27.2.1-26B131-VirtualMac2-1",
  "title": "macOS 27.2.1 (VirtualMac2,1, 26B131) for the hosted XNU mode",
  "system": "hostedmac",
@@ -236,9 +236,9 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-43eed0a3/hostedmac-kernel-kit-26B131-TESTONLY.tar",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-f6129b5b/hostedmac-kernel-kit-26B131-TESTONLY.tar",
   "size": 50022400,
-  "sha256": "43eed0a383a65733c12e2a55eb599cdc76dee128a2da5f5e6ecf0f0da405fc52",
+  "sha256": "f6129b5be1863affb24878586d97a2926f0df38b096add2e91201ad0ac38ded2",
   "files": [
    {
     "path": "bin/oneios-tool",
@@ -248,7 +248,7 @@
    {
     "path": "kernel/xnu.macho",
     "size": 25217344,
-    "sha256": "44b676065787e30df553502bdb729866d1fcdfc5ade4c34e3a189f4aab18d4f1"
+    "sha256": "5ed106f15a1ccd3e2204d4c3d673521fc10e9ad39a32501830135e6930124769"
    },
    {
     "path": "macos/kernel.kc.gpuaddon",
@@ -262,8 +262,8 @@
    },
    {
     "path": "macos/xnuhost.conf",
-    "size": 999,
-    "sha256": "b73624a3f5e8d058fe3fd41e7ef9ad5319e9433d78984110e223c93d25416598"
+    "size": 1035,
+    "sha256": "978433cde72ec0cdb88c548ee4b0aade34b1a8a30138adb424e1f7c35fc03131"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -318,11 +318,11 @@
   "result": {
    "kernel": {
     "size": 100499456,
-    "sha256": "db9ff9162a60d2f587109b706049506b0a7bda63dd58e9a0af923debae26fb63"
+    "sha256": "da20c6e82890286c12675ab1ae1d3b3303d57b1f218d3a914707e586f74080f8"
    },
    "hashes": {
     "size": 3104,
-    "sha256": "f6071b342358fbaa04450add53a933c5ff4457ef4534483380b4ff64c1b4eb22"
+    "sha256": "2125d45221b6c61f36d45aa562ae8da3b9058b8b7068bbb383c41c824003fd02"
    },
    "summary": {
     "size": 35,
