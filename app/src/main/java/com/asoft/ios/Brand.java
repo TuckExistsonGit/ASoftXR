@@ -29,7 +29,7 @@ final class Brand {
     }
 
     /** The second line, where there is room. */
-    static final String SECOND_LINE = "Apple's real kernel, on this phone's own chip";
+    static final String SECOND_LINE = "Apple's open-source kernel, on this phone's own chip";
 
     /** The one sentence, for the systems this build shows (about pages, store text). It comes first wherever both are said. */
     static String sentence() {
@@ -41,8 +41,8 @@ final class Brand {
     }
 
     /** The sentence after it: how. */
-    static final String HOW = "Apple's real kernel runs on the phone's own CPU, so iOS behaves like iOS, from the lock screen to the side"
-            + " button.";
+    static final String HOW = "Apple's open-source kernel (XNU), patched to run as a program on Android. App code runs directly on the phone's CPU, so iOS"
+            + " behaves like iOS, from the lock screen to the side button.";
 
     /** "Name: what", the shape of a notification title or a share subject. */
     static String titled(String what) {
