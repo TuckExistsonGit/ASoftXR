@@ -106,17 +106,17 @@ final class SystemStrip extends LinearLayout {
             });
             int[] sz = MiniDevice.sizeDp(d);
             MiniDevice m = new MiniDevice(c, d);
-            // the device sits in a frame of the tallest size, so every line is at the same height whatever is drawn
+            // every device is the same height and stands on the frame's bottom, so the line is the same small gap under each
             FrameLayout frame = new FrameLayout(c);
             frame.addView(m, new FrameLayout.LayoutParams(Ui.dp(c, sz[0]), Ui.dp(c, sz[1]), Gravity.CENTER));
-            cell.addView(frame, new LayoutParams(Ui.dp(c, 64), Ui.dp(c, 54)));
+            cell.addView(frame, new LayoutParams(-2, Ui.dp(c, 44)));
             // the ring's gradient under the selected one, as wide as the device
             View bar = new View(c);
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Ui.RING_A, Ui.RING_B});
             g.setCornerRadius(Ui.dp(c, 1));
             bar.setBackground(g);
             LayoutParams blp = new LayoutParams(Ui.dp(c, 30), Math.max(2, Ui.dp(c, 2)));
-            blp.topMargin = Ui.dp(c, 4);
+            blp.topMargin = Ui.dp(c, 5);
             cell.addView(bar, blp);
             row.addView(cell, new LayoutParams(0, -2, 1f));
             minis.add(m);

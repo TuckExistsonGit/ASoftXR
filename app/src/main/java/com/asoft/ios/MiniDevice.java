@@ -41,15 +41,15 @@ final class MiniDevice extends View {
         invalidate();
     }
 
-    /** The size it wants, dp (width, height), with room at the corner for the dot. */
+    /** The size it wants, dp (width, height): every device is 40 dp tall and stands on the bottom edge, with 4 dp above and at the sides for the dot. */
     static int[] sizeDp(HomeSystem.Device kind) {
         switch (kind) {
             case WATCH:
-                return new int[] {38, 54};
+                return new int[] {42, 44};
             case MAC:
-                return new int[] {56, 40};
+                return new int[] {74, 44};
             default:
-                return new int[] {32, 52};
+                return new int[] {32, 44};
         }
     }
 
@@ -73,8 +73,8 @@ final class MiniDevice extends View {
     protected void onDraw(Canvas canvas) {
         c = canvas;
         float d = Ui.dp(getContext(), 1), w = getWidth(), h = getHeight();
-        float m = 4 * d;                       // room for the dot at the corner
-        float x0 = m, y0 = m, x1 = w - m, y1 = h - m, dw = x1 - x0, dh = y1 - y0, cx = w / 2;
+        float m = 4 * d;                       // room for the dot at the top and sides; the drawing stands on the view's bottom edge
+        float x0 = m, y0 = m, x1 = w - m, y1 = h, dw = x1 - x0, dh = y1 - y0, cx = w / 2;
         if (kind == HomeSystem.Device.MAC) {
             // the lid: a lighter frame round a dark screen; under it a solid bar wider than the lid
             float baseH = 4 * d, lidH = dh - baseH, lidL = x0 + dw * 0.08f, lidR = x1 - dw * 0.08f, f = 2 * d;
