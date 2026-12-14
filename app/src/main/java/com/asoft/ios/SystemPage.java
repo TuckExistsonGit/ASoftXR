@@ -26,6 +26,7 @@ final class SystemPage extends LinearLayout {
     private final List<HomeSystem> systems = new ArrayList<>();
     private int selected;
     private boolean refreshQueued;
+    private java.util.function.Consumer<String> onSelected;
 
     /** The stage's height range in dp: it takes the free height of the page, but never less than @minDp or more than @maxDp. */
     private final int minStagePx, maxStagePx;
@@ -135,6 +136,11 @@ final class SystemPage extends LinearLayout {
         refresh();
     }
 
+    /** @l hears the name of the system the user selected (a tap on the strip or the stage, a swipe), not the one set by setSystems. */
+    void setOnSelected(java.util.function.Consumer<String> l) {
+        onSelected = l;
+    }
+
     String selectedName() {
         HomeSystem s = current();
         return s == null ? null : s.name();
@@ -172,6 +178,9 @@ final class SystemPage extends LinearLayout {
         }
         refresh();
         if (changed) {
+            if (onSelected != null) {
+                onSelected.accept(systems.get(idx).name());
+            }
             // the words under the device come in with a short fade
             for (View v : new View[] {title, line, button, linkRow}) {
                 v.setAlpha(0f);
