@@ -59,7 +59,7 @@ final class HostedSystem {
     static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
 
     /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
-    static final HostedSystem[] ALL = {IOS27, MACOS};
+    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
     /** Every system the hosted mode starts: ALL, and watchOS and iOS 16, which are put on the phone from a PC and have no setup. */
     static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16};
 
@@ -83,6 +83,18 @@ final class HostedSystem {
 
     boolean ios27() {
         return this == IOS27;
+    }
+
+    boolean mac() {
+        return this == MACOS;
+    }
+
+    /**
+     * The file of its setup plan under assets/setup (and in the repository's setup/): hosted27.json, hostedmac.json, hosted-watch.json,
+     * hosted16.json (the id is the folder under files/; the watch's plan file has a dash as the task named it).
+     */
+    String planFile() {
+        return (watch() ? "hosted-watch" : id) + ".json";
     }
 
     boolean watch() {

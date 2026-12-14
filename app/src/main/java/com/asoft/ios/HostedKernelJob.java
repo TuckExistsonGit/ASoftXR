@@ -109,13 +109,19 @@ final class HostedKernelJob {
 
     /** The kernel profile of @system's job, under the kernel kit (the watch and iOS 16 jobs run on iOS 27's profile, as their scripts did). */
     static String profile(HostedSetupPlan plan) {
-        return "oneios/kernel/unixnu/profiles/os/" + (plan.system == HostedSystem.MACOS ? "macos-27.2.1-" : "ios-27.0.1-") + plan.build
+        return "oneios/kernel/unixnu/profiles/os/" + (plan.system == HostedSystem.MACOS ? "macos-27.2.1-" : "ios-27.0.1-") + build(plan)
                 + "/profile.toml";
+    }
+
+    /** The build the prelink works on: the plan's, or for watchOS and iOS 16 (linked against iOS 27.0.1's kernelcache) the kernel kit's. */
+    static String build(HostedSetupPlan plan) {
+        HostedSetupPlan.KernelKit kk = plan.kernelKit;
+        return kk != null && kk.build != null ? kk.build : plan.build;
     }
 
     /** Our reviewed-records file under the kit's oneios/kernel/prelink. */
     static String reviewed(HostedSetupPlan plan) {
-        return "reviewed-" + plan.build + (plan.system == HostedSystem.MACOS ? "-vma2" : "-v54") + ".json";
+        return "reviewed-" + build(plan) + (plan.system == HostedSystem.MACOS ? "-vma2" : "-v54") + ".json";
     }
 
     /** The arguments of `asoft-setup kernel` for @plan: what the job script's placeholders and paths were. */
@@ -126,7 +132,7 @@ final class HostedKernelJob {
         a.add("--tag");
         a.add(plan.system.id);
         a.add("--build");
-        a.add(plan.build);
+        a.add(build(plan));
         a.add("--kc-sha");
         a.add(kk.decodedSha256);
         a.add("--kit");

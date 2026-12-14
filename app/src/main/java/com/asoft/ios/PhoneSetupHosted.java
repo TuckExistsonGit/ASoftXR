@@ -199,7 +199,7 @@ final class PhoneSetupHosted {
         for (File f : own(c, system)) {
             FileTrees.deleteTree(f);
         }
-        if (!system.ios27()) {
+        if (system.mac()) {
             HostedMacAccount.cancel(root(c, system));
         }
     }
@@ -224,7 +224,9 @@ final class PhoneSetupHosted {
         HostedSetupCore.ownKernelFile(root).delete();
         if (!system.ios27()) {
             HostedSetupCore.madeKernelFile(root).delete();
-            HostedMacAccount.remove(root);
+            if (system.mac()) {
+                HostedMacAccount.remove(root);
+            }
         }
         setUnfinished(system, null);
         waived.remove(system);
@@ -515,7 +517,7 @@ final class PhoneSetupHosted {
 
     /** The plan of @system: assets/setup/<its id>.json (hosted27.json, hostedmac.json), which must be for that system. */
     static HostedSetupPlan plan(Context c, HostedSystem system) throws IOException {
-        String name = "setup/" + system.id + ".json";
+        String name = planAsset(system);
         HostedSetupPlan plan;
         try (InputStream s = c.getAssets().open(name)) {
             plan = HostedSetupPlan.parse(new String(Io.readAll(s), StandardCharsets.UTF_8));
@@ -713,8 +715,9 @@ final class PhoneSetupHosted {
         HostedSetupPlan plan = plan(c, system);
         File root = root(c, system);
         if (!system.ios27()) {
+            // (the Mac's account is the user's; watchOS and iOS 16 have none)
             String no = HostedSetupStart.runRefusal(system, whole(root) && !done(c, system, "kernel"), !done(c, system, "seed"),
-                    HostedMacAccount.decide(root, plan));
+                    system.mac() ? HostedMacAccount.decide(root, plan) : null);
             if (no != null) {
                 throw new IOException(no);
             }
@@ -788,9 +791,19 @@ final class PhoneSetupHosted {
         return HostedImage.check(HostedRun.image(root)).ok;
     }
 
-    /** This build carries the system's plan (assets/setup/<id>.json). */
+    /** The asset the system's plan is read from (the one place that builds the name). */
+    static String planAsset(HostedSystem system) {
+        return "setup/" + system.planFile();
+    }
+
+    /** Whether Set up must ask for an account before it starts: only macOS has one to make, and only until its seed is made. */
+    static boolean accountNeeded(HostedSystem system, boolean seedDone) {
+        return system.mac() && !seedDone;
+    }
+
+    /** This build carries the system's plan (assets/setup/<HostedSystem.planFile>: hosted-watch.json for watchOS). */
     static boolean hasPlan(Context c, HostedSystem system) {
-        try (InputStream s = c.getAssets().open("setup/" + system.id + ".json")) {
+        try (InputStream s = c.getAssets().open(planAsset(system))) {
             return true;
         } catch (IOException e) {
             return false;
@@ -817,7 +830,7 @@ final class PhoneSetupHosted {
                     HostedSetupStart.runRefusal(system, true, false, null));
         }
         boolean fetched = done(c, system, "fetch");
-        boolean accountNeeded = !done(c, system, "seed");
+        boolean accountNeeded = accountNeeded(system, done(c, system, "seed"));
         HostedSetupStart.Outcome o = HostedSetupStart.check(() -> HostedDevice.problem(c, system),
                 () -> accountNeeded ? HostedMacAccount.decide(root, plan) : new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null),
                 () -> {

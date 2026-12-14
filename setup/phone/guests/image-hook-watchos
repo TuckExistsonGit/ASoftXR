@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""The image build's userland hook for watchOS (hook API 1; scripts/image/build.sh picks it for a Watch* profile).
+
+A first-boot minimal mode: the Data seed stays the OS volume's own /private/var, and nothing of the iOS tweak set is
+applied. It does only what a watch set needs to start and to be checked:
+
+  - checks the OS volume is the build the profile names (SystemVersion.plist) and has the shared cache inside it
+    (watchOS has no /System/Cryptexes: the cache is System/Library/Caches/com.apple.dyld),
+  - checks the seed has the folders launchd and the kernel's Data mount expect (private/var/{mobile,root,tmp,db,run,log}),
+  - writes the watch's preference groups into the seed's mobile/Library/Preferences (binary plists, merged with what is
+    there, owner 501:501, mode 0600; the owner goes to ONEIOS_OWNERS because the hook is not root): nanobuddy (Setup
+    skipped), screen (display stays on, scene watchdogs off), migration (no DataMigration run), and the folder
+    mobile/Library/Caches/MappedImageCache that nanotimekitd's sandbox may write in but not create,
+  - writes overlay/userland/xnuhost.conf (scale=2: a Series 9's panel is 352x430 at @2x; xnuhost's
+    /product artwork-scale-factor follows it),
+  - writes overlay/userland/watchos-first-boot.json: what this mode did and which iOS tweaks it left out,
+  - fills ONEIOS_INFO (manifest tweaks.info).
+
+The groups come from the QEMU route's rootw-nobuddy.py, rootw-screen.py and ios26 root26-prefs.py (migration). Build and
+version are read from the OS volume's SystemVersion.plist.
+
+Left out on purpose (roottweak, userland/image-hook), to be ported one by one once launchd runs:
+  iOS launchd job disable list and boot-contract.json; owner trust list (owner-trust.json: the OS volume's static trust
+  cache is all the guest has); oneios-seed first-start unpacker (the hosted kernel unpacks the seed itself); Metal plug-in
+  (NativeAdrenoMetal) and camera plug-in; guest helpers (oneios-init, -mg, -bootstat, -thermal); MobileGestalt cache;
+  the iOS preference groups (setup, watchdogs, awake, coreanimation, dictation: the watch ones above replace them);
+  an activation data ark (the log says Bricked: 0, so none is made); plain systembag.kb; the 24A446 text fixups and UI scale fixups of
+  xnuhost (keyed by build, so none apply to 24S118); the fstab/baseband DT edits (xnuhost builds its own tree).
+Env: the hook API's; ONEIOS_SCALE overrides the scale (default 2).
+"""
+import json
+import os
+import plistlib
+import sys
+
+LEFT_OUT = [
+    'iOS launchd job disable list (roottweak daemons.toml) and boot-contract.json',
+    'owner-trust.json (owner CDHash module of the trust cache): none, the static trust cache only',
+    'oneios-seed first-start unpacker (the hosted kernel unpacks data.seed itself)',
+    'Metal plug-in (NativeAdrenoMetal) and its trust entries; camera plug-in',
+    'guest helpers: oneios-init, oneios-mg, oneios-bootstat, oneios-thermal',
+    'MobileGestalt cache and the iPhone device config (device-iphone18,2.toml)',
+    'the iOS preference groups setup, watchdogs, awake, coreanimation, dictation (the watch groups nanobuddy, screen, migration are written instead)',
+    'activation data ark (mobileactivationd): the log says Bricked: 0, none is invented',
+    'plain systembag.kb (--plain-keybag)',
+    'launchd.plist fixes of the QEMU route (Carousel/backboardd _Conclave, driverkitd product:supports-driverkit): need the OS volume, which is read-only here; port as kernel policy or seed prefs',
+    'xnuhost text fixups (baseband, UI scale, mach_absolute_time): all keyed to build 24A446, none for 24S118',
+]
+NEEDED = ['mobile', 'root', 'tmp', 'db', 'run', 'log']
+MOBILE = (501, 501)
+PREFS = 'mobile/Library/Preferences'
+MAPPED_CACHE = 'mobile/Library/Caches/MappedImageCache'
+
+
+class Seed:
+    """The Data seed on disk (ONEIOS_DATA) and the owner rules for ONEIOS_OWNERS. The hook is not root: modes are set
+    here, owners are only recorded (docs/image-format.md section 6)."""
+
+    def __init__(self, data):
+        self.data = data
+        self.owners = {}   # path -> (uid, gid, mode)
+
+    def host(self, path):
+        return os.path.join(self.data, *path.split('/'))
+
+    def mkdir(self, path, owner=MOBILE, mode=0o755):
+        parts = path.split('/')
+        for i in range(1, len(parts) + 1):
+            sub = '/'.join(parts[:i])
+            host = self.host(sub)
+            if not os.path.isdir(host):
+                os.mkdir(host)
+                os.chmod(host, mode if i == len(parts) else 0o755)
+                self.owners[sub] = (*owner, mode if i == len(parts) else 0o755)
+
+    def merge_pref(self, domain, values):
+        """Sets `values` in mobile's `domain` preferences, keeping the other keys. Binary plist, 501:501, 0600."""
+        self.mkdir(PREFS)
+        path = f'{PREFS}/{domain}.plist'
+        have = {}
+        if os.path.isfile(self.host(path)):
+            with open(self.host(path), 'rb') as f:
+                have = plistlib.load(f)
+        have.update(values)
+        with open(self.host(path), 'wb') as f:
+            plistlib.dump(have, f, fmt=plistlib.FMT_BINARY)
+        os.chmod(self.host(path), 0o600)
+        self.owners[path] = (*MOBILE, 0o600)
+        return sorted(values)
+
+    def write_owners(self, path):
+        with open(path, 'a') as f:
+            for p, (uid, gid, mode) in sorted(self.owners.items()):
+                f.write(f'{p}\t{uid}\t{gid}\t{mode:o}\n')
+
+
+def pref_nanobuddy(seed):
+    """Setup (the iPhone pairing flow) is skipped: NanoSetupSupport reads ForceNoBuddy first, the completion check
+    compares SetupVersion, backboardd's accessibility code reads SetupDone (rootw-nobuddy.py)."""
+    return seed.merge_pref('com.apple.nanobuddy', {'ForceNoBuddy': True, 'SetupDone': True, 'SetupVersion': 100})
+
+
+def pref_screen(seed):
+    """The display stays on and FrontBoard's scene watchdogs are off (rootw-screen.py): CSLBacklightIdleProviderAssessor
+    reads AutoScreenOffSeconds/DisableAutoDim from the suite com.apple.system.prefs and EnableNanoTetheredDemoMode from
+    com.apple.demo-settings; Carousel's first app launches take longer than the 10 s scene-create watchdog."""
+    return {
+        'com.apple.system.prefs': seed.merge_pref('com.apple.system.prefs', {'AutoScreenOffSeconds': 86400, 'DisableAutoDim': True}),
+        'com.apple.demo-settings': seed.merge_pref('com.apple.demo-settings', {'EnableNanoTetheredDemoMode': True}),
+        '.GlobalPreferences': seed.merge_pref('.GlobalPreferences', {'BKNoWatchdogs': True, 'FBDisableWatchdog': True}),
+        'com.apple.Carousel': seed.merge_pref('com.apple.Carousel', {
+            'DisableAutoDim': True, 'AutoScreenOffSeconds': 86400, 'BKNoWatchdogs': True, 'FBDisableWatchdog': True}),
+    }
+
+
+def pref_migration(seed, build):
+    """No DataMigration run for a seed that is already this build (root26-prefs.py's group; whether watchOS reads these
+    keys is not verified)."""
+    return seed.merge_pref('com.apple.migration', {
+        'LastSystemVersion': build, 'DMUserDataDisposition': {'SyntheticDidUpgrade': False, 'buildVersion': build}})
+
+
+def mapped_image_cache(seed):
+    """nanotimekitd's sandbox may write inside Caches/MappedImageCache but not create it (deny file-write-create, then a
+    BaseBoardUI trap): make it, mobile-owned, as a restore leaves it (D:\\watchos\\tools\\cmdW4.sh)."""
+    seed.mkdir(MAPPED_CACHE)
+    seed.mkdir(MAPPED_CACHE + '/com.apple.nanotimekit.ClockFaceSnapshots')
+    return [MAPPED_CACHE, MAPPED_CACHE + '/com.apple.nanotimekit.ClockFaceSnapshots']
+
+
+def main():
+    env = os.environ
+    if env.get('ONEIOS_HOOK_API') != '1':
+        sys.exit(f'image-hook-watchos: hook API {env.get("ONEIOS_HOOK_API")!r}, this hook speaks 1')
+    try:
+        os_root, data, overlay = env['ONEIOS_OS_ROOT'], env['ONEIOS_DATA'], env['ONEIOS_OVERLAY']
+    except KeyError as e:
+        sys.exit(f'image-hook-watchos: {e.args[0]} is not set')
+    if env.get('ONEIOS_SYSTEMOS_ROOT') or env.get('ONEIOS_APP_ROOT'):
+        sys.exit('image-hook-watchos: a watch has no SystemOS or AppOS volume')
+    with open(os.path.join(os_root, 'System/Library/CoreServices/SystemVersion.plist'), 'rb') as f:
+        version = plistlib.load(f)
+    want = env.get('ONEIOS_BUILD')
+    if want and version.get('ProductBuildVersion') != want:
+        sys.exit(f'image-hook-watchos: the OS volume is {version.get("ProductBuildVersion")}, the profile says {want}')
+    cache = os.path.join(os_root, 'System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e')
+    if not os.path.isfile(cache):
+        sys.exit(f'image-hook-watchos: no shared cache at {cache} (watchOS keeps it in the OS volume)')
+    missing = [d for d in NEEDED if not os.path.isdir(os.path.join(data, d))]
+    if missing:
+        sys.exit(f'image-hook-watchos: the seed has no private/var/{", ".join(missing)}')
+
+    build = version.get('ProductBuildVersion')
+    if not build:
+        sys.exit('image-hook-watchos: SystemVersion.plist has no ProductBuildVersion')
+    seed = Seed(data)
+    prefs = {'com.apple.nanobuddy': pref_nanobuddy(seed), **pref_screen(seed), 'com.apple.migration': pref_migration(seed, build)}
+    folders = mapped_image_cache(seed)
+    if env.get('ONEIOS_OWNERS'):
+        seed.write_owners(env['ONEIOS_OWNERS'])
+
+    out = os.path.join(overlay, 'userland')
+    os.makedirs(out, exist_ok=True)
+    scale = env.get('ONEIOS_SCALE') or '2'
+    if scale not in ('2', '3'):
+        sys.exit(f'image-hook-watchos: ONEIOS_SCALE {scale!r} is not 2 or 3')
+    with open(os.path.join(out, 'xnuhost.conf'), 'w') as f:
+        f.write(f'# written by image-hook-watchos: the UI scale of this image (a Series 9 is @2x)\nscale={scale}\n')
+    report = {'tool': 'userland/image-hook-watchos', 'mode': 'first-boot-minimal', 'build': version.get('ProductBuildVersion'),
+              'product': version.get('ProductName'), 'version': version.get('ProductVersion'), 'layout': 'single-volume',
+              'shared_cache': 'System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e', 'scale': int(scale),
+              'seed': 'the OS volume\'s private/var plus the preferences and folders below',
+              'preferences': {f'{PREFS}/{d}.plist': keys for d, keys in prefs.items()}, 'folders': folders, 'left_out': LEFT_OUT}
+    with open(os.path.join(out, 'watchos-first-boot.json'), 'w') as f:
+        json.dump(report, f, indent=2)
+        f.write('\n')
+    info = env.get('ONEIOS_INFO')
+    if info:
+        with open(info, 'w') as f:
+            json.dump(report, f, indent=2)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -80,7 +80,7 @@ final class HostedSetupStart {
         if (wholeAndNotMine) {
             return system.name + " is already set up on this phone: a whole image set is there. Nothing was changed.";
         }
-        if (needsAccount) {
+        if (needsAccount && d != null) {
             if (d.kind == HostedMacAccount.Kind.REFUSED) {
                 return d.reason;
             }

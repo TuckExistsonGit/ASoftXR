@@ -25,6 +25,6 @@ final class SetupCancel {
      * the two, else the one the service runs (@last, State.target). An unknown extra never reaches a Cancel, only a question.
      */
     static String askTarget(String extra, String last) {
-        return HOSTED27.equals(extra) || HOSTEDMAC.equals(extra) ? extra : last;
+        return HOSTED27.equals(extra) || HOSTEDMAC.equals(extra) || SetupService.hostedTarget(extra) != null ? extra : last;
     }
 }

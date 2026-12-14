@@ -1,0 +1,563 @@
+{
+ "format": 1,
+ "about": "iOS 16.7.16 (iPhone10,3, 20H392) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the reference set of the PC (20H392-phone: its manifest.json and files), OneiOS's profile ios-16.7.16-iPhone10,3.f197b2e3.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hostedmac.json, with these differences: the images are not AEA: os = a UDIF disk image of the IPSW (udif: true: LZFSE, stored and zero chunks) that the phone turns into the raw APFS os.img, systemos = a deflated member, app as is; arm64 only. members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache (24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for /private/var, hook the kit's file whose SHA-256 is tweaks.hook_sha256, commit and dirty what the reference manifest says; expect = the seed and the overlay files the job must give, byte for byte. kit = imagetool.py, make-identity.py and the hook; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc (place says which file of the kit becomes which file of the set; the Metal add-on is placed only when the kit has it: the reference set is 2D). NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh ios16). THE KERNEL KIT PINNED HERE IS A TEST KIT (ios16-k6-8974977f; -TESTONLY is in its name and address): the kernel in it is not the one to release (the watch's k6/k7 and iOS 16's next build are still coming). Run gen_guest_pins.py again with the real kernel's kit before this file goes into a build.",
+ "id": "ios-16.7.16-20H392-iPhone10-3-phone",
+ "title": "iOS 16.7.16 (iPhone10,3, 20H392) for the hosted XNU mode",
+ "system": "hosted16",
+ "os": "iOS",
+ "version": "16.7.16",
+ "build": "20H392",
+ "device": "iPhone10,3",
+ "board": "d22ap",
+ "arch": "arm64",
+ "chip_id": 32789,
+ "board_id": 6,
+ "source": {
+  "url": "https://updates.cdn-apple.com/2025FallFCS/fullrestores/122-77006/1158E502-D76D-4226-AA06-ED5E30CD1111/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw",
+  "bytes": 6171035648,
+  "sha256": "ece1194f7e233e9109c5790a8d23a4564a10a254e15ec5b09978a343265568fb",
+  "sha256-note": "of the whole IPSW (the server answers the same digest in x-amz-meta-digest-sha256); the phone never has the whole file, so it checks the members",
+  "members": [
+   {
+    "name": "087-86698-044.dmg",
+    "role": "os",
+    "component": "OS",
+    "bytes": 4730814044,
+    "method": 0,
+    "crc32": "66ccd39f",
+    "udif": true,
+    "sha384": "103b835176572a97ae36bc5ebe4c332c40b921e1f151b844116bbda49959c46c64364d343ceb0c4e9d95a51ba60d0e51",
+    "to": "os.img"
+   },
+   {
+    "name": "087-86593-047.dmg",
+    "role": "systemos",
+    "component": "Cryptex1,SystemOS",
+    "bytes": 2743074816,
+    "method": 8,
+    "zipBytes": 1097727251,
+    "crc32": "7f8fabcd",
+    "sha384": "775e110985ba8fd0dd2ad21d3fd5a896eec8887af219fc0dbc1e55ace791de1d51ecca2477f2e650b24c557cb74a0627",
+    "to": "systemos.img"
+   },
+   {
+    "name": "087-86715-047.dmg",
+    "role": "app",
+    "component": "Cryptex1,AppOS",
+    "bytes": 10485760,
+    "method": 8,
+    "zipBytes": 2381197,
+    "crc32": "ed284220",
+    "sha384": "853c4f945ea09b1614bedeaffc777aefdf2c5bcb15f1a66986e965207757246c2d3f8712a5a5c491cfc49a5a45e81502",
+    "to": "app.img"
+   },
+   {
+    "name": "Firmware/087-86698-044.dmg.trustcache",
+    "role": "trust-static",
+    "component": "StaticTrustCache",
+    "bytes": 66289,
+    "method": 8,
+    "zipBytes": 59922,
+    "crc32": "56cb25ff",
+    "sha384": "6aa93bf357fd7a96470428b72cd736062688cff7dbc5683ce7ef542426bd1348a43fbbdf55c8907af17dac02e74b8b89",
+    "to": "trust/static.trustcache"
+   },
+   {
+    "name": "Firmware/087-86593-047.dmg.trustcache",
+    "role": "trust-system",
+    "component": "Cryptex1,SystemTrustCache",
+    "bytes": 1511,
+    "method": 8,
+    "zipBytes": 1421,
+    "crc32": "1b344d8e",
+    "sha384": "511a45a0f9cf5a4be75852521565074bb97a47e6cbdba42eb13be5b281508c4417bc4120ee90a53a9ac3fc1d2974fec6",
+    "to": "trust/system.trustcache"
+   },
+   {
+    "name": "Firmware/087-86715-047.dmg.trustcache",
+    "role": "trust-app",
+    "component": "Cryptex1,AppTrustCache",
+    "bytes": 767,
+    "method": 8,
+    "zipBytes": 747,
+    "crc32": "985456c3",
+    "sha384": "a58d8b89f43b8f0eeb097dc554df95def3ea62692b3bd9b0aeda2b710a1203815f829f56ef14e1c993245c130247f0ca",
+    "to": "trust/app.trustcache"
+   },
+   {
+    "name": "Firmware/087-86698-044.dmg.root_hash",
+    "role": "roothash-os",
+    "component": "SystemVolume",
+    "bytes": 229,
+    "method": 8,
+    "zipBytes": 140,
+    "crc32": "f6d0bb7c",
+    "sha384": "3f49bf485fc06512252da265bc751cf29da5c49ac051c624f4ca3ba8753cf6e89b530dc9beb1192e97bcb6da07815599",
+    "to": "trust/os.root_hash"
+   },
+   {
+    "name": "Firmware/087-86593-047.dmg.root_hash",
+    "role": "roothash-system",
+    "component": "Cryptex1,SystemVolume",
+    "bytes": 229,
+    "method": 8,
+    "zipBytes": 68,
+    "crc32": "4e3825f5",
+    "sha384": "3f670fd70f6599193949239d5ae3bc953febb97f2c2a5f8800e60d646afa3e7f8add65c6cb0e31df2a0edb01e8977180",
+    "to": "trust/system.root_hash"
+   },
+   {
+    "name": "Firmware/087-86715-047.dmg.root_hash",
+    "role": "roothash-app",
+    "component": "Cryptex1,AppVolume",
+    "bytes": 229,
+    "method": 8,
+    "zipBytes": 68,
+    "crc32": "831a78ad",
+    "sha384": "7725e7ef36857fe9354a4356e9a2d410f4a05fe1c622c0709d21aaf5c788e6c261227cd672b86e2cd56c6e4deed13ae7",
+    "to": "trust/app.root_hash"
+   },
+   {
+    "name": "Firmware/all_flash/DeviceTree.d22ap.im4p",
+    "role": "devicetree",
+    "component": "DeviceTree",
+    "bytes": 33719,
+    "method": 8,
+    "zipBytes": 33720,
+    "crc32": "a9657430",
+    "sha384": "e2574f463f5b5bbb45ba8c939e107865c27b4e5d06600cda77bfa033959ca88562045dd389a3a96afd6c9e7bad5dac94",
+    "input": true
+   },
+   {
+    "name": "BuildManifest.plist",
+    "role": "buildmanifest",
+    "bytes": 449774,
+    "method": 8,
+    "zipBytes": 27322,
+    "crc32": "68485d7a",
+    "sha256": "2d1452103a2f5ad71cb78d94454977fc70632472201980a468c247fba14b10b7",
+    "input": true
+   },
+   {
+    "name": "Restore.plist",
+    "role": "restore",
+    "bytes": 1422,
+    "method": 8,
+    "zipBytes": 461,
+    "crc32": "02c1be42",
+    "sha256": "770bbcb52c853ff298c224f44b1d2ed0380e27a6104d9902252310ac3f6ccbe2",
+    "input": true
+   },
+   {
+    "name": "kernelcache.release.v54",
+    "role": "kernelcache",
+    "component": "KernelCache",
+    "bytes": 23390449,
+    "method": 8,
+    "zipBytes": 23370200,
+    "crc32": "7495bb9b",
+    "sha384": "8180aef0a22282b33a2173ec8beac7ac25331e0ba87c3827480661495be6fcc83db3c268be4d026d4214156301f86198",
+    "input": true,
+    "url": "https://updates.cdn-apple.com/2026FallFCS/3b7299da-a6a5-4bf6-82db-cd37f8c2d160/iPhone18,2_27.0.1_24A446_Restore.ipsw"
+   }
+  ]
+ },
+ "chunk": 1048576,
+ "manifest": {
+  "format": 1,
+  "name": "oneios-image",
+  "id": "ios-16.7.16-20H392-iPhone10-3-phone",
+  "os": "iOS",
+  "version": "16.7.16",
+  "build": "20H392",
+  "device": "iPhone10,3",
+  "board": "d22ap",
+  "arch": "arm64",
+  "chip_id": 32789,
+  "board_id": 6,
+  "profile": {
+   "name": "ios-16.7.16-20H392-iPhone10,3",
+   "file": "ios-16.7.16-iPhone10,3.toml",
+   "sha256": "a88c621fe981e1ba1b003f533cd0f4516f75e922df6a2b88ac79a8ae89b95956"
+  },
+  "source": {
+   "ipsw_url": "https://updates.cdn-apple.com/2025FallFCS/fullrestores/122-77006/1158E502-D76D-4226-AA06-ED5E30CD1111/iPhone10,3,iPhone10,6_16.7.16_20H392_Restore.ipsw",
+   "ipsw_size": 6171035648,
+   "ipsw_sha256": "ece1194f7e233e9109c5790a8d23a4564a10a254e15ec5b09978a343265568fb"
+  },
+  "stage": "/data/local/tmp/oneios/image",
+  "chunk": 1048576,
+  "data": {
+   "seed": "data.seed",
+   "volume_uuid": "431FA0D0-BD92-469B-9044-AD34CCB6B18C",
+   "volume_name": "Data",
+   "case_sensitive": true,
+   "store_gib": 16
+  },
+  "kernel": "kernel.kc",
+  "tweaks": {
+   "hook": "userland/image-hook-ios16",
+   "hook_sha256": "c07965419d7bdc0d13e99d17a62682f4caff060e2396658491c1e01ee61ac7fd",
+   "commit": "f197b2e38851efab5d934212f2c6df2a9a43029f",
+   "dirty": false
+  }
+ },
+ "seed": {
+  "epoch": 1778521662,
+  "scale": 3,
+  "entries": 9613,
+  "hook": "oneios/userland/image-hook-ios16",
+  "commit": "f197b2e38851efab5d934212f2c6df2a9a43029f",
+  "dirty": false,
+  "expect": {
+   "seedSha256": "9850cd461fbefcb8211805f27f60fc2f421442e75b24dc72b5ef4533aa8e314e",
+   "seedBytes": 518440960,
+   "entries": 9637,
+   "added": 24,
+   "changed": 1,
+   "overlay": [
+    {
+     "path": "overlay/userland/ios16-first-boot.json",
+     "size": 3116,
+     "sha256": "231d6b90968702cc23b8254c64ba2c8e7695061177a7a1db646c22914e1d3887"
+    },
+    {
+     "path": "overlay/userland/xnuhost.conf",
+     "size": 87,
+     "sha256": "de56e660ed3876c00f5c31f6816bbbe6d059cad5583f85063d855e57855d4648"
+    }
+   ]
+  }
+ },
+ "kit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-kit-20H392-60c52d7c/hosted16-kit-20H392.tar",
+  "size": 92160,
+  "sha256": "60c52d7c005f237c23e64544490e75ebdc28ccbd25d747d126a85e2d8c1cbfbf",
+  "files": [
+   {
+    "path": "oneios/scripts/image/imagetool.py",
+    "size": 58316,
+    "sha256": "112aa368516ef384781308425fc42edeb27f2e203d56c341319ff616c5108a6a"
+   },
+   {
+    "path": "oneios/scripts/image/make-identity.py",
+    "size": 7579,
+    "sha256": "0839af8465a6b2b033f1dca04cf434aaab85461015bac0169e83055e6636ed2e"
+   },
+   {
+    "path": "oneios/userland/image-hook-ios16",
+    "size": 13502,
+    "sha256": "c07965419d7bdc0d13e99d17a62682f4caff060e2396658491c1e01ee61ac7fd"
+   }
+  ]
+ },
+ "kernelKit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-kernel-kit-20H392-TESTONLY-a6482d04/hosted16-kernel-kit-20H392-TESTONLY.tar",
+  "size": 39669760,
+  "sha256": "a6482d042a8cd8e0acc0c01ac89296dd049c00113b5a4321b4ffa886a211cecd",
+  "files": [
+   {
+    "path": "bin/oneios-tool",
+    "size": 13775768,
+    "sha256": "d06d2863e3b5a9e11cfe0771bffac9b447e3891bbe457c7a5803652cda1a7ca5"
+   },
+   {
+    "path": "ios16/xnuhost.conf",
+    "size": 2227,
+    "sha256": "f7af132664f69d6f6571eb8751a2f5ddf05881cfca67298601817fb7cdf52474"
+   },
+   {
+    "path": "kernel/xnu.macho",
+    "size": 24540280,
+    "sha256": "8974977f4cafcf8b36f44797af6d6938168c542d78ac6b588fdd6f62599d2e4d"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_match.py",
+    "size": 56503,
+    "sha256": "d87f4f10aeb306466948719f1674f26877b71bb1c60a4d8535687d2e1ff1a007"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_shape.py",
+    "size": 2261,
+    "sha256": "d256a5714846268554493de069f53b896d3d17e3afcd0ec343fb938734832ca1"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-23F84-symbols.json",
+    "size": 42240,
+    "sha256": "63ebc5b6e549baf22898a070b7c2f9ebe8aa27505cd5effd9facf2c77f9ef644"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-24A446-symbols.json",
+    "size": 57016,
+    "sha256": "fd41d1ca584e8510b792e27454b9c213cdf8af69ac675c3f99c328cf3c1cbdc5"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/kc_image.py",
+    "size": 10141,
+    "sha256": "626642c7759fd331b15adf8fe64899274d01b78b7818f2116a3b6d1f9cd307b6"
+   },
+   {
+    "path": "oneios/kernel/prelink/lead/reviewed-lead-24A446-v54.json",
+    "size": 244676,
+    "sha256": "346d54e6eaf9f19e5cbd88c04b01a019028fa820d5a567eed1151bad485829da"
+   },
+   {
+    "path": "oneios/kernel/prelink/pairs-24A446.json",
+    "size": 285777,
+    "sha256": "4dc2901e3e20bbbe6c47993c435c35a4aaa1559a52057cf0cebddf461644b3f4"
+   },
+   {
+    "path": "oneios/kernel/prelink/reviewed-24A446-v54.json",
+    "size": 568294,
+    "sha256": "1bdac0dd944c9aa6f167c58d2b75e36c95bb338bb7c2c2d25994e37e2a70a2a8"
+   },
+   {
+    "path": "oneios/kernel/prelink/stubs-24A446.json",
+    "size": 61235,
+    "sha256": "75c78ca7dabe82a26e6cd926f314d2e9f61254728d9153493d244db6cc351d7b"
+   },
+   {
+    "path": "oneios/kernel/prelink/user/reviewed-user-24A446-v54.json",
+    "size": 2553,
+    "sha256": "910c9fc37f230d6cc8539125284a3b9a05c2f70415b5c19534c6c16c75661330"
+   },
+   {
+    "path": "oneios/kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml",
+    "size": 5296,
+    "sha256": "47393217bd4cee084f88498f18669a7da23944295b56ab83f2e33153a3996c67"
+   }
+  ],
+  "build": "24A446",
+  "kernelcache": {
+   "member": "kernelcache.release.v54",
+   "decodedSha256": "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3"
+  },
+  "result": {
+   "kernel": {
+    "size": 93700096,
+    "sha256": "8ede6c12f98debe0c2a0f3ca8f5cdf5cf4fbcc9d22faaf4b02d6535487218ba6"
+   },
+   "hashes": {
+    "size": 2912,
+    "sha256": "ca52643f7907a21e73b4f0a1e0c0b135f5bc20a628907abca236bdf7f71c456d"
+   },
+   "summary": {
+    "size": 47,
+    "sha256": "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f"
+   }
+  },
+  "place": [
+   {
+    "file": "ios16/xnuhost.conf",
+    "to": "xnuhost.conf",
+    "role": "conf"
+   }
+  ]
+ },
+ "files": [
+  {
+   "path": "os.img",
+   "role": "os",
+   "size": 5635047424,
+   "sha256": "0c638c90c6dbc7ab037dc932967f95ed97d6aee380d00e808d02e9c7260588b8",
+   "hashes": {
+    "path": "os.img.hashes",
+    "size": 172000,
+    "sha256": "ebca6f25e9508984be28d888adbdf204495cebd7d88723c6c7f1e29aa4289c18"
+   },
+   "entry": {
+    "source": {
+     "component": "OS",
+     "member": "087-86698-044.dmg",
+     "decrypted": false,
+     "converted": "udif"
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "os.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 1375744,
+     "container_uuid": "0E25F331-6279-458A-9CFE-F39598DA17AA",
+     "volumes": [
+      {
+       "name": "SydneyUpdate20H392.D22D221OS",
+       "uuid": "DADD93F8-DBBF-4B17-A1DF-0F11E64172F7",
+       "role": "system",
+       "case_sensitive": true,
+       "sealed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "systemos.img",
+   "role": "systemos",
+   "size": 2743074816,
+   "sha256": "9cd738f3b0169055549df84ad6d8d13e50a2da39af618ce0522ca4e06df86849",
+   "hashes": {
+    "path": "systemos.img.hashes",
+    "size": 83744,
+    "sha256": "11bb423139e582b8ed74e2bb93d12975189e2851ba6913ebf253d8e4f50cd9ff"
+   },
+   "entry": {
+    "source": {
+     "component": "Cryptex1,SystemOS",
+     "member": "087-86593-047.dmg",
+     "decrypted": false
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "systemos.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 669696,
+     "container_uuid": "07490CBA-83EE-4F50-A415-3DE222723455",
+     "volumes": [
+      {
+       "name": "SydneyUpdate20H392.D22D221SystemCryptex",
+       "uuid": "96096B28-B6DC-4BC7-9D3A-2632A0FE53F1",
+       "role": "none",
+       "case_sensitive": true,
+       "sealed": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "app.img",
+   "role": "app",
+   "size": 10485760,
+   "sha256": "391f2df322c3172b021b2874f6da5c3e78b70b3df8f502e1a4af2b1d715c4608",
+   "hashes": {
+    "path": "app.img.hashes",
+    "size": 352,
+    "sha256": "aedb28448517a0f013ad7a73f9eb8de440fd186a067619fca693f464f6cfe84c"
+   },
+   "entry": {
+    "source": {
+     "component": "Cryptex1,AppOS",
+     "member": "087-86715-047.dmg",
+     "decrypted": false
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "app.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 2560,
+     "container_uuid": "BED6515C-1504-40FA-80E7-DDC4CBA65239",
+     "volumes": [
+      {
+       "name": "AppCryptex",
+       "uuid": "9E10DDA7-90D9-4677-844A-E984BB1CCD0A",
+       "role": "none",
+       "case_sensitive": true,
+       "sealed": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "trust/static.trustcache",
+   "role": "trust-static",
+   "size": 66289,
+   "sha256": "63e01c03b31e1532a5581a24865490673f0b5c297b0199fe0095637c6100ef4b",
+   "entry": {
+    "source": {
+     "component": "StaticTrustCache",
+     "member": "Firmware/087-86698-044.dmg.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "trust/system.trustcache",
+   "role": "trust-system",
+   "size": 1511,
+   "sha256": "9cc478fe3525e2683b5b9ea1eea0851eaebebdab21d206556233400e59d2e361",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,SystemTrustCache",
+     "member": "Firmware/087-86593-047.dmg.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "trust/app.trustcache",
+   "role": "trust-app",
+   "size": 767,
+   "sha256": "4e5fc21a171e7fc0e05698c83b9c080307e7cf57a3e88b09cfe0b4e135674067",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,AppTrustCache",
+     "member": "Firmware/087-86715-047.dmg.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "trust/os.root_hash",
+   "role": "roothash-os",
+   "size": 229,
+   "sha256": "41ac47431d76651d35fc2a8e448b8cbe013e1744d67b856ef8e1fe8daf4790a9",
+   "entry": {
+    "source": {
+     "component": "SystemVolume",
+     "member": "Firmware/087-86698-044.dmg.root_hash",
+     "decrypted": false
+    },
+    "format": "root-hash"
+   }
+  },
+  {
+   "path": "trust/system.root_hash",
+   "role": "roothash-system",
+   "size": 229,
+   "sha256": "1faccd1b677c742e676771ff5af3de83a213e9f40e01e9838eaafe904c96ad1e",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,SystemVolume",
+     "member": "Firmware/087-86593-047.dmg.root_hash",
+     "decrypted": false
+    },
+    "format": "root-hash"
+   }
+  },
+  {
+   "path": "trust/app.root_hash",
+   "role": "roothash-app",
+   "size": 229,
+   "sha256": "e747c108e73ea0541c2a95e63b1920bad140c147e86040d9c0209edf7887aadc",
+   "entry": {
+    "source": {
+     "component": "Cryptex1,AppVolume",
+     "member": "Firmware/087-86715-047.dmg.root_hash",
+     "decrypted": false
+    },
+    "format": "root-hash"
+   }
+  },
+  {
+   "path": "identity.adt",
+   "role": "identity",
+   "size": 4436,
+   "sha256": "72a52fc38300598a2a8c525f1e882b050d83308dd651829af92116aa4c98cf52",
+   "from": "devicetree",
+   "by": "seed",
+   "entry": {
+    "format": "adt"
+   }
+  }
+ ]
+}

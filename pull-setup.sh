@@ -11,6 +11,7 @@
 #                                       else setup/ here)
 #   setup/hosted27.json                 iOS 27's pins for the hosted XNU mode (setup/ here, always)
 #   setup/hostedmac.json                macOS's pins for the hosted XNU mode (setup/ here, always)
+#   setup/hosted-watch.json, hosted16.json   watchOS's and iOS 16's pins (made by tools/guests-setup/gen_guest_pins.py), the same way
 #   setup/steps/{ios26,watchos}         the PC installers' Linux step bodies (ios26/steps, watchos/steps)
 #   setup/scripts/{ios26,watchos}       the scripts those bodies and the phone's jobs run (ios26/scripts,
 #                                       watchos/scripts): iOS 26 and watchOS from Apple (PhoneSetup26)
@@ -67,6 +68,8 @@ fi
 cp "$here/setup/hosted27.json" "$a/setup/"
 # macOS the same way (PhoneSetupHosted, system hostedmac): its pins are this repository's own file too
 cp "$here/setup/hostedmac.json" "$a/setup/"
+# watchOS and iOS 16 the same way
+cp "$here/setup/hosted-watch.json" "$here/setup/hosted16.json" "$a/setup/"
 [ "${ONLY:-}" = setup ] || sha256sum "$a"/helper/* "$a"/xnu/*
 sha256sum "$a"/setup/asoft-setup.json
 echo "steps: $(ls "$a"/setup/steps/*/ | grep -c '\.sh$'), scripts: $(ls "$a"/setup/scripts/*/ | grep -vc '^$\|:$'), phone jobs: $(ls "$a"/setup/phone/jobs | wc -l)"
