@@ -946,6 +946,9 @@ final class HostedPanel extends LinearLayout {
         if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             m.getMenu().add(0, 3, 0, SmallWindow.menuItem(HostedPrefs.smallWindow(activity)));
         }
+        // the two smoothness switches of the start (HostedPacing), off unless turned on
+        m.getMenu().add(0, 15, 0, HostedPacing.pacingMenu(HostedPrefs.pacing(activity)));
+        m.getMenu().add(0, 16, 0, HostedPacing.lockMenu(HostedPrefs.vsyncLock(activity)));
         m.getMenu().add(0, 6, 0, HostedData.sizeMenu(HostedPrefs.dataGib(activity)));
         // the guest RAM of the mode without root, also before the first Start's question (StartChoice.offersRam)
         if (StartChoice.offersRam(kept)) {
@@ -983,6 +986,8 @@ final class HostedPanel extends LinearLayout {
                 case 12: chooseRam(); break;
                 case 13: activity.startActivity(new Intent(activity, Ipa27Activity.class)); break;
                 case 14: IosLogShare.ask(activity); break;
+                case 15: choosePacing(); break;
+                case 16: chooseLock(); break;
                 default: askErase();
             }
             return true;
@@ -1007,6 +1012,36 @@ final class HostedPanel extends LinearLayout {
                 .setTitle("iOS 27 in a small window: " + SmallWindow.label(on))
                 .setMessage(SmallWindow.explain("iOS 27"))
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> HostedPrefs.setSmallWindow(activity, !on))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Frame pacing (HostedPacing): Off, 1 or 2, kept for the next start. */
+    private void choosePacing() {
+        String[] labels = HostedPacing.pacingChoices();
+        new AlertDialog.Builder(activity)
+                .setTitle(HostedPacing.PACING_TITLE)
+                .setSingleChoiceItems(labels, HostedPrefs.pacing(activity), (d, which) -> {
+                    HostedPrefs.setPacing(activity, HostedPacing.MODES[which]);
+                    d.dismiss();
+                    Toast.makeText(activity, HostedPacing.chosen(HostedPacing.PACING_TITLE, HostedPacing.pacingLabel(HostedPacing.MODES[which]),
+                            HostedService.running()), Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Lock to the panel's refresh (HostedPacing): on or off, kept for the next start. */
+    private void chooseLock() {
+        boolean on = HostedPrefs.vsyncLock(activity);
+        new AlertDialog.Builder(activity)
+                .setTitle(HostedPacing.LOCK_TITLE + ": " + HostedPacing.lockLabel(on))
+                .setMessage(HostedPacing.LOCK_EXPLAIN)
+                .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> {
+                    HostedPrefs.setVsyncLock(activity, !on);
+                    Toast.makeText(activity, HostedPacing.chosen(HostedPacing.LOCK_TITLE, HostedPacing.lockLabel(!on),
+                            HostedService.running()), Toast.LENGTH_LONG).show();
+                })
                 .setNegativeButton("Cancel", null)
                 .show();
     }

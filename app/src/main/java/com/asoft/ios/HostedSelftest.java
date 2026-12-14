@@ -9,13 +9,15 @@ import java.util.regex.Pattern;
  * <pre>
  * host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads, per-thread key control
  * selftest: executable shared memfd mapping: yes
+ * selftest: kgsl import: variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0
  * memory: vm.max_map_count is 0 and could not be raised to 1048576 (not root?): the kernel's mappings may run out
  * selftest: task factory: started; system-call trapping (seccomp): yes
  * selftest: this host can run xnuhost
  * </pre>
  * and exits 0, or ends with "this host lacks something xnuhost needs (see above)" and exits 1. The verdict is the engine's own
- * (page size at most 16 KiB, a user address space of 39 bits or more, PAC with one key set for threads and forks, an executable
- * shared memfd mapping, seccomp trapping); this class only reads the facts to say which of them failed, in words for the screen.
+ * (page size at most 16 KiB, a user address space of 39 bits or more, PAC with one key set for threads and forks, or no PAC and
+ * the engine's depac mode with LSE atomics and the crypto extension, an executable shared memfd mapping, seccomp trapping); this
+ * class only reads the facts to say which of them failed, in words for the screen.
  * No Android in here: the JVM tests run it on the S25's real output and on invented failing ones (HostedSelftestTest).
  */
 final class HostedSelftest {
@@ -28,6 +30,16 @@ final class HostedSelftest {
     private static final Pattern HOST = Pattern.compile("host: page (\\d+), user VA (\\d+) bits, counter (\\d+) Hz, PAC ([^\\r\\n]*)");
     private static final Pattern MEMFD = Pattern.compile("selftest: executable shared memfd mapping: ([^\\r\\n]*)");
     private static final Pattern SECCOMP = Pattern.compile("system-call trapping \\(seccomp\\): (\\w+)");
+    /** "selftest: CPU features: LSE yes, crypto NO (AES PMULL SHA1 SHA2), CRC32 yes, JSCVT no, FCMA no, LRCPC yes" (engines from the PAC-less work on). */
+    private static final Pattern CPU = Pattern.compile("selftest: CPU features: LSE (\\w+), crypto (\\w+) \\([^)]*\\), CRC32 (\\w+), JSCVT (\\w+), FCMA (\\w+), LRCPC (\\w+)");
+    /**
+     * The engine's probe of the GPU driver: one import of a memfd mapping whose descriptor stays open, tried in place and from a helper
+     * thread: "variant=direct|thread|none|absent direct=ok|EINVAL ... thread=ok|..." (direct: the driver takes it as it is, kernel 5.10 and
+     * newer; thread: only from the thread, the old msm-5.4 driver; none: neither; absent: no GPU node to open).
+     */
+    private static final Pattern KGSL = Pattern.compile("selftest: kgsl import: variant=(\\w+)([^\\r\\n]*)");
+    private static final Pattern KGSL_DIRECT = Pattern.compile("\\bdirect=(\\S+)");
+    private static final Pattern KGSL_THREAD = Pattern.compile("\\bthread=(\\S+)");
     private static final Pattern MAP_COUNT = Pattern.compile("vm\\.max_map_count is (\\d+)");
 
     /** The parsed answer; {@link #problem()} is the reason text, null when the phone passed. */
@@ -45,6 +57,19 @@ final class HostedSelftest {
         /** "yes" or "NO"; null when the line is missing (the task factory did not start). */
         String seccomp;
         boolean taskFactoryStarted;
+        /** The engine's "depac: on" line: it makes iOS's code plain (no pointer authentication needed). */
+        boolean depac;
+        /**
+         * Whether the pinned depac code map fits the set this build installs: "ok" or "no: why" (HostedDepac.fact), put here by
+         * HostedDevice.selftest for a CPU without PAC (the port request keeps it); null when not asked.
+         */
+        String depacMap;
+        /** The CPU facts line, "yes"/"NO"/"no" each; null when the line is missing (an engine from before the PAC-less work). */
+        String lse, crypto, crc32, jscvt, fcma, lrcpc;
+        /** The probe's variant: "direct", "thread", "none" or "absent"; null when the engine printed no such line (an older engine). */
+        String kgslImport;
+        /** What each way answered ("ok" or an errno name such as EINVAL); null when not said. */
+        String kgslDirect, kgslThread;
         /** vm.max_map_count as the engine read it (0: not readable for an app); -1 when it did not say. */
         long mapCount = -1;
         /** The engine's verdict line: OK, LACKS or null (none). */
@@ -60,6 +85,11 @@ final class HostedSelftest {
         /** The phone can run xnuhost: the engine said so and exited 0. */
         boolean ok() {
             return !timedOut && VERDICT_OK.equals(verdict) && exitedWith(0);
+        }
+
+        /** The CPU has no usable pointer authentication and the engine goes on without it (depac): LSE and the crypto extension are there. */
+        boolean runsWithoutPac() {
+            return pac != null && !pac.startsWith("yes") && depac && "yes".equals(lse) && "yes".equals(crypto);
         }
 
         /**
@@ -90,7 +120,13 @@ final class HostedSelftest {
             if (userVaBits >= 0 && userVaBits < 39) {
                 return "This phone's kernel gives apps a " + userVaBits + "-bit address space; iOS 27 needs 39 bits or more.";
             }
-            if (pac != null && !pac.startsWith("yes")) {
+            if (pac != null && !pac.startsWith("yes") && !runsWithoutPac()) {
+                if (pac.startsWith("no") && depac && "NO".equals(lse)) {
+                    return "This phone's CPU has no pointer authentication and no LSE atomics (Armv8.1); iOS 27 can run without the first but not without the second.";
+                }
+                if (pac.startsWith("no") && depac && "NO".equals(crypto)) {
+                    return "This phone's CPU has no pointer authentication and no crypto extension (AES and SHA-2 instructions); iOS 27 can run without the first but not without the second.";
+                }
                 if (pac.startsWith("no")) {
                     return "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.";
                 }
@@ -134,6 +170,9 @@ final class HostedSelftest {
             }
             if (pac != null) {
                 s.append(", PAC ").append(pac.indexOf(',') > 0 ? pac.substring(0, pac.indexOf(',')) : pac);
+                if (depac) {
+                    s.append(" (depac").append(lse == null ? "" : ", LSE " + lse + ", crypto " + crypto).append(")");
+                }
             }
             if (memfdExec != null) {
                 s.append(", exec memfd ").append(memfdExec);
@@ -143,6 +182,10 @@ final class HostedSelftest {
             }
             if (mapCount >= 0) {
                 s.append(", max_map_count ").append(mapCount);
+            }
+            if (kgslImport != null) {
+                s.append(", kgsl import ").append(kgslImport).append(" (").append(kgslDirect == null ? "?" : kgslDirect).append("/")
+                        .append(kgslThread == null ? "?" : kgslThread).append(")");
             }
             s.append(", verdict ").append(verdict == null ? "none" : verdict.equals(VERDICT_OK) ? "ok" : "lacks");
             return s.toString();
@@ -175,7 +218,26 @@ final class HostedSelftest {
         if (m.find()) {
             r.seccomp = m.group(1);
         }
+        m = KGSL.matcher(text);
+        if (m.find()) {
+            String v = m.group(1);
+            r.kgslImport = v.equals("direct") || v.equals("thread") || v.equals("none") || v.equals("absent") ? v : null;
+            Matcher d = KGSL_DIRECT.matcher(m.group(2));
+            r.kgslDirect = d.find() ? d.group(1) : null;
+            Matcher t = KGSL_THREAD.matcher(m.group(2));
+            r.kgslThread = t.find() ? t.group(1) : null;
+        }
         r.taskFactoryStarted = text.contains("selftest: task factory: started");
+        r.depac = text.contains("depac: on");
+        m = CPU.matcher(text);
+        if (m.find()) {
+            r.lse = m.group(1);
+            r.crypto = m.group(2);
+            r.crc32 = m.group(3);
+            r.jscvt = m.group(4);
+            r.fcma = m.group(5);
+            r.lrcpc = m.group(6);
+        }
         m = MAP_COUNT.matcher(text);
         if (m.find()) {
             r.mapCount = toLong(m.group(1));
@@ -200,7 +262,7 @@ final class HostedSelftest {
 
     /** Whether a line is one {@link #parse} reads. */
     private static boolean relevant(String line) {
-        return line.contains("xnuhost: session ABI") || line.contains("host: ") || line.contains("selftest: ") || line.contains("vm.max_map_count is");
+        return line.contains("xnuhost: session ABI") || line.contains("host: ") || line.contains("selftest: ") || line.contains("vm.max_map_count is") || line.contains("depac: on");
     }
 
     /**

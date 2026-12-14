@@ -190,8 +190,15 @@ final class PortRequest {
     static List<Floor> floors(PortFacts f) {
         List<Floor> out = new ArrayList<>();
         String pac = f.get(PortFacts.HOST, "pac");
-        out.add(new Floor("Pointer authentication (PAC)", pac == null || pac.equals("unknown") ? "not read" : pac.startsWith("yes")
-                ? "pass" : "fail", pac == null ? "" : firstWord(pac), true));
+        // No PAC is no floor failed where the engine goes on without it (depac, PACLESS-B.md): it said so and the CPU has LSE and the crypto extension.
+        String depac = f.get(PortFacts.HOST, "depac");
+        // ... and a code map made for this set and plug-in is pinned (HostedDepac; a request that did not read it, an older fact list, counts as it did)
+        String map = f.get(PortFacts.HOST, "depac_map");
+        boolean mapMissing = map != null && !map.equals("ok");
+        boolean without = pac != null && !pac.startsWith("yes") && !pac.equals("unknown") && "on".equals(depac) && !mapMissing;
+        out.add(new Floor("Pointer authentication (PAC)", pac == null || pac.equals("unknown") ? "not read" : pac.startsWith("yes") || without
+                ? "pass" : "fail", pac == null ? "" : without ? firstWord(pac) + ", iOS 27's code is made plain (depac)"
+                : mapMissing && !pac.startsWith("yes") ? firstWord(pac) + ", and no depac code map fits this set (" + map + ")" : firstWord(pac), true));
         Long page = number(f.get(PortFacts.HOST, "page"));
         out.add(new Floor("Memory pages of 16 KB or smaller", page == null || page < 0 ? "not read" : page <= 16384 ? "pass" : "fail",
                 page == null || page < 0 ? "" : String.valueOf(page), true));

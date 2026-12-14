@@ -133,6 +133,87 @@ public class HostedSelftestTest {
         assertEquals("iOS 27's engine checked this phone and says it lacks something it needs.", r.problem());
     }
 
+    // ---- a phone with no pointer authentication: the engine makes iOS 27's code plain (depac) when LSE and the crypto extension are there ----
+
+    /** What the engine prints on an Armv8.2 core without PAC (the lines are those of runtime/xnuhost/src/main.c) */
+    private static String pacLess(String lse, String crypto, boolean depacOn, boolean verdictOk) {
+        return "[ 1.000] xnuhost I xnuhost: session ABI 1, mode takeover, pid 100\n"
+                + "[ 1.001] xnuhost I host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC no, per-thread key control\n"
+                + (depacOn ? "[ 1.002] xnuhost I depac: on (this CPU has no PAC): pointer authentication is made plain, see engine/runtime/xnuhost/src/depac.h\n" : "")
+                + "[ 1.003] xnuhost I selftest: CPU features: LSE " + lse + ", crypto " + crypto + " (AES PMULL SHA1 SHA2), CRC32 yes, JSCVT no, FCMA no, LRCPC no\n"
+                + "[ 1.004] xnuhost I selftest: pointer authentication: none usable here: iOS 27's code is made plain (depac)\n"
+                + "[ 1.005] xnuhost I selftest: executable shared memfd mapping: yes\n"
+                + "[ 1.006] xnuhost I selftest: task factory: started; system-call trapping (seccomp): yes\n"
+                + "[ 1.007] xnuhost I selftest: " + (verdictOk ? HostedSelftest.VERDICT_OK : LACKS) + "\n";
+    }
+
+    @Test
+    public void aPhoneWithoutPacPassesWhenTheEngineGoesOnWithoutIt() {
+        HostedSelftest.Result r = HostedSelftest.parse(pacLess("yes", "yes", true, true), exit(0), false);
+        assertTrue(r.ok());
+        assertNull(r.problem());
+        assertTrue(r.settled());
+        assertTrue(r.depac);
+        assertTrue(r.runsWithoutPac());
+        assertEquals("yes", r.lse);
+        assertEquals("yes", r.crypto);
+        assertEquals("yes", r.crc32);
+        assertEquals("no", r.jscvt);
+        assertEquals("no", r.fcma);
+        assertEquals("no", r.lrcpc);
+        assertTrue(r.summary(), r.summary().contains("PAC no (depac, LSE yes, crypto yes)"));
+    }
+
+    @Test
+    public void withoutPacAndWithoutLseOrCryptoTheReasonIsTheMissingExtension() {
+        HostedSelftest.Result lse = HostedSelftest.parse(pacLess("NO", "yes", true, false), exit(1), false);
+        assertFalse(lse.ok());
+        assertFalse(lse.runsWithoutPac());
+        assertEquals("This phone's CPU has no pointer authentication and no LSE atomics (Armv8.1); iOS 27 can run without the first but not without the second.", lse.problem());
+        HostedSelftest.Result crypto = HostedSelftest.parse(pacLess("yes", "NO", true, false), exit(1), false);
+        assertEquals("This phone's CPU has no pointer authentication and no crypto extension (AES and SHA-2 instructions); iOS 27 can run without the first but not without the second.", crypto.problem());
+        assertTrue(crypto.settled());
+    }
+
+    @Test
+    public void anEngineWithoutDepacStillNamesThePacAsTheMissingThing() {
+        // an engine from before the PAC-less work: no depac line and no CPU line, its own verdict is a refusal
+        HostedSelftest.Result r = HostedSelftest.parse(output("host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC no", "yes", "yes", LACKS), exit(1), false);
+        assertFalse(r.depac);
+        assertNull(r.lse);
+        assertFalse(r.runsWithoutPac());
+        assertEquals("This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.", r.problem());
+        // depac is off on this run (depac=off in the config) and the CPU has the extensions: still a refusal
+        HostedSelftest.Result off = HostedSelftest.parse(pacLess("yes", "yes", false, false), exit(1), false);
+        assertEquals("This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.", off.problem());
+    }
+
+    @Test
+    public void aPhoneWithPacRunningDepacForTestingIsAnOrdinaryPass() {
+        // the S25 with depac=on in the engine's config: PAC yes, the rewritten path under test
+        String out = S25_APP.replace("[ 15544.990] xnuhost I selftest: executable",
+                "[ 15544.990] xnuhost I depac: on (asked for): pointer authentication is made plain, see engine/runtime/xnuhost/src/depac.h\n"
+                        + "[ 15544.990] xnuhost I selftest: CPU features: LSE yes, crypto yes (AES PMULL SHA1 SHA2), CRC32 yes, JSCVT yes, FCMA yes, LRCPC yes\n"
+                        + "[ 15544.990] xnuhost I selftest: executable");
+        HostedSelftest.Result r = HostedSelftest.parse(out, exit(0), false);
+        assertTrue(r.ok());
+        assertTrue(r.depac);
+        assertFalse(r.runsWithoutPac());       // it has PAC: depac is a choice here, not what lets the phone pass
+        assertEquals("yes", r.jscvt);
+        assertNull(r.problem());
+    }
+
+    @Test
+    public void theDigestKeepsTheDepacLines() {
+        String out = "[ 1.0] xnuhost I tasks: factory pid 1\n" + pacLess("yes", "yes", true, true);
+        String digest = HostedSelftest.digest(out);
+        assertTrue(digest, digest.contains("depac: on") && digest.contains("CPU features"));
+        assertFalse(digest, digest.contains("tasks: factory"));
+        HostedSelftest.Result a = HostedSelftest.parse(out, exit(0), false), b = HostedSelftest.parse(digest, exit(0), false);
+        assertEquals(a.summary(), b.summary());
+        assertTrue(b.ok() && b.runsWithoutPac());
+    }
+
     @Test
     public void notAnArm64LinuxHostIsNamed() {
         HostedSelftest.Result r = HostedSelftest.parse("[ 1.0] xnuhost I xnuhost: session ABI 1, mode takeover, pid 5\n"
@@ -249,5 +330,48 @@ public class HostedSelftestTest {
         assertEquals("ran, exit 0, page 4096, VA 39 bits, PAC yes, exec memfd yes, seccomp yes, max_map_count 0, verdict ok", s);
         assertFalse(s.contains("\n"));
         assertEquals("did not start, end unknown, verdict none", HostedSelftest.parse("", -1, false).summary());
+    }
+
+    /** The engine's probe line of the GPU driver (kgsl_import.c): one import of a memfd mapping with its descriptor open, in place and from a thread. */
+    private static String withProbe(String probe) {
+        return S25_APP.replace("[ 15544.990] xnuhost E memory", "[ 15544.990] xnuhost I selftest: kgsl import: " + probe + "\n[ 15544.990] xnuhost E memory");
+    }
+
+    @Test
+    public void theKgslProbeLineIsReadForItsVariantAndWhatEachWayAnswered() {
+        HostedSelftest.Result r = HostedSelftest.parse(withProbe("variant=direct direct=ok thread=ok node=/dev/kgsl-3d0"), exit(0), false);
+        assertEquals("direct", r.kgslImport);
+        assertEquals("ok", r.kgslDirect);
+        assertEquals("ok", r.kgslThread);
+        assertTrue(r.ok());                                     // the probe is no part of the engine's verdict
+        r = HostedSelftest.parse(withProbe("variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0"), exit(0), false);
+        assertEquals("thread", r.kgslImport);
+        assertEquals("EINVAL", r.kgslDirect);
+        assertEquals("ok", r.kgslThread);
+        r = HostedSelftest.parse(withProbe("variant=none direct=EINVAL thread=EPERM node=/dev/kgsl-3d0"), exit(0), false);
+        assertEquals("none", r.kgslImport);
+        assertEquals("EPERM", r.kgslThread);
+        r = HostedSelftest.parse(withProbe("variant=absent node=/dev/kgsl-3d0 error=No such file or directory"), exit(0), false);
+        assertEquals("absent", r.kgslImport);
+        assertNull(r.kgslDirect);
+        assertNull(r.kgslThread);
+        assertTrue(r.summary().endsWith("kgsl import absent (?/?), verdict ok") || r.summary().contains("kgsl import absent"));
+    }
+
+    @Test
+    public void noProbeLineOrAnUnknownVariantIsNoAnswer() {
+        assertNull(HostedSelftest.parse(S25_APP, exit(0), false).kgslImport);
+        assertNull(HostedSelftest.parse(withProbe("variant=maybe direct=ok"), exit(0), false).kgslImport);
+        assertFalse(HostedSelftest.parse(S25_APP, exit(0), false).summary().contains("kgsl"));
+    }
+
+    @Test
+    public void theProbeLineSurvivesTheDigest() {
+        String out = withProbe("variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0");
+        HostedSelftest.Result whole = HostedSelftest.parse(out, exit(0), false);
+        HostedSelftest.Result kept = HostedSelftest.parse(HostedSelftest.digest(out), exit(0), false);
+        assertEquals(whole.kgslImport, kept.kgslImport);
+        assertEquals(whole.kgslDirect, kept.kgslDirect);
+        assertEquals(whole.summary(), kept.summary());
     }
 }

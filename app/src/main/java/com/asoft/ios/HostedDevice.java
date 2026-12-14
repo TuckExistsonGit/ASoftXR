@@ -17,7 +17,7 @@ import java.util.HashSet;
  * The phone gate of the hosted XNU mode (iOS 27 without root): what this phone can be asked to run. OneiOS's engine is
  * MIT (its LICENSE of 2026-11-29; the notice is in CREDITS.md). What decides is capabilities,
  * not a model name: 64-bit ARM, an Android the screen can draw on, the engine's own --selftest of the CPU and the kernel
- * (once per app version and engine, kept), an Adreno GPU with a kernel driver of 5.10 or newer, and memory. The decisions
+ * (once per app version and engine, kept), an Adreno GPU whose driver takes the engine's memory (the engine's own probe, the kernel number when it is missing), and memory. The decisions
  * and their words are HostedGate (pure, tested); this class reads the facts off the phone. A phone that passes everything but is
  * not the S25 Ultra, the one it ran on, still starts, with a visible "not tested on this phone model yet" note.
  * <p>
@@ -114,6 +114,10 @@ final class HostedDevice {
         f.skip = debuggable(c) ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
         if ("arm64-v8a".equals(f.abi) && f.sdk >= HostedGate.MIN_SDK) {
             f.selftest = selftest(c);
+            // a CPU without PAC runs iOS 27 only with a code map made for this build's set and plug-in (HostedDepac)
+            if (f.selftest != null && f.selftest.runsWithoutPac()) {
+                f.depacMapProblem = HostedDepac.mismatchForSetup(c);
+            }
         }
         return f;
     }
@@ -161,6 +165,14 @@ final class HostedDevice {
      * minute. Null when the engine is not in this build. Blocking.
      */
     static synchronized HostedSelftest.Result selftest(Context c) {
+        HostedSelftest.Result r = selftestRun(c);
+        if (r != null && r.runsWithoutPac()) {
+            r.depacMap = HostedDepac.fact(c);
+        }
+        return r;
+    }
+
+    private static HostedSelftest.Result selftestRun(Context c) {
         File engine = HostedRun.engineFile(c);
         if (!engine.isFile()) {
             return null;

@@ -407,6 +407,15 @@ public class HostedService extends Service {
         if (engine != null) {
             return engine;
         }
+        // a CPU without pointer authentication: iOS 27 runs only with the code map made for this set and plug-in, else it would
+        // panic in its FIPS self-test: say so here, in words, not by a crash
+        HostedSelftest.Result self = HostedDevice.selftest(this);
+        if (self != null && self.runsWithoutPac()) {
+            String noMap = HostedDepac.mismatchForInstalled(this);
+            if (noMap != null) {
+                return HostedDepac.refusal(noMap);
+            }
+        }
         long free = getFilesDir().getUsableSpace();
         if (free < MIN_FREE_BYTES) {
             return String.format(Locale.ROOT, "Not enough room for the Data store: %.1f GB free, %.1f GB needed",
@@ -488,6 +497,19 @@ public class HostedService extends Service {
                     return Io.readAll(in);
                 }
             }, this::note));
+            // a CPU without PAC: depac on and the pinned code map (HostedDepac; the start was refused above when none fits); a CPU
+            // with PAC gets neither (the engine's default, depac off)
+            HostedSelftest.Result self = HostedDevice.selftest(this);
+            if (self != null && self.runsWithoutPac()) {
+                sets.addAll(HostedDepac.prepare(this));
+                note("depac: this CPU has no pointer authentication: depac=on with the code map " + HostedDepac.mapFile(root).getPath());
+            }
+            // frame pacing and the lock to the panel's refresh: the user's two switches, both off unless turned on
+            String runtime = HostedRun.runtimeJson(this);
+            boolean knowsPacing = HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
+                    knowsLock = HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
+            sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+            note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
             // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
             String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
                     android.text.format.DateFormat.is24HourFormat(this));

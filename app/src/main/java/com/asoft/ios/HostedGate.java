@@ -27,8 +27,12 @@ import java.util.regex.Pattern;
  *   ASurfaceTransaction, setBuffer + setOnComplete); ASurfaceControl_fromJava (Android 14) and setBufferWithRelease (Android 16)
  *   are looked up at run time, with the older calls and then a copying loop (ANativeWindow_lock) behind them. So the screen
  *   asks no more than the app's own minSdk; the check is here so that a lower minSdk cannot let a phone through unasked.
- * - Kernel 5.10: KGSL of msm-5.4 and older refuses a host pointer into a memfd whose descriptor is open (EINVAL, the published
- *   app's A#148/A#160 finding), and xnuhost keeps its RAM memfd open (its task processes map it); 5.10 and newer take it.
+ * - The GPU driver: KGSL of msm-5.4 and older refuses a host pointer into a memfd whose descriptor is open (EINVAL, the published
+ *   app's A#148/A#160 finding), and xnuhost keeps its RAM memfd open (its task processes map it); 5.10 and newer take it. The engine
+ *   does the import from a helper thread that has no such descriptor where the plain one is refused (kgsl_import.c), so the question
+ *   is not the kernel's number but whether either way works on this phone: the engine's --selftest tries both on a memfd of its own and
+ *   prints which one worked ({@link HostedSelftest.Result#kgslImport}). The kernel number (5.10) is the answer only when that line is
+ *   missing (an engine without the probe, or a node the probe could not open), as it was before.
  * - Adreno: drm2kgsl, the guest's GPU layer, speaks KGSL only. Mali and Xclipse have no path.
  * - Memory: the S25 Ultra (12 GB, MemTotal 10,513 MiB) ran a 4096 MiB guest with MemAvailable 1.0-1.8 GB; One UI and the system
  *   took MemTotal - MemAvailable = 4,969 MiB before the guest started. An 8 GB phone is not tried, so less memory than that
@@ -40,7 +44,7 @@ final class HostedGate {
 
     /** The lowest Android API level the screen path calls by name (see above). */
     static final int MIN_SDK = 29;
-    /** The kernel a KGSL that takes the guest's pages needs: 5.10. */
+    /** The kernel a KGSL that takes the guest's pages in place needs: 5.10. Only a stand-in for the engine's probe now (see above). */
     static final int MIN_KERNEL_MAJOR = 5, MIN_KERNEL_MINOR = 10;
     /** What Android and the system keep before iOS starts (MemTotal - MemAvailable on the S25 Ultra with One UI up), in MiB. */
     static final long ANDROID_BASELINE_MIB = 5000;
@@ -79,6 +83,11 @@ final class HostedGate {
         /** ActivityManager.MemoryInfo.totalMem. */
         long totalRamBytes;
         String model = "";
+        /**
+         * Why the pinned code map does not fit the set this build installs (HostedDepac.mismatchForSetup); null when it fits or was not
+         * asked for. Only read for a CPU without PAC.
+         */
+        String depacMapProblem;
         /** Checks to leave out (dev builds only; {@link #skips}). */
         Set<String> skip = new HashSet<>();
     }
@@ -111,6 +120,9 @@ final class HostedGate {
             String why = f.selftest.problem();
             if (why != null) {
                 v.reasons.add(why);
+            } else if (f.selftest.runsWithoutPac() && f.depacMapProblem != null) {
+                // no PAC: the engine makes iOS's code plain, and that needs a code map made for this very set and plug-in
+                v.reasons.add(HostedDepac.refusal(f.depacMapProblem));
             }
         } else if ("arm64-v8a".equals(f.abi) && f.sdk >= MIN_SDK) {
             // the checks above passed and the engine was not run: it is not in this build, and without its check nothing says the
@@ -121,12 +133,21 @@ final class HostedGate {
             v.reasons.add("iOS 27 only runs on phones with a Qualcomm Adreno GPU for now; " + (f.gpu == GPU_MALI
                     ? "this phone has a Mali GPU." : "this phone's GPU is another kind (it has no /dev/kgsl-3d0)."));
         } else if (!f.skip.contains("kernel") && f.gpu == GPU_ADRENO) {
+            String probe = f.selftest == null ? null : f.selftest.kgslImport;
             int[] k = kernelVersion(f.kernelRelease);
-            if (k == null) {
+            if ("direct".equals(probe) || "thread".equals(probe)) {
+                // the engine's own import worked here, in place (a driver that takes the memfd as it is) or from its helper thread (the old
+                // msm-5.4 driver): the kernel's number does not matter
+            } else if ("none".equals(probe)) {
+                v.reasons.add("This phone's GPU driver" + (k == null ? "" : " (Linux kernel " + k[0] + "." + k[1] + ")")
+                        + " does not take the guest's memory from iOS 27's engine, neither directly nor through its helper thread ("
+                        + f.selftest.kgslDirect + " / " + f.selftest.kgslThread + ").");
+            } else if (k == null) {
                 v.reasons.add("Could not tell this phone's Linux kernel version (\"" + f.kernelRelease + "\"), so its GPU driver cannot be judged.");
             } else if (k[0] < MIN_KERNEL_MAJOR || k[0] == MIN_KERNEL_MAJOR && k[1] < MIN_KERNEL_MINOR) {
+                // no probe line: the number stands in for it
                 v.reasons.add("This phone's GPU driver is too old for iOS 27 (Linux kernel " + k[0] + "." + k[1] + "; it needs "
-                        + MIN_KERNEL_MAJOR + "." + MIN_KERNEL_MINOR + " or newer).");
+                        + MIN_KERNEL_MAJOR + "." + MIN_KERNEL_MINOR + " or newer; the engine's own test of the driver could not be read).");
             }
         }
         if (v.ok() && !modelOk(f.model)) {
