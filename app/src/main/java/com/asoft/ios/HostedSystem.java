@@ -85,6 +85,18 @@ final class HostedSystem {
         return this == IOS27;
     }
 
+    boolean mac() {
+        return this == MACOS;
+    }
+
+    /**
+     * The file of its setup plan under assets/setup (and in the repository's setup/): hosted27.json, hostedmac.json, hosted-watch.json,
+     * hosted16.json (the id is the folder under files/; the watch's plan file has a dash as the task named it).
+     */
+    String planFile() {
+        return (watch() ? "hosted-watch" : id) + ".json";
+    }
+
     boolean watch() {
         return this == WATCHOS;
     }

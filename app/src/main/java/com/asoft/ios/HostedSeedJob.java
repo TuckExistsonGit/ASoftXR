@@ -97,7 +97,7 @@ final class HostedSeedJob {
     static String recipe(String script, HostedSetupPlan plan) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
         String text = "asoft " + plan.system.id + " seed recipe 1\n" + fill(script, vars(plan)) + "\n-- kit\n" + kitSums(kit) + "-- os\n"
-                + plan.file("os.img").sha256 + "\n";
+                + plan.file("os.img").sha256 + "\n" + (plan.file("systemos.img") == null ? "" : plan.file("systemos.img").sha256 + "\n");
         try {
             return HostedHashList.hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
@@ -127,6 +127,15 @@ final class HostedSeedJob {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("BUILD", plan.build);
         v.put("EPOCH", String.valueOf(seed.epoch));
+        if (plan.system.own()) {
+            // watchOS and iOS 16: the hook's constants (scale, the commit and the dirty flag the reference manifest names)
+            v.put("VERSION", plan.version);
+            v.put("SCALE", String.valueOf(seed.scale));
+            v.put("ENTRIES", String.valueOf(seed.entries));
+            v.put("COMMIT", plan.needManifest().commit);
+            v.put("DIRTY", String.valueOf(plan.needManifest().dirty));
+            return v;
+        }
         if (!plan.system.ios27()) {
             // (no UI scale, no SpringBoard keys, no hook's commit; the account is a file of the job's, never a placeholder)
             v.put("ENTRIES", String.valueOf(seed.entries));
@@ -163,8 +172,14 @@ final class HostedSeedJob {
     /** The same for a system whose seed has no hook and no overlay (macOS). */
     static final String[] OUT_PLAIN = {SEEDWORK + "/data.seed", SEEDWORK + "/seed.json", SEEDWORK + "/sums.txt"};
 
+    /** The same for watchOS and iOS 16: the hook's report and overlay, and identity.adt, which the job makes of the device tree. */
+    static final String[] OUT_GUEST = {SEEDWORK + "/data.seed", SEEDWORK + "/seed.json", SEEDWORK + "/hook-info.json", SEEDWORK + "/sums.txt",
+            SEEDWORK + "/identity.adt", SEEDWORK + "/overlay"};
+    /** Where the device tree's payload is in the job's in.tar (watchOS, iOS 16). */
+    static final String DEVICETREE = "inputs/devicetree.bin";
+
     static String[] out(HostedSetupPlan plan) {
-        return plan.system.ios27() ? OUT : OUT_PLAIN;
+        return plan.system.own() ? OUT_GUEST : plan.system.ios27() ? OUT : OUT_PLAIN;
     }
 
     /**
@@ -179,11 +194,17 @@ final class HostedSeedJob {
     /** As above with the Mac's account (account.json beside run.sh); null for iOS 27. */
     static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir, HostedMacAccount account)
             throws IOException {
+        return inFiles(prelude, script, plan, kitDir, account, null);
+    }
+
+    /** As above with the device tree's payload (inputs/devicetree.bin) for watchOS and iOS 16, whose job makes identity.adt of it. */
+    static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir, HostedMacAccount account,
+            File deviceTree) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
         Map<String, String> v = vars(plan);
         Map<String, Object> files = new LinkedHashMap<>();
         files.put(".job/run", "run.sh\n");
-        files.put(".job/disks", "d0 os.img\n");
+        files.put(".job/disks", plan.system.ios16() ? "d0 os.img\nd1 systemos.img\n" : "d0 os.img\n");
         StringBuilder out = new StringBuilder();
         for (String o : out(plan)) {
             out.append(o).append('\n');
@@ -193,6 +214,12 @@ final class HostedSeedJob {
         files.put("run.sh", "export ASOFT_S=scripts\n" + prelude + "\n" + fill(script, v));
         if (account != null) {
             files.put("account.json", account.toJson());
+        }
+        if (plan.system.own()) {
+            if (deviceTree == null) {
+                throw new IOException("the " + plan.system.name + " seed job needs the device tree's payload");
+            }
+            files.put(DEVICETREE, deviceTree);
         }
         files.put("kit.sums", kitSums(kit));
         for (HostedSetupPlan.KitFile f : kit.files) {
@@ -312,9 +339,11 @@ final class HostedSeedJob {
         if (!sw.isDirectory()) {
             throw wrong("it handed back no " + SEEDWORK + " folder");
         }
-        boolean ios = plan.system.ios27();
+        boolean own = plan.system.own();
+        boolean ios = plan.system.ios27() || own;   // (a hook ran: hook-info.json and an overlay come back)
         File data = new File(sw, "data.seed");
-        for (String n : ios ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}
+        for (String n : own ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt", "identity.adt"}
+                : ios ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}
                 : new String[] {"data.seed", "seed.json", "sums.txt"}) {
             if (!new File(sw, n).isFile()) {
                 throw wrong(n + " is missing");
@@ -336,6 +365,11 @@ final class HostedSeedJob {
             if (n[i] < 0 || n[i] != Math.rint(n[i])) {
                 throw wrong("seed.json has no whole number \"" + keys[i] + "\"");
             }
+        }
+        HostedSetupPlan.Expect pin = own ? seed.expectFor("") : null;
+        if (pin != null && (n[0] != pin.entries || n[1] != pin.added || n[2] != pin.changed)) {
+            throw wrong("seed.json says " + (long) n[0] + " entries, " + (long) n[1] + " added, " + (long) n[2] + " changed; the pins say "
+                    + pin.entries + ", " + pin.added + ", " + pin.changed);
         }
         long[] pinned = ios ? null : seed.counts(account == null || account.autoLogin(), account != null && account.wallpaper != null);
         if (pinned != null) {
@@ -372,6 +406,9 @@ final class HostedSeedJob {
         if (!named.remove("data.seed")) {
             throw wrong("sums.txt does not name data.seed");
         }
+        if (own && !named.remove("identity.adt")) {
+            throw wrong("sums.txt does not name identity.adt");
+        }
         for (String o : overlay) {
             if (!named.remove(o)) {
                 throw wrong(o + " came back but sums.txt does not name it");
@@ -380,7 +417,8 @@ final class HostedSeedJob {
         if (!named.isEmpty()) {
             throw wrong("sums.txt names " + named.iterator().next() + ", which did not come back");
         }
-        for (String need : ios ? new String[] {"overlay/userland/owner-trust.json", "overlay/userland/xnuhost.conf"} : new String[0]) {
+        for (String need : own ? new String[] {"overlay/userland/xnuhost.conf"}
+                : ios ? new String[] {"overlay/userland/owner-trust.json", "overlay/userland/xnuhost.conf"} : new String[0]) {
             if (!overlay.contains(need)) {
                 throw wrong("the hook left no " + need + " (xnuhost reads it)");
             }
@@ -394,6 +432,13 @@ final class HostedSeedJob {
             if (!got.equals(e.getValue())) {
                 throw wrong(e.getKey() + " has SHA-256 " + got.substring(0, 16) + "... where the job's sums.txt has " + e.getValue().substring(0, 16)
                         + "... (it was damaged on the way out of the helper VM)");
+            }
+        }
+        if (own) {
+            HostedSetupPlan.FileSpec id = plan.file("identity.adt");
+            File idf = new File(sw, "identity.adt");
+            if (id == null || idf.length() != id.size || !sums.get("identity.adt").equals(id.sha256)) {
+                throw wrong("identity.adt is not the " + (id == null ? "pinned" : id.size + "-byte") + " file the plan pins (the device tree is not the one this build was made for)");
             }
         }
         List<HostedManifest.FileFact> facts = new ArrayList<>();
@@ -505,6 +550,9 @@ final class HostedSeedJob {
             Files.write(new File(keep, RECIPE).toPath(), (recipe + "\n").getBytes(StandardCharsets.US_ASCII));
         }
         image.mkdirs();
+        if (new File(sw, "identity.adt").exists()) {
+            Files.move(new File(sw, "identity.adt").toPath(), new File(image, "identity.adt").toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
         if (new File(sw, "overlay").exists()) {
             File overlay = new File(image, "overlay");
             HostedSetupCore.deleteTree(overlay);
@@ -528,7 +576,7 @@ final class HostedSeedJob {
      * HostedStoreSeed's, asked at the start: null here.
      */
     static String resultRefusal(File root, HostedSetupPlan plan, String resultSha256) {
-        if (plan.system.ios27() || !HostedData.exists(HostedRun.data(root))) {
+        if (!plan.system.mac() || !HostedData.exists(HostedRun.data(root))) {
             return null;
         }
         String recorded = HostedStoreSeed.recorded(HostedRun.data(root));
@@ -572,7 +620,7 @@ final class HostedSeedJob {
         String step = step(plan), job = job(plan), life = plan.system.id;
         // macOS: the account the seed is made for (the form wrote account.json, or the store's own account is used again)
         HostedMacAccount account = null;
-        if (!plan.system.ios27()) {
+        if (plan.system.mac()) {
             HostedMacAccount.Decision d = HostedMacAccount.decide(e.root, plan);
             if (d.kind == HostedMacAccount.Kind.REFUSED) {
                 throw new IOException(d.reason);
@@ -592,7 +640,7 @@ final class HostedSeedJob {
             }
             throw new HostedSetupCore.Refetch("os.img is not there at its size any more: the earlier steps are run again");
         }
-        if (!plan.system.ios27()) {
+        if (plan.system.mac()) {
             // macOS: the native tool reads the OS volume from its records (no helper VM, no kit: the account step is in the tool)
             runMac(c, e, plan, os, account, toImage, toKeep);
             return;
@@ -622,7 +670,14 @@ final class HostedSeedJob {
         try {
             String script = asset(c, "setup/phone/jobs/" + job + ".sh");
             String recipe = recipe(script, plan);
-            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), script, plan, kitDir, account));
+            File deviceTree = null;
+            if (plan.system.own()) {
+                // the device tree member's payload (the IM4P decoded), for the job's make-identity.py
+                HostedSetupPlan.Member dt = plan.memberByRole("devicetree");
+                deviceTree = new File(jd, "devicetree.bin");
+                Unpack.im4p(new File(HostedSetupCore.inputs(e.root), dt.leaf()), deviceTree);
+            }
+            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), script, plan, kitDir, account, deviceTree));
             try (RandomAccessFile r = new RandomAccessFile(outRaw, "rw")) {
                 r.setLength(OUT_BYTES);
             }
@@ -632,6 +687,19 @@ final class HostedSeedJob {
             all.add(new Helper.Disk("out", outRaw, "raw", false));
             all.add(new Helper.Disk("scratch", scratch, "raw", false));
             all.add(new Helper.Disk("d0", os, "raw", true));
+            if (plan.system.ios16()) {
+                // (the hook looks for the dyld shared cache in the SystemOS cryptex)
+                File sysimg = new File(image, "systemos.img");
+                HostedSetupPlan.FileSpec sysPin = plan.file("systemos.img");
+                if (!sysimg.isFile() || sysimg.length() != sysPin.size) {
+                    for (String m : new String[] {HostedSetupCore.FETCH_MARK, HostedSetupCore.DECRYPT_MARK, HostedSetupCore.HASHES_MARK,
+                            HostedSetupCore.VERIFY_MARK}) {
+                        e.clearDone.accept(m);
+                    }
+                    throw new HostedSetupCore.Refetch("systemos.img is not there at its size any more: the earlier steps are run again");
+                }
+                all.add(new Helper.Disk("d1", sysimg, "raw", true));
+            }
             String[] fail = {null};
             Helper.Listener l = new Helper.Listener() {
                 @Override

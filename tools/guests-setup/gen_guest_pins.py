@@ -122,8 +122,13 @@ def main():
             continue   # both guests read iOS 27.0.1's kernelcache (kernelKit.kernelcache), not their own
         to = S['to'].get(m['role'])
         members.append(member_entry(m, zd[m['path']], to))
+    # the kernelcache both guests are prelinked against is iOS 27.0.1's: an input member of ANOTHER IPSW ("url" names it; the zip
+    # entry's size, CRC-32 and SHA-384 are the ones hosted27.json pins, which were checked against that IPSW's zip directory)
+    kmem = dict(next(m for m in ios27['source']['members'] if m['role'] == 'kernelcache'))
+    kmem['url'] = ios27['source']['url']
+    members.append(kmem)
     by_role = {m['role']: m for m in members}
-    assert sorted(by_role) == sorted(list(S['to']) + S['inputs']), sorted(by_role)
+    assert sorted(by_role) == sorted(list(S['to']) + S['inputs'] + ['kernelcache']), sorted(by_role)
 
     # files of the set that the phone makes before the jobs: images (with chunk lists), trust files
     files = []
@@ -173,7 +178,14 @@ def main():
     kk = kit_block(kkit, 'kernel')
     in_kit = {f['path'] for f in kk['files']}
     assert S['conf'] in in_kit
-    assert refby['xnuhost.conf']['sha256'] == {f['path']: f['sha256'] for f in kk['files']}[S['conf']], 'the kit has another xnuhost.conf than the set'
+    # the app's conf is the reference set's plus the settings the one engine needs (map-trim=0): every setting of the reference is in it
+    def settings(text):
+        return [l for l in text.splitlines() if l and not l.startswith('#')]
+    kit_conf = settings(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup', 'phone', S['conf']), encoding='ascii').read())
+    ref_conf = settings(open(os.path.join(a.ref_set, 'xnuhost.conf'), encoding='ascii').read())
+    assert [l for l in ref_conf if l not in kit_conf] == [], 'the reference set has settings the kit conf lacks'
+    assert hashlib.sha256(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup', 'phone', S['conf']), 'rb').read()).hexdigest() == \
+        {f['path']: f['sha256'] for f in kk['files']}[S['conf']], 'the kit has another conf than setup/phone/' + S['conf']
     place = [{'file': S['conf'], 'to': 'xnuhost.conf', 'role': refby['xnuhost.conf']['role']}]
     for extra in ('kernel.kc.gpuaddon', 'kernel.kc.gpuaddon.cdhashes'):
         p = f'{S["conf"].split("/")[0]}/{extra}'
@@ -183,10 +195,8 @@ def main():
     summary = open(f'{kr}/kernel.kc.binds.summary', 'rb').read()
     assert sha256(f'{kr}/kernel.kc') == refby['kernel.kc']['sha256'], 'the kernel job made another kernel.kc than the reference set has'
     assert sha256(f'{kr}/kernel.kc.hashes') == refby['kernel.kc.hashes']['sha256']
-    kmem = next(m for m in ios27['source']['members'] if m['role'] == 'kernelcache')
-    kk['kernelcache'] = {'member': kmem['name'], 'decodedSha256': ios27['kernelKit']['kernelcache']['decodedSha256'],
-                         'source': {'url': ios27['source']['url'], 'bytes': ios27['source']['bytes'], 'sha256': ios27['source']['sha256'],
-                                    'member': kmem}}
+    kk['build'] = ios27['build']   # the prelink data and the profile in the kit are of this build, not of the guest's
+    kk['kernelcache'] = {'member': kmem['name'], 'decodedSha256': ios27['kernelKit']['kernelcache']['decodedSha256']}
     kk['result'] = {
         'kernel': {'size': os.path.getsize(f'{kr}/kernel.kc'), 'sha256': sha256(f'{kr}/kernel.kc')},
         'hashes': {'size': os.path.getsize(f'{kr}/kernel.kc.hashes'), 'sha256': sha256(f'{kr}/kernel.kc.hashes')},
@@ -206,8 +216,8 @@ def main():
            if a.system == 'watch' else
            "the images are not AEA: os = a UDIF disk image of the IPSW (udif: true: LZFSE, stored and zero chunks) that the phone turns into the raw APFS "
            "os.img, systemos = a deflated member, app as is; arm64 only. ")
-        + "members that are inputs have no \"to\"; the kernelcache is not one of them: both guests are prelinked against iOS 27.0.1's kernelcache "
-        "(24A446, kernelKit.kernelcache.source: the member is fetched from that IPSW) with their own xnu.macho, the same job as iOS 27's. "
+        + "members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache "
+        "(24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. "
         "files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with "
         "make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the "
         "reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. "

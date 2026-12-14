@@ -199,7 +199,7 @@ final class PhoneSetupHosted {
         for (File f : own(c, system)) {
             FileTrees.deleteTree(f);
         }
-        if (!system.ios27()) {
+        if (system.mac()) {
             HostedMacAccount.cancel(root(c, system));
         }
     }
@@ -224,7 +224,9 @@ final class PhoneSetupHosted {
         HostedSetupCore.ownKernelFile(root).delete();
         if (!system.ios27()) {
             HostedSetupCore.madeKernelFile(root).delete();
-            HostedMacAccount.remove(root);
+            if (system.mac()) {
+                HostedMacAccount.remove(root);
+            }
         }
         setUnfinished(system, null);
         waived.remove(system);
@@ -713,8 +715,9 @@ final class PhoneSetupHosted {
         HostedSetupPlan plan = plan(c, system);
         File root = root(c, system);
         if (!system.ios27()) {
+            // (the Mac's account is the user's; watchOS and iOS 16 have none)
             String no = HostedSetupStart.runRefusal(system, whole(root) && !done(c, system, "kernel"), !done(c, system, "seed"),
-                    HostedMacAccount.decide(root, plan));
+                    system.mac() ? HostedMacAccount.decide(root, plan) : null);
             if (no != null) {
                 throw new IOException(no);
             }
