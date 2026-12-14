@@ -14,6 +14,12 @@ mod apfscopy;
 mod kernel;
 mod macseed;
 mod plist;
+mod rt_cfg;
+mod rt_hook;
+mod rt_texts;
+mod rt_tree;
+mod rt_tweaks;
+mod seedhook;
 mod seedmac;
 
 use clap::{Parser, Subcommand};
@@ -41,6 +47,70 @@ enum Tool {
     Kernel(kernel::Args),
     /// The macOS seed job: data.seed for an account, from the OS volume of os.img
     SeedMac(seedmac::Args),
+    /// The seed job of a system whose seed a Python hook changes (iOS 27, iOS 16, watchOS)
+    SeedHook(seedhook::Args),
+    /// image-hook over folders (the tests': an OS volume as a folder), the ported hook of rt_hook.rs
+    HookDir(HookDirArgs),
+}
+
+#[derive(clap::Args, Debug)]
+struct HookDirArgs {
+    #[arg(long)]
+    root: std::path::PathBuf,
+    #[arg(long)]
+    data: std::path::PathBuf,
+    #[arg(long)]
+    overlay: std::path::PathBuf,
+    #[arg(long)]
+    owners: std::path::PathBuf,
+    #[arg(long)]
+    info: std::path::PathBuf,
+    #[arg(long, default_value = "")]
+    build: String,
+    #[arg(long)]
+    helpers: Option<std::path::PathBuf>,
+    #[arg(long)]
+    metal_plugin: Option<std::path::PathBuf>,
+    #[arg(long)]
+    scale: Option<i64>,
+    #[arg(long, default_value = "", allow_hyphen_values = true)]
+    roottweak_args: String,
+    #[arg(long)]
+    config: std::path::PathBuf,
+}
+
+fn hook_dir(a: HookDirArgs) -> i32 {
+    let tree = match rt_tree::Tree::new(&a.root, "root", true) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{e}");
+            return 1;
+        }
+    };
+    let root = rt_tree::DirRoot(tree);
+    let h = rt_hook::HookArgs {
+        data: a.data,
+        overlay: a.overlay,
+        owners: a.owners,
+        info: a.info,
+        build: a.build,
+        helpers: a.helpers,
+        metal_plugin: a.metal_plugin,
+        camera_plugin: None,
+        scale: a.scale,
+        roottweak_args: a.roottweak_args,
+        config: a.config,
+    };
+    match rt_hook::run(&root, &h) {
+        Ok(report) => {
+            print!("{report}");
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
 }
 
 fn main() {
@@ -51,6 +121,8 @@ fn main() {
             Tool::Image { command } => oneios_image::main(command),
             Tool::Kernel(a) => kernel::main(a),
             Tool::SeedMac(a) => seedmac::main_mac(a),
+            Tool::SeedHook(a) => seedhook::main(a),
+            Tool::HookDir(a) => hook_dir(a),
         },
         Err(e) if !e.use_stderr() => {
             let _ = e.print();

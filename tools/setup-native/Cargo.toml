@@ -16,6 +16,7 @@ sha2 = { workspace = true }
 libc = { workspace = true }
 rayon = { workspace = true }
 base64 = "0.22"
+toml = { version = "1", default-features = false, features = ["std", "serde", "parse", "preserve_order"] }
 
 [[bin]]
 name = "asoft-setup"

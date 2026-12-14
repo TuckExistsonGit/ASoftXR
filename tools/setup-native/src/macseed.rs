@@ -48,6 +48,8 @@ pub struct Account {
     pub entropy: Vec<u8>,
     pub kcpassword: Option<Vec<u8>>,
     pub wallpaper: Option<String>,
+    /// "reopenWindows": false (the only value): the new Mac does not reopen the last session's windows at login
+    pub no_reopen: bool,
 }
 
 fn hexbytes(v: Option<&Value>, what: &str, size: Option<usize>, multiple: Option<usize>) -> Result<Vec<u8>, Refusal> {
@@ -88,7 +90,7 @@ pub fn read_account(path: &Path) -> Result<Account, Refusal> {
     let Some(items) = a.as_dict() else {
         return refuse("account file: the keys are not the ones of format 1", 2);
     };
-    let mut keys: Vec<&str> = items.iter().map(|(k, _)| k.as_str()).filter(|k| *k != "wallpaper").collect();
+    let mut keys: Vec<&str> = items.iter().map(|(k, _)| k.as_str()).filter(|k| *k != "wallpaper" && *k != "reopenWindows").collect();
     keys.sort_unstable();
     let mut want = vec!["format", "name", "realname", "guid", "salt", "iterations", "entropy", "kcpassword"];
     want.sort_unstable();
@@ -130,13 +132,18 @@ pub fn read_account(path: &Path) -> Result<Account, Refusal> {
         Some(Value::Str(s)) if s == "sequoia" => Some(s.clone()),
         Some(_) => return refuse("account file: wallpaper is not one this script knows", 2),
     };
+    let no_reopen = match a.get("reopenWindows") {
+        None => false,
+        Some(Value::Bool(false)) => true,
+        Some(_) => return refuse("account file: reopenWindows is not false", 2),
+    };
     let salt = hexbytes(a.get("salt"), "salt", Some(32), None)?;
     let entropy = hexbytes(a.get("entropy"), "entropy", Some(128), None)?;
     let kcpassword = match kc {
         Some(Value::Null) => None,
         other => Some(hexbytes(other, "kcpassword", None, Some(12))?),
     };
-    Ok(Account { name, realname: real, guid, iterations: it, salt, entropy, kcpassword, wallpaper })
+    Ok(Account { name, realname: real, guid, iterations: it, salt, entropy, kcpassword, wallpaper, no_reopen })
 }
 
 // ---------------------------------------------------------------------------------------------------- reading the plain seed
@@ -390,8 +397,18 @@ fn new_files(f: &mut File, members: &[Member], acct: &Account, epoch: i64) -> Re
     );
     let home = format!("/Users/{name}");
     // the home is made at the first boot, before loginwindow logs in: without it the auto-login shows Setup Assistant
+    // "Reopen windows when logging in": loginwindow keeps the box in TALLogoutSavesState of the user's ByHost preferences, named after
+    // IOPlatformUUID, which is only known on the Mac: the job writes it (setup_seed.py of e6a836a, the same text)
+    let no_reopen = if acct.no_reopen {
+        let pref = format!("{home}/Library/Preferences");
+        format!(
+            "mkdir -p {pref}/ByHost; U=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice | sed -n 's/.*\"IOPlatformUUID\" = \"\\([^\"]*\\)\".*/\\1/p'); for f in {pref}/com.apple.loginwindow.plist ${{U:+{pref}/ByHost/com.apple.loginwindow.$U.plist}}; do /usr/libexec/PlistBuddy -c 'Add :TALLogoutSavesState bool false' $f; done; "
+        )
+    } else {
+        String::new()
+    };
     let cmd = format!(
-        "until id {name}; do sleep 5; done; [ -d {home} ] && exit 0; createhomedir -c -u {name} 2>/dev/null; touch {home}/.skipbuddy; chown -R {name}:staff {home}; ls -la {home}"
+        "until id {name}; do sleep 5; done; [ -d {home} ] && exit 0; createhomedir -c -u {name} 2>/dev/null; touch {home}/.skipbuddy; {no_reopen}chown -R {name}:staff {home}; ls -la {home}"
     );
     put(
         &mut files,
@@ -615,6 +632,8 @@ mod tests {
             (account_json("").replace("\"format\": 1", "\"format\": 2"), 2, "format is not 1"),
             (account_json(", \"wallpaper\": \"x\""), 2, "wallpaper is not one this script knows"),
             (account_json(", \"extra\": 1"), 2, "the keys are not the ones of format 1"),
+            (account_json(", \"reopenWindows\": true"), 2, "reopenWindows is not false"),
+            (account_json(", \"reopenWindows\": null"), 2, "reopenWindows is not false"),
             (account_json("").replace(&"ab".repeat(32), &"ab".repeat(31)), 2, "salt has the wrong length"),
             (account_json("").replace(&"ef".repeat(12), "zz"), 2, "kcpassword is not hex"),
             ("not json".to_string(), 2, "cannot be read as JSON"),

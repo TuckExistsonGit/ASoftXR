@@ -39,6 +39,10 @@ done
 if [ "${1:-}" = test ]; then
     exec cargo test --release --offline -p asoft-setup
 fi
+if [ "${1:-}" = check ]; then
+    cargo check --offline -p asoft-setup --message-format short 2>&1 | grep -aE "error|warning: unused" | head -60 || true
+    exit 0
+fi
 if [ "${1:-}" = host ]; then
     # the same crate for this PC (x86_64 Linux): what the proofs that need a 14 GB image run, where no Android device or emulator has the room
     cargo build --release --offline -p asoft-setup

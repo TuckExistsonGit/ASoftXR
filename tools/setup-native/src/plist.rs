@@ -19,6 +19,10 @@ pub enum P {
     Data(Vec<u8>),
     /// Seconds since 2001-01-01 (what the binary form stores; Python's naive datetime minus that date).
     Date(f64),
+    /// plistlib's None (binary files only)
+    Null,
+    /// plistlib.UID (binary files only)
+    Uid(u64),
 }
 
 impl P {
@@ -55,6 +59,7 @@ enum Leaf {
     Real(u64),
     Date(u64),
     Data(Vec<u8>),
+    Null,
 }
 
 enum Node {
@@ -88,6 +93,13 @@ impl Flat {
             P::Real(f) => self.leaf(Leaf::Real(f.to_bits()), v),
             P::Date(f) => self.leaf(Leaf::Date(f.to_bits()), v),
             P::Data(d) => self.leaf(Leaf::Data(d.clone()), v),
+            P::Null => self.leaf(Leaf::Null, v),
+            // (a UID is met by identity in plistlib: every one is its own object)
+            P::Uid(_) => {
+                let n = self.list.len();
+                self.list.push(Node::Leaf(v.clone()));
+                n
+            }
             P::Array(a) => {
                 let n = self.list.len();
                 self.list.push(Node::Array(Vec::new()));
@@ -159,6 +171,21 @@ pub fn dumps_binary(value: &P) -> Vec<u8> {
         offsets[i] = out.len() as u64;
         match node {
             Node::Leaf(v) => match v {
+                P::Null => out.push(0x00),
+                P::Uid(u) => {
+                    if *u < 1 << 8 {
+                        out.extend_from_slice(&[0x80, *u as u8]);
+                    } else if *u < 1 << 16 {
+                        out.push(0x81);
+                        out.extend_from_slice(&(*u as u16).to_be_bytes());
+                    } else if *u < 1 << 32 {
+                        out.push(0x83);
+                        out.extend_from_slice(&(*u as u32).to_be_bytes());
+                    } else {
+                        out.push(0x87);
+                        out.extend_from_slice(&u.to_be_bytes());
+                    }
+                }
                 P::Bool(false) => out.push(0x08),
                 P::Bool(true) => out.push(0x09),
                 P::Int(i) => {
@@ -287,7 +314,21 @@ fn xml_value(out: &mut String, v: &P, level: usize) -> Result<(), String> {
                 out.push_str(&format!("{ind}</array>\n"));
             }
         }
-        P::Real(_) | P::Data(_) | P::Date(_) => return Err("this XML writer has no real, data or date (the setup's files have none)".into()),
+        P::Real(f) => out.push_str(&format!("{ind}<real>{}</real>\n", py_float_repr(*f))),
+        P::Data(d) => {
+            out.push_str(&format!("{ind}<data>\n"));
+            // plistlib: lines of at most max(16, 76 - the indent counted with 8-column tabs) columns, one tab less than the element
+            let width = (76usize.saturating_sub(8 * level)).max(16);
+            let chunk = (width / 4) * 3;
+            for part in d.chunks(chunk.max(3)) {
+                out.push_str(&ind);
+                out.push_str(&b64(part));
+                out.push('\n');
+            }
+            out.push_str(&format!("{ind}</data>\n"));
+        }
+        P::Date(secs) => out.push_str(&format!("{ind}<date>{}</date>\n", date_text(*secs))),
+        P::Null | P::Uid(_) => return Err("unsupported type for an XML plist".into()),
     }
     Ok(())
 }
@@ -360,6 +401,8 @@ impl<'a> Reader<'a> {
         let (hi, lo) = (tok >> 4, tok & 0xF);
         let mut at = off + 1;
         match (hi, lo) {
+            (0, 0) => Ok(P::Null),
+            (8, l) => Ok(P::Uid(be(self.at(at, l as usize + 1)?).ok_or("a UID is too long")?)),
             (0, 8) => Ok(P::Bool(false)),
             (0, 9) => Ok(P::Bool(true)),
             (1, n) if n <= 4 => {
@@ -447,6 +490,307 @@ pub fn parse_binary(d: &[u8]) -> Result<P, String> {
     r.object(top)
 }
 
+/// The top dictionary of a flat XML plist whose values are strings (SystemVersion.plist): `<key>K</key><string>V</string>` pairs.
+pub fn parse_xml_strings(data: &[u8]) -> Option<P> {
+    let text = String::from_utf8_lossy(data);
+    if !text.contains("<plist") {
+        return None;
+    }
+    let mut items = Vec::new();
+    let mut rest: &str = &text;
+    while let Some(k) = rest.find("<key>") {
+        let after = &rest[k + 5..];
+        let ke = after.find("</key>")?;
+        let key = after[..ke].to_string();
+        let tail = &after[ke + 6..];
+        let t = tail.trim_start();
+        if let Some(v) = t.strip_prefix("<string>") {
+            let ve = v.find("</string>")?;
+            items.push((key, P::Str(v[..ve].to_string())));
+            rest = &v[ve..];
+        } else {
+            rest = tail;
+        }
+    }
+    Some(P::Dict(items))
+}
+
+fn b64(data: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(data)
+}
+
+/// Python's repr of a float, for the values a plist holds.
+pub fn py_float_repr(f: f64) -> String {
+    if f.is_nan() {
+        return "nan".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    if f == f.trunc() && f.abs() < 1e16 {
+        return format!("{f:.1}");
+    }
+    let t = format!("{f:?}");
+    match t.split_once('e') {
+        Some((m, e)) => {
+            let (sign, digits) = if let Some(d) = e.strip_prefix('-') { ('-', d) } else { ('+', e) };
+            let digits = if digits.len() < 2 { format!("0{digits}") } else { digits.to_string() };
+            format!("{m}e{sign}{digits}")
+        }
+        None => t,
+    }
+}
+
+/// Days since 1970-01-01 to (year, month, day), proleptic Gregorian.
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (if m > 2 { m - 3 } else { m + 9 }) as i64;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// plistlib's `_date_to_string` of a date given as seconds since 2001-01-01 (microseconds are cut).
+pub fn date_text(secs: f64) -> String {
+    let whole = secs.floor() as i64;
+    let unix = whole + 978_307_200;
+    let (days, rem) = (unix.div_euclid(86_400), unix.rem_euclid(86_400));
+    let (y, m, d) = civil(days);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+fn date_from_text(t: &str) -> Option<f64> {
+    // 2026-10-14T00:00:00Z
+    let b = t.trim().as_bytes();
+    if b.len() != 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'Z' {
+        return None;
+    }
+    let n = |a: usize, z: usize| std::str::from_utf8(&b[a..z]).ok()?.parse::<i64>().ok();
+    let (y, mo, d, h, mi, s) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    let unix = days_from_civil(y, mo as u32, d as u32) * 86_400 + h * 3600 + mi * 60 + s;
+    Some((unix - 978_307_200) as f64)
+}
+
+// ---------------------------------------------------------------------------------------------------- XML reader
+
+fn unescape(s: &str) -> Result<String, String> {
+    if !s.contains('&') {
+        return Ok(s.to_string());
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let end = rest[at..].find(';').ok_or("an entity has no end")? + at;
+        let ent = &rest[at + 1..end];
+        match ent {
+            "amp" => out.push('&'),
+            "lt" => out.push('<'),
+            "gt" => out.push('>'),
+            "quot" => out.push('"'),
+            "apos" => out.push('\''),
+            e if e.starts_with("#x") || e.starts_with("#X") => {
+                out.push(char::from_u32(u32::from_str_radix(&e[2..], 16).map_err(|_| "a bad character reference")?).ok_or("a bad character reference")?)
+            }
+            e if e.starts_with('#') => out.push(char::from_u32(e[1..].parse().map_err(|_| "a bad character reference")?).ok_or("a bad character reference")?),
+            e => return Err(format!("an unknown entity &{e};")),
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+#[derive(Debug)]
+enum Tok {
+    Open(String, bool),
+    Close(String),
+    Text(String),
+}
+
+fn tokens(text: &str) -> Result<Vec<Tok>, String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    let b = text.as_bytes();
+    while i < b.len() {
+        if b[i] == b'<' {
+            if text[i..].starts_with("<?") {
+                i += text[i..].find("?>").ok_or("a processing instruction has no end")? + 2;
+            } else if text[i..].starts_with("<!--") {
+                i += text[i..].find("-->").ok_or("a comment has no end")? + 3;
+            } else if text[i..].starts_with("<![CDATA[") {
+                let e = text[i..].find("]]>").ok_or("a CDATA section has no end")?;
+                out.push(Tok::Text(text[i + 9..i + e].to_string()));
+                i += e + 3;
+            } else if text[i..].starts_with("<!") {
+                // the DOCTYPE (no internal subset in a plist)
+                i += text[i..].find('>').ok_or("a declaration has no end")? + 1;
+            } else {
+                let e = text[i..].find('>').ok_or("a tag has no end")? + i;
+                let inner = &text[i + 1..e];
+                if let Some(name) = inner.strip_prefix('/') {
+                    out.push(Tok::Close(name.trim().to_string()));
+                } else {
+                    let selfclose = inner.ends_with('/');
+                    let inner = inner.trim_end_matches('/');
+                    let name = inner.split_whitespace().next().unwrap_or("").to_string();
+                    out.push(Tok::Open(name, selfclose));
+                }
+                i = e + 1;
+            }
+        } else {
+            let e = text[i..].find('<').map(|x| x + i).unwrap_or(b.len());
+            out.push(Tok::Text(unescape(&text[i..e])?));
+            i = e;
+        }
+    }
+    Ok(out)
+}
+
+struct XmlReader {
+    toks: Vec<Tok>,
+    at: usize,
+}
+
+impl XmlReader {
+    fn skip_space(&mut self) {
+        while let Some(Tok::Text(t)) = self.toks.get(self.at) {
+            if t.trim().is_empty() {
+                self.at += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// The text up to the closing tag of @name (the element's own open tag was taken).
+    fn text_until(&mut self, name: &str) -> Result<String, String> {
+        let mut t = String::new();
+        loop {
+            match self.toks.get(self.at) {
+                Some(Tok::Text(x)) => t.push_str(x),
+                Some(Tok::Close(n)) if n == name => {
+                    self.at += 1;
+                    return Ok(t);
+                }
+                _ => return Err(format!("<{name}> is not closed")),
+            }
+            self.at += 1;
+        }
+    }
+
+    fn value(&mut self) -> Result<P, String> {
+        self.skip_space();
+        let (name, selfclose) = match self.toks.get(self.at) {
+            Some(Tok::Open(n, s)) => (n.clone(), *s),
+            _ => return Err("a value was expected".into()),
+        };
+        self.at += 1;
+        let v = match name.as_str() {
+            "true" => P::Bool(true),
+            "false" => P::Bool(false),
+            "string" => P::Str(if selfclose { String::new() } else { self.text_until("string")? }),
+            "integer" => {
+                let t = self.text_until("integer")?;
+                let t = t.trim();
+                P::Int(if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) { i128::from_str_radix(h, 16).map_err(|_| "a bad integer")? } else { t.parse().map_err(|_| "a bad integer")? })
+            }
+            "real" => P::Real(self.text_until("real")?.trim().parse().map_err(|_| "a bad real")?),
+            "data" => {
+                use base64::Engine;
+                let t: String = self.text_until("data")?.split_whitespace().collect();
+                P::Data(base64::engine::general_purpose::STANDARD.decode(t).map_err(|_| "bad base64 data")?)
+            }
+            "date" => P::Date(date_from_text(&self.text_until("date")?).ok_or("a bad date")?),
+            "array" => {
+                let mut a = Vec::new();
+                if !selfclose {
+                    loop {
+                        self.skip_space();
+                        if let Some(Tok::Close(n)) = self.toks.get(self.at) {
+                            if n == "array" {
+                                self.at += 1;
+                                break;
+                            }
+                        }
+                        a.push(self.value()?);
+                    }
+                }
+                P::Array(a)
+            }
+            "dict" => {
+                let mut d: Vec<(String, P)> = Vec::new();
+                if !selfclose {
+                    loop {
+                        self.skip_space();
+                        match self.toks.get(self.at) {
+                            Some(Tok::Close(n)) if n == "dict" => {
+                                self.at += 1;
+                                break;
+                            }
+                            Some(Tok::Open(n, false)) if n == "key" => {
+                                self.at += 1;
+                                let key = self.text_until("key")?;
+                                let v = self.value()?;
+                                match d.iter_mut().find(|(k, _)| *k == key) {
+                                    Some(slot) => slot.1 = v,
+                                    None => d.push((key, v)),
+                                }
+                            }
+                            _ => return Err("a dict has something else than <key>".into()),
+                        }
+                    }
+                }
+                P::Dict(d)
+            }
+            other => return Err(format!("an unknown plist element <{other}>")),
+        };
+        Ok(v)
+    }
+}
+
+/// `plistlib.loads` of an XML plist.
+pub fn parse_xml(data: &[u8]) -> Result<P, String> {
+    let text = std::str::from_utf8(data).map_err(|_| "an XML plist is not UTF-8")?;
+    let mut r = XmlReader { toks: tokens(text)?, at: 0 };
+    r.skip_space();
+    match r.toks.get(r.at) {
+        Some(Tok::Open(n, false)) if n == "plist" => r.at += 1,
+        _ => return Err("not a plist".into()),
+    }
+    let v = r.value()?;
+    r.skip_space();
+    match r.toks.get(r.at) {
+        Some(Tok::Close(n)) if n == "plist" => Ok(v),
+        _ => Err("<plist> is not closed".into()),
+    }
+}
+
+/// `plistlib.loads` of either form.
+pub fn parse(data: &[u8]) -> Result<P, String> {
+    if data.starts_with(b"bplist00") {
+        parse_binary(data)
+    } else {
+        parse_xml(data)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -510,6 +854,15 @@ mod tests {
             ("d", P::Int(1 << 40)),
             ("e", P::Real(1.5)),
         ]));
+    }
+
+    #[test]
+    fn a_flat_xml_plist_gives_its_strings() {
+        let x = b"<?xml version=\"1.0\"?>\n<plist version=\"1.0\">\n<dict>\n\t<key>ProductBuildVersion</key>\n\t<string>24A446</string>\n\t<key>ProductVersion</key>\n\t<string>27.0.1</string>\n\t<key>X</key>\n\t<true/>\n</dict>\n</plist>\n";
+        let p = parse_xml_strings(x).unwrap();
+        assert_eq!(p.get("ProductVersion"), Some(&P::s("27.0.1")));
+        assert_eq!(p.get("ProductBuildVersion"), Some(&P::s("24A446")));
+        assert!(parse_xml_strings(b"nope").is_none());
     }
 
     #[test]

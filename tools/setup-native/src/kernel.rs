@@ -196,6 +196,10 @@ fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
+pub fn is_build_number(s: &str) -> bool {
+    is_build(s)
+}
+
 /// BUILD as the script's `^[0-9]+[A-Z][0-9]+[a-z]?$`.
 fn is_build(s: &str) -> bool {
     let b = s.as_bytes();
