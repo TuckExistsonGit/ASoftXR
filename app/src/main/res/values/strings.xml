@@ -86,6 +86,7 @@
     <string name="settings_setup_system_title">Set up or add a system</string>
     <string name="settings_logs_title">Activity</string>
     <string name="settings_credits_title">Credits</string>
+    <string name="settings_whats_new_title">What\'s new</string>
 
     <!-- The state each row shows after its name. -->
     <string name="settings_toggle_on">On</string>

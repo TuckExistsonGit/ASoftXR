@@ -61,6 +61,14 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:screenOrientation="portrait" />
 
+        <!-- what changed, for someone who had an older version (WhatsNewView): portrait like the first-run screen; exported in the
+             debug build only: adb plays its demo (extras "demo", "page", "still") -->
+        <activity
+            android:name=".WhatsNewActivity"
+            android:exported="${testExported}"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:screenOrientation="portrait" />
+
         <!-- the rooted mode (iOS 27 on the phone's own kernel); exported in the debug build only: adb opens it in tests -->
         <activity
             android:name=".RootedActivity"

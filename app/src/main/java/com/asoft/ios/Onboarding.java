@@ -45,6 +45,11 @@ final class Onboarding {
         return PhoneSetupHosted.installed(c);
     }
 
+    /** The first-run screen was left once on this phone. */
+    static boolean finished(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(DONE, false);
+    }
+
     /** The first-run screen is over: it does not open again on its own. */
     static void markDone(Context c) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(DONE, true).apply();
