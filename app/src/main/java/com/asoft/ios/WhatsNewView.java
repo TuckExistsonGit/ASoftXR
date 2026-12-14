@@ -154,6 +154,8 @@ final class WhatsNewView extends FrameLayout {
             TextView t = label(p.line, 15.5f, Ui.DIM);
             t.setGravity(Gravity.CENTER_HORIZONTAL);
             t.setLineSpacing(0, 1.16f);
+            // room for three lines whatever the sentence, so the heading is at the same height on every page
+            t.setMinLines(3);
             part(t, -1, -2, 10);
         }
         button.setText(last ? WhatsNewText.DONE : WhatsNewText.NEXT);
