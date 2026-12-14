@@ -85,6 +85,14 @@ final class HostedSeedJob {
      * made by this recipe is this build's, whatever came out of the helper VM (HostedCurrency); a build that changes the
      * script, a constant, the kit or the image has another one. The prelude is not in it: every job of the app starts with
      * it, and a change made there for another system must not make every iOS 27 seed look old.
+     *
+     * Since 0.2.0 the jobs run in the setup's native tool (tools/setup-native), not in a helper VM, but the recipe is still computed
+     * from the text of the old job script. That is deliberate: the native job is proven byte-identical to the script's output for the
+     * same inputs (data.seed, overlay files, kernel.kc; see notes in the native-setup branch), so a set made by the VM job is as
+     * current as one made natively, and a different recipe would mark every existing set out of date (an update, and for a set with
+     * data a new seed erases the Data store). The scripts stay in setup/phone/jobs as the recipe's definition and the reference for
+     * the proofs; they are not run. A change to what the native job produces must change the script text (or the recipe's
+     * header line) so that this hash changes with it.
      */
     static String recipe(String script, HostedSetupPlan plan) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
@@ -584,6 +592,11 @@ final class HostedSeedJob {
             }
             throw new HostedSetupCore.Refetch("os.img is not there at its size any more: the earlier steps are run again");
         }
+        if (!plan.system.ios27()) {
+            // macOS: the native tool reads the OS volume from its records (no helper VM, no kit: the account step is in the tool)
+            runMac(c, e, plan, os, account, toImage, toKeep);
+            return;
+        }
         if (os.length() % 512 != 0) {
             throw new IOException("os.img is " + os.length() + " bytes, not a multiple of 512: the helper VM cannot read it as a disk");
         }
@@ -678,6 +691,122 @@ final class HostedSeedJob {
             // (on a failure too: the first runs of a new job are read from it)
             keepConsole(c, e, jd, job);
             HostedSetupCore.deleteTree(jd);
+        }
+    }
+
+    /** The tool's arguments for the macOS seed job (`asoft-setup seed-mac`): what the script's placeholders and paths were. */
+    static List<String> macToolArgs(HostedSetupPlan plan, File os, File account, File work) throws IOException {
+        HostedSetupPlan.Seed seed = plan.needSeed();
+        List<String> a = new ArrayList<>();
+        a.add("seed-mac");
+        a.add("--tag");
+        a.add(plan.system.id);
+        a.add("--build");
+        a.add(plan.build);
+        a.add("--version");
+        a.add(plan.version);
+        a.add("--epoch");
+        a.add(String.valueOf(seed.epoch));
+        a.add("--entries");
+        a.add(String.valueOf(seed.entries));
+        a.add("--plain-sha");
+        a.add(seed.plainSha256);
+        a.add("--os");
+        a.add(os.getPath());
+        a.add("--account");
+        a.add(account.getPath());
+        a.add("--work");
+        a.add(work.getPath());
+        return a;
+    }
+
+    private static void note(Context c, String text) {
+        if (c != null) {
+            AppLog.note(c, text);
+        }
+    }
+
+    /**
+     * The macOS seed job without a helper VM: the setup's native tool reads the OS volume from its records, copies the Data template,
+     * packs it and makes the account's seed (tools/setup-native, the port of hostedmac-seed.sh and setup_seed.py). What it hands back,
+     * the checks after it and the placing are the VM job's, unchanged.
+     */
+    private static void runMac(Context c, HostedSetupCore.Env e, HostedSetupPlan plan, File os, HostedMacAccount account, File toImage,
+            File toKeep) throws IOException {
+        String step = step(plan), job = job(plan), life = plan.system.id;
+        File image = HostedSetupCore.image(e.root);
+        File jd = jobDir(e.root);
+        HostedSetupCore.deleteTree(jd);
+        jd.mkdirs();
+        File unpacked = new File(jd, "out"), work = new File(unpacked, SEEDWORK), acct = new File(jd, "account.json");
+        List<String> console = new ArrayList<>();
+        try {
+            work.mkdirs();
+            // the recipe: what the VM job's script said, which the tool reproduces byte for byte (the same recipe keeps a set's seed current)
+            String recipe = recipe(asset(c, "setup/phone/jobs/" + job + ".sh"), plan);
+            Files.write(acct.toPath(), account.toJson().getBytes(StandardCharsets.UTF_8));
+            acct.setReadable(false, false);
+            acct.setReadable(true, true);
+            acct.setWritable(false, false);
+            acct.setWritable(true, true);
+            String[] fail = {null};
+            NativeTool.Listener l = new NativeTool.Listener() {
+                @Override
+                public void progress(int pct, String text) {
+                    // the job's 0-100 is the first 88 % of the step (the checks after it take the rest)
+                    e.progress.step(step, pct * 88 / 100, text);
+                }
+
+                @Override
+                public void line(String text) {
+                    e.progress.log(text);
+                    console.add(text);
+                    if (text.startsWith("ASOFT: " + life)) {
+                        // the tool's own lines (versions, timings, what failed): the app's log keeps them for later questions
+                        note(c, "setup-hosted: seed job: " + text);
+                        if (text.startsWith("ASOFT: " + life + "-fail")) {
+                            fail[0] = text.substring("ASOFT: ".length());
+                        }
+                    }
+                }
+            };
+            e.progress.step(step, 0, "Starting the seed job");
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), macToolArgs(plan, os, acct, work), jd, l, e.cancelled);
+            if (r.rc != 0) {
+                String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
+                throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
+            }
+            note(c, "setup-hosted: seed job rc 0 in " + r.seconds + " s");
+            acct.delete();
+            e.progress.step(step, 90, "Checking the seed");
+            Answer answer = verifyOut(unpacked, plan, p -> e.progress.step(step, 90 + p / 10, "Checking the seed"), e.cancelled, account);
+            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay, account.isReference(plan));
+            e.progress.log(same);
+            note(c, "setup-hosted: seed " + same + "; recipe " + recipe.substring(0, 12));
+            String refused = resultRefusal(e.root, plan, answer.seedSha256);
+            if (refused != null) {
+                throw new IOException(refused);
+            }
+            place(unpacked, toImage, toKeep, recipe);
+            if (toImage.equals(image)) {
+                HostedMacAccount.writeSeedRecord(e.root, answer.seedSha256);
+            }
+            e.progress.step(step, 100, "The seed is made");
+        } finally {
+            acct.delete();
+            keepConsoleLines(c, e, console, job);
+            HostedSetupCore.deleteTree(jd);
+        }
+    }
+
+    /** The job's console (what the tool printed) stays in setup/phone/logs for later questions. */
+    private static void keepConsoleLines(Context c, HostedSetupCore.Env e, List<String> lines, String job) {
+        File logs = new File(e.root, "setup/phone/logs");
+        logs.mkdirs();
+        try {
+            Files.write(new File(logs, job + ".txt").toPath(), (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ex) {
+            note(c, "setup-hosted: could not keep the console of " + job + ": " + ex.getMessage());
         }
     }
 
