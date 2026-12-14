@@ -246,7 +246,7 @@ final class HostedGate {
                 ? " iOS 27 will be drawn by the CPU only, and that is slow: even on the fastest phone tried, the lock screen"
                         + " took about two minutes. The wallpaper stays black, and games and 3D apps will not work."
                 : " " + s.name + " will be drawn by the CPU only, so it will open slower, and nothing that needs 3D will work."
-                        + (s == HostedSystem.MACOS ? " macOS has not been tried with CPU drawing yet and may not reach the desktop." : ""));
+                        + (s == HostedSystem.MACOS ? " When macOS was last tried without the GPU, its window server kept restarting and the desktop did not come up." : ""));
     }
 
     /**
