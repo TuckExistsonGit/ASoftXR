@@ -979,6 +979,41 @@ put1() { { printf '%s\n' "$2" > "$1"; } 2>/dev/null; }
 # outcome <kind> <text>: the one line of return.outcome (R-7.40)
 outcome() { put1 "$OUTCOME" "$1 $(now) $2"; }
 
+# guest_halt_kind: R-7.8a. GH is "shutdown" or "restart" when the end of the session's engine log shows the guest's own halt: launchd's
+# "Will be calling reboot(2) with flags: 0xN" and after the last of those the kernel's "IOServicePH::systemHalt" (macOS's
+# Shut Down and Restart; N has RB_HALT, 0x8, set for a power off, so its last hex digit is 8 to f); else empty. session/ is the
+# guest's: a regular file that is no link, its last 64 KiB read under timeout 5, bytes outside printable ASCII turned into
+# spaces. Never a reason to stop.
+guest_halt_kind() {
+  GH=
+  [ -f "$SESS/xnuhost.log" ] && [ ! -L "$SESS/xnuhost.log" ] || return 0
+  GH=$(timeout 5 tail -c 65536 "$SESS/xnuhost.log" 2> /dev/null | tr -c '\n -~' ' ' | awk '
+    /Will be calling reboot\(2\) with flags: 0x/ {
+      s = $0
+      sub(/.*with flags: 0x/, "", s)
+      if (match(s, /^[0-9A-Fa-f]+/)) { f = substr(s, 1, RLENGTH); have = 1; halt = 0 }
+      next
+    }
+    /IOServicePH::systemHalt/ { if (have) halt = 1 }
+    END {
+      if (have && halt) { if (substr(f, length(f), 1) ~ /[89A-Fa-f]/) print "shutdown"; else print "restart" }
+    }' 2> /dev/null)
+  case $GH in shutdown|restart) ;; *) GH= ;; esac
+  return 0
+}
+
+# engine_oom_killed: R-7.8a. True when the kernel log says the engine was killed for memory: the engine's pid (control/xnuhost.pid, the
+# session's record) in "Out of memory: Killed process <pid> (xnuhost)..." (or a "Killed process <pid> (" line). dmesg is read under
+# timeout 2 and cut to its last 4000 lines. Read-only; never a reason to stop.
+engine_oom_killed() {
+  rd1 "$CTL/xnuhost.pid" || return 1
+  is_uint "$RD" || return 1
+  eo_p=$RD
+  eo_n=$(timeout 2 dmesg 2> /dev/null | tail -n 4000 | grep -a -c -E "Killed process $eo_p([^0-9]|\$)" 2> /dev/null)
+  case $eo_n in ''|0|*[!0-9]*) return 1 ;; esac
+  return 0
+}
+
 # record_cause: R-7.8a. Why this return runs and whether iOS had drawn, as the one line of return.cause:
 # "<cause> <epoch> <booted|notbooted>[ <detail>]". Written once for a session (the session's rebuild removes the
 # file): a return that goes on in a dead one's place does not write it again. session/ is the guest's, so the
@@ -997,7 +1032,14 @@ record_cause() {
       rd1 "$CTL/watch.why"
       case $RD in
         request) rc_c=asked ;;
-        engine) rc_c=engine ;;
+        engine)
+          rc_c=engine
+          guest_halt_kind
+          case $GH in
+            shutdown|restart) rc_c=guest; rc_d=$GH ;;
+            *) engine_oom_killed && rc_d=oom ;;
+          esac
+          ;;
         nostart) rc_c=nostart ;;
         'noready '*) rc_c=noready; rc_d=${RD#noready } ;;
         'failed '*) rc_d=${RD#failed } ;;

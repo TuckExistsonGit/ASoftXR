@@ -54,6 +54,20 @@ public class RootedReturnTest {
     }
 
     @Test
+    public void causesWithTheHaltAndOomDetailsParse() {
+        // R-7.8a: the guest's own halt and the engine's kill for memory carry a detail word; the sentence is the cause's own
+        RootedReturn.Cause g = RootedReturn.cause("guest 1700000000 booted shutdown");
+        assertEquals("guest", g.word);
+        assertEquals("shutdown", g.detail);
+        assertEquals("restart", RootedReturn.cause("guest 1 booted restart").detail);
+        RootedReturn.Cause e = RootedReturn.cause("engine 1700000000 booted oom");
+        assertEquals("engine", e.word);
+        assertEquals("oom", e.detail);
+        assertEquals("The engine ended by itself.", RootedReturn.why(e, HostedSystem.MACOS));
+        assertEquals("macOS asked to go back to Android.", RootedReturn.why(g, HostedSystem.MACOS));
+    }
+
+    @Test
     public void everyCauseHasItsSentence() {
         assertEquals("You held both volume keys.", RootedReturn.why(RootedReturn.cause("keys 1 booted"), HostedSystem.IOS27));
         assertEquals("iOS asked to go back to Android.", RootedReturn.why(RootedReturn.cause("guest 1 booted"), HostedSystem.IOS27));
