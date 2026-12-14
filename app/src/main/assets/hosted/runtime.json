@@ -28,8 +28,8 @@
   },
   "gpu_addon": {
     "file": "kernel.kc.gpuaddon",
-    "size": 11528304,
-    "sha256": "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3",
+    "size": 11981936,
+    "sha256": "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c",
     "cdhashes": [
       {"cdhash": "788d93b89ab87778b76d1158c10e2c95df02c0b6", "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"},
       {"cdhash": "145e6281bba6734340098f3a9be580022503f9df", "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"},
@@ -38,7 +38,7 @@
       {"cdhash": "ea0b7c63618650800d1f282fda2daa2cbff9f8ae", "name": "oneios/sapd/lib/libhakios-store.dylib"}
     ],
     "what": "the App Store browsing service (sapd, its two hook libraries, the bytes of c9436ae8) and the Metal plug-in of the new stack (metal2vulkan's runtime, a shader cache kept on the Data store, the home screen's icon cache kept across starts, boot-time rows in the log; its read-ahead at boot is turned off by the app with the boot word asoft-warm=0), laid beside the set's kernel with its CDHash list so that the Data seed and the user's data stay as they are; needs engine d044830f or later",
-    "source": "the plug-in's two files are those of add-on f5222228 (OneiOS branch asoft/oneios-next-020 31ad0b9 on asoft/oneios-next-merged 4f893fc, metal2vulkan d3a4b9270 = branch asoft/m2v-next, mesa-droidvm cecc0e96; the Turnip file is that tree's with one more Mesa patch, branch asoft/oneios-next-020-a720 b0d526b: it knows the Adreno 710, 720 and 825 and finds a chip by its model when the patch byte differs, #1056), joined without a rebuild to the sapd records of c9436ae8; D:\\asoft-android\\tmp-agents\\addon-020\\a720\\out-720. This file has not run on a phone. With the Turnip file before the patch (add-on 02618b1d) it ran rootless on the S25 (2026-12-14) with asoft-warm=0 given through dev-args, which replaced the app's other boot words; it has not run with the app's own boot words, and not in rooted mode",
+    "source": "add-on ccd0fb3c with two more files, xpc/launchd.plist and xpc/asoft-jobs.txt (the list of services that start only when asked for, made by kernel/jobs/asoft-jobs.py of the kernel branch asoft-ram b495f6d; D:\\asoft-android\\tmp-ram\\addon-020-720): the other ten files are byte for byte ccd0fb3c's, so the code hashes and the pages of code are the same. The list is used only when the kernel reads asoft-jobs-cache=1, which this app does not give yet. This file has not run on a phone. ccd0fb3c: the plug-in's two files are those of add-on f5222228 (OneiOS branch asoft/oneios-next-020 31ad0b9 on asoft/oneios-next-merged 4f893fc, metal2vulkan d3a4b9270 = branch asoft/m2v-next, mesa-droidvm cecc0e96; the Turnip file is that tree's with one more Mesa patch, branch asoft/oneios-next-020-a720 b0d526b: it knows the Adreno 710, 720 and 825 and finds a chip by its model when the patch byte differs, #1056), joined without a rebuild to the sapd records of c9436ae8; D:\\asoft-android\\tmp-agents\\addon-020\\a720\\out-720. This file has not run on a phone. With the Turnip file before the patch (add-on 02618b1d) it ran rootless on the S25 (2026-12-14) with asoft-warm=0 given through dev-args, which replaced the app's other boot words; it has not run with the app's own boot words, and not in rooted mode",
     "shipped_in": "debug builds only (app/src/debug/assets/hosted, gitignored): pull-gpuaddon.sh puts it there and checks this hash; a release carries no plug-in bytes and downloads the file from the url setup/hosted27.json pins (gpuAddon, same size and SHA-256; not uploaded yet, so a release has no plug-in until the owner publishes it and iOS 27 starts with the plug-in of its seed)"
   },
   "depac_map": {
@@ -57,7 +57,8 @@
         "4ee85d918a240af91c15a6420e961978fcfe47415286b6da938ac16fe28e5776",
         "931a722ba8e1c2f814ae7460b94772af39ac95e23e6fb40394708a61b0ca63f7",
         "02618b1d064f752c02bc163b787f6668a16737be45c1d2e311d64866f4ccd814",
-        "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3"
+        "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3",
+        "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c"
       ]
     },
     "what": "the code map of the engine's depac mode (iOS 27 on a CPU without pointer authentication): which executable pages hold data that the PAC rewrite must not touch, and the corecrypto integrity seals as the rewritten text gives them. The app uses it only when the CPU has no PAC, the image set is the one named here and the GPU plug-in beside its kernel is one of those listed; otherwise that phone gets 'not supported with this set' instead of a kernel panic in the FIPS self-test. It is made again whenever the plug-in or the image set changes.",
