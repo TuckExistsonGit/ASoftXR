@@ -51,7 +51,7 @@ import sys
 # guest key in devices.json, title, whether the guest uses the GPU (a GPU column), one line under the title
 GUESTS = [
     ("ios27", "iOS 27 (native, experimental)", True,
-     "Runs on the phone's own kernel interfaces, not in QEMU: a Snapdragon phone with an Adreno GPU."
+     "Runs as a program of the app on the phone's own kernel: a Snapdragon phone with an Adreno GPU."
      " Phones of one chip differ (speed, heat, a foldable's touch), so a report is wanted from every phone model:"
      " the app offers it unless your model is named here."),
     ("ios26", "iOS 26", True, "Needs a GPU that passes the app's GPU check."),
@@ -59,6 +59,8 @@ GUESTS = [
     ("ios16", "iOS 16", False, "Does not use the GPU, so a row is about the chip alone."),
 ]
 ALL = [g[0] for g in GUESTS]
+# the guests of 0.1.x, which ran in QEMU: 0.2.0 has no QEMU and no iOS 26. Their reports stay, under a heading of their own.
+EARLIER = ("ios26", "watch", "ios16")
 OPEN27 = "ios27-open"
 
 
@@ -207,9 +209,18 @@ def render(data, rooted=None):
     out.append("")
     out.append("The phones people have run a guest on, with what they saw. One list per guest: open the one you want.")
     out.append("A row is about a chip (SoC), so it also speaks for other phones with the same chip (iOS 27 is the exception, below).")
+    out.append("macOS (0.2.0) has no list of its own yet: only the Galaxy S25 Ultra has run it.")
     out.append("")
+    earlier_open = False
     for key, title, uses_gpu, blurb in GUESTS:
-        mine = [r for r in rows if r["state"] == "works" and about(r, key)]
+        if key in EARLIER and not earlier_open:
+            earlier_open = True
+            out.append("## Earlier versions (0.1.x)")
+            out.append("")
+            out.append("These ran in QEMU. Version 0.2.0 has no QEMU and no iOS 26, so these lists are what people saw on 0.1.x;")
+            out.append("they are kept as the record.")
+            out.append("")
+        mine =[r for r in rows if r["state"] == "works" and about(r, key)]
         out.append("<details>")
         summary = count(len(mine), "chip", "chips")
         if key == "ios27":

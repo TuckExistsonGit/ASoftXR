@@ -1,6 +1,6 @@
 # Credits
 
-ASoftware iOS is built on other people's work, and a good part of what got fixed was found by the
+ASoftware is built on other people's work, and a good part of what got fixed was found by the
 people who use it. This page names both. It covers the Android app (this repository) and the Windows
 version ([asoft-ios](https://github.com/alpersamur3/asoft-ios)). The licenses are in the
 [README](README.md#licenses).
@@ -9,21 +9,15 @@ version ([asoft-ios](https://github.com/alpersamur3/asoft-ios)). The licenses ar
 
 | Project | By | What it is here |
 | --- | --- | --- |
-| [QEMU](https://github.com/qemu/qemu) | the QEMU project | The machine iOS runs in. We build it from our fork with our patches. |
-| [qemu-sptm](https://github.com/jprx/qemu-sptm) | jprx | QEMU with Apple's SPTM, TXM and GXF: the machine iOS 26 and watchOS boot on, and the base of our fork. |
-| [darwin-vm](https://github.com/jprx/darwin-vm) | jprx | Its sysroot (a shell and file tools) runs the disk steps of the iOS 26 and watchOS setup. |
-| [ios-sweet](https://github.com/dipa-studio/ios-sweet) | dipa-studio | The XNU port iOS 16 boots on. Our iOS 16 kernel patches and the Windows version descend from it. |
-| [XNU](https://github.com/apple-oss-distributions/xnu) and [hfs](https://github.com/apple-oss-distributions/hfs) | Apple, open source | The iOS 16 kernel is XNU 8796 built with ios-sweet's patches and ours. iOS 27's kernel is XNU 12377 built with UniXNU's, OneiOS's and our changes, with parts of Apple's [libpthread](https://github.com/apple-oss-distributions/libpthread) and [libdispatch](https://github.com/apple-oss-distributions/libdispatch). |
+| [XNU](https://github.com/apple-oss-distributions/xnu) and [hfs](https://github.com/apple-oss-distributions/hfs) | Apple, open source | The iOS 16 kernel of 0.1.x was XNU 8796 built with ios-sweet's patches and ours. The kernel of iOS 27 and macOS is XNU 12377 built with UniXNU's, OneiOS's and our changes, with parts of Apple's [libpthread](https://github.com/apple-oss-distributions/libpthread) and [libdispatch](https://github.com/apple-oss-distributions/libdispatch). |
 | [darwin-xnu-build](https://github.com/blacktop/darwin-xnu-build) | blacktop | The build scripts our CI compiles that kernel with. |
-| [reims-vgpu](https://github.com/steelbrain/reims-vgpu) and [metal2vulkan](https://github.com/steelbrain/metal2vulkan) | steelbrain | The host side of Apple's paravirtual GPU and the Metal to Vulkan translator. Our Android and Windows ports of both are linked into QEMU, and iOS 27's Metal driver carries metal2vulkan too. |
+| [reims-vgpu](https://github.com/steelbrain/reims-vgpu) and [metal2vulkan](https://github.com/steelbrain/metal2vulkan) | steelbrain | The host side of Apple's paravirtual GPU and the Metal to Vulkan translator. iOS 27's and macOS's Metal driver carries metal2vulkan. Our Android and Windows ports of both were linked into QEMU (on Android in 0.1.x; the Windows version still does). |
 | [Mesa Turnip](https://gitlab.freedesktop.org/mesa/mesa) | the Mesa project | The Vulkan driver the app brings for Adreno GPUs, built with our patches. |
-| [vphone-cli](https://github.com/Lakr233/vphone-cli) | Lakr233 | Its GraphicLoader, the Metal compiler plugin inside iOS 26, built by our CI with one patch. GraphicLoader is based on [0xjohnnydev](https://github.com/0xjohnnydev/0xjohnnydev.github.io)'s clean-room metal-patch. |
 | [ipsw](https://github.com/blacktop/ipsw) | blacktop | The Windows installer uses it, and the app reads the key list it carries when Apple's key service does not answer. |
 | [apfs-fuse](https://github.com/sgan81/apfs-fuse) | sgan81 | Mounts Apple's disk images in the small helper VM that builds the disks during setup. |
 | Linux 6.12 and Ubuntu 24.04 packages | kernel.org, Ubuntu | That helper VM. |
-| [Termux packages](https://github.com/termux/termux-packages) | Termux | The libraries QEMU links on Android. On Windows the same job is done by MSYS2's packages. |
 | [lzfse](https://github.com/lzfse/lzfse), [Conscrypt](https://github.com/google/conscrypt), the [Vulkan loader](https://github.com/KhronosGroup/Vulkan-Loader) | Apple, Google, Khronos | Decoding Apple's archives during setup, TLS 1.3 for Wireless debugging pairing, and loading Turnip. |
-| [OneiOS](https://github.com/akshaynexus/OneiOS) | akshaynexus | iOS 27 on the phone. Its engine (xnuhost) and sound helper run iOS 27 in the app without root; the rooted mode adds its display and camera helpers. The setup downloads its helper and kernel kits, and a start its GPU plug-in. We build them from its source as of 2026-12-06, the engine with our changes. OneiOS is under the MIT License; its notice is at the end of this page. |
+| [OneiOS](https://github.com/akshaynexus/OneiOS) | akshaynexus | iOS 27 and macOS on the phone. Its engine (xnuhost) and sound helper run them in the app without root; the rooted mode adds its display and camera helpers. The setups download its helper and kernel kits, and a start its GPU plug-in. We build them from its source as of 2026-12-06, the engine with our changes. OneiOS is under the MIT License; its notice is at the end of this page. |
 | [UniXNU](https://github.com/UniXNU/UniXNU) and [Droid-VM's fork](https://github.com/Droid-VM/UniXNU) | UniXNU, Droid-VM | The patches, platform drivers, prelink method and OS profile behind iOS 27's kernel, and iOS 27's Adreno Metal driver: [NativeMetal](https://github.com/Droid-VM/NativeMetal), [NativeAdreno](https://github.com/Droid-VM/NativeAdreno), [AdrenoPM4](https://github.com/UniXNU/AdrenoPM4) and Droid-VM's [Mesa fork](https://github.com/Droid-VM/mesa), Turnip for iOS. |
 | [dash](https://git.kernel.org/pub/scm/utils/dash/dash.git) and [Dropbear](https://github.com/mkj/dropbear) | the dash project, mkj | The shell and the SSH server in iOS 27's helper kit. |
 | OneiOS's sapd and [ipatool](https://github.com/majd/ipatool) | akshaynexus, majd | The App Store's signing service in iOS 27's boot add-on: OneiOS's Rust port of ipatool v2.7.0's SAP code (both MIT). It signs the App Store's requests on the phone with Apple's own CoreFP, which it fetches from Apple; no Apple file is shipped. |
@@ -31,9 +25,24 @@ version ([asoft-ios](https://github.com/alpersamur3/asoft-ios)). The licenses ar
 | [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel) | oosexgang | Its two hook libraries (inject_mescal, inject_store) send the App Store's signing to sapd. In ours inject_store reads its switch file from the add-on, and inject_mescal reports to sapd and waits for AppleMediaServices. MIT. |
 | [iDroid](https://github.com/tiann/iDroid) | tiann | Its metal2vulkan patches (gpu/patches, 37 of them, dual licensed GPL-2.0-or-later or LGPL-3.0-or-later, as metal2vulkan is) are in iOS 27's new GPU plug-in. None of its code is in the app. |
 
+### Earlier versions (0.1.x)
+
+The QEMU route: 0.1.x ran iOS 16, iOS 26 and watchOS in QEMU, and iOS 26 is gone since 0.2.0. These credits stay.
+
+| Project | By | What it was here |
+| --- | --- | --- |
+| [QEMU](https://github.com/qemu/qemu) | the QEMU project | The machine iOS 16, iOS 26 and watchOS ran in until 0.1.9.x. We built it from our fork with our patches. 0.2.0 runs no system in it. |
+| [qemu-sptm](https://github.com/jprx/qemu-sptm) | jprx | QEMU with Apple's SPTM, TXM and GXF: the machine iOS 26 and watchOS booted on, and the base of our fork. |
+| [darwin-vm](https://github.com/jprx/darwin-vm) | jprx | Its sysroot (a shell and file tools) ran the disk steps of the iOS 26 and watchOS setup (0.1.x). |
+| [ios-sweet](https://github.com/dipa-studio/ios-sweet) | dipa-studio | The XNU port iOS 16 booted on in 0.1.x. Our iOS 16 kernel patches and the Windows version descend from it. |
+| [vphone-cli](https://github.com/Lakr233/vphone-cli) | Lakr233 | Its GraphicLoader, the Metal compiler plugin inside iOS 26 (0.1.x), built by our CI with one patch. GraphicLoader is based on [0xjohnnydev](https://github.com/0xjohnnydev/0xjohnnydev.github.io)'s clean-room metal-patch. |
+| [Termux packages](https://github.com/termux/termux-packages) | Termux | The libraries QEMU links on Android. On Windows the same job is done by MSYS2's packages. |
+
 ## Learned from
 
 Read while building this. They showed the way more than once.
+
+### The iOS 26 research (0.1.x)
 
 - [vphone-cli](https://github.com/Lakr233/vphone-cli) (Lakr233): the research on Apple's vphone600
   guest, from Setup Assistant and activation to the guest's GPU driver.
@@ -47,6 +56,9 @@ Read while building this. They showed the way more than once.
   stack on Linux, and its route to the GPU driver.
 - [super-tart-vphone-writeup](https://github.com/wh1te4ever/super-tart-vphone-writeup) (wh1te4ever):
   why iOS 26 stays on a black setup screen without the Metal driver.
+
+### Also
+
 - AOSP's adb and BoringSSL: the app's own adb client is written after them.
 - [termux-app](https://github.com/termux/termux-app)'s documentation of Android's child process
   limit.
