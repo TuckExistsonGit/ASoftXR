@@ -510,6 +510,11 @@
     "size": 47,
     "sha256": "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f"
    }
+  },
+  "bootWords": {
+   "words": "asoft-jobs-cache=1 launchd_unsecure_cache=1",
+   "gpuAddon": "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c",
+   "about": "Boot words that the patches of this kit read and the Metal add-on gpuAddon needs (its job cache): HostedRun gives them to the guest, rootless and rooted, only when the set's kernel is result.kernel above and its add-on is gpuAddon. A set made with an older kit, or another add-on, gets none."
   }
  },
  "gpuAddon": {

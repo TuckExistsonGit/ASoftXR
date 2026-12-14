@@ -561,6 +561,18 @@ public class HostedService extends Service {
         return HostedLimitText.refusal(limitState, warned, system);
     }
 
+    /** iOS 27's kernel kit words for this set (HostedBootWords.forSet), "" when it gets none; the app's log says which. */
+    private String kitWords(File root) {
+        String w = "";
+        try {
+            w = HostedBootWords.forSet(PhoneSetupHosted.plan(this), HostedRun.image(root), HostedAddon.parse(HostedRun.runtimeJson(this)));
+        } catch (IOException | RuntimeException e) {
+            note("kernel kit boot words: the plan could not be read: " + e.getMessage());
+        }
+        note("kernel kit boot words: " + (w.isEmpty() ? "none (the set's kernel or add-on is not the pair they are for)" : w));
+        return w;
+    }
+
     /** The run's thread: the checks, spawn xnuhost, follow it until it ends, then let the service go. */
     private void runGuest() {
         // where this run's part of the app log starts: before the checks, whose notes (the child process limit, the display, the
@@ -687,8 +699,11 @@ public class HostedService extends Service {
                 String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
                         android.text.format.DateFormat.is24HourFormat(this));
                 note("boot words: " + words);
+                // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
+                // kit's and the add-on beside it is the pinned one
+                String kitWords = sys.ios27() ? kitWords(root) : "";
                 cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
-                        HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
+                        HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords)
                         : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }
