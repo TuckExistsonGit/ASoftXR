@@ -63,10 +63,10 @@ public class PauseAfterTest {
 
     @Test
     public void theStepsThatCannotStopAreTheOnesTheRequestIsFor() {
-        assertFalse(SetupService.pausable("a26:ios26:firstboot"));
-        assertFalse(SetupService.pausable("a26:ios26:wallpaper"));
-        assertFalse(SetupService.pausable("pack"));
-        assertTrue(SetupService.pausable("ipsw"));
-        assertTrue(SetupService.pausable("a26:shared:fetch"));
+        assertFalse(SetupService.pausable("hosted27:verify"));
+        assertFalse(SetupService.pausable("hosted27:kernel"));
+        assertTrue(SetupService.pausable("hosted27:fetch"));
+        assertTrue(SetupService.pausable("hostedmac:decrypt"));
+        assertTrue(SetupService.pausable(""));
     }
 }

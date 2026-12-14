@@ -1,80 +1,42 @@
 package com.asoft.ios;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 
-import java.io.File;
 import org.junit.Test;
 
 /**
- * Which work folder a Cancel of a stopped setup deletes. A fresh process (Android killed the app while an iOS 26 /
- * watchOS setup was stopped) has State.target "ios16", so a Cancel that did not name its target deleted iOS 16's work
- * and left the iOS 26 setup's.
+ * Which setup a Cancel is for. The service's state says which target ran last, and a fresh process (Android killed the app
+ * while a setup was stopped) says "hosted27" whatever ran before: a Cancel that names its target deletes that setup's work.
  */
 public class SetupCancelTest {
-    private static final File IOS16 = new File("setup/ios16");
-    private static final File A26 = new File("setup/a26");
-
-    private static File cancelled(String named, String last) {
-        return SetupCancel.work(SetupCancel.target(named, last), IOS16, A26);
-    }
-
     @Test
-    public void theTargetsAreTheWordsTheStartIntentsUse() {
-        assertEquals("ios16", SetupCancel.IOS16);
-        assertEquals("a26", SetupCancel.A26);
-        assertNotSame(IOS16, A26);
-    }
-
-    @Test
-    public void eachTargetsCancelDeletesItsOwnWorkFolder() {
-        assertSame(IOS16, SetupCancel.work("ios16", IOS16, A26));
-        assertSame(A26, SetupCancel.work("a26", IOS16, A26));
-    }
-
-    @Test
-    public void aTargetThatIsNeitherDeletesNothing() {
-        assertNull(SetupCancel.work(null, IOS16, A26));
-        assertNull(SetupCancel.work("", IOS16, A26));
-        assertNull(SetupCancel.work("hosted27", IOS16, A26));
-    }
-
-    @Test
-    public void aFreshProcessCancelOfIos26DeletesIos26sFolderNotIos16s() {
-        // the bug: the service's last target is the default "ios16" in a fresh process, the screen's Cancel is for iOS 26
-        assertSame(A26, cancelled("a26", "ios16"));
-        // the mirror: the service ran iOS 26 last, the iOS 16 screen's Cancel is for iOS 16
-        assertSame(IOS16, cancelled("ios16", "a26"));
-    }
-
-    @Test
-    public void theNamedTargetWinsWhateverTheServiceRanLast() {
-        for (String last : new String[] {"ios16", "a26", "hosted27", null}) {
-            assertSame("last " + last, IOS16, cancelled("ios16", last));
-            assertSame("last " + last, A26, cancelled("a26", last));
-        }
-    }
-
-    @Test
-    public void aCancelThatNamesNothingIsForTheTargetTheServiceRanLast() {
-        // the running service's own notification Cancel: it knows its target
-        assertEquals("a26", SetupCancel.target(null, "a26"));
-        assertEquals("ios16", SetupCancel.target(null, "ios16"));
-        assertSame(A26, cancelled(null, "a26"));
-        assertSame(IOS16, cancelled(null, "ios16"));
-    }
-
-    @Test
-    public void aNotificationCancelAsksAboutItsOwnTargetElseTheRunningOne() {
-        assertEquals("a26", SetupCancel.askTarget("a26", "ios16"));
-        assertEquals("ios16", SetupCancel.askTarget("ios16", "a26"));
-        assertEquals("a26", SetupCancel.askTarget(null, "a26"));
-        // iOS 27's setup is a target of its own: its notification never asks iOS 16's question (which deletes iOS 16's work)
-        assertEquals("hosted27", SetupCancel.askTarget("hosted27", "ios16"));
+    public void theTargetsAreTheHostedSetupsWords() {
+        assertEquals("hosted27", SetupCancel.HOSTED27);
+        assertEquals("hostedmac", SetupCancel.HOSTEDMAC);
         assertEquals(SetupService.HOSTED27, SetupCancel.HOSTED27);
-        assertEquals("ios16", SetupCancel.askTarget("tvos", "ios16"));
-        assertEquals("a26", SetupCancel.askTarget("", "a26"));
+        assertEquals(SetupService.HOSTEDMAC, SetupCancel.HOSTEDMAC);
+    }
+
+    @Test
+    public void aCancelThatNamesItsTargetIsForThatTarget() {
+        assertEquals("hostedmac", SetupCancel.target("hostedmac", "hosted27"));
+        assertEquals("hosted27", SetupCancel.target("hosted27", "hostedmac"));
+    }
+
+    @Test
+    public void aCancelThatNamesNothingIsForTheOneTheServiceRanLast() {
+        assertEquals("hostedmac", SetupCancel.target(null, "hostedmac"));
+        assertEquals("hosted27", SetupCancel.target(null, "hosted27"));
+    }
+
+    @Test
+    public void aNotificationsCancelAsksAboutItsOwnSetup() {
+        assertEquals("hostedmac", SetupCancel.askTarget("hostedmac", "hosted27"));
+        assertEquals("hosted27", SetupCancel.askTarget("hosted27", "hostedmac"));
+        assertEquals("hostedmac", SetupCancel.askTarget(null, "hostedmac"));
+        // an unknown extra never reaches a Cancel, only the question about the service's own
+        assertEquals("hosted27", SetupCancel.askTarget("tvos", "hosted27"));
+        assertEquals("hostedmac", SetupCancel.askTarget("", "hostedmac"));
+        assertEquals("hosted27", SetupCancel.askTarget("ios16", "hosted27"));
     }
 }

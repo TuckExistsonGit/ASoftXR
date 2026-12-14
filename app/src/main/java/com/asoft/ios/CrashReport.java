@@ -113,7 +113,7 @@ final class CrashReport {
 
     /** files/run/records; the guest records of 0.1.5's first builds (files/run/last-crash*.txt) move in. */
     static File dir(Context c) {
-        File run = Guest.runDir(c), d = new File(run, "records");
+        File run = AppFiles.runDir(c), d = new File(run, "records");
         if (!d.isDirectory()) {
             d.mkdirs();
         }
@@ -335,14 +335,14 @@ final class CrashReport {
     }
 
     private static void capture(Context c, Run r, int raw, long endedMs) {
-        File run = Guest.runDir(c);
+        File run = AppFiles.runDir(c);
         List<String> ev = stderrEvidence(new File(run, "qemu-stderr.txt"));
         List<String> app = appLog(c, r.appLogOffset, -1, 150);
         String fatal = CrashText.fatalLine(ev);
-        String cause = CrashText.cause(fatal, ev, raw, Build.VERSION.SDK_INT, RunStats.lowestAvailKb(r.pid));
+        String cause = CrashText.cause(fatal, ev, raw, Build.VERSION.SDK_INT, -1L);
         String status = CrashText.describeStatus(raw);
         boolean crash = CrashText.isCrash(raw, fatal);
-        String guest = Guest.osName(r.os) + (r.setup ? " (setup boot)" : "");
+        String guest = GuestOs.osName(r.os) + (r.setup ? " (setup boot)" : "");
 
         LinkedHashMap<String, String> h = new LinkedHashMap<>();
         h.put("os", String.valueOf(r.os));
@@ -465,7 +465,7 @@ final class CrashReport {
      * (-1: its end), one run's part of it. At most 2 MB are read (the log is never cut).
      */
     static List<String> appLog(Context c, long from, long upTo, int last) {
-        return appLogLines(new File(Guest.runDir(c), "app.txt"), from, upTo, last);
+        return appLogLines(new File(AppFiles.runDir(c), "app.txt"), from, upTo, last);
     }
 
     /** appLog() of the log file @f itself. */
@@ -771,7 +771,7 @@ final class CrashReport {
 
     /** The pending notices of every system in one string, for a screen to see that one came or went. */
     static String pendingKey(Context c) {
-        return pendingId(c, Guest.IOS26) + " " + pendingId(c, Guest.WATCH) + " " + pendingId(c, Guest.IOS16) + " "
+        return pendingId(c, GuestOs.IOS26) + " " + pendingId(c, GuestOs.WATCH) + " " + pendingId(c, GuestOs.IOS16) + " "
                 + pendingId(c, HostedService.OS);
     }
 

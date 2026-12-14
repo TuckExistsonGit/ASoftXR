@@ -48,7 +48,7 @@ final class HostedK2Fixture {
             "oneios/userland/roottweak/tree.py", "oneios/userland/roottweak/tweaks.py"};
 
     /** What the steps report. */
-    static final class Rec implements PhoneSetup.Progress {
+    static final class Rec implements SetupProgress {
         final List<String> steps = new CopyOnWriteArrayList<>();
         final List<String> logs = new CopyOnWriteArrayList<>();
         /** Called with every step line (a test that cancels at a given point). */

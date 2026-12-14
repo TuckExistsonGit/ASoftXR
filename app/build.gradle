@@ -32,8 +32,6 @@ android {
             }
         }
     }
-    // iOS 26's QEMU (the NDK build with reims), Turnip and the Vulkan loader: pull-libs26.sh,
-    // apart from pull-libs.sh's jniLibs (which it empties)
     sourceSets {
         // iOS 27's engine and helpers from OneiOS's tree (pull-xnuhost.sh, pull-rooted-runtime.sh) are in src/oneios, git-ignored,
         // and every build carries them, debug and release. The two kits are not in any release: the setup downloads them when
@@ -41,7 +39,7 @@ android {
         // plug-in (assets/hosted/kernel.kc.gpuaddon) travels the same way: pull-gpuaddon.sh puts it into src/debug/assets, a release
         // downloads it (HostedAddon), so no release APK carries its 12 MB.
         main {
-            jniLibs.srcDirs = ['src/main/jniLibs', 'src/main/jniLibs26', 'src/oneios/jniLibs']
+            jniLibs.srcDirs = ['src/main/jniLibs', 'src/oneios/jniLibs']
             assets.srcDirs += ['src/oneios/assets']
         }
     }
@@ -82,7 +80,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    // libqemu.so is an executable and lib_*.so its libraries: they must be real files in
+    // libqemu.so (the setups' helper VM) is an executable and lib_*.so its libraries: they must be real files in
     // nativeLibraryDir, the one place an app may exec from, and stay as they were built.
     packaging {
         jniLibs {

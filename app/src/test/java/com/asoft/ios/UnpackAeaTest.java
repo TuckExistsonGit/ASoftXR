@@ -136,43 +136,6 @@ public class UnpackAeaTest {
         assertEquals(2 * MIB, Unpack.holeFrom(2 * MIB - 100, 2 * MIB));
     }
 
-    @Test
-    public void theOldFreeingLeavesAFileThatCannotResumeAndTheRecoveryDropsItAll() throws IOException {
-        // what 0.1.6 did: the first cluster's range began at offset 0
-        File aea = build("a.aea");
-        File out = new File(dir, "a");
-        Unpack.Hole old = (path, off, len) -> zero(path, 0, off + len);
-        int[] done = {0};
-        assertThrows(IOException.class, () -> Unpack.decryptAea(aea, out, key, old, p -> done[0]++, () -> done[0] >= 1));
-        IOException e = assertThrows(IOException.class, () -> Unpack.head(aea));
-        assertTrue(e.getMessage(), e.getMessage().endsWith("is no AEA file"));
-
-        File ok = new File(aea.getPath() + ".ok"), part = new File(aea.getPath() + ".done");
-        Files.write(ok.toPath(), new byte[] {1});
-        Files.write(part.toPath(), "0\n".getBytes(StandardCharsets.US_ASCII));
-        assertTrue(PhoneSetup26.headerLost(aea, out));
-        PhoneSetup26.dropAea(aea, out);
-        for (File f : new File[] {aea, ok, part, out, new File(out.getPath() + ".progress")}) {
-            assertFalse(f.getName() + " is still there", f.exists());
-        }
-    }
-
-    @Test
-    public void aFileWithItsHeaderOrWithoutAStartedDecryptIsNotDropped() throws IOException {
-        File aea = build("a.aea");
-        File out = new File(dir, "a");
-        // a fresh download: nothing was decrypted yet
-        assertFalse(PhoneSetup26.headerLost(aea, out));
-        // a decrypt that began and a header that is there: it goes on
-        int[] done = {0};
-        assertThrows(IOException.class, () -> Unpack.decryptAea(aea, out, key, UnpackAeaTest::zero, p -> done[0]++, () -> done[0] >= 1));
-        assertFalse(PhoneSetup26.headerLost(aea, out));
-        // no decrypt began and the file is no AEA: an ordinary error of the download, not this recovery's
-        File junk = new File(dir, "junk.aea");
-        Files.write(junk.toPath(), new byte[4096]);
-        assertFalse(PhoneSetup26.headerLost(junk, new File(dir, "junk")));
-    }
-
     // -- an AEA file as the format has it (profile 1, no compression) ---------------------------------------
 
     private static byte[] cat(byte[]... parts) {

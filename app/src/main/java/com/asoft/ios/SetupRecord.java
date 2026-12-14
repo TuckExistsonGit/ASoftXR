@@ -21,39 +21,6 @@ import java.util.Locale;
 final class SetupRecord {
     private SetupRecord() {}
 
-    /** iOS 16's step names, as SetupScreen shows them. */
-    private static String label16(String step) {
-        for (String[] s : SetupScreen.STEPS) {
-            if (s[0].equals(step)) {
-                return s[1];
-            }
-        }
-        return step.isEmpty() ? "its start" : step;
-    }
-
-    /** "iOS 26", "watchOS", "iOS 26 / watchOS (shared part)": whose step @step ("ios26:rootfs") is. */
-    private static String system26(String step) {
-        String g = step.contains(":") ? step.substring(0, step.indexOf(':')) : "";
-        return PhoneSetup26.IOS26.equals(g) ? "iOS 26" : PhoneSetup26.WATCH.equals(g) ? "watchOS" : "iOS 26 / watchOS (shared part)";
-    }
-
-    private static int os26(String step) {
-        return step.startsWith(PhoneSetup26.WATCH + ":") ? Guest.WATCH : Guest.IOS26;
-    }
-
-    /** What the screen calls step @step of PhoneSetup26 ("ios26:rootfs"). */
-    private static String label26(String step) {
-        int k = step.indexOf(':');
-        if (k > 0) {
-            for (String[] s : PhoneSetup26.steps(step.substring(0, k))) {
-                if (s[0].equals(step.substring(k + 1))) {
-                    return s[1];
-                }
-            }
-        }
-        return step.isEmpty() ? "its start" : step;
-    }
-
     /** What the screen calls step @step of PhoneSetupHosted ("hosted27:decrypt", "hostedmac:seed"), in the words of @system. */
     private static String labelHosted(HostedSystem system, String step) {
         for (String[] s : HostedSetupWords.steps(system, null)) {
@@ -64,36 +31,24 @@ final class SetupRecord {
         return step.isEmpty() ? "its start" : step;
     }
 
-    /** The step's name for the screens: "Build the iOS disk". @target is "ios16", "a26" or "hosted27" (SetupService.State.target). */
+    /** The step's name for the screens. @target is "hosted27" or "hostedmac" (SetupService.State.target). */
     static String label(String target, String step) {
         HostedSystem h = SetupService.hostedTarget(target);
-        return h != null ? labelHosted(h, step) : "a26".equals(target) ? label26(step) : label16(step);
+        return labelHosted(h != null ? h : HostedSystem.IOS27, step);
     }
 
-    /** label() as this setup names its steps (iOS 26's second boot without DataMigration: PhoneSetup26.steps(c, group)). */
-    static String label(Context c, String target, String step) {
-        String l = "a26".equals(target) ? PhoneSetup26.label(c, step) : null;
-        return l != null ? l : label(target, step);
-    }
-
-    /** What the record calls the system a run of @target made: "iOS 27", "iOS 26" / "watchOS" (by @step) or "iOS 16". */
+    /** What the record calls the system a run of @target made: "iOS 27" or "macOS". */
     static String system(String target, String step) {
         HostedSystem h = SetupService.hostedTarget(target);
-        return h != null ? h.name : "a26".equals(target) ? system26(step) : "iOS 16";
+        return (h != null ? h : HostedSystem.IOS27).name;
     }
 
     /**
-     * The header's "os" of a run of @target. iOS 27 has no Guest number: 27 is its own version, and it is also
-     * Guest.WATCH's. That cannot be read as the watch here: CrashReport reads a record's os for guest records only
-     * (latestFor, pendingFor), and a setup record has the kind "setup".
+     * The header's "os" of a run of @target: 27, iOS 27's own version (also GuestOs.WATCH's: CrashReport reads a record's os
+     * for guest records only (latestFor, pendingFor), and a setup record has the kind "setup").
      */
     static int osValue(String target, String step) {
-        return SetupService.hostedTarget(target) != null ? 27 : "a26".equals(target) ? os26(step) : Guest.IOS16;
-    }
-
-    /** The steps that boot iOS or watchOS itself (Guest.startSetup, Guest.start): their QEMU's logs are the run folder's. */
-    private static boolean bootStep(String step) {
-        return step.endsWith("firststart") || step.endsWith(":firstboot") || step.endsWith(":wallpaper");
+        return 27;
     }
 
     /**
@@ -115,9 +70,8 @@ final class SetupRecord {
     private static String writeNow(Context c, String target, String step, int pct, String text, Throwable e, String error,
             long logAt, long stepSince, long runSince) {
         long now = System.currentTimeMillis();
-        boolean a26 = "a26".equals(target), hosted = SetupService.hostedTarget(target) != null;
         String system = system(target, step);
-        String label = label(c, target, step);
+        String label = label(target, step);
         LinkedHashMap<String, String> h = new LinkedHashMap<>();
         h.put("os", String.valueOf(osValue(target, step)));
         h.put("guest", system);
@@ -135,28 +89,18 @@ final class SetupRecord {
                     + " QEMU's RSS up to %s", r.job, r.how(), r.failure(), CrashReport.duration(r.endedMs - r.startedMs),
                     CrashText.describeStatus(r.status), mb(r.lowestAvailKb), mb(r.peakRssKb)));
         }
-        if (hosted) {
-            // no helper VM and no QEMU in this setup: what a report needs is which build it fetched and how far it got
-            hostedFacts(c, h, SetupService.hostedTarget(target));
-        } else {
-            h.put("engine", Guest.nativeMissing().isEmpty()
-                    ? "native EL0 possible" + (Helper.useNative(c) ? "" : " (turned off)") : "TCG only (the CPU lacks " + Guest.nativeMissing() + ")");
-            h.put("helper RAM", String.format(Locale.ROOT, "%d MiB for this phone's %s jobs (the phone has %.1f GB)",
-                    Helper.ramMiB(c, a26 ? Helper.FLOOR_WORK_IN_RAM : Helper.FLOOR_IOS16), a26 ? "iOS 26 / watchOS" : "iOS 16",
-                    Helper.phoneRam(c) / 1e9));
-        }
-        if (a26 && step.startsWith(PhoneSetup26.IOS26 + ":")) {
-            h.put("DataMigration", NoDataMigration.recordText(PhoneSetup26.done(c, PhoneSetup26.IOS26, "apps"),
-                    NoDataMigration.readRecord(NoDataMigration.record(c)), NoDataMigration.wanted(c),
-                    PhoneSetup26.done(c, PhoneSetup26.IOS26, "wallpaper"), NoDataMigration.readRecord(NoDataMigration.wallRecord(c))));
-        }
+        hostedFacts(c, h, SetupService.hostedTarget(target) != null ? SetupService.hostedTarget(target) : HostedSystem.IOS27);
+        h.put("engine", NativeCpu.missing().isEmpty()
+                ? "native EL0 possible" + (Helper.useNative(c) ? "" : " (turned off)") : "TCG only (the CPU lacks " + NativeCpu.missing() + ")");
+        h.put("helper RAM", String.format(Locale.ROOT, "%d MiB for the setup's helper VM jobs (the phone has %.1f GB)",
+                Helper.ramMiB(c, Helper.FLOOR_WORK_IN_RAM), Helper.phoneRam(c) / 1e9));
         h.put("app", CrashReport.appVersion(c));
         h.put("phone", CrashReport.phone());
         h.put("network", NetFacts.describe(c));
         h.put("memory", CrashReport.memInfo() + "; " + CrashReport.memory(c));
         h.put("free space", CrashReport.freeSpace(c));
         h.put("thermal", CrashReport.thermal(c));
-        h.put("power", PhoneSetup26.charging(c) ? "charging" : "on battery" + (PhoneSetup26.lowBattery(c) ? ", low" : ""));
+        h.put("power", charging(c) ? "charging" : "on battery" + (SetupHost.lowBattery(c) ? ", low" : ""));
         h.put("setup ran", CrashReport.duration(now - runSince) + " (this step " + CrashReport.duration(now - stepSince) + ")");
 
         LinkedHashMap<String, List<String>> s = new LinkedHashMap<>();
@@ -167,31 +111,6 @@ final class SetupRecord {
             s.put(n + ": QEMU stderr", r.stderr);
             s.put(n + ": command line", Collections.singletonList(r.cmdline));
         }
-        if (bootStep(step)) {
-            File run = Guest.runDir(c);
-            if (!a26 && step.endsWith("firststart")) {
-                // what the tail cannot say: did SpringBoard ever come up? (the console file is still there: PhoneSetup
-                // ends QEMU before it throws, and serial.txt is truncated only by the next start)
-                try {
-                    FirstStartDiag.GiveUp g = FirstStartDiag.lastGiveUp;
-                    FirstStartDiag.addRecordParts(h, s, FirstStartDiag.scan(new File(run, "serial.txt")), g != null && g.atMs >= stepSince ? g : null);
-                } catch (RuntimeException x) {
-                    AppLog.note(c, "first start console facts not written: " + x);      // the rest of the record must still be written
-                }
-            }
-            s.put("the boot's console (serial.txt)", CrashReport.tail(new File(run, "serial.txt"), 150));
-            s.put("the boot's QEMU stderr", CrashReport.stderrEvidence(new File(run, "qemu-stderr.txt")));
-            // the 64 KB slices a DataMigration stall kept (PhoneSetup26.stalled): the newest two stalls, whose boots are gone
-            File logs = new File(PhoneSetup26.work(c), "phone/logs");
-            String[] have = step.endsWith(":wallpaper") ? logs.list() : null;
-            if (have != null) {
-                for (String n : SetupTick.newestStallFiles(have, 2)) {
-                    s.put("kept at a stall: " + n, CrashReport.tail(new File(logs, n), 4000));
-                }
-                // what launchd wrote on that boot's disk (the helper VM read it after the boot ended; K18)
-                LaunchdEvidence.addTo(h, s, new File(logs, LaunchdEvidence.FILE), stepSince);
-            }
-        }
         if (e != null && !(e instanceof java.io.IOException)) {
             s.put("java stack trace", stack(e));
         }
@@ -201,6 +120,11 @@ final class SetupRecord {
             AppLog.note(c, "setup record " + id + " (" + runs.size() + " failed helper runs)");
         }
         return id;
+    }
+
+    private static boolean charging(Context c) {
+        android.content.Intent b = c.registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+        return b != null && b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0;
     }
 
     /** The hosted setup's own facts: the pinned build, which steps are done, the lowest free space of the run. */

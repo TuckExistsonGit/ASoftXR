@@ -45,7 +45,7 @@ import java.util.Map;
  */
 final class SetupHostedScreen {
     private static final int GRAY = Ui.DIM, RED = Ui.RED, GREEN = Ui.GREEN, ORANGE = Ui.ORANGE;
-    private static final HostedData.Sizer STORE_SIZER = PhoneSetup::allocated;
+    private static final HostedData.Sizer STORE_SIZER = FileTrees::allocated;
     /** The image check reads a manifest and stats its files: off the UI thread, this often at most. */
     private static final long CHECK_EVERY_MS = 3000;
 
@@ -138,7 +138,7 @@ final class SetupHostedScreen {
 
     private void build() {
         sec.error.setVisibility(View.GONE);
-        errorButtons = SetupScreen.logButtons(a, sec.main, () -> SetupService.state.record);
+        errorButtons = SetupFormat.logButtons(a, sec.main, () -> SetupService.state.record);
 
         primary = Ui.capsule(a, "Set up", false, v -> onPrimary());
         sec.actions.addView(primary, new LinearLayout.LayoutParams(-2, -2));
@@ -214,10 +214,6 @@ final class SetupHostedScreen {
     private String refusal() {
         if (HostedService.running()) {
             return "Turn " + HostedService.system().name + " off first: the setup needs its memory and its files.";
-        }
-        if (Guest.running()) {
-            return system.ios27() ? "Close iOS first (side bar > Saves > Save and close): the setup needs its memory."
-                    : "Close the other system first (side bar > Saves > Save and close): the setup needs its memory.";
         }
         if (SetupService.state.running) {
             return "Another install is running: let it finish first.";
@@ -318,7 +314,7 @@ final class SetupHostedScreen {
     static String removeRefusal(HostedSystem system) {
         return HostedService.running() ? "Turn " + HostedService.system().name + " off first: "
                 + (HostedService.system() == system ? "its files are in use." : "the phone runs one system at a time.")
-                : Guest.running() || SetupService.state.running ? "Another system or install is running: let it finish first." : null;
+                : SetupService.state.running ? "Another system or install is running: let it finish first." : null;
     }
 
     /**
@@ -486,7 +482,7 @@ final class SetupHostedScreen {
             measuring = true;
             Context c = a.getApplicationContext();
             new Thread(() -> {
-                setBytes = Installer.freedBytes(removable(c, system));
+                setBytes = FileTrees.freedBytes(removable(c, system));
                 measuring = false;
             }, "setup-hosted-size").start();
         }
@@ -520,8 +516,8 @@ final class SetupHostedScreen {
         long freeBytes = a.getFilesDir().getUsableSpace();
         long need = PhoneSetupHosted.needBytes(a, system);
         String freeLine = need > 0 ? String.format(Locale.ROOT, "%s free on this phone; %s needs about %s free.",
-                SetupScreen.gb(freeBytes), system.ios27() ? "the next step" : "the setup", SetupScreen.gb(need))
-                : SetupScreen.gb(freeBytes) + " free on this phone.";
+                SetupFormat.gb(freeBytes), system.ios27() ? "the next step" : "the setup", SetupFormat.gb(need))
+                : SetupFormat.gb(freeBytes) + " free on this phone.";
         free.setText(freeLine);
         free.setTextColor(freeBytes < need ? ORANGE : Ui.FAINT);
         free.setVisibility(there ? View.GONE : View.VISIBLE);
@@ -607,16 +603,16 @@ final class SetupHostedScreen {
             }
         }
         if (size > 0 && fetching) {
-            total.setText(String.format(Locale.ROOT, "%s of %s from Apple", SetupScreen.gb(got), SetupScreen.gb(size)));
+            total.setText(String.format(Locale.ROOT, "%s of %s from Apple", SetupFormat.gb(got), SetupFormat.gb(size)));
             totalBar.setProgress((int) (got * 1000 / size));
         } else {
             boolean downloaded = fetchDone || there;
-            total.setText(downloaded ? "Downloaded and checked" : planned > 0 ? SetupScreen.gb(planned) + " from Apple" : "From Apple");
+            total.setText(downloaded ? "Downloaded and checked" : planned > 0 ? SetupFormat.gb(planned) + " from Apple" : "From Apple");
             totalBar.setProgress(downloaded ? 1000 : 0);
         }
         if (fetching && s.mbps > 0) {
             details.setText(String.format(Locale.ROOT, "%.1f MB/s · %s left · %d connections%s", s.mbps,
-                    SetupScreen.minutes((size - got) / 1e6 / s.mbps), s.connections, s.servers.isEmpty() ? "" : " · " + s.servers));
+                    SetupFormat.minutes((size - got) / 1e6 / s.mbps), s.connections, s.servers.isEmpty() ? "" : " · " + s.servers));
         } else if (running && s.waitingForNetwork) {
             details.setText("No internet connection: it goes on by itself when the phone is online again");
         } else if (running && s.waitingForWifi) {
@@ -665,7 +661,7 @@ final class SetupHostedScreen {
         int color = GRAY;
         switch (st0) {
             case "ok":
-                state = "✓ " + SetupScreen.gb(size) + " checked";
+                state = "✓ " + SetupFormat.gb(size) + " checked";
                 color = GREEN;
                 break;
             case "verifying":
@@ -677,11 +673,11 @@ final class SetupHostedScreen {
                 color = RED;
                 break;
             case "fetching":
-                state = SetupScreen.gb(d) + " of " + SetupScreen.gb(size);
+                state = SetupFormat.gb(d) + " of " + SetupFormat.gb(size);
                 color = Ui.TEXT;
                 break;
             default:
-                state = d > 0 ? SetupScreen.gb(d) + " of " + SetupScreen.gb(size) : SetupScreen.gb(size);
+                state = d > 0 ? SetupFormat.gb(d) + " of " + SetupFormat.gb(size) : SetupFormat.gb(size);
                 break;
         }
         r[1].setText(state);

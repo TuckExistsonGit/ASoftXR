@@ -229,36 +229,6 @@ public class CounterFreqTest {
         assertEquals("cortex-a76,x-host-counter=on,cntfrq=1000000000", Helper.cpuArg(true, Helper.hostCounterHz()));
     }
 
-    @Test
-    public void iosAndWatchCpuLinesAreUntouched() {
-        // the engine takes the guest's counter frequency from the tree (vresearch.c), so no cntfrq= here, as before
-        assertEquals("max,pauth-impdef=on,x-el0-pac-off=on,sve=off,sme=off,x-host-counter=on,x-keep-kernel-tlb=off", Guest.CPU26);
-        assertEquals(Guest.CPU26, WatchProfile.CPU);
-        assertEquals("dtree-root26v-smp4-19m2", Guest.DTREE26);
-        assertEquals("dtree-w-3g-19m2", WatchProfile.DTREE);
-    }
-
-    private static String job(String name) throws IOException {
-        File f = new File("../setup/phone/jobs/" + name + ".sh");
-        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-    }
-
-    @Test
-    public void jobScriptsGetTheOldTextOnA19MhzPhone() throws IOException {
-        Map<String, String> v = new LinkedHashMap<>();
-        v.put("TIMEBASE", String.valueOf(19_200_000L));
-        String shared = PhoneSetup26.fill(job("shared-build"), v);
-        String watch = PhoneSetup26.fill(job("watch-prep"), v);
-        assertTrue(shared.contains("python3 -I $S/dt-phone.py dtree-smp4 dtree-phone --timebase 19200000\n"));
-        assertTrue(watch.contains("python3 -I $S/dt-phone.py watchos/dtree-w watchos/dtree-w-3g-19m2 --ram-gib 3 --timebase 19200000\n"));
-        assertFalse(shared.contains("{TIMEBASE}") || watch.contains("{TIMEBASE}"));
-        // and on another phone only that number changes
-        v.put("TIMEBASE", "1000000000");
-        assertEquals(shared.replace("--timebase 19200000", "--timebase 1000000000"), PhoneSetup26.fill(job("shared-build"), v));
-        assertEquals(watch.replace("--timebase 19200000", "--timebase 1000000000"), PhoneSetup26.fill(job("watch-prep"), v));
-        assertNotEquals(shared, PhoneSetup26.fill(job("shared-build"), v));
-    }
-
     // -- quick saves ------------------------------------------------------------------------------------------------
 
     @Test

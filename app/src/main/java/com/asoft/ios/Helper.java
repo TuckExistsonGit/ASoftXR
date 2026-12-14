@@ -390,12 +390,12 @@ final class Helper {
 
     /**
      * The native EL0 engine for the helper's Linux userland: the phone's CPU has what it needs
-     * (Guest.nativeMissing) and the setting is on. It runs with Image16k.gz, a kernel with 16 KiB
+     * (NativeCpu.missing) and the setting is on. It runs with Image16k.gz, a kernel with 16 KiB
      * pages and a 36-bit user address space, so Linux's user space falls inside the engine's window
      * (4-64 GiB, made for XNU); the PC's Image.gz (4 KiB, 48-bit) puts it at 0xaaaa... and 0xffff...
      */
     static boolean useNative(Context c) {
-        return Guest.nativeMissing().isEmpty()
+        return NativeCpu.missing().isEmpty()
                 && c.getSharedPreferences("setup", Context.MODE_PRIVATE).getBoolean("helper-native", true);
     }
 
@@ -601,7 +601,7 @@ final class Helper {
                     long cpu = cpuTicks(pid);
                     AppLog.note(c, "helper " + job + ": " + probeLine((now - t0mono) / 60_000, rssKb(pid),
                             cpu >= 0 && probeCpu >= 0 ? cpu - probeCpu : -1, now - probeAt, CrashReport.memInfoKb("MemAvailable"),
-                            CrashReport.thermal(c), RunStats.cpus(pid), pressure()));
+                            CrashReport.thermal(c), NativeCpu.cpusOf(pid), pressure()));
                     probeAt = now;
                     probeCpu = cpu;
                 }

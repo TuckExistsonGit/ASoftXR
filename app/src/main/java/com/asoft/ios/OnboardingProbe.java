@@ -13,10 +13,7 @@ import java.util.Locale;
  * The first-run screen's checks, one row each, on a thread of their own. The screen draws the rows as they come; what it
  * recommends is OnboardingPick's, decided from the facts this class collects. Every check is one the app already has:
  * <ul>
- * <li>Chip and Memory: WorksReport.soc (the SoC the tested-phones list is keyed by) and GpuCheck.ram.</li>
- * <li>Graphics test: GpuCheck. It blocks for up to about 3 minutes, and a pass is remembered for this build of the app,
- * so a pass is read back (GpuCheck.last) and only a phone without one runs it. If the Set up page already runs it
- * (GpuCheck.running) this waits for that run instead of starting a second one.</li>
+ * <li>Chip and Memory: WorksReport.soc (the SoC the tested-phones list is keyed by) and HostedDevice.ramBytes.</li>
  * <li>iOS 27 test: HostedDevice.check, the gate with the engine's own self-test, and only where the panel is in this
  * build (HostedDevice.panelShown). The same row looks for root, cheaply and without a prompt: RootDetect.look only
  * checks for an su file and a root manager app, it never runs su, so nothing here asks for root (no RootedGrant, no
@@ -26,11 +23,10 @@ import java.util.Locale;
  * fetched on its own thread from the start and waited for a few seconds only; offline the screen goes on without it.</li>
  * </ul>
  * Nothing here touches the main thread but the posting of the answers. A row that cannot be read says so in its value
- * and does not stop the others. {@link #cancel} stops the reporting and the checks that follow; a GpuCheck that is
- * already running finishes by itself (it is a process of the app's own and it keeps its pass for the Set up page).
+ * and does not stop the others. {@link #cancel} stops the reporting and the checks that follow.
  */
 final class OnboardingProbe {
-    static final int ROWS = 5;
+    static final int ROWS = 4;
     static final int CHECKING = 0, OK = 1, CAUTION = 2, NEUTRAL = 3;
 
     /** Always called on the main thread. */
@@ -40,12 +36,11 @@ final class OnboardingProbe {
         void done(OnboardingPick.Pick pick);
     }
 
-    private static final String[] LABELS = {"Chip", "Memory", "Graphics test", "iOS 27 test", "Tested phones"};
+    private static final String[] LABELS = {"Chip", "Memory", "iOS 27 test", "Tested phones"};
     /** A row that settles at once stays on "checking" at least this long, so that the screen can show it. */
     private static final long MIN_ROW_MS = 450;
     /** How long the list's fetch is waited for; a slow network goes on without it. */
     private static final long LIST_WAIT_MS = 6000;
-    private static final long GPU_WAIT_MS = 4 * 60_000L;
 
     private final Activity activity;
     private final Context app;
@@ -92,9 +87,6 @@ final class OnboardingProbe {
         OnboardingPick.Facts f = new OnboardingPick.Facts();
         f.notArm = HostArch.notArm(Build.SUPPORTED_ABIS);
         f.model = Build.MODEL == null ? "" : Build.MODEL;
-        String nm = Guest.nativeMissing();
-        // a cpuinfo that cannot be read is not a CPU without the engine: nothing is claimed then
-        f.nativeMissing = nm.startsWith("a readable") ? "" : nm;
         // the list's fetch goes beside the other checks; it is only waited for at its row
         Thread fetch = new Thread(() -> WorksReport.fetchList(app, UpdateCheck.version(app)), "onboarding-list");
         fetch.setDaemon(true);
@@ -103,7 +95,6 @@ final class OnboardingProbe {
         try {
             soc = chip(f);
             memory(f);
-            graphics(f);
             hosted(f);
         } catch (RuntimeException e) {
             AppLog.note(app, "onboarding: a check failed: " + e);
@@ -159,68 +150,17 @@ final class OnboardingProbe {
 
     private void memory(OnboardingPick.Facts f) {
         long t = begin(1);
-        f.ramBytes = GpuCheck.ram(app);
+        f.ramBytes = HostedDevice.ramBytes(app);
         settle(t);
-        post(1, String.format(Locale.ROOT, "%.1f GB", f.ramBytes / 1e9), f.ramBytes < GpuCheck.RAM_IOS26 ? CAUTION : OK);
-    }
-
-    private void graphics(OnboardingPick.Facts f) {
-        long t = begin(2);
-        GpuCheck.Result r;
-        try {
-            if (GpuCheck.running) {
-                long until = System.nanoTime() + GPU_WAIT_MS * 1_000_000L;
-                while (GpuCheck.running && !cancelled && System.nanoTime() < until) {
-                    Thread.sleep(250);
-                }
-                r = GpuCheck.running ? null : GpuCheck.last(app);
-            } else if (GpuCheck.passed(app)) {
-                r = GpuCheck.last(app);
-            } else {
-                r = GpuCheck.run(app);
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            r = null;
-        }
-        settle(t);
-        if (r == null || !r.ran) {
-            post(2, "did not finish", NEUTRAL);
-            return;
-        }
-        f.gpuRan = true;
-        f.gpuPass = r.pass;
-        f.gpuNoSparse = r.nosparse;
-        f.gpuSystem = r.system;
-        f.gpuNever = r.never;
-        f.gpuWhy.addAll(r.why);
-        f.gpuSlow = r.slow;
-        f.gpuName = gpuName(r.gpu);
-        f.ramWarning = GpuCheck.ramWarning(app);
-        String name = f.gpuName.isEmpty() ? "" : f.gpuName + ", ";
-        if (r.system) {
-            post(2, name + "experimental driver", CAUTION);
-        } else if (r.nosparse) {
-            post(2, name + "compatibility mode", CAUTION);
-        } else if (r.pass) {
-            post(2, name + "passed", OK);
-        } else {
-            post(2, r.never ? "will not run here" : "not supported yet", CAUTION);
-        }
-    }
-
-    /** "Turnip Adreno (TM) 830" or "Adreno (TM) 830" as "Adreno 830". */
-    static String gpuName(String raw) {
-        String s = raw == null ? "" : raw.replace("(TM)", "").replace("(R)", "").replaceAll("\\s+", " ").trim();
-        return s.startsWith("Turnip ") ? s.substring("Turnip ".length()) : s;
+        post(1, String.format(Locale.ROOT, "%.1f GB", f.ramBytes / 1e9), f.ramBytes < HostedGate.ramFloorBytes() ? CAUTION : OK);
     }
 
     private void hosted(OnboardingPick.Facts f) {
-        long t = begin(3);
+        long t = begin(2);
         f.hostedPanel = HostedDevice.panelShown(app);
         if (!f.hostedPanel) {
             settle(t);
-            post(3, "not in this build", NEUTRAL);
+            post(2, "not in this build", NEUTRAL);
             return;
         }
         // the rooted mode is started from this panel, so it is in every build that has the panel
@@ -235,17 +175,17 @@ final class OnboardingProbe {
         settle(t);
         if (!v.ok()) {
             if (f.rootSeen && f.rootedPort) {
-                post(3, "fits with root", OK);
+                post(2, "fits with root", OK);
             } else {
-                post(3, "does not fit this phone", NEUTRAL);
+                post(2, "does not fit this phone", NEUTRAL);
             }
         } else {
-            post(3, f.hostedNote.isEmpty() ? "fits this phone" : "fits, not tried on this model", f.hostedNote.isEmpty() ? OK : CAUTION);
+            post(2, f.hostedNote.isEmpty() ? "fits this phone" : "fits, not tried on this model", f.hostedNote.isEmpty() ? OK : CAUTION);
         }
     }
 
     private void tested(OnboardingPick.Facts f, String soc, Thread fetch) {
-        long t = begin(4);
+        long t = begin(3);
         try {
             fetch.join(LIST_WAIT_MS);
         } catch (InterruptedException e) {
@@ -255,15 +195,12 @@ final class OnboardingProbe {
         f.listKnown = list != null;
         settle(t);
         if (list == null) {
-            post(4, "offline, skipped", NEUTRAL);
+            post(3, "offline, skipped", NEUTRAL);
             return;
         }
-        // the SoC alone keys iOS 16 and iOS 27; iOS 26 and the watch also need the GPU's name (TestedPhones.gpuKey)
+        // the SoC alone keys iOS 27
         f.row27 = TestedPhones.find(list, soc, "", TestedPhones.IOS27);
-        f.row26 = TestedPhones.find(list, soc, f.gpuName, TestedPhones.IOS26);
-        f.row16 = TestedPhones.find(list, soc, "", TestedPhones.IOS16);
-        f.rowWatch = TestedPhones.find(list, soc, f.gpuName, TestedPhones.WATCH);
-        boolean any = f.row27 != null || f.row26 != null || f.row16 != null || f.rowWatch != null;
-        post(4, any ? "this chip is on the list" : "no report for this chip yet", any ? OK : NEUTRAL);
+        boolean any = f.row27 != null;
+        post(3, any ? "this chip is on the list" : "no report for this chip yet", any ? OK : NEUTRAL);
     }
 }

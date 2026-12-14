@@ -20,17 +20,16 @@ final class OnboardingDemo {
         int[] state;
         long[] begin, end;
         if (strong) {
-            value = new String[] {"SM8750", "12 GB", "Adreno 830, passed", "passed", "iOS 26, 16, watchOS work"};
-            state = new int[] {OnboardingProbe.OK, OnboardingProbe.OK, OnboardingProbe.OK, OnboardingProbe.OK, OnboardingProbe.NEUTRAL};
-            begin = new long[] {300, 1100, 1900, 3000, 8600};
-            end = new long[] {900, 1700, 2900, 8400, 9200};
+            value = new String[] {"SM8750", "12 GB", "fits this phone", "iOS 27 is on the list"};
+            state = new int[] {OnboardingProbe.OK, OnboardingProbe.OK, OnboardingProbe.OK, OnboardingProbe.OK};
+            begin = new long[] {300, 1100, 1900, 3000};
+            end = new long[] {900, 1700, 2900, 3600};
         } else {
-            value = new String[] {"UMS9230E", "4 GB", "not supported yet", "needs an Adreno GPU", "iOS 16: up to 1 fps"};
-            state = new int[] {OnboardingProbe.OK, OnboardingProbe.CAUTION, OnboardingProbe.CAUTION, OnboardingProbe.CAUTION, OnboardingProbe.CAUTION};
-            begin = new long[] {300, 1100, 1900, 3000, 4600};
-            end = new long[] {900, 1700, 2900, 4400, 5200};
-        }
-        for (int i = 0; i < OnboardingProbe.ROWS; i++) {
+            value = new String[] {"UMS9230E", "4 GB", "needs an Adreno GPU", "no report for this chip yet"};
+            state = new int[] {OnboardingProbe.OK, OnboardingProbe.CAUTION, OnboardingProbe.CAUTION, OnboardingProbe.NEUTRAL};
+            begin = new long[] {300, 1100, 1900, 3000};
+            end = new long[] {900, 1700, 2900, 3600};
+        }        for (int i = 0; i < OnboardingProbe.ROWS; i++) {
             int row = i;
             h.postDelayed(() -> to.row(row, OnboardingProbe.label(row), "checking", OnboardingProbe.CHECKING), begin[i]);
             h.postDelayed(() -> to.row(row, OnboardingProbe.label(row), value[row], state[row]), end[i]);
@@ -48,28 +47,14 @@ final class OnboardingDemo {
             p.line = "Not emulated: it runs on the phone's own chip.";
             p.caution = "";
             p.systems.add(new OnboardingPick.Row("iOS 27", true, "yes", "Not emulated: it runs on the phone's own chip.", "ios27"));
-            p.systems.add(new OnboardingPick.Row("iOS 26", true, "yes, slower", "Runs here, slower than iOS 27.", "ios26"));
-            p.systems.add(new OnboardingPick.Row("iOS 16", true, "yes", "Runs here.", "ios16"));
-            p.systems.add(new OnboardingPick.Row("watchOS", true, "yes", "Runs here.", ""));
-            p.also = "Also runs here: iOS 26, iOS 16, watchOS";
             p.button = "Set up iOS 27";
-            p.otherLink = "Pick another system";
             p.quiet = false;
-            p.others.addAll(Arrays.asList("iOS 26: runs here, slower than iOS 27.", "iOS 16: runs here.", "watchOS: runs here."));
         } else {
-            p.guest = "ios16";
-            p.device = DeviceView.HOME;
-            p.title = "iOS 16 runs here, slowly";
-            p.line = "It will be slow, and we'd rather say so now.";
-            p.caution = "One report from this chip: up to 1 fps, barely usable.";
-            p.also = "";
-            p.button = "Set up iOS 16 anyway";
-            p.otherLink = "Why not the others?";
-            p.quiet = true;
-            p.others.addAll(Arrays.asList("iOS 27: needs an Adreno GPU.", "iOS 26: the graphics test is not supported yet."));
-            p.systems.add(new OnboardingPick.Row("iOS 27", false, "no", "Needs an Adreno GPU.", ""));
-            p.systems.add(new OnboardingPick.Row("iOS 26", false, "not yet", "The graphics test is not supported yet.", ""));
-            p.systems.add(new OnboardingPick.Row("iOS 16", true, "yes, slow", "One report from this chip: up to 1 fps, barely usable.", "ios16"));
+            p.guest = "";
+            p.device = DeviceView.ISLAND;
+            p.title = "iOS 27 does not fit this phone";
+            p.others.addAll(Arrays.asList("iOS 27: needs an Adreno GPU."));
+            p.systems.add(new OnboardingPick.Row("iOS 27", false, "needs an Adreno GPU", "iOS 27: needs an Adreno GPU.", ""));
         }
         return p;
     }

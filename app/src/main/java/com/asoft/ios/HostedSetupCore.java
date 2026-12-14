@@ -83,7 +83,7 @@ final class HostedSetupCore {
     static final class Env {
         final File root;
         final HostedSetupPlan plan;
-        final PhoneSetup.Progress progress;
+        final SetupProgress progress;
         final BooleanSupplier cancelled;
         /** current[0] is the running fetcher (the service stops it), null otherwise. */
         final IpswFetch[] current;
@@ -128,7 +128,7 @@ final class HostedSetupCore {
          */
         volatile SeedJob seedJob;
 
-        Env(File root, HostedSetupPlan plan, PhoneSetup.Progress progress, BooleanSupplier cancelled, IpswFetch[] current,
+        Env(File root, HostedSetupPlan plan, SetupProgress progress, BooleanSupplier cancelled, IpswFetch[] current,
                 Unpack.KeySource keys, Unpack.Hole hole, Consumer<String> clearDone, String url) {
             this.root = root;
             this.plan = plan;

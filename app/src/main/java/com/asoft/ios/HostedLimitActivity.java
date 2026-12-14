@@ -204,7 +204,7 @@ public class HostedLimitActivity extends Activity {
             finish();
             return;
         }
-        if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
+        if (SetupService.busy()) {
             Toast.makeText(this, HostedRules.onlyOne(sys, null) + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }

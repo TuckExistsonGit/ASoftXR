@@ -94,7 +94,7 @@ public final class HostedSetupHarness {
         Unpack.KeySource keys = Unpack.keySource(new File(root, "setup/keys"),
                 "https://raw.githubusercontent.com/blacktop/ipsw/v3.1.739/pkg/aea/data/fcs-keys.gz",
                 "5632BD384FCF07F107066DC1360804343EAA3510DE0F408ED0A1888D480F30EA", HostedSetupHarness::say);
-        PhoneSetup.Progress p = new PhoneSetup.Progress() {
+        SetupProgress p = new SetupProgress() {
             String lastStep = "";
             int lastPct = -100;
             long lastFetch, lastBytes;

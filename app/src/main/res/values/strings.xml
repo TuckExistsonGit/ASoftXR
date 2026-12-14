@@ -48,9 +48,6 @@
     <string name="logs_app_log_body">What the app decided and why: starts, saves, setups</string>
     <string name="logs_app_log_empty_message">empty</string>
     <string name="logs_app_log_meta_body">Its newest part: what the app decided and why (starts, saves, setups, the helper VM).</string>
-    <string name="logs_gpu_check_title">GPU check</string>
-    <string name="logs_gpu_check_passed_message">passed</string>
-    <string name="logs_gpu_check_failed_message">not passed</string>
     <string name="logs_system_logs_title">The system\'s logs</string>
     <string name="logs_loading_body">Loading…</string>
     <string name="logs_record_kind_guest_body">a guest\'s end</string>
@@ -73,11 +70,7 @@
     </plurals>
     <string name="logs_delete_all_message">They cannot be shared or reported afterwards. The app\'s log and the GPU check stay.</string>
     <string name="logs_delete_all_confirm_button">Delete all</string>
-    <string name="logs_gpu_unsupported_title">This GPU is not supported yet</string>
-    <string name="logs_gpu_issues_button">See the GPU issues</string>
     <!-- %1$s: the GPU family, as CrashText.gpuFamily() gives it -->
-    <string name="logs_gpu_family_issues_button">See the %1$s issues</string>
-    <string name="logs_report_anyway_button">Report anyway</string>
     <string name="logs_nothing_title">Nothing to report</string>
     <string name="logs_nothing_message">This log holds only routine lines: no error, no stop. If something went wrong anyway, describe it in words.</string>
     <string name="logs_describe_button">Describe it</string>
@@ -93,7 +86,6 @@
     <string name="settings_setup_system_title">Set up or add a system</string>
     <string name="settings_logs_title">Activity</string>
     <string name="settings_credits_title">Credits</string>
-    <string name="settings_engine_test_title">Engine test</string>
 
     <!-- The state each row shows after its name. -->
     <string name="settings_toggle_on">On</string>

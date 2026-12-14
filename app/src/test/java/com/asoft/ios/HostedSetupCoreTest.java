@@ -461,7 +461,7 @@ public class HostedSetupCoreTest {
     // -- the run ---------------------------------------------------------------------------------------------
 
     /** What the steps report. */
-    private static final class Rec implements PhoneSetup.Progress {
+    private static final class Rec implements SetupProgress {
         final List<String> steps = new CopyOnWriteArrayList<>();
         final List<String> logs = new CopyOnWriteArrayList<>();
         final List<Integer> decryptPercents = new CopyOnWriteArrayList<>();

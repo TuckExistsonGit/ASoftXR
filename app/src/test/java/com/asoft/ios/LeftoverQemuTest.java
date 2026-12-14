@@ -36,7 +36,7 @@ public class LeftoverQemuTest {
     }
 
     private static String[] ios26() {
-        return new String[] {LIB + "libqemu26.so", "-M", "vresearch", "-qmp", "unix:/data/user/0/com.asoft.ios/files/run/qmp.sock,server,nowait",
+        return new String[] {LIB + "libqemu.so", "-M", "vresearch", "-qmp", "unix:/data/user/0/com.asoft.ios/files/run/qmp.sock,server,nowait",
                 "-drive", "file=/data/user/0/com.asoft.ios/files/ios26-user.qcow2,if=none,id=root,format=qcow2",
                 "-drive", "if=none,id=nv,format=raw,file=/data/user/0/com.asoft.ios/files/a26/nvram.bin"};
     }
@@ -66,7 +66,7 @@ public class LeftoverQemuTest {
                 p(SELF, 800, "com.asoft.ios"),
                 p(9100, SELF, ios16()), p(9101, 9100, ios16()), p(9102, 9100, ios16()),
                 p(9200, SELF, helper()), p(9201, 9200, helper()),
-                p(9300, SELF, LIB + "libqemu26.so", "--version"),
+                p(9300, SELF, LIB + "libqemu.so", "--version"),
                 p(9400, SELF, LIB + "libqemuimg.so", "check", "/data/user/0/com.asoft.ios/files/ios16-user.qcow2"),
                 p(9500, SELF, "/system/bin/sh", "-c", "getprop"));
         assertTrue(LeftoverQemu.roots(all, SELF).isEmpty());
@@ -95,13 +95,14 @@ public class LeftoverQemuTest {
                 p(6000, 1, helper()), p(6001, 6000, helper()));
         assertEquals(Arrays.asList(5001, 5002, 6000), pids(LeftoverQemu.roots(all, SELF)));
         assertEquals("the helper VM 6000 (job build-root)", LeftoverQemu.describe(all.get(3)));
-        assertEquals("QEMU 5001 (libqemu26.so, ios26-user.qcow2, nvram.bin)", LeftoverQemu.describe(all.get(1)));
+        assertEquals("QEMU 5001 (libqemu.so, ios26-user.qcow2, nvram.bin)", LeftoverQemu.describe(all.get(1)));
     }
 
     @Test
     public void otherProgramsOfTheAppAreNotEngines() {
         assertTrue(LeftoverQemu.engine(new String[] {"/x/libqemu.so"}));
-        assertTrue(LeftoverQemu.engine(new String[] {"libqemu26.so", "-M", "vresearch"}));
+        // (iOS 26's engine of the old versions is gone with them)
+        assertFalse(LeftoverQemu.engine(new String[] {"libqemu26.so", "-M", "vresearch"}));
         for (String name : new String[] {LIB + "libqemuimg.so", LIB + "libxnuhost.so", "/system/bin/sh", "com.asoft.ios",
                 "com.asoft.ios:gpucheck", LIB + "notlibqemu.so.bak", ""}) {
             assertFalse(name, LeftoverQemu.engine(new String[] {name}));
@@ -123,12 +124,7 @@ public class LeftoverQemuTest {
     }
 
     @Test
-    public void theQmpSocketTheDisksAndTheJobAreReadFromTheCommandLine() {
-        assertEquals("/data/user/0/com.asoft.ios/files/run/qmp.sock", LeftoverQemu.qmpPath(ios16()));
-        assertNull(LeftoverQemu.qmpPath(helper()));
-        assertNull(LeftoverQemu.qmpPath(new String[] {"libqemu.so", "-qmp"}));
-        assertNull(LeftoverQemu.qmpPath(new String[] {"libqemu.so", "-qmp", "tcp:127.0.0.1:4444,server"}));
-        assertEquals("/a/b.sock", LeftoverQemu.qmpPath(new String[] {"libqemu.so", "-qmp", "unix:/a/b.sock"}));
+    public void theDisksAndTheJobAreReadFromTheCommandLine() {
         // the loader's file= is no disk
         assertEquals(Collections.singletonList("ios16-user.qcow2"), LeftoverQemu.disks(ios16()));
         assertEquals(Arrays.asList("ios26-user.qcow2", "nvram.bin"), LeftoverQemu.disks(ios26()));

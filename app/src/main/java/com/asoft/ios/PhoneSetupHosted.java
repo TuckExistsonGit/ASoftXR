@@ -197,7 +197,7 @@ final class PhoneSetupHosted {
             return;
         }
         for (File f : own(c, system)) {
-            Installer.deleteTree(f);
+            FileTrees.deleteTree(f);
         }
         if (!system.ios27()) {
             HostedMacAccount.cancel(root(c, system));
@@ -217,10 +217,10 @@ final class PhoneSetupHosted {
     /** As above for @system; macOS's also forgets the kernel this phone made, and its account goes unless a Data store needs it. */
     static void remove(Context c, HostedSystem system) {
         File root = root(c, system);
-        Installer.deleteTree(work(c, system));
-        Installer.deleteTree(HostedSetupCore.inputs(root));
-        Installer.deleteTree(HostedRun.image(root));
-        Installer.deleteTree(HostedKernelImport.importDir(root));
+        FileTrees.deleteTree(work(c, system));
+        FileTrees.deleteTree(HostedSetupCore.inputs(root));
+        FileTrees.deleteTree(HostedRun.image(root));
+        FileTrees.deleteTree(HostedKernelImport.importDir(root));
         HostedSetupCore.ownKernelFile(root).delete();
         if (!system.ios27()) {
             HostedSetupCore.madeKernelFile(root).delete();
@@ -451,11 +451,11 @@ final class PhoneSetupHosted {
      * place in one go. @cpus is the helper VM's. Nothing is asked of the step markers: the set stays finished throughout, so a
      * Cancel or a failure leaves it as it was.
      */
-    static void update(Context c, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current) throws IOException {
+    static void update(Context c, int cpus, SetupProgress p, BooleanSupplier cancelled, IpswFetch[] current) throws IOException {
         update(c, HostedSystem.IOS27, cpus, p, cancelled, current);
     }
 
-    static void update(Context c, HostedSystem system, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current)
+    static void update(Context c, HostedSystem system, int cpus, SetupProgress p, BooleanSupplier cancelled, IpswFetch[] current)
             throws IOException {
         try {
             String why = HostedDevice.problem(c, system);
@@ -573,7 +573,7 @@ final class PhoneSetupHosted {
         long n = 0;
         File[] there = HostedSetupCore.ipsw(root).listFiles();
         for (File f : there == null ? new File[0] : there) {
-            n += PhoneSetup.allocated(f);
+            n += FileTrees.allocated(f);
         }
         return n;
     }
@@ -692,7 +692,7 @@ final class PhoneSetupHosted {
      * Runs the steps that are not done. @cpus is the helper VM's (the seed, the kernel). A Refetch from a step (a file it could not go on
      * from was dropped and the step that makes it cleared) goes back to the first step, once.
      */
-    static void run(Context c, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current) throws IOException {
+    static void run(Context c, int cpus, SetupProgress p, BooleanSupplier cancelled, IpswFetch[] current) throws IOException {
         run(c, HostedSystem.IOS27, cpus, p, cancelled, current);
     }
 
@@ -701,7 +701,7 @@ final class PhoneSetupHosted {
      * is never started over; the account must be there (the form wrote it) or be refused; the kits must be published (HostedKit.preflight,
      * before the download); the room is the whole setup's.
      */
-    static void run(Context c, HostedSystem system, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled, IpswFetch[] current)
+    static void run(Context c, HostedSystem system, int cpus, SetupProgress p, BooleanSupplier cancelled, IpswFetch[] current)
             throws IOException {
         String why = HostedDevice.problem(c, system);
         if (why != null) {
@@ -822,7 +822,7 @@ final class PhoneSetupHosted {
                 () -> accountNeeded ? HostedMacAccount.decide(root, plan) : new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null),
                 () -> {
                     if (!fetched) {
-                        HostedKit.preflight(env(c, plan, 1, new PhoneSetup.Progress() {
+                        HostedKit.preflight(env(c, plan, 1, new SetupProgress() {
                             @Override
                             public void step(String step, int pct, String text) {
                             }
@@ -846,13 +846,13 @@ final class PhoneSetupHosted {
      * @clearDone: what a step's "the step before me must run again" does to the markers (the setup forgets it; an update leaves
      * the finished set's markers alone).
      */
-    private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled,
+    private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, SetupProgress p, BooleanSupplier cancelled,
             IpswFetch[] current, java.util.function.Consumer<String> clearDone) throws IOException {
         return env(c, plan, cpus, p, cancelled, current, clearDone, false);
     }
 
     /** @light: only where the kits come from (HostedKit.preflight asks no more): no key list is read and no folder is made. */
-    private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, PhoneSetup.Progress p, BooleanSupplier cancelled,
+    private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, SetupProgress p, BooleanSupplier cancelled,
             IpswFetch[] current, java.util.function.Consumer<String> clearDone, boolean light) throws IOException {
         HostedSetupCore.Env env = new HostedSetupCore.Env(root(c, plan.system), plan, p, cancelled, current, light ? null : keys(c, plan.system, p),
                 Unpack::punchHole, clearDone, plan.url);
@@ -896,8 +896,8 @@ final class PhoneSetupHosted {
      * Waits between pieces of work (a decrypt's clusters, the hashing's reports) while the phone is too hot or its battery
      * too low, and says why on the screens and the notification, as the iOS 26 setup's decrypt does.
      */
-    private static void holdWhileHot(Context c, PhoneSetup.Progress p, BooleanSupplier cancelled) {
-        HoldRule.waitOut(() -> gate.decide(PhoneSetup26.holdThermal(c), PhoneSetup26.lowBattery(c), android.os.SystemClock.elapsedRealtime()),
+    private static void holdWhileHot(Context c, SetupProgress p, BooleanSupplier cancelled) {
+        HoldRule.waitOut(() -> gate.decide(SetupHost.holdThermal(c), SetupHost.lowBattery(c), android.os.SystemClock.elapsedRealtime()),
                 cancelled, ms -> {
                     try {
                         Thread.sleep(ms);
@@ -920,10 +920,10 @@ final class PhoneSetupHosted {
     }
 
     /** Apple's key service first, then the key list the iOS 26 setup pins too (asoft-setup.json shared.files.fcsKeys). */
-    private static Unpack.KeySource keys(Context c, HostedSystem system, PhoneSetup.Progress p) throws IOException {
+    private static Unpack.KeySource keys(Context c, HostedSystem system, SetupProgress p) throws IOException {
         JSONObject f;
         try {
-            f = PhoneSetup.manifest(c).getJSONObject("shared").getJSONObject("files").getJSONObject("fcsKeys");
+            f = SetupHost.manifest(c).getJSONObject("shared").getJSONObject("files").getJSONObject("fcsKeys");
         } catch (JSONException e) {
             throw new IOException("asoft-setup.json: shared.files.fcsKeys");
         }

@@ -37,10 +37,10 @@ final class LowMemory {
      * (A#8), so the K5 plan wants 3 GiB under 14 GB (IOS26_3G_UP_TO; not measured over a long session, so left at 10 GB).
      */
     static int defaultGuestMiB(long memTotal, int forOs) {
-        if (forOs == Guest.IOS16) {
+        if (forOs == GuestOs.IOS16) {
             return memTotal < BIG_PHONE ? IOS16_SMALL_MIB : 4096;
         }
-        if (forOs == Guest.WATCH) {
+        if (forOs == GuestOs.WATCH) {
             return memTotal < WATCH_BIG_PHONE ? 2048 : 3072;
         }
         return memTotal < IOS26_3G_UP_TO ? 3072 : 4096;

@@ -55,7 +55,7 @@ final class HostedMacPanel extends LinearLayout {
     private PhoneSetupHosted.UpdateState update;
     /** The setup line the panel shows now, or null when its own states do (the set is whole or something else is in the folder). */
     private HostedSetupHome.Line setupLine;
-    private static final HostedData.Sizer SIZER = PhoneSetup::allocated;
+    private static final HostedData.Sizer SIZER = FileTrees::allocated;
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
@@ -391,7 +391,7 @@ final class HostedMacPanel extends LinearLayout {
 
     /** One system at a time: another guest, a setup, or a hosted run (iOS 27's, say) says no. */
     private boolean busy() {
-        if (HostedService.running() || Guest.running() || Guest.setupOwns() || SetupService.busy()) {
+        if (HostedService.running() || SetupService.busy()) {
             Toast.makeText(activity, "Only one system at a time: turn the other off first", Toast.LENGTH_LONG).show();
             return true;
         }
@@ -632,7 +632,7 @@ final class HostedMacPanel extends LinearLayout {
 
     /** What deleting macOS's folder and its work folder gives back (HostedMacRemove words it). */
     private static long freedNow(Context c) {
-        return Installer.freedBytes(Arrays.asList(HostedRun.root(c, SYS), PhoneSetupHosted.work(c, SYS)));
+        return FileTrees.freedBytes(Arrays.asList(HostedRun.root(c, SYS), PhoneSetupHosted.work(c, SYS)));
     }
 
     /** "Remove macOS from this phone?": the image set and the Mac's data together; not while macOS runs or another install does. */

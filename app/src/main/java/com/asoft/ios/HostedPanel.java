@@ -93,7 +93,7 @@ final class HostedPanel implements HomeSystem {
     private boolean leftover;
     /** The Data store is being erased (off the UI thread): the button and the menu leave it alone. */
     private boolean erasing;
-    private static final HostedData.Sizer SIZER = PhoneSetup::allocated;
+    private static final HostedData.Sizer SIZER = FileTrees::allocated;
     /** The record "Report this crash" opens, null when none stands (CrashReport.pendingFor). */
     private CrashReport.Record crash;
     private final Runnable poll = new Runnable() {
@@ -491,7 +491,7 @@ final class HostedPanel implements HomeSystem {
             }, "hosted-recheck").start();
             return;
         }
-        if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
+        if (SetupService.busy()) {
             Toast.makeText(activity, HostedRules.onlyOne(HostedSystem.IOS27, null) + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
@@ -531,7 +531,7 @@ final class HostedPanel implements HomeSystem {
      * as it was.
      */
     private void startUpdate() {
-        if (HostedService.running() || Guest.running() || Guest.setupOwns() || SetupService.busy()) {
+        if (HostedService.running() || SetupService.busy()) {
             Toast.makeText(activity, HostedRules.onlyOne(HostedSystem.IOS27, HostedService.running() ? HostedService.system() : null)
                     + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
@@ -588,7 +588,7 @@ final class HostedPanel implements HomeSystem {
             return;
         }
         // reached from the dialogs as well, so the one-at-a-time rule is looked at again
-        if (HostedService.running() || Guest.running() || Guest.setupOwns() || SetupService.busy()) {
+        if (HostedService.running() || SetupService.busy()) {
             Toast.makeText(activity, HostedRules.onlyOne(HostedSystem.IOS27, HostedService.running() ? HostedService.system() : null)
                     + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
@@ -1054,7 +1054,7 @@ final class HostedPanel implements HomeSystem {
         }
         new Ask(activity)
                 .setTitle(String.format(Locale.ROOT, "iOS 27's memory (this phone: %.1f GB; less leaves Android more)",
-                        GpuCheck.ram(activity) / 1e9))
+                        HostedDevice.ramBytes(activity) / 1e9))
                 .setSingleChoiceItems(labels, pick, (d, which) -> {
                     HostedPrefs.setRamMiB(activity, ch[which]);
                     d.dismiss();
@@ -1082,7 +1082,7 @@ final class HostedPanel implements HomeSystem {
         final Context c = activity.getApplicationContext();
         // what the set takes is a walk over its folders: off the UI thread
         new Thread(() -> {
-            long bytes = Installer.freedBytes(SetupHostedScreen.removable(c, HostedSystem.IOS27));
+            long bytes = FileTrees.freedBytes(SetupHostedScreen.removable(c, HostedSystem.IOS27));
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) {
                     return;

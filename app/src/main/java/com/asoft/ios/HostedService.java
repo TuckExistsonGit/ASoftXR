@@ -88,7 +88,7 @@ public class HostedService extends Service {
     static final long MIN_FREE_BYTES = 1_500_000_000L;
 
     /**
-     * iOS 27's number where the QEMU guests have Guest.IOS16 / IOS26 / WATCH: its crash records (CrashReport.captureHosted, the
+     * iOS 27's number where the QEMU guests have GuestOs.IOS16 / IOS26 / WATCH: its crash records (CrashReport.captureHosted, the
      * "os" of the record and its notice) and its works report (WorksReport). Not 27: that is the watch's.
      */
     static final int OS = 127;
@@ -504,8 +504,8 @@ public class HostedService extends Service {
         if (device != null) {
             return device;
         }
-        if (Guest.running() || Guest.setupOwns() || SetupService.busy()) {
-            return HostedRules.onlyOne(system, null) + ": " + (SetupService.busy() ? "a setup is running" : Guest.osName(Guest.os(this)) + " is running");
+        if (SetupService.busy()) {
+            return HostedRules.onlyOne(system, null) + ": a setup is running";
         }
         File root = HostedRun.root(this, system);
         if (system.ios27()) {
@@ -562,7 +562,7 @@ public class HostedService extends Service {
     private void runGuest() {
         // where this run's part of the app log starts: before the checks, whose notes (the child process limit, the display, the
         // start command) a record of the run's end should carry
-        long appLogAt = new File(Guest.runDir(this), "app.txt").length();
+        long appLogAt = new File(AppFiles.runDir(this), "app.txt").length();
         final HostedSystem sys = system;
         String why = refusal();
         if (why != null) {

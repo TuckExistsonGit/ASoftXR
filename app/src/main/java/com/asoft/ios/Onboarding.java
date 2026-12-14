@@ -11,8 +11,8 @@ import java.io.File;
  * system. The screen itself is OnboardingActivity, the checks are OnboardingProbe and the answer is OnboardingPick.
  * <p>
  * It shows on a phone where it was never finished (the "done" key of the "onboarding" preferences: the screen marks it
- * when the user leaves it, by Set up or by skipping) and where none of our systems is there: iOS 16, iOS 26, watchOS
- * or iOS 27 (its files, {@link PhoneSetupHosted#installed}, whether or not the panel is shown in this build, and
+ * when the user leaves it, by Set up or by skipping) and where none of our systems is there: iOS 27 (its files,
+ * {@link PhoneSetupHosted#installed}, whether or not the panel is shown in this build, and
  * the rooted mode runs the same set, so it is counted by it too). A setup that is running counts as "something is
  * there" (SetupService.busy), and so does a phone that is not ARM (HostArch: the home screen's dialog says so).
  * <p>
@@ -40,9 +40,9 @@ final class Onboarding {
         return wanted(done, anyInstalled(c), SetupService.busy(), HostArch.notArm(android.os.Build.SUPPORTED_ABIS), force);
     }
 
-    /** Any of the four systems is there, as the home screen counts them (HomeHint), iOS 27 by its files alone. */
+    /** A system is there: iOS 27, by its files alone. */
     static boolean anyInstalled(Context c) {
-        return Guest.available(c) || Guest.available26(c) || WatchProfile.available(c) || PhoneSetupHosted.installed(c);
+        return PhoneSetupHosted.installed(c);
     }
 
     /** The first-run screen is over: it does not open again on its own. */
@@ -51,18 +51,15 @@ final class Onboarding {
     }
 
     /**
-     * What the home screen's Set up does for @guest (TestedPhones.IOS27 / IOS26 / IOS16), copied from where it does it:
-     * iOS 16 opens the setup page (MainActivity.primaryAction), iOS 26 the same page at the iOS 26 and watchOS part
-     * (EXTRA_IOS26, the same place), iOS 27 the page at its section (EXTRA_HOSTED, HostedPanel.primaryAction).
+     * What the home screen's Set up does for @guest (TestedPhones.IOS27), copied from where it does it:
+     * iOS 27 opens the page at its section (EXTRA_HOSTED, HostedPanel.primaryAction).
      * Nothing else starts here: the page has its own checks, questions and Start button.
      */
     static void startSetup(Activity a, String guest) {
         Intent i = new Intent(a, SetupActivity.class);
         if (TestedPhones.IOS27.equals(guest)) {
             i.putExtra(SetupActivity.EXTRA_HOSTED, true);
-        } else if (TestedPhones.IOS26.equals(guest)) {
-            i.putExtra(SetupActivity.EXTRA_IOS26, true);
-        } else if (!TestedPhones.IOS16.equals(guest)) {
+        } else {
             return;
         }
         a.startActivity(i);

@@ -15,7 +15,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Where QEMU and its libraries are, and how to start it. */
+/** Where QEMU, qemu-img and their libraries are: what the setups' helper VM (Helper) and the disk jobs run on. */
 final class Emu {
     private Emu() {}
 
@@ -25,15 +25,6 @@ final class Emu {
      */
     static File linkLibraries(Context c) throws IOException {
         return links(c, "lib", Collections.emptySet());
-    }
-
-    /**
-     * The same links without the app's Vulkan loader and Turnip (files/lib-system): an engine that dlopens
-     * "libvulkan.so" with this folder as its library path gets Android's loader and the phone's own driver
-     * (iOS 26 on a phone without an Adreno whose driver passed the check, GpuCheck.systemDriver).
-     */
-    static File linkLibrariesSystem(Context c) throws IOException {
-        return links(c, "lib-system", new HashSet<>(Arrays.asList("libvulkan.so", "libvulkan_freedreno.so")));
     }
 
     /** @skip: link names left out; a link of such a name from an earlier run is removed. */
@@ -75,14 +66,6 @@ final class Emu {
 
     static String qemuPath(Context c) {
         return c.getApplicationInfo().nativeLibraryDir + "/libqemu.so";
-    }
-
-    /**
-     * iOS 26's QEMU: the NDK build with reims-vgpu + metal2vulkan linked in (13-qemu.sh in WSL),
-     * packed from jniLibs26 (pull-libs26.sh) beside Turnip and the Vulkan loader.
-     */
-    static String qemu26Path(Context c) {
-        return c.getApplicationInfo().nativeLibraryDir + "/libqemu26.so";
     }
 
     /** qemu-img, packed as libqemuimg.so (pull-libs.sh). */

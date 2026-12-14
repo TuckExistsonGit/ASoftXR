@@ -11,28 +11,24 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A QEMU that an app process before left running. A guest's QEMU (and a helper VM's) is a child of the app's main
+ * A QEMU that an app process before left running. A helper VM's QEMU (and, in older versions, a guest's) is a child of the app's main
  * process in a session of its own (Render.spawn). Android normally ends it with the app's process; when it does not,
  * the QEMU stays: it keeps the guest's memory and its disk, nobody sees or reaches it (the pid lived in the process
  * that is gone), and the next start of that system ends at once with QEMU's
  *   Failed to get "write" lock / Is another process using the image [.../ios16-user.qcow2]?
  * (A#480: iOS 16, "QEMU ended with exit code 1" after 0 s, 1.2 of 7.8 GB available).
  *
- * The app looks for one when its main process starts (AppExit.onStart) and before every start of a guest
- * (Guest.beforeStart), and ends what it finds, with a line in the app's log. What is one: a process of this app
+ * The app looks for one when its main process starts (AppExit.onStart) and ends what it finds, with a line in the app's log. What is one: a process of this app
  * (/proc shows an app only its own) whose program is one of the engines and which does not descend from this
  * process; every QEMU this process starts is its child, so no running guest, helper VM or engine test is ever taken
  * for one. The main process only: the GPU check's own process (GpuCheckService) has no children of this kind and
  * would see the main process's QEMU as nobody's.
  *
- * Ending it: over its QMP socket first ("stop" pauses the vCPUs and flushes every disk, then "quit"), as the app
- * ends iOS 26 (Guest.end26Now: a bare SIGKILL loses what qcow2 keeps in QEMU's memory, 2026-11-05); SIGTERM when
- * nobody answers there (iOS 16's QEMU and a helper VM end on it); SIGKILL last. The disk stays marked as not cleanly
- * closed from that run's start, so the next start checks it (Guest.checkDisk).
+ * Ending it: SIGTERM (a helper VM ends on it), SIGKILL last.
  */
 final class LeftoverQemu {
-    /** What argv[0] of a QEMU of this app ends with (Emu.qemuPath, Emu.qemu26Path; the folder changes with an update). */
-    static final String[] ENGINES = {"libqemu.so", "libqemu26.so"};
+    /** What argv[0] of a QEMU of this app ends with (Emu.qemuPath; the folder changes with an update). */
+    static final String[] ENGINES = {"libqemu.so"};
 
     private LeftoverQemu() {
     }
@@ -126,18 +122,6 @@ final class LeftoverQemu {
         return out;
     }
 
-    /** The path of the QMP socket @argv serves ("-qmp unix:PATH,server,nowait"), null when it has none. */
-    static String qmpPath(String[] argv) {
-        for (int i = 0; i + 1 < argv.length; i++) {
-            if ("-qmp".equals(argv[i]) && argv[i + 1].startsWith("unix:")) {
-                String v = argv[i + 1].substring("unix:".length());
-                int comma = v.indexOf(',');
-                return comma < 0 ? v : v.substring(0, comma);
-            }
-        }
-        return null;
-    }
-
     /** The names of the disks @argv has open ("-drive file=PATH,..."), for the log. */
     static List<String> disks(String[] argv) {
         List<String> out = new ArrayList<>();
@@ -226,7 +210,7 @@ final class LeftoverQemu {
     /**
      * Ends every QEMU a process before left running; @when says where it was noticed, for the log. Returns how many
      * there were. Up to ~35 s when one answers nothing (typically under a second): never on the UI thread, and not
-     * under Guest's lock (the screens ask Guest.running() many times a second).
+     * on the UI thread.
      */
     static int endAll(Context c, String when) {
         if (!c.getPackageName().equals(android.app.Application.getProcessName())) {
@@ -276,22 +260,6 @@ final class LeftoverQemu {
 
     private static String end(Proc r, List<Proc> family, int self, File proc) {
         String how = null;
-        String qmp = qmpPath(r.argv);
-        if (qmp != null && new File(qmp).exists() && still(r, self, proc)) {
-            Qmp q = new Qmp();
-            try {
-                q.connect(qmp, 3000);
-                boolean flushed = q.call("{\"execute\":\"stop\"}", 15000) != null;
-                q.call("{\"execute\":\"quit\"}", 3000);
-                if (gone(r, self, proc, 5000)) {
-                    how = flushed ? "it flushed its disks and quit when asked (QMP)" : "it quit when asked (QMP)";
-                }
-            } catch (IOException e) {
-                // nobody answers on that socket (a later start made a new one at its path, or QEMU hangs)
-            } finally {
-                q.close();
-            }
-        }
         if (how == null && still(r, self, proc)) {
             android.os.Process.sendSignal(r.pid, 15);
             if (gone(r, self, proc, 5000)) {

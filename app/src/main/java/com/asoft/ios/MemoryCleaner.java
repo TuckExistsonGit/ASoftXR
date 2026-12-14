@@ -27,8 +27,6 @@ import java.util.Set;
  */
 final class MemoryCleaner {
     private static final String PREFS = "asoft", KEY = "free_ram";
-    private static final long PERIOD_MS = 90_000;
-    private static Thread loop;
 
     private MemoryCleaner() {}
 
@@ -43,39 +41,10 @@ final class MemoryCleaner {
 
     static void setEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY, on).apply();
-        if (on && Guest.running()) {
-            start(c);
-        }
     }
 
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    }
-
-    /** Runs the rounds in the background until iOS stops; a second call while it runs does nothing. */
-    static synchronized void start(Context c) {
-        if (!enabled(c) || loop != null && loop.isAlive()) {
-            return;
-        }
-        Context app = c.getApplicationContext();
-        loop = new Thread(() -> {
-            // the first round once QEMU is up, then every PERIOD_MS while it runs
-            for (int i = 0; i < 100 && !Guest.running(); i++) {
-                sleep(200);
-            }
-            while (Guest.running() && enabled(app)) {
-                if (busy.compareAndSet(false, true)) {
-                    try {
-                        round(app, "free memory", 30_000);
-                    } finally {
-                        busy.set(false);
-                    }
-                }
-                sleep(PERIOD_MS);
-            }
-        }, "free-memory");
-        loop.setDaemon(true);
-        loop.start();
     }
 
     private static void sleep(long ms) {
@@ -126,26 +95,6 @@ final class MemoryCleaner {
             new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
-     * One round now, when the user has this on: Save and close calls it with iOS paused, right before the
-     * save writes its state, so what the other apps hold in the background goes first. Skipped while the
-     * timer's round runs (that one frees the same).
-     */
-    static void beforeSave(Context c) {
-        if (!enabled(c)) {
-            return;
-        }
-        if (!busy.compareAndSet(false, true)) {
-            AppLog.note(c, "free memory before the save: the timer's round is running");
-            return;
-        }
-        try {
-            round(c, "free memory before the save", 10_000);
-        } finally {
-            busy.set(false);
-        }
-    }
-
-    /**
      * One round before a helper VM job on a phone short of memory (Helper.beforeJob), when the user has this on:
      * the setup's build needs its memory as iOS does, and Android's memory killer ends the VM half way otherwise.
      * True when a round ran.
@@ -160,23 +109,6 @@ final class MemoryCleaner {
         } finally {
             busy.set(false);
         }
-    }
-
-    /**
-     * One round before a setup boot (PhoneSetup26.startCool): iOS's DataMigration boots need the room more than
-     * any other step, and it is the step Android's memory killer has ended most often.
-     */
-    static void beforeBoot(Context c) {
-        if (!enabled(c) || !busy.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            round(c, "free memory before the boot", 30_000);
-        } finally {
-            busy.set(false);
-        }
-        // and the 90 s rounds go on while this boot's QEMU runs
-        start(c);
     }
 
     /**

@@ -67,6 +67,18 @@ final class HostedDevice {
      * The home screen's panel and the Set up section: every build that carries the engine, debug or release (a phone that fails
      * the gate says why on the panel).
      */
+    /** An Adreno GPU (Qualcomm's KGSL device). */
+    static boolean adreno() {
+        return new File("/dev/kgsl-3d0").exists();
+    }
+
+    /** This phone's memory in bytes. */
+    static long ramBytes(Context c) {
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        c.getSystemService(android.app.ActivityManager.class).getMemoryInfo(mi);
+        return mi.totalMem;
+    }
+
     static boolean panelShown(Context c) {
         return carried(c);
     }
@@ -125,9 +137,9 @@ final class HostedDevice {
         f.abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
         f.sdk = Build.VERSION.SDK_INT;
         f.release = Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE;
-        f.gpu = GpuCheck.adreno() ? HostedGate.GPU_ADRENO : new File("/dev/mali0").exists() ? HostedGate.GPU_MALI : HostedGate.GPU_OTHER;
+        f.gpu = adreno() ? HostedGate.GPU_ADRENO : new File("/dev/mali0").exists() ? HostedGate.GPU_MALI : HostedGate.GPU_OTHER;
         f.kernelRelease = kernelRelease();
-        f.totalRamBytes = GpuCheck.ram(c);
+        f.totalRamBytes = ramBytes(c);
         f.model = Build.MODEL == null ? "" : Build.MODEL;
         f.skip = debuggable(c) ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
         if ("arm64-v8a".equals(f.abi) && f.sdk >= HostedGate.MIN_SDK) {

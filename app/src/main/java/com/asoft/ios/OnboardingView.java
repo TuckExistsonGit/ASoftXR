@@ -259,21 +259,10 @@ final class OnboardingView extends FrameLayout {
         bar(answer);
         boolean none = pick.guest.isEmpty();
         TextView title = centred(answer, none ? pick.title.isEmpty() ? "This phone can't run it" : pick.title
-                : pick.nothingNative ? "Only iOS 16 runs here" : "This phone can run", 24, Ui.TEXT, 36);
+                : "This phone can run", 24, Ui.TEXT, 36);
         title.setTypeface(Ui.SEMI);
         title.setLetterSpacing(-0.02f);
-        if (!none && pick.nothingNative) {
-            // why iOS 27 does not: the row's own words, in a sentence
-            String why = "";
-            for (OnboardingPick.Row r : pick.systems) {
-                if ("iOS 27".equals(r.name) && !r.yes) {
-                    why = r.detail;
-                }
-            }
-            if (!why.isEmpty()) {
-                centred(answer, why, 14, Ui.DIM, 10);
-            }
-        } else if (!none && !pick.caution.isEmpty()) {
+        if (!none && !pick.caution.isEmpty()) {
             centred(answer, pick.caution, 13, Ui.ORANGE, 8);
         }
         LinearLayout list = new LinearLayout(c);
@@ -294,14 +283,6 @@ final class OnboardingView extends FrameLayout {
         answer.addView(list, ll);
         if (none) {
             addButton(Ui.primaryButton(c, "Close", v -> host.main(pick)), 28);
-            return;
-        }
-        if (pick.nothingNative) {
-            addButton(Ui.primaryButton(c, "Tell us about this phone", v -> host.tellUs()), 30);
-            centred(answer, "Needs root to read the phone \u00b7 nothing is sent by itself", 12.5f, Ui.FAINT, 4);
-            TextView anyway = Ui.quietLink(c, OnboardingPick.getButton(pick.button).replace(" anyway", "") + " anyway", v -> host.main(pick));
-            anyway.setTextColor(Ui.TEXT);
-            addButton(anyway, 14);
             return;
         }
         TextView main = Ui.primaryButton(c, OnboardingPick.getButton(pick.button), v -> host.main(pick));

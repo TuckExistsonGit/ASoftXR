@@ -38,8 +38,7 @@ final class IosLogShare {
     /** Why the log cannot be read now (HostedIosLog.refusal); null when it can. Reads /proc: not on the UI thread. */
     static String refusal(Context c) {
         File store = HostedData.store(HostedRun.data(HostedRun.root(c)));
-        boolean running = HostedService.running() || HostedService.guestAlive(c) || Guest.running() || Guest.setupOwns()
-                || SetupService.busy();
+        boolean running = HostedService.running() || HostedService.guestAlive(c) || SetupService.busy();
         return HostedIosLog.refusal(reader(c).isFile(), store.isFile(), running, store.canRead());
     }
 

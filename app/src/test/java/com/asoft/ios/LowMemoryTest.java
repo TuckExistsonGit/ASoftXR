@@ -10,45 +10,45 @@ public class LowMemoryTest {
     @Test
     public void ios26DefaultByPhoneSize() {
         // 8 GB (7.5 reported), 12 GB (11.7, the S25 Ultra of A#8) and 16 GB (15.5) phones
-        assertEquals(3072, LowMemory.defaultGuestMiB(7_500_000_000L, Guest.IOS26));
+        assertEquals(3072, LowMemory.defaultGuestMiB(7_500_000_000L, GuestOs.IOS26));
         // 10-14 GB: 4 GiB as in 0.1.5 while IOS26_3G_UP_TO is left at 10 GB
-        assertEquals(LowMemory.IOS26_3G_UP_TO > 11_700_000_000L ? 3072 : 4096, LowMemory.defaultGuestMiB(11_700_000_000L, Guest.IOS26));
-        assertEquals(4096, LowMemory.defaultGuestMiB(15_500_000_000L, Guest.IOS26));
+        assertEquals(LowMemory.IOS26_3G_UP_TO > 11_700_000_000L ? 3072 : 4096, LowMemory.defaultGuestMiB(11_700_000_000L, GuestOs.IOS26));
+        assertEquals(4096, LowMemory.defaultGuestMiB(15_500_000_000L, GuestOs.IOS26));
     }
 
     @Test
     public void ios16DefaultIsSmallBelowTenGb() {
-        assertEquals(2048, LowMemory.defaultGuestMiB(5_600_000_000L, Guest.IOS16));
-        assertEquals(2048, LowMemory.defaultGuestMiB(7_600_000_000L, Guest.IOS16));
-        assertEquals(4096, LowMemory.defaultGuestMiB(11_400_000_000L, Guest.IOS16));
+        assertEquals(2048, LowMemory.defaultGuestMiB(5_600_000_000L, GuestOs.IOS16));
+        assertEquals(2048, LowMemory.defaultGuestMiB(7_600_000_000L, GuestOs.IOS16));
+        assertEquals(4096, LowMemory.defaultGuestMiB(11_400_000_000L, GuestOs.IOS16));
     }
 
     @Test
     public void watchDefaultKeepsItsOldSplit() {
-        assertEquals(2048, LowMemory.defaultGuestMiB(7_500_000_000L, Guest.WATCH));
-        assertEquals(3072, LowMemory.defaultGuestMiB(11_700_000_000L, Guest.WATCH));
+        assertEquals(2048, LowMemory.defaultGuestMiB(7_500_000_000L, GuestOs.WATCH));
+        assertEquals(3072, LowMemory.defaultGuestMiB(11_700_000_000L, GuestOs.WATCH));
     }
 
     /** The offers of Guest.RAM_CHOICES_26 / _WATCH, copied so the test does not load Guest. */
     @Test
     public void defaultIsOneOfTheOffers() {
         for (long total : new long[]{3_500_000_000L, 5_800_000_000L, 7_500_000_000L, 11_700_000_000L, 15_500_000_000L}) {
-            assertTrue(contains(new int[]{3072, 4096, 6144}, LowMemory.defaultGuestMiB(total, Guest.IOS26)));
-            assertTrue(contains(new int[]{2048, 3072}, LowMemory.defaultGuestMiB(total, Guest.WATCH)));
+            assertTrue(contains(new int[]{3072, 4096, 6144}, LowMemory.defaultGuestMiB(total, GuestOs.IOS26)));
+            assertTrue(contains(new int[]{2048, 3072}, LowMemory.defaultGuestMiB(total, GuestOs.WATCH)));
         }
     }
 
     @Test
     public void guestNeed() {
-        assertEquals(2048L << 20, LowMemory.guestNeedBytes(Guest.IOS16, 2048));
-        assertEquals(3584L << 20, LowMemory.guestNeedBytes(Guest.IOS16, 4096));
-        assertEquals((3072L * 3 / 4 + 512) << 20, LowMemory.guestNeedBytes(Guest.IOS26, 3072));
-        assertTrue(LowMemory.guestNeedBytes(Guest.IOS26, 6144) > LowMemory.guestNeedBytes(Guest.IOS26, 4096));
+        assertEquals(2048L << 20, LowMemory.guestNeedBytes(GuestOs.IOS16, 2048));
+        assertEquals(3584L << 20, LowMemory.guestNeedBytes(GuestOs.IOS16, 4096));
+        assertEquals((3072L * 3 / 4 + 512) << 20, LowMemory.guestNeedBytes(GuestOs.IOS26, 3072));
+        assertTrue(LowMemory.guestNeedBytes(GuestOs.IOS26, 6144) > LowMemory.guestNeedBytes(GuestOs.IOS26, 4096));
     }
 
     @Test
     public void shortOnlyWhenReadAndUnderNeed() {
-        long need = LowMemory.guestNeedBytes(Guest.IOS26, 3072);
+        long need = LowMemory.guestNeedBytes(GuestOs.IOS26, 3072);
         assertTrue(LowMemory.isShort(850L << 20, need));       // the 7.5 GB phones of issues 12 and 20
         assertFalse(LowMemory.isShort(need, need));
         assertFalse(LowMemory.isShort(6L << 30, need));

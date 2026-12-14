@@ -176,19 +176,17 @@ public class LogsActivity extends Activity {
                 }
             }
             Set<String> unseen = CrashReport.unseen(this);
-            long appLog = new File(Guest.runDir(this), "app.txt").length();
-            GpuCheck.Result gpu = GpuCheck.dir(this).isDirectory() ? GpuCheck.last(this) : null;
+            long appLog = new File(AppFiles.runDir(this), "app.txt").length();
             List<RunLogs.Item> running = RunLogs.all(this);
             runOnUiThread(() -> {
                 if (!isDestroyed()) {
-                    list(recs, unseen, appLog, gpu, running);
+                    list(recs, unseen, appLog, running);
                 }
             });
         }, "logs-list").start();
     }
 
-    private void list(List<CrashReport.Record> recs, Set<String> unseen, long appLog, GpuCheck.Result gpu,
-                      List<RunLogs.Item> running) {
+    private void list(List<CrashReport.Record> recs, Set<String> unseen, long appLog, List<RunLogs.Item> running) {
         box.removeAllViews();
         TextView head = text(box, getString(R.string.logs_title), 30, Ui.TEXT);
         head.setTypeface(Ui.SEMI);
@@ -210,11 +208,6 @@ public class LogsActivity extends Activity {
         box.addView(h, Ui.top(dp(26)));
         activityRow(Ui.FAINT, 1f, getString(R.string.logs_app_log_title), getString(R.string.logs_app_log_body)
                 + " \u00b7 " + (appLog > 0 ? size(appLog) : getString(R.string.logs_app_log_empty_message)), v -> open(APP_LOG));
-        if (gpu != null && gpu.ran) {
-            activityRow(gpu.pass ? Ui.GREEN : Ui.ORANGE, 1f, getString(R.string.logs_gpu_check_title),
-                    gpu.summary + " \u00b7 " + (gpu.pass ? getString(R.string.logs_gpu_check_passed_message)
-                            : getString(R.string.logs_gpu_check_failed_message)), v -> open(GPU));
-        }
         // iOS 27's own log, read from its Data store: a row only where there is a store and this build has the reader
         if (IosLogShare.offered(this)) {
             activityRow(Ui.FAINT, 1f, IosLogShare.TITLE, "From the iPhone's data, as a .zip for a GitHub issue. iOS 27 must be off.",
@@ -293,7 +286,6 @@ public class LogsActivity extends Activity {
     private static final class Shown {
         String title = "", meta = "", text = "";
         CrashReport.Record record;
-        GpuCheck.Result gpu;
         RunLogs.Item run;
     }
 
@@ -318,7 +310,7 @@ public class LogsActivity extends Activity {
             } else if (APP_LOG.equals(item)) {
                 s.title = getString(R.string.logs_app_log_title);
                 s.meta = getString(R.string.logs_app_log_meta_body);
-                s.text = CrashText.scrub(CrashReport.tailText(new File(Guest.runDir(this), "app.txt"), APP_LOG_BYTES), pre);
+                s.text = CrashText.scrub(CrashReport.tailText(new File(AppFiles.runDir(this), "app.txt"), APP_LOG_BYTES), pre);
             } else if (item.startsWith(RUN)) {
                 s.run = RunLogs.find(this, item.substring(RUN.length()));
                 if (s.run != null) {
@@ -329,11 +321,6 @@ public class LogsActivity extends Activity {
                             : RunLogs.size(len));
                     s.text = CrashText.scrub(RunLogs.tail(s.run.file, RunLogs.VIEW_BYTES, s.run.charset), pre);
                 }
-            } else if (GPU.equals(item)) {
-                s.gpu = GpuCheck.last(this);
-                s.title = getString(R.string.logs_gpu_check_title);
-                s.meta = s.gpu.summary;
-                s.text = CrashText.scrub(s.gpu.report, pre);
             }
             runOnUiThread(() -> {
                 if (isDestroyed()) {
@@ -421,25 +408,6 @@ public class LogsActivity extends Activity {
         facts.put("App", CrashReport.appVersion(this));
         facts.put("Phone", CrashReport.phone());
         List<String> lines = new ArrayList<>(Arrays.asList(s.text.split("\n")));
-        if (s.gpu != null) {
-            if (!s.gpu.pass && !s.gpu.never) {
-                // "not supported yet" is a known limit of the GPU's driver: its issue first, a new report only on purpose
-                String family = CrashText.gpuFamily(CrashText.gpuName(s.gpu.report));
-                new Ask(this)
-                        .setTitle(getString(R.string.logs_gpu_unsupported_title))
-                        .setMessage(CrashText.GPU_KNOWN)
-                        .setPositiveButton(family.isEmpty()
-                                        ? getString(R.string.logs_gpu_issues_button)
-                                        : getString(R.string.logs_gpu_family_issues_button, family),
-                                (d, w) -> CrashReport.openGpuIssues(this, family))
-                        .setNeutralButton(getString(R.string.logs_report_anyway_button), (d, w) -> reportGpu(s, facts, lines))
-                        .setNegativeButton(getString(R.string.common_cancel), null)
-                        .show();
-                return;
-            }
-            reportGpu(s, facts, lines);
-            return;
-        }
         String line = CrashText.telling(lines);
         if (line == null) {
             new Ask(this)
@@ -455,10 +423,4 @@ public class LogsActivity extends Activity {
         CrashReport.openIssue(this, CrashText.logTitle(line), s.title + ", from Logs", line, facts, blocks);
     }
 
-    private void reportGpu(Shown s, LinkedHashMap<String, String> facts, List<String> lines) {
-        List<CrashText.Block> blocks = new ArrayList<>();
-        blocks.add(new CrashText.Block("The GPU check's report", lines, 1));
-        CrashReport.openIssue(this, "GPU check: " + s.gpu.summary, s.gpu.summary,
-                s.gpu.why.isEmpty() ? s.gpu.summary : String.join("; ", s.gpu.why), facts, blocks);
-    }
 }

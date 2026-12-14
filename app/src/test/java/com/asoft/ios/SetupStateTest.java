@@ -34,13 +34,11 @@ public class SetupStateTest {
     }
 
     @Test
-    public void planProgressAndWaiting() {
+    public void planProgress() {
         SetupState.Plan p = new SetupState.Plan();
         p.keys.addAll(KEYS);
         p.current = "shared:build";
         assertEquals("step 2 of 4, 7%", SetupState.progress(p, 7));
-        p.waitsFor = "watchOS";
-        assertEquals("waits for watchOS (step 1 of 4)", SetupState.progress(p, 7));
         assertNull(SetupState.progress((SetupState.Plan) null, 0));
         assertNull(SetupState.progress(new SetupState.Plan(), 0));
     }

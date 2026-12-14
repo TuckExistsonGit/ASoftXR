@@ -36,7 +36,7 @@ final class AppLog {
 
     /** The two copies of the app's log note0 writes: files/run/app.txt and the readable one. */
     static List<File> files(Context c) {
-        return Arrays.asList(new File(Guest.runDir(c), "app.txt"), new File(dir(c), "app.txt"));
+        return Arrays.asList(new File(AppFiles.runDir(c), "app.txt"), new File(dir(c), "app.txt"));
     }
 
     /** Puts the log's lines so far on the disk (a record the next start reads must survive a phone restart). */
@@ -73,7 +73,7 @@ final class AppLog {
     /** QEMU's and the guest's last lines, before a new start overwrites them. */
     static void keepRunLogs(Context c) {
         for (String n : new String[] {"qemu-stderr.txt", "serial.txt"}) {
-            File from = new File(Guest.runDir(c), n);
+            File from = new File(AppFiles.runDir(c), n);
             if (!from.isFile()) {
                 continue;
             }

@@ -54,11 +54,11 @@ final class AppExit {
     private static final Properties now = new Properties();
 
     private static File marker(Context c) {
-        return new File(Guest.runDir(c), MARKER);
+        return new File(AppFiles.runDir(c), MARKER);
     }
 
     private static long appLogLength(Context c) {
-        return new File(Guest.runDir(c), "app.txt").length();
+        return new File(AppFiles.runDir(c), "app.txt").length();
     }
 
     // -- the marker
@@ -655,7 +655,7 @@ final class AppExit {
             s.put("xnuhost's log (out/xnuhost.log)", CrashReport.hostedLog(new File(HostedRun.out(HostedRun.root(c)), HostedRun.LOG), 40));
         }
         if (old != null && old.getProperty(GUEST) != null) {
-            File run = Guest.runDir(c);
+            File run = AppFiles.runDir(c);
             s.put("the guest's QEMU stderr", CrashReport.stderrEvidence(new File(run, "qemu-stderr.txt")));
             s.put("the guest's console (serial.txt)", CrashReport.tail(new File(run, "serial.txt"), 100));
         }
@@ -694,7 +694,7 @@ final class AppExit {
         long t = System.currentTimeMillis();
         String during = "unpacking the iOS images (7137 MB)";
         LinkedHashMap<String, String> h = new LinkedHashMap<>();
-        h.put("os", String.valueOf(Guest.IOS16));
+        h.put("os", String.valueOf(GuestOs.IOS16));
         h.put("guest", "iOS 16");
         h.put("what", "iOS 16 setup stopped at Build the iOS disk");
         h.put("cause", "building the iOS disk failed: " + CrashText.helperFailure(-1, 9, null, during, ""));

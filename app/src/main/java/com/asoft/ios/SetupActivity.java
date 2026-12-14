@@ -28,29 +28,21 @@ import java.io.InputStream;
  * with the phone on USB, pushes it to this app's import folder), or from a file picked here.
  */
 public class SetupActivity extends Activity {
-    private static final int PICK = 1;
     /** The hosted setup's kernel file and its hash list (SetupHostedScreen.takePicked). */
     static final int PICK_KERNEL = 2, PICK_KERNEL_HASHES = 3;
     /** The same two for macOS's section (SetupHostedScreen.pickKernel says which it asks). */
     static final int PICK_KERNEL_MAC = 4, PICK_KERNEL_HASHES_MAC = 5;
     private LinearLayout box;
-    private TextView status;
-    private ProgressBar bar;
-    private volatile boolean busy;
-    private SetupScreen fromApple;
-    private Setup26Screen from26;
     /** iOS 27's section (a build that carries its engine, HostedDevice.panelShown), null elsewhere. */
     private SetupHostedScreen hosted;
     /** macOS's section, under iOS 27's (same rule). */
     private SetupHostedScreen hostedMac;
-    private View section26;
     /** The ring page (SetupRunPage) while a setup is active, and the container of the sections it puts away. */
     private SetupRunPage runPage;
     private LinearLayout sections;
     /** "iOS 26 is set up" with its one action, home: shown when a setup (or an import) has finished. */
     private LinearLayout doneBanner;
     private TextView doneText;
-    private String importDone;
     /** Set when the device is no ARM phone (HostArch): the page shows only its message. */
     private boolean notArm;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -116,7 +108,7 @@ public class SetupActivity extends Activity {
         // the home screen's "Set up iOS 26 or watchOS" (and iOS 27's panel): open at that part, not at iOS 16's. The parts
         // above it change size after the first layout, so it follows that part's place for 3 s, until the first touch
         boolean toHosted = getIntent().getBooleanExtra(EXTRA_HOSTED, false), toMac = getIntent().getBooleanExtra(EXTRA_HOSTEDMAC, false);
-        if (state == null && (getIntent().getBooleanExtra(EXTRA_IOS26, false) || toHosted || toMac)) {
+        if (state == null && (toHosted || toMac)) {
             long until = android.os.SystemClock.uptimeMillis() + 3000;
             boolean[] touched = {false};
             scroll.setOnTouchListener((v, e) -> {
@@ -130,9 +122,9 @@ public class SetupActivity extends Activity {
                         scroll.getViewTreeObserver().removeOnGlobalLayoutListener(this);
                         return;
                     }
-                    // (the section sits inside Setup26Screen's column: its place in the page is the sum up to the page)
+                    // (the section sits inside a column: its place in the page is the sum up to the page)
                     int y = 0;
-                    View target = toMac && hostedMac != null ? hostedMac.section() : toHosted && hosted != null ? hosted.section() : section26;
+                    View target = toMac && hostedMac != null ? hostedMac.section() : toHosted && hosted != null ? hosted.section() : null;
                     for (View v = target; v != null && v != box && v.getParent() instanceof View; v = (View) v.getParent()) {
                         y += v.getTop();
                     }
@@ -142,8 +134,6 @@ public class SetupActivity extends Activity {
         }
     }
 
-    /** Intent extra: open at iOS 26 and watchOS from Apple. */
-    static final String EXTRA_IOS26 = "ios26";
     /** Intent extra: open at iOS 27 (the hosted mode's section, where it is shown). */
     static final String EXTRA_HOSTED = "hosted27";
     /** Intent extra: open at macOS (its section, where it is shown). */
@@ -155,7 +145,7 @@ public class SetupActivity extends Activity {
     }
     /** Intent action of the setup notification's Cancel: this page asks the question first, as its own Cancel does. */
     static final String ACTION_ASK_CANCEL = "com.asoft.ios.ASK_CANCEL";
-    /** Intent extra with it: which setup the notification belongs to (SetupCancel.IOS16 or A26). */
+    /** Intent extra with it: which setup the notification belongs to (SetupCancel.HOSTED27 or HOSTEDMAC). */
     static final String EXTRA_CANCEL_TARGET = "cancel-target";
 
     @Override
@@ -186,17 +176,13 @@ public class SetupActivity extends Activity {
             if (isFinishing() || isDestroyed()) {
                 return;
             }
-            // each setup asks its own question; a target of none of the three asks nothing (never iOS 16's by default)
-            if (SetupCancel.A26.equals(target) && from26 != null) {
-                from26.askCancel();
-            } else if (SetupCancel.HOSTED27.equals(target) && hosted != null) {
+            // each setup asks its own question; a target of neither asks nothing
+            if (SetupCancel.HOSTED27.equals(target) && hosted != null) {
                 hosted.askCancel();
             } else if (SetupCancel.HOSTEDMAC.equals(target) && hostedMac != null) {
                 hostedMac.askCancel();
-            } else if (SetupCancel.IOS16.equals(target) && fromApple != null) {
-                fromApple.askCancel();
             }
-            // (show() builds both screens before this runs: no screen means the page is gone, and nothing is cancelled)
+            // (show() builds the screens before this runs: no screen means the page is gone, and nothing is cancelled)
         });
     }
 
@@ -206,9 +192,7 @@ public class SetupActivity extends Activity {
         if (notArm) {
             return;
         }
-        if (!busy) {
-            show();                     // a file may have arrived over adb meanwhile
-        }
+        show();
         // (back from the small window the follower still runs: one, not two)
         ui.removeCallbacks(follow);
         ui.post(follow);
@@ -269,9 +253,9 @@ public class SetupActivity extends Activity {
         return smallBox;
     }
 
-    /** A setup runs in its service, or an import in this page. */
+    /** A setup runs in its service. */
     private boolean somethingRuns() {
-        return busy || SetupService.state.running;
+        return SetupService.state.running;
     }
 
     private boolean smallWindowWanted() {
@@ -314,28 +298,14 @@ public class SetupActivity extends Activity {
         if (SetupService.hostedTarget(s.target) != null) {
             return SetupState.runningHosted(this, SetupService.hostedTarget(s.target));
         }
-        if (!"a26".equals(s.target)) {
-            return SetupState.running(this, Guest.IOS16);
-        }
-        // iOS 26 and watchOS in one run: the one whose own steps run now (the other says it waits)
-        String i = SetupState.running(this, Guest.IOS26), w = SetupState.running(this, Guest.WATCH);
-        return i != null && !i.startsWith("waits") ? i : w != null ? w : i;
+        return null;
     }
 
-    /** The card's three lines for the import or the setup that runs (or just ended). */
+    /** The card's three lines for the setup that runs (or just ended). */
     private void showSmall() {
         SetupService.State s = SetupService.state;
         int pct;
-        if (busy) {
-            smallTitle.setText("Bringing it in from the PC");
-            smallDetail.setText(status.getText());
-            pct = bar.isIndeterminate() ? -1 : bar.getProgress() / 10;
-        } else if (!s.running && (importDone != null || importRecord != null)) {
-            // the import that ran in this page has ended ("iOS 16 is set up (212 s)."), or stopped
-            smallTitle.setText(importDone != null ? importDone : "The import stopped");
-            smallDetail.setText(importDone != null ? "done" : "open to see why");
-            pct = -1;
-        } else {
+        {
             smallTitle.setText(SetupService.title(s, s.finished && !s.running && s.error == null));
             smallDetail.setText(SmallWindow.setupDetail(s.running, s.finished, s.error, s.paused, s.held, s.waitingForWifi,
                     s.waitingForNetwork, s.running ? progressNow() : null, s.pct));
@@ -358,7 +328,7 @@ public class SetupActivity extends Activity {
      * the notification and the home screen say it is set up. A stop's card stays: its page says why.
      */
     private void closeSmallWhenDone() {
-        if (somethingRuns() || SetupService.state.error != null || importRecord != null) {
+        if (somethingRuns() || SetupService.state.error != null) {
             smallEndedAt = 0;
             return;
         }
@@ -426,39 +396,25 @@ public class SetupActivity extends Activity {
                 AppLog.note(this, "setup page: no small window: " + e);
             }
         }
-        if (!busy) {
-            finish();
-        }
+        finish();
     }
 
     // -- the ring page
 
     /** "iOS 27", "iOS 16", "iOS 26", "watchOS" or "iOS 26 and watchOS": what the active setup makes. */
     private String runName(String target) {
-        if (SetupService.HOSTED27.equals(target)) {
-            return "iOS 27";
-        }
-        if ("a26".equals(target)) {
-            java.util.List<String> g = PhoneSetup26.groups(this);
-            boolean i = g.contains(PhoneSetup26.IOS26), w = g.contains(PhoneSetup26.WATCH);
-            return i && w ? "iOS 26 and watchOS" : w ? "watchOS" : "iOS 26";
-        }
-        return "iOS 16";
+        HostedSystem h = SetupService.hostedTarget(target);
+        return (h != null ? h : HostedSystem.IOS27).name;
     }
 
     private SetupState.Plan runPlan(String target) {
-        if (SetupService.HOSTED27.equals(target)) {
-            return SetupState.planHosted(this, true);
-        }
-        if ("a26".equals(target)) {
-            return SetupState.plan26(this, PhoneSetup26.groups(this).contains(PhoneSetup26.IOS26) ? PhoneSetup26.IOS26 : PhoneSetup26.WATCH, true);
-        }
-        return SetupState.plan16(this, true);
+        HostedSystem h = SetupService.hostedTarget(target);
+        return SetupState.planHosted(this, h != null ? h : HostedSystem.IOS27, true);
     }
 
     /** The ring page shows while a setup runs, is paused or waits, or stopped with a reason; the sections go away behind it. */
     private void updateRun() {
-        if (runPage == null || sections == null || importBusy()) {
+        if (runPage == null || sections == null || false) {
             return;
         }
         SetupService.State s = SetupService.state;
@@ -487,7 +443,7 @@ public class SetupActivity extends Activity {
             in.n = SetupState.place(plan.keys, plan.done, plan.current);
             in.m = plan.keys.size();
         }
-        boolean fetching = s.running && ("ipsw".equals(s.step) || s.step.endsWith("fetch"));
+        boolean fetching = s.running && s.step.endsWith("fetch");
         long got = 0, size = 0;
         for (IpswFetch.Item it : s.running ? s.items : java.util.Collections.<IpswFetch.Item>emptyList()) {
             got += it.done.get();
@@ -500,43 +456,20 @@ public class SetupActivity extends Activity {
         }
         java.util.List<SetupRunPage.Row> rows = new java.util.ArrayList<>();
         String nowDetail = fetching && size > 0 ? SetupRun.gb(got) + " / " + SetupRun.gb(size) : s.pct >= 0 ? s.pct + "%" : "";
-        if ("a26".equals(target)) {
-            for (String g : PhoneSetup26.groups(this)) {
-                rows.add(new SetupRunPage.Row(PhoneSetup26.SHARED.equals(g) ? "Shared part" : PhoneSetup26.IOS26.equals(g) ? "iOS 26" : "watchOS",
-                        SetupRunPage.Row.TODO, "", true));
-                for (String[] st : PhoneSetup26.steps(this, g)) {
-                    boolean done = PhoneSetup26.done(this, g, st[0]);
-                    boolean now = !done && s.running && (g + ":" + st[0]).equals(s.step);
-                    rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
-                            now ? nowDetail : "", false));
-                }
-            }
-        } else if (SetupService.HOSTED27.equals(target)) {
-            for (String[] st : PhoneSetupHosted.STEPS) {
-                boolean done = PhoneSetupHosted.done(this, st[0]);
-                boolean now = !done && s.running && (PhoneSetupHosted.GROUP + ":" + st[0]).equals(s.step);
-                rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
-                        now ? nowDetail : "", false));
-            }
-        } else {
-            for (String[] st : SetupScreen.STEPS) {
-                boolean done = PhoneSetup.done(this, st[0]) || "ipsw".equals(st[0]) && PhoneSetup.done(this, "disk");
-                boolean now = !done && s.running && st[0].equals(s.step);
-                rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
-                        now ? nowDetail : "", false));
-            }
+        HostedSystem rowsFor = SetupService.hostedTarget(target) != null ? SetupService.hostedTarget(target) : HostedSystem.IOS27;
+        for (String[] st : PhoneSetupHosted.STEPS) {
+            boolean done = PhoneSetupHosted.done(this, rowsFor, st[0]);
+            boolean now = !done && s.running && (rowsFor.id + ":" + st[0]).equals(s.step);
+            rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
+                    now ? nowDetail : "", false));
         }
         runPage.show(SetupRun.of(in), rows);
-    }
-
-    private boolean importBusy() {
-        return busy;
     }
 
     /** What the finished setup says, and its way home. Hidden while one runs or when none finished. */
     private void showDone() {
         SetupService.State s = SetupService.state;
-        String text = importDone;
+        String text = null;
         String tail = " Start it from the home screen.";
         if (text == null && s.finished && !s.running && s.error == null) {
             HostedSystem done = SetupService.hostedTarget(s.target);
@@ -548,44 +481,14 @@ public class SetupActivity extends Activity {
                 SetupHostedScreen screen = done.ios27() ? hosted : hostedMac;
                 text = HostedSetupText.banner(done, screen != null && screen.setOk());
                 tail = "";
-            } else {
-                text = "a26".equals(s.target) ? setUpNames() : "iOS 16 is set up.";
             }
         }
         doneText.setText(text == null ? "" : text + tail);
-        doneBanner.setVisibility(text == null || busy || s.running ? View.GONE : View.VISIBLE);
-    }
-
-    /** "iOS 26 and watchOS are set up." for what the finished run made. */
-    private String setUpNames() {
-        boolean i = PhoneSetup26.wants(this, PhoneSetup26.IOS26) && PhoneSetup26.installed(this, PhoneSetup26.IOS26);
-        boolean w = PhoneSetup26.wants(this, PhoneSetup26.WATCH) && PhoneSetup26.installed(this, PhoneSetup26.WATCH);
-        return i && w ? "iOS 26 and watchOS are set up." : w ? "watchOS is set up." : i ? "iOS 26 is set up." : "It is set up.";
-    }
-
-    private TextView text(String s, float size, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setPadding(0, 0, 0, 28);
-        box.addView(t);
-        return t;
-    }
-
-    private Button button(String s, View.OnClickListener l) {
-        Button b = new Button(this);
-        b.setText(s);
-        b.setAllCaps(false);
-        b.setOnClickListener(l);
-        box.addView(b);
-        return b;
+        doneBanner.setVisibility(text == null || s.running ? View.GONE : View.VISIBLE);
     }
 
     /** The notice of a record not seen yet (RecordNotice), but the one a failed step or import shows under its line. */
     private RecordNotice notice;
-    /** The record of the last import that failed, shown under its status line. */
-    private volatile String importRecord;
 
     private void show() {
         box.removeAllViews();
@@ -622,17 +525,10 @@ public class SetupActivity extends Activity {
         doneBanner.addView(homeBtn, hlp);
         box.addView(doneBanner);
         showDone();
-        // an import from a file: its bar and its line (an import runs in this page; setups run in their service)
-        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setVisibility(View.GONE);
-        box.addView(bar);
-        status = text("", 15, Color.WHITE);
-        status.setGravity(Gravity.START);
         if (notice == null) {
             notice = new RecordNotice(this, () -> {
                 SetupService.State s = SetupService.state;
-                return s.error != null && s.record != null ? s.record : importRecord;
+                return s.error != null && s.record != null ? s.record : null;
             });
         }
         View n = notice.view();
@@ -647,24 +543,18 @@ public class SetupActivity extends Activity {
             @Override
             public void primary() {
                 String t = SetupService.state.target;
-                if ("a26".equals(t)) {
-                    from26.tapPrimary(PhoneSetup26.groups(SetupActivity.this).contains(PhoneSetup26.IOS26) ? PhoneSetup26.IOS26 : PhoneSetup26.WATCH);
-                } else if (SetupService.HOSTED27.equals(t) && hosted != null) {
-                    hosted.tapPrimary();
-                } else {
-                    fromApple.tapPrimary();
+                SetupHostedScreen s = SetupService.HOSTEDMAC.equals(t) ? hostedMac : hosted;
+                if (s != null) {
+                    s.tapPrimary();
                 }
             }
 
             @Override
             public void cancel() {
                 String t = SetupService.state.target;
-                if ("a26".equals(t)) {
-                    from26.askCancel();
-                } else if (SetupService.HOSTED27.equals(t) && hosted != null) {
-                    hosted.askCancel();
-                } else {
-                    fromApple.askCancel();
+                SetupHostedScreen s = SetupService.HOSTEDMAC.equals(t) ? hostedMac : hosted;
+                if (s != null) {
+                    s.askCancel();
                 }
             }
 
@@ -678,18 +568,7 @@ public class SetupActivity extends Activity {
         sections = new LinearLayout(this);
         sections.setOrientation(LinearLayout.VERTICAL);
         box.addView(sections);
-        // iOS 16, then iOS 26 and watchOS (with the one run's details), each a section: state, action, Details
-        if (fromApple == null) {
-            fromApple = new SetupScreen(this);
-        }
-        sections.addView(fromApple.view());
-        Ui.line(this, sections, 22, 22);
-        if (from26 == null) {
-            from26 = new Setup26Screen(this);
-        }
-        sections.addView(from26.view());     // (view() takes it out of its old parent: call it only here)
-        section26 = from26.ios26Section();
-        Ui.line(this, sections, 22, 22);
+        // iOS 27 and macOS, each a section: state, action, Details
         if (HostedDevice.panelShown(this)) {
             if (hosted == null) {
                 hosted = new SetupHostedScreen(this, HostedSystem.IOS27);
@@ -703,48 +582,7 @@ public class SetupActivity extends Activity {
             sections.addView(hostedMac.view());
             Ui.line(this, sections, 22, 22);
         }
-        pcSection();
         updateRun();
-    }
-
-    /** "Bring it from your PC": an import of what the PC installer made, instead of the download. Closed unless a file is waiting. */
-    private void pcSection() {
-        SetupSection pc = new SetupSection(this, "From your PC", -1, null);
-        pc.setState(SetupSection.OFF, "Instead of the download");
-        SetupSection.say(pc.info, String.format("%.1f GB free on this phone; iOS 16 needs about 6.5 GB, and 4 GB more for a save.",
-                getFilesDir().getUsableSpace() / 1e9), Ui.DIM);
-        TextView choose = Ui.capsule(this, "Choose file…", true, v -> {
-            if (!busy) {
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
-            }
-        });
-        pc.actions.addView(choose, new LinearLayout.LayoutParams(-2, -2));
-        File[] waiting = Installer.waiting(this);
-        for (File f : waiting) {
-            TextView b = Ui.capsule(this, String.format(java.util.Locale.ROOT, "Import %s (%.1f GB)", f.getName(), f.length() / 1e9), false, v -> {
-                try {
-                    run(new FileInputStream(f), f.length(), f);
-                } catch (IOException e) {
-                    status.setText(e.getMessage());
-                }
-            });
-            pc.main.addView(b, Ui.top(Ui.dp(this, 10)));
-            ((LinearLayout.LayoutParams) b.getLayoutParams()).width = -2;
-        }
-        pc.paragraph("This takes a file made by the PC version of ASoftware iOS: the .asoft file that Send-ToPhone.cmd writes on a "
-                + "Windows PC. No other file works. A phone on its own sets iOS up from Apple with the Set up buttons above.", Ui.DIM);
-        pc.paragraph("1. Install ASoftware iOS (iOS 16) on a Windows PC.\n"
-                + "2. On the PC, run Send-ToPhone.cmd from the ASoftware iOS folder. It packs that iOS into ASoftware-iOS16.asoft (about 6.5 GB).\n"
-                + "3. With this phone on USB and USB debugging on, it sends the file here by itself. "
-                + "Otherwise copy the file to the phone (for example to Download) and choose it.", Ui.DIM);
-        if (Installer.installed(this)) {
-            pc.paragraph("iOS 16 is set up on this phone. Importing or installing again replaces it: this iPhone's settings, apps and saves go.",
-                    0xffbbbbbb);
-        }
-        if (waiting.length > 0) {
-            pc.open();      // a file is waiting: its button is the point of this part
-        }
-        sections.addView(pc.root);
     }
 
     @Override
@@ -757,134 +595,6 @@ public class SetupActivity extends Activity {
             }
             return;
         }
-        if (req != PICK || res != RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-        Uri u = data.getData();
-        long size = -1;
-        try (Cursor c = getContentResolver().query(u, new String[] {OpenableColumns.SIZE}, null, null, null)) {
-            if (c != null && c.moveToFirst() && !c.isNull(0)) {
-                size = c.getLong(0);
-            }
-        }
-        try {
-            run(getContentResolver().openInputStream(u), size, null);
-        } catch (IOException e) {
-            status.setText(e.getMessage());
-        }
     }
 
-    /** Asks first when it replaces something, then imports in the background; @done is the pushed file to delete after. */
-    private void run(InputStream in, long total, File done) {
-        if (busy) {
-            return;
-        }
-        if (Guest.running()) {
-            status.setText("Close iOS first (side bar > Saves > Save and close).");
-            return;
-        }
-        String n = done == null ? "" : done.getName();
-        boolean other = n.contains("iOS26") || n.contains("watchOS");
-        if (Installer.hasData(this) || other) {
-            new Ask(this)
-                    .setTitle(n.contains("iOS26") ? "Bring in iOS 26?" : n.contains("watchOS") ? "Bring in watchOS?" : "Replace iOS on this phone?")
-                    .setMessage("What the file replaces goes first: that system's disk with its settings, apps and saves (a user "
-                            + "disk of iOS 26 or the watch is kept as .old). Then the new one is copied in.")
-                    .setPositiveButton("Replace", (d, w) -> importNow(in, total, done))
-                    .setNegativeButton("Cancel", (d, w) -> {
-                        try {
-                            in.close();
-                        } catch (IOException ignored) {
-                            // nothing read
-                        }
-                    })
-                    .show();
-            return;
-        }
-        importNow(in, total, done);
-    }
-
-    private void importNow(InputStream in, long total, File done) {
-        busy = true;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        bar.setVisibility(View.VISIBLE);
-        status.setText("Starting… keep this screen open.");
-        importRecord = null;
-        importDone = null;
-        long t0 = System.currentTimeMillis();
-        long logAt = new java.io.File(Guest.runDir(this), "app.txt").length();
-        AppExit.begin(this, AppExit.IMPORT, "an import from the PC was running");
-        new Thread(() -> {
-            String result;
-            try (InputStream s = in) {
-                String os = Installer.installAny(this, new java.io.BufferedInputStream(s, 1 << 20), total, (what, at, all) -> runOnUiThread(() -> {
-                    bar.setIndeterminate(all <= 0);
-                    if (all > 0) {
-                        bar.setProgress((int) (at * 1000 / all));
-                    }
-                    status.setText(all > 0 ? String.format("%s: %.1f of %.1f GB", what, at / 1e9, all / 1e9) : what + "…");
-                }));
-                if (done != null) {
-                    done.delete();
-                }
-                String notes = "16".equals(os) ? Installer.kernelNotes(this) : "";
-                result = String.format("%s is set up (%d s).%s", "16".equals(os) ? "iOS 16" : "26".equals(os) ? "iOS 26" : "watchOS",
-                        (System.currentTimeMillis() - t0) / 1000, notes.isEmpty() ? "" : "\n" + notes);
-            } catch (IOException | RuntimeException e) {
-                result = OwnAnswer.importText(e.getMessage());
-                AppLog.note(this, "import stopped: " + e);
-                // an empty or short file is its own answer: the line alone, no log to share or report
-                importRecord = OwnAnswer.is(e.getMessage()) ? null : SetupRecord.writeImport(this, e.getMessage(), e, total, logAt, t0);
-            } finally {
-                AppExit.end(this, AppExit.IMPORT);
-            }
-            String r = result;
-            runOnUiThread(() -> finishRun(r));
-        }, "setup-import").start();
-    }
-
-    private void finishRun(String result) {
-        busy = false;
-        if (isDestroyed() || isFinishing()) {
-            return;
-        }
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        show();
-        status.setText(result);
-        importDone = result.contains(" is set up") ? result.split("\n")[0] : null;
-        showDone();
-        String id = importRecord;
-        if (id != null) {
-            // under the failed import's line: its log, as under a failed setup step
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            Button share = new Button(this), report = new Button(this);
-            share.setText("Share log");
-            report.setText("Report on GitHub");
-            for (Button b : new Button[] {share, report}) {
-                b.setAllCaps(false);
-                row.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
-            }
-            share.setOnClickListener(v -> {
-                CrashReport.Record rec = CrashReport.find(this, id);
-                if (rec != null) {
-                    CrashReport.share(this, rec);
-                }
-            });
-            report.setOnClickListener(v -> {
-                CrashReport.Record rec = CrashReport.find(this, id);
-                if (rec != null) {
-                    CrashReport.openIssue(this, rec);
-                }
-            });
-            box.addView(row);
-        }
-        if (Installer.installed(this) && result.startsWith("iOS 16 is set up")) {
-            Guest.select(this, Guest.IOS16);
-            button("Start iOS 16 (the first start takes a few minutes)", v -> {
-                startActivity(new Intent(this, ScreenActivity.class));
-                finish();
-            });
-        }
-    }
 }

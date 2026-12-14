@@ -19,7 +19,7 @@ import java.io.IOException;
 final class HostedSeedAsk {
     private HostedSeedAsk() {}
 
-    private static final HostedData.Sizer SIZER = PhoneSetup::allocated;
+    private static final HostedData.Sizer SIZER = FileTrees::allocated;
 
     /**
      * Reads the rule off the UI thread, then on it: asks when a start would (or may) erase the iPhone, else runs @proceed. @proceed

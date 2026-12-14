@@ -39,13 +39,13 @@ final class WorksReport {
     }
 
     static String guestKey(int os) {
-        return os == Guest.WATCH ? TestedPhones.WATCH : os == Guest.IOS26 ? TestedPhones.IOS26
+        return os == GuestOs.WATCH ? TestedPhones.WATCH : os == GuestOs.IOS26 ? TestedPhones.IOS26
                 : os == HostedService.OS ? TestedPhones.IOS27 : TestedPhones.IOS16;
     }
 
     /** @os' bit in the offers (offered): 1 iOS 26, 2 iOS 16, 4 watchOS, 8 iOS 27. */
     static int bit(int os) {
-        return os == Guest.IOS26 ? 1 : os == Guest.IOS16 ? 2 : os == HostedService.OS ? 8 : 4;
+        return os == GuestOs.IOS26 ? 1 : os == GuestOs.IOS16 ? 2 : os == HostedService.OS ? 8 : 4;
     }
 
     /** The app's version name; a good run belongs to it. */
@@ -131,52 +131,6 @@ final class WorksReport {
             return WorksRun.fromJson(new String(Files.readAllBytes(runFile(c, guest).toPath()), StandardCharsets.UTF_8));
         } catch (IOException e) {
             return null;
-        }
-    }
-
-    /**
-     * RunStats' periodic line of a run that has shown its first frame (@firstFrameS) and has lived @aliveS: keeps the
-     * run (@peakFps: the most changed frames the live view showed in one second, 0 = none) once it is a good one (WorksRun.GOOD_ALIVE_S) and updates it after that. The first-frame time of the
-     * other kind of start (cold boot or load) stays from an earlier run of this app version.
-     */
-    static synchronized void keep(Context c, int os, boolean resumed, int firstFrameS, int aliveS, double fps, int peakFps, RunStats.El el,
-            int ramMiB, String screen, int thermalMax, long lowestAvailMb) {
-        if (firstFrameS < 0 || aliveS < WorksRun.GOOD_ALIVE_S) {
-            return;
-        }
-        String guest = guestKey(os), app = version(c);
-        WorksRun r = new WorksRun();
-        WorksRun old = run(c, guest);
-        if (old != null && old.app.equals(app)) {
-            r.coldS = old.coldS;
-            r.loadS = old.loadS;
-        }
-        r.guest = guest;
-        r.app = app;
-        r.resumed = resumed;
-        r.firstFrameS = firstFrameS;
-        r.aliveS = aliveS;
-        if (resumed) {
-            r.loadS = firstFrameS;
-        } else {
-            r.coldS = firstFrameS;
-        }
-        r.fps = fps;
-        r.peakFps = peakFps;
-        if (el != null) {
-            r.halted = el.halted;
-            r.el1 = el.el1;
-            r.el0tcg = el.el0tcg;
-            r.el0nat = el.el0nat;
-        }
-        r.ramMiB = ramMiB;
-        r.screen = screen;
-        r.thermalMax = thermalMax;
-        r.lowestAvailMb = lowestAvailMb;
-        write(c, guest, r);
-        // the later writes only refresh figures; the offer changes when a good run appears
-        if (old == null || !old.good(app)) {
-            changed();
         }
     }
 
@@ -290,14 +244,12 @@ final class WorksReport {
             return 0;
         }
         String soc = soc();
-        int[] oses = {Guest.IOS26, Guest.IOS16, Guest.WATCH, HostedService.OS};
+        int[] oses = {HostedService.OS};
         WorksRun[] runs = new WorksRun[oses.length];
-        boolean gpuNeeded = false;
         for (int i = 0; i < oses.length; i++) {
             runs[i] = run(c, guestKey(oses[i]));
-            gpuNeeded |= TestedPhones.gpuKey(guestKey(oses[i])) && runs[i] != null && runs[i].good(app);
         }
-        String gpu = gpuNeeded ? GpuCheck.last(c).gpu : "";
+        String gpu = "";
         int m = 0;
         for (int i = 0; i < oses.length; i++) {
             String guest = guestKey(oses[i]);
@@ -358,8 +310,6 @@ final class WorksReport {
             if (r == null) {
                 return;
             }
-            // (iOS 27's key is the SoC, but the name, when the iOS 26 GPU check has one, still goes into its report)
-            GpuCheck.Result g = TestedPhones.IOS16.equals(guest) ? null : GpuCheck.last(c);
             WorksText.In in = new WorksText.In();
             in.guest = guest;
             in.run = r;
@@ -372,11 +322,10 @@ final class WorksReport {
             }
             in.phoneRam = String.format(Locale.ROOT, "%.1f GB", mi.totalMem / 1e9);
             in.soc = soc();
-            in.gpu = g == null ? "" : g.gpu;
-            in.driver = g == null ? "" : g.driver;
+            in.gpu = "";
+            in.driver = "";
             in.counter = CounterFreq.text().replace("counter: ", "");
-            in.setup = SetupTimes.fromJson(prefs(c).getString(setupKey(os == Guest.IOS16 ? "ios16"
-                    : os == HostedService.OS ? SetupService.HOSTED27 : "a26"), ""));
+            in.setup = SetupTimes.fromJson(prefs(c).getString(setupKey(SetupService.HOSTED27), ""));
             if (os == HostedService.OS) {
                 // the facts iOS 27's gate decides on: the kernel (its GPU driver) and the engine's own check (kept per app version
                 // and engine: no new run of it here unless that changed)
