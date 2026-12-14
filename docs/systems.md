@@ -56,7 +56,10 @@ Android keeps (4.5 GB on the Galaxy S25 Ultra).
 
 - **Without root**, in the app: the desktop on the phone's GPU, touch (a touch lands on what is under
   the finger), an on-screen keyboard with the Mac's keys, and a hardware keyboard and a mouse that
-  Android sees. macOS runs as about 500 processes of the app, so Android's limit on an app's child
+  Android sees. The screen is held in landscape (the other systems stay upright): the Mac's wide desktop
+  fills the window instead of sitting as a band in a portrait one. The turn follows the set's
+  `rotate=` (90 is the usual landscape, 270 the other one); turning the phone does not restart the Mac.
+  macOS runs as about 500 processes of the app, so Android's limit on an app's child
   processes has to be lifted here too.
 - **With root**, the same Mac takes the phone over. The screen can act as a trackpad (a tap clicks,
   two fingers scroll), with a pointer speed; the settings are on the rooted page, under its Details link. The engine also

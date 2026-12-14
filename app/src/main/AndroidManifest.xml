@@ -103,7 +103,9 @@
         <!-- iOS 27, the hosted XNU mode (HostedService): the screen only looks at the guest the service keeps;
              both exported in the debug build only: driven from adb. The mode is in the dev build only for now.
              Picture-in-picture is its small window (SmallWindow); smallestScreenSize is among the handled changes because
-             the small window changes it, and a recreated activity would drop the picture. -->
+             the small window changes it, and a recreated activity would drop the picture. The portrait here is for iOS 27, watchOS
+             and iOS 16; macOS's screen asks for landscape at run time (HostedOrientation), which the orientation and screenSize
+             handled changes carry without a restart. -->
         <activity
             android:name=".HostedScreenActivity"
             android:exported="${testExported}"
