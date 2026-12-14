@@ -508,7 +508,7 @@ final class SetupHostedScreen {
             stateLine = SetupState.line(there, running, s.paused, progress, setBytes > 0 && setOk ? SetupState.size(setBytes) : "",
                     SetupState.day(when));
         }
-        sec.setState(there ? SetupSection.THERE : running || removing ? SetupSection.WORKING : SetupSection.OFF, stateLine);
+        sec.setState(SetupSection.how(there, setOk, img != null, running, removing), stateLine);
         sec.device.show(null, there, false);
 
         // a line under it: what to know now

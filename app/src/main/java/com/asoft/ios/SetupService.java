@@ -612,6 +612,13 @@ public class SetupService extends Service {
                         state.step = "done";
                         state.text = title(state, true);
                         AppLog.note(this, "setup: done in " + (System.currentTimeMillis() - t0) / 1000 + " s");
+                        if (!update) {
+                            // the home's "stopped at ..." line of an earlier try of this system is stale now
+                            int cleared = CrashReport.setupDone(this, hosted.name);
+                            if (cleared > 0) {
+                                AppLog.note(this, "setup: " + cleared + " earlier stopped-setup line(s) of " + hosted.name + " cleared");
+                            }
+                        }
                         times.finish(System.currentTimeMillis());
                         if (!update) {
                             // (an update is not a setup: its minute is not what the works report's setup line is for)

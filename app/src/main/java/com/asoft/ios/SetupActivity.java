@@ -475,7 +475,14 @@ public class SetupActivity extends Activity {
         java.util.List<SetupRunPage.Row> rows = new java.util.ArrayList<>();
         String nowDetail = fetching && size > 0 ? SetupRun.gb(got) + " / " + SetupRun.gb(size) : s.pct >= 0 ? s.pct + "%" : "";
         HostedSystem rowsFor = SetupService.hostedTarget(target) != null ? SetupService.hostedTarget(target) : HostedSystem.IOS27;
-        for (String[] st : PhoneSetupHosted.STEPS) {
+        // the system's own steps and words (the watch's and iOS 16's are not iOS 27's)
+        HostedSetupPlan stepPlan = null;
+        try {
+            stepPlan = PhoneSetupHosted.plan(this, rowsFor);
+        } catch (java.io.IOException e) {
+            // no plan in this build: the words come without the plan's sizes
+        }
+        for (String[] st : HostedSetupWords.steps(rowsFor, stepPlan)) {
             boolean done = PhoneSetupHosted.done(this, rowsFor, st[0]);
             boolean now = !done && s.running && (rowsFor.id + ":" + st[0]).equals(s.step);
             rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,

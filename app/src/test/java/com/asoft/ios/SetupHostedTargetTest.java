@@ -68,9 +68,9 @@ public class SetupHostedTargetTest {
         assertEquals("hostedmac", SetupCancel.askTarget("hostedmac", "ios16"));
         assertEquals("hosted27", SetupCancel.askTarget("hosted27", "ios16"));
         assertEquals("a26", SetupCancel.askTarget("nonsense", "a26"));
-        assertEquals("Make the Mac's Data seed (helper VM)", SetupRecord.label("hostedmac", "hostedmac:seed"));
+        assertEquals("Make the Mac's Data seed", SetupRecord.label("hostedmac", "hostedmac:seed"));
         assertEquals("Check every file against Apple's pins", SetupRecord.label("hostedmac", "hostedmac:verify"));
-        assertEquals("Make iOS's Data seed (helper VM)", SetupRecord.label("hosted27", "hosted27:seed"));
+        assertEquals("Make iOS's Data seed", SetupRecord.label("hosted27", "hosted27:seed"));
         // a step of the other system is not this one's
         assertEquals("hosted27:seed", SetupRecord.label("hostedmac", "hosted27:seed"));
         assertEquals("macOS", SetupRecord.system("hostedmac", "hostedmac:seed"));

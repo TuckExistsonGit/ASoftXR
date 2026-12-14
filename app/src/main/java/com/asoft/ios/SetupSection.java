@@ -15,7 +15,19 @@ import android.widget.TextView;
  * opens them; the user's choice holds until the run starts or stops.
  */
 final class SetupSection {
-    static final int OFF = 0, WORKING = 1, THERE = 2;
+    static final int OFF = 0, WORKING = 1, THERE = 2, PROBLEM = 3;
+
+    /**
+     * The state's colour for a system's section: green only for a set that the check found whole; a set with files missing (steps
+     * done or files in the folder, but the check says "not whole") is a problem, red; one not checked yet is grey, as is nothing.
+     * @there: the set is whole or its steps are done or its files are in; @setOk: the check passed; @checked: the check came back.
+     */
+    static int how(boolean there, boolean setOk, boolean checked, boolean running, boolean removing) {
+        if (there) {
+            return setOk ? THERE : checked ? PROBLEM : OFF;
+        }
+        return running || removing ? WORKING : OFF;
+    }
 
     private final Context c;
     final LinearLayout root;
@@ -106,8 +118,8 @@ final class SetupSection {
     /** The state line: @how colours its dot (grey, amber at work, green there); "" hides the line. */
     void setState(int how, String s) {
         state.setText(s);
-        state.setTextColor(how == THERE ? Ui.GREEN : how == WORKING ? Ui.ORANGE : Ui.DIM);
-        Ui.dot(c, dot, how == THERE ? Ui.GREEN : how == WORKING ? Ui.ORANGE : 0xff48484a);
+        state.setTextColor(how == THERE ? Ui.GREEN : how == WORKING ? Ui.ORANGE : how == PROBLEM ? Ui.RED : Ui.DIM);
+        Ui.dot(c, dot, how == THERE ? Ui.GREEN : how == WORKING ? Ui.ORANGE : how == PROBLEM ? Ui.RED : 0xff48484a);
     }
 
     /** Sets a quiet line under the state; "" hides it. */

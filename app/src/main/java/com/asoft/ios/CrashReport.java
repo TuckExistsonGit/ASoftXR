@@ -281,6 +281,26 @@ final class CrashReport {
         prefs(c).edit().remove("unseen").apply();
     }
 
+    /** A setup record of @systemName ("watchOS") that a finished setup of that system makes stale: "watchOS setup stopped at Write the manifest". */
+    static boolean staleAfterSetup(Record r, String systemName) {
+        return r != null && SETUP.equals(r.kind) && systemName != null && systemName.equals(r.guest);
+    }
+
+    /**
+     * A setup of @systemName has finished: its stopped-setup records (the home's quiet line) are seen, as the user can no longer act on
+     * them. The records stay in Logs. Returns how many were cleared.
+     */
+    static int setupDone(Context c, String systemName) {
+        int n = 0;
+        for (String id : unseen(c)) {
+            if (staleAfterSetup(parse(new File(dir(c), id + ".txt"), false), systemName)) {
+                seen(c, id);
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** The newest record the user has not seen, but @except (one a screen shows already); null when none. */
     static Record newestUnseen(Context c, String except) {
         Set<String> u = unseen(c);

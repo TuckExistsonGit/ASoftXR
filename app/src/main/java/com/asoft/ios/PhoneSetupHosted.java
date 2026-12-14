@@ -55,8 +55,8 @@ final class PhoneSetupHosted {
             {"hashes", "Chunk hashes of the three images"},
             {"verify", "Check every file against Apple's pins"},
             {"kit", "OneiOS's helper files, about 37 MB"},
-            {"seed", "Make iOS's Data seed (helper VM)"},
-            {"kernel", "Make iOS's kernel collection (helper VM)"},
+            {"seed", "Make iOS's Data seed"},
+            {"kernel", "Make iOS's kernel collection"},
             {"manifest", "Write the manifest and check the whole set"},
     };
 
