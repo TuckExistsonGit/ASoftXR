@@ -30,6 +30,7 @@ final class MacView extends View implements ShotDevice {
     private Bitmap shot;
     private boolean present = true, awake;
     private String label;
+    private int[] tint;
     private Bitmap checked;
     private boolean checkedFlat;
 
@@ -49,6 +50,12 @@ final class MacView extends View implements ShotDevice {
     @Override
     public void setLabel(String label) {
         this.label = label;
+    }
+
+    @Override
+    public void setTint(int[] tint) {
+        this.tint = tint;
+        invalidate();
     }
 
     private boolean usable() {
@@ -152,7 +159,7 @@ final class MacView extends View implements ShotDevice {
             src.set((shot.getWidth() - sw) / 2, (shot.getHeight() - sh) / 2, (shot.getWidth() + sw) / 2, (shot.getHeight() + sh) / 2);
             c.drawBitmap(shot, src, s, p);
         } else {
-            Wallpaper.draw(c, s, label, p, d);
+            Wallpaper.draw(c, s, label, tint, p, d);
         }
         if (present && !awake) {
             p.setShader(null);
@@ -162,3 +169,4 @@ final class MacView extends View implements ShotDevice {
         c.restore();
     }
 }
+

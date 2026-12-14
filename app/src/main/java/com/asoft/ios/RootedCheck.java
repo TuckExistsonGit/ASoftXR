@@ -133,17 +133,22 @@ final class RootedCheck {
      * The same check when the image set changed since root last listed it (an update of the kernel files after Set up):
      * listing it again is owed, so the page offers Set up instead of only the preflight's refusal.
      */
-    RootedCheck withListOwed() {
-        if (!status.stagePresent || toDo.contains(LIST_THE_SET)) {
+    RootedCheck withListOwed(HostedSystem sys) {
+        if (!status.stagePresent || toDo.contains(LIST_THE_SET) || toDo.contains(listAgain(sys))) {
             return this;
         }
         List<String> owed = new java.util.ArrayList<>(toDo);
-        owed.add(LIST_THE_SET);
+        owed.add(listAgain(sys));
         return new RootedCheck(status, runtime, image, setProblem, toPut, Collections.unmodifiableList(owed), buildProblem,
                 preflightAsked, preflightPassed, preflightSays);
     }
 
     static final String LIST_THE_SET = "list the image set";
+
+    /** The to-do of a set that changed after root listed it: says whose set and why. */
+    static String listAgain(HostedSystem sys) {
+        return "list the " + sys.name + " image set again: it changed since root listed it";
+    }
 
     /** The stage exists, holds this build's scripts and this app's runtime, and has nothing else owed. */
     boolean setUp() {

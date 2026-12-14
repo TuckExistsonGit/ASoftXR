@@ -162,6 +162,16 @@ final class RootedRuntime {
         return addonPart == null || addonPart.equals(NO_ADDON) ? s : s + ":" + addonPart;
     }
 
+    /**
+     * Whether the set in @imageDir (one system's image folder) is to be listed again: its manifest is there and
+     * {@link #listImage} says so against @keptStamp, which must be the stamp kept for the same system (RootedPrefs.imageStamp(sys)).
+     */
+    static boolean listOwedFor(java.io.File imageDir, boolean listsSaid, boolean listsPresent, String keptStamp) {
+        java.io.File manifest = new java.io.File(imageDir, HostedImage.MANIFEST);
+        return manifest.isFile() && listImage(listsSaid, listsPresent, keptStamp,
+                imageStamp(manifest.length(), manifest.lastModified(), HostedAddon.stampPart(imageDir)));
+    }
+
     /** HostedAddon.stampPart of a folder with neither file. */
     static final String NO_ADDON = "-:-:-:-";
 

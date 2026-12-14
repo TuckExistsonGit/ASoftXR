@@ -9,7 +9,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 
-/** The devices' own wallpaper for a screen without a usable picture (ScreenLook): deep blue and violet into teal, a faint number. */
+/** The devices' own wallpaper for a screen without a usable picture (ScreenLook): a calm wash in the system's own colours, a faint number. */
 final class Wallpaper {
     private Wallpaper() {}
 
@@ -28,9 +28,9 @@ final class Wallpaper {
         return out;
     }
 
-    /** Draws it over @s; @label (may be null) as a large faint number low on the screen. */
-    static void draw(Canvas c, RectF s, String label, Paint p, float density) {
-        p.setShader(new LinearGradient(s.left, s.top, s.right, s.bottom, new int[] {0xff10133a, 0xff3a2a9a, 0xff0f8f9a},
+    /** Draws it over @s in the colours of @tint (the system's own, ScreenLook.quietStops); @label (may be null) as a large faint number low on the screen. */
+    static void draw(Canvas c, RectF s, String label, int[] tint, Paint p, float density) {
+        p.setShader(new LinearGradient(s.left, s.top, s.right, s.bottom, ScreenLook.quietStops(tint),
                 new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(s, p);
         // a soft light high on the left, so the wash is not a flat ramp
@@ -48,3 +48,4 @@ final class Wallpaper {
         }
     }
 }
+

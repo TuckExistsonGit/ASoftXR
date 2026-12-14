@@ -14,9 +14,9 @@ import android.view.View;
 /**
  * One of the home screen's devices, drawn the way the app's logo draws its iPhone: a metal frame, a black
  * front, and on its screen what the system last showed (ScreenActivity keeps a small picture, Guest.thumbFile).
- * iOS 26 is an iPhone with the island, iOS 16 the iPhone with a Home button its 750x1334 screen belongs to, and
- * watchOS a watch with its crown and band, macOS a notebook with its lid open. Without a picture yet the screen is a home
- * screen in the logo's colours (the watch: its rings; the notebook: a desktop with its menu bar and dock); a system that is
+ * iOS 27 is an iPhone with the island, iOS 16 the iPhone with a Home button its 750x1334 screen belongs to, and
+ * watchOS a watch with its crown and band (macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
+ * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings); a system that is
  * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View implements ShotDevice {
@@ -37,15 +37,13 @@ final class DeviceView extends View implements ShotDevice {
     /** The picture the flat check last ran on, and its answer (a bitmap is sampled once, not at every draw). */
     private Bitmap checked;
     private boolean checkedFlat;
-    private int[] tint = {0xff5a9bff, 0xff4a5df0, 0xff5b36cf};
+    private int[] tint;
 
     DeviceView(Context c, int kind, int[] tint) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
         this.kind = kind;
-        if (tint != null) {
-            this.tint = tint;
-        }
+        this.tint = tint;
     }
 
     /** @shot: the system's last picture or null; @present: it is installed; @awake: it runs now. */
@@ -60,6 +58,12 @@ final class DeviceView extends View implements ShotDevice {
     @Override
     public void setLabel(String label) {
         this.label = label;
+    }
+
+    @Override
+    public void setTint(int[] tint) {
+        this.tint = tint;
+        invalidate();
     }
 
     /** True when the picture can be drawn: there is one and it is not (nearly) one colour. */
@@ -228,26 +232,6 @@ final class DeviceView extends View implements ShotDevice {
         c.drawRoundRect(w / 2 - lip / 2, by, w / 2 + lip / 2, by + baseH * 0.38f, baseH * 0.3f, baseH * 0.3f, p);
     }
 
-    /** The notebook without a picture: a desktop in the tint, its menu bar along the top and a dock along the bottom. */
-    private void desktop(Canvas c) {
-        p.setShader(new LinearGradient(s.left, s.top, s.right, s.bottom, tint, new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRect(s, p);
-        p.setShader(null);
-        float bar = Math.max(dp(1.4f), s.height() * 0.06f);
-        p.setColor(0x33ffffff);
-        c.drawRect(s.left, s.top, s.right, s.top + bar, p);
-        float icon = s.height() * 0.13f, gap = icon * 0.32f;
-        int n = 6;
-        float dw = n * icon + (n + 1) * gap, dh = icon + gap * 1.2f, dx = s.centerX() - dw / 2, dy = s.bottom - dh - gap * 0.6f;
-        p.setColor(0x38ffffff);
-        c.drawRoundRect(dx, dy, dx + dw, dy + dh, dh * 0.3f, dh * 0.3f, p);
-        p.setColor(0x60ffffff);
-        for (int i = 0; i < n; i++) {
-            float ix = dx + gap + i * (icon + gap), iy = dy + (dh - icon) / 2;
-            c.drawRoundRect(ix, iy, ix + icon, iy + icon, icon * 0.24f, icon * 0.24f, p);
-        }
-    }
-
     /** The screen @s: the last picture, else the placeholder; dimmed while the system does not run. */
     private void screen(Canvas c, float radius) {
         clip.reset();
@@ -276,12 +260,12 @@ final class DeviceView extends View implements ShotDevice {
             }
             src.set((shot.getWidth() - sw) / 2, (shot.getHeight() - sh) / 2, (shot.getWidth() + sw) / 2, (shot.getHeight() + sh) / 2);
             c.drawBitmap(shot, src, s, p);
-        } else if (kind == WATCH) {
-            rings(c);
-        } else if (kind == MAC) {
-            desktop(c);
         } else {
-            Wallpaper.draw(c, s, label, p, d);
+            // no picture (none, or one flat colour): every kind falls back the same way, a calm wash in the system's own colours
+            Wallpaper.draw(c, s, label, tint, p, d);
+            if (kind == WATCH) {
+                rings(c);
+            }
         }
         if (present && !awake) {
             p.setShader(null);
@@ -291,39 +275,9 @@ final class DeviceView extends View implements ShotDevice {
         c.restore();
     }
 
-    /** A home screen in the logo's colours: rows of icons and a dock. */
-    private void homeScreen(Canvas c) {
-        p.setShader(new LinearGradient(s.left, s.top, s.left + s.width() * 0.35f, s.bottom, tint, new float[] {0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
-        c.drawRect(s, p);
-        p.setShader(null);
-        float sw = s.width(), icon = sw * 0.155f, gap = (sw - 4 * icon) / 5, ir = icon * 0.27f;
-        float top = s.top + sw * (kind == HOME ? 0.13f : 0.27f);
-        int rows = kind == HOME ? 4 : 5;
-        p.setColor(0x40ffffff);
-        for (int row = 0; row < rows; row++) {
-            for (int col = 0; col < 4; col++) {
-                if (row == rows - 1 && col > 1) {
-                    break;      // the last row is not full
-                }
-                float ix = s.left + gap + col * (icon + gap), iy = top + row * (icon + gap * 1.25f);
-                c.drawRoundRect(ix, iy, ix + icon, iy + icon, ir, ir, p);
-            }
-        }
-        // the dock
-        float dh = icon + gap * 0.9f, dy = s.bottom - dh - gap * 0.7f;
-        p.setColor(0x2effffff);
-        c.drawRoundRect(s.left + gap * 0.45f, dy, s.right - gap * 0.45f, dy + dh, icon * 0.42f, icon * 0.42f, p);
-        p.setColor(0x52ffffff);
-        for (int col = 0; col < 4; col++) {
-            float ix = s.left + gap + col * (icon + gap), iy = dy + (dh - icon) / 2;
-            c.drawRoundRect(ix, iy, ix + icon, iy + icon, ir, ir, p);
-        }
-    }
-
-    /** The watch without a picture: its three rings on black. */
+    /** The watch without a picture: its three rings over the wash. */
     private void rings(Canvas c) {
-        p.setColor(0xff000000);
-        c.drawRect(s, p);
+        p.setShader(null);
         int[] colors = {0xffff375f, 0xff9bf542, 0xff40d4e6};
         float[] sweep = {285, 220, 150};
         float cx = s.centerX(), cy = s.centerY(), stroke = s.width() * 0.085f;
@@ -343,3 +297,6 @@ final class DeviceView extends View implements ShotDevice {
         p.setStrokeCap(Paint.Cap.BUTT);
     }
 }
+
+
+

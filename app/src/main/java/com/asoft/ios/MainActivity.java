@@ -17,7 +17,6 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -37,10 +36,10 @@ import java.util.List;
 
 /**
  * The home screen (DESIGN.md, home B): a top bar (the small logo, the name, the overflow "\u22ef" with the app's own entries), the
- * stage with the front systems (iOS 27, and macOS while Brand.MACOS_ON_HOME is on) drawn as devices with their real last screen,
- * under it their names as tabs, one state line, one primary button and one link (SystemPage). What the old cards held beyond
- * that is in each system's Details sheet. At the bottom a quiet "More systems" row (iOS 26, iOS 16, watchOS) opens a page of
- * the same kind for each; the engine test and the app's few settings are in the overflow.
+ * stage with ONE device, the selected system (iOS 27, macOS, watchOS, iOS 16: the ones the build lists), drawn with its real last
+ * screen; a swipe on the stage changes the system. Under it the system's name, one state line, one primary button and one link
+ * (SystemPage). What the old cards held beyond that is in each system's Details sheet. At the bottom a strip with one small
+ * device per system selects the same way (SystemStrip); the engine test and the app's few settings are in the overflow.
  */
 public class MainActivity extends Activity {
     /** The crash notification's extra (CrashReport): the record's id, whose report this screen opens. */
@@ -49,12 +48,10 @@ public class MainActivity extends Activity {
     private static final int BG = Color.BLACK, LINE = 0xff26262a, TEXT = 0xfff5f5f7, DIM = 0xff8e8e93, FAINT = 0xff636366,
             LINK = 0xff6cb2ff, RED = 0xffff5a50, GREEN = 0xff32d74b, ORANGE = 0xffff9f0a;
 
-    private LinearLayout box, home, systemView, moreItems;
+    private LinearLayout box, home;
     private FrameLayout root;
-    private SystemPage homePage, sysPage;
+    private SystemPage homePage;
     private HostedPanel hosted;
-    /** The More systems row and its rule: shown only while a system is on it. */
-    private LinearLayout moreBox;
     private MacHomeSystem mac;
     /** watchOS 27 and iOS 16 on the hosted engine: a page each, from the moment their folder is on the phone (HostedGuestPanel.shown). */
     private HostedGuestPanel hostedWatch, hosted16;
@@ -70,10 +67,8 @@ public class MainActivity extends Activity {
     private volatile List<OldQemuInstall.Found> oldInstalls = new ArrayList<>();
     /** "Not now" hides the notice until the app's next start (a new process). */
     private static boolean oldInstallsHidden;
-    /** The names of the systems the home page and the More systems row show now: they are rebuilt only when these change. */
-    private String frontKey = "", moreKey = "";
-    /** A system's own page is open (Back returns to the home page). */
-    private HomeSystem openPage;
+    /** The names of the systems the home page shows now: it is rebuilt only when these change. */
+    private String frontKey = "";
     /**
      * The clock check again every 10 s while this screen shows: at onResume the phone has just
      * lifted its CPU cap for the app's launch (A71: 2.21 GHz then, 1.56 a few seconds later).
@@ -109,9 +104,6 @@ public class MainActivity extends Activity {
             } else {
                 // (the minutes of a run move without a change of state: the pages read them again)
                 updateFront();
-                if (openPage != null) {
-                    sysPage.refresh();
-                }
             }
             footer.postDelayed(this, 1500);
         }
@@ -198,40 +190,29 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** The stage's height range (SystemPage gives it the page's free height inside it): a device 300-340 dp tall when there is room. */
-    private static final int MIN_STAGE_DP = 220, MAX_STAGE_DP = 340;
+    /** The stage's height range (SystemPage gives it the page's free height inside it): a device up to about 330 dp tall when there is room. */
+    private static final int MIN_STAGE_DP = 220, MAX_STAGE_DP = 400;
 
-    /** The top bar: @left (a back word, or the small logo and the name), and at the right the overflow "⋯" when @menu. */
-    private LinearLayout topBar(boolean backBar, String title) {
+    /** The top bar: the small logo and the name, and at the right the overflow "⋯". */
+    private LinearLayout topBar(String title) {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(20), dp(10), dp(8), dp(4));
-        if (backBar) {
-            TextView back = text(bar, getString(R.string.common_home_back), 17, TEXT);
-            back.setTypeface(Ui.SEMI);
-            back.setMinHeight(dp(44));
-            back.setGravity(Gravity.CENTER_VERTICAL);
-            back.setPadding(0, 0, dp(16), 0);
-            back.setOnClickListener(v -> showHome());
-        } else {
-            bar.addView(Ui.logo(this, 30));
-            TextView name = text(bar, title, 17, TEXT);
-            name.setTypeface(Ui.SEMI);
-            name.setPadding(dp(10), 0, 0, 0);
-        }
+        bar.addView(Ui.logo(this, 30));
+        TextView name = text(bar, title, 17, TEXT);
+        name.setTypeface(Ui.SEMI);
+        name.setPadding(dp(10), 0, 0, 0);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        if (!backBar) {
-            TextView more = new TextView(this);
-            more.setText("⋯");       // the overflow: the app's own entries
-            more.setTextSize(24);
-            more.setTextColor(DIM);
-            more.setGravity(Gravity.CENTER);
-            more.setContentDescription(getString(R.string.home_menu_desc));
-            more.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, round(Color.WHITE, 22)));
-            more.setOnClickListener(v -> openMenu());
-            bar.addView(more, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        }
+        TextView more = new TextView(this);
+        more.setText("⋯");       // the overflow: the app's own entries
+        more.setTextSize(24);
+        more.setTextColor(DIM);
+        more.setGravity(Gravity.CENTER);
+        more.setContentDescription(getString(R.string.home_menu_desc));
+        more.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, round(Color.WHITE, 22)));
+        more.setOnClickListener(v -> openMenu());
+        bar.addView(more, new LinearLayout.LayoutParams(dp(44), dp(44)));
         return bar;
     }
 
@@ -256,7 +237,7 @@ public class MainActivity extends Activity {
 
         home = new LinearLayout(this);
         home.setOrientation(LinearLayout.VERTICAL);
-        home.addView(topBar(false, Brand.NAME));
+        home.addView(topBar(Brand.NAME));
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
@@ -289,10 +270,7 @@ public class MainActivity extends Activity {
         footer = text(box, "", 12.5f, FAINT);
         footer.setVisibility(View.GONE);
 
-        // More systems: the quiet row at the bottom
-        LinearLayout more = new LinearLayout(this);
-        more.setOrientation(LinearLayout.VERTICAL);
-        more.setPadding(dp(20), dp(12), dp(12), dp(10));
+        // the home's one quiet line, above the strip
         quiet = new TextView(this);
         quiet.setTextSize(12.5f);
         quiet.setTextColor(DIM);
@@ -302,39 +280,10 @@ public class MainActivity extends Activity {
         quiet.setVisibility(View.GONE);
         quiet.setOnClickListener(v -> quietTapped());
         home.addView(quiet, new LinearLayout.LayoutParams(-1, -2));
-        View hair = new View(this);
-        hair.setBackgroundColor(LINE);
-        home.addView(hair, new LinearLayout.LayoutParams(-1, Math.max(1, dp(0.75f))));
-        more.addView(Ui.sectionLabel(this, "More systems"));
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        moreItems = new LinearLayout(this);
-        moreItems.setOrientation(LinearLayout.HORIZONTAL);
-        moreItems.setGravity(Gravity.CENTER_VERTICAL);
-        hs.addView(moreItems);
-        more.addView(hs, top(new LinearLayout.LayoutParams(-1, -2), dp(4)));
-        home.addView(more, new LinearLayout.LayoutParams(-1, -2));
-        moreBox = more;
-
-        // a system's own page: the same stage with one device
-        systemView = new LinearLayout(this);
-        systemView.setOrientation(LinearLayout.VERTICAL);
-        systemView.addView(topBar(true, ""));
-        ScrollView sscroll = new ScrollView(this);
-        sscroll.setVerticalScrollBarEnabled(false);
-        sscroll.setFillViewport(true);
-        LinearLayout sbox = new LinearLayout(this);
-        sbox.setOrientation(LinearLayout.VERTICAL);
-        sbox.setPadding(0, dp(4), 0, dp(8));
-        sysPage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
-        sbox.addView(sysPage, new LinearLayout.LayoutParams(-1, 0, 1f));
-        sscroll.addView(sbox, new FrameLayout.LayoutParams(-1, -2));
-        systemView.addView(sscroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        systemView.setVisibility(View.GONE);
-        root.addView(systemView, new FrameLayout.LayoutParams(-1, -1));
+        // the strip of small devices (one per system) is the selector; its own hairline is above it
+        home.addView(homePage.strip(), new LinearLayout.LayoutParams(-1, -2));
 
         updateFront();
-        updateMore();
         root.requestApplyInsets();
 
         if (saved == null) {
@@ -400,10 +349,14 @@ public class MainActivity extends Activity {
         s.show();
     }
 
-    // -- the pages: the home page's front systems, the More systems row, a system's own page
+    // -- the home page's systems
 
-    /** iOS 27 first (a build that carries its engine); macOS beside it while the build shows it (Brand.MACOS_ON_HOME). */
-    private List<HomeSystem> frontSystems() {
+    /**
+     * Every system the page lists, in order: iOS 27 (a build that carries its engine), macOS beside it while the build shows it
+     * (Brand.MACOS_ON_HOME), then watchOS and iOS 16 once their folder is on the phone. The stage shows one at a time; the strip at the
+     * bottom has one small device each.
+     */
+    private List<HomeSystem> systems() {
         List<HomeSystem> l = new ArrayList<>();
         if (hosted != null) {
             l.add(hosted);
@@ -411,28 +364,17 @@ public class MainActivity extends Activity {
         if (Brand.MACOS_ON_HOME && mac != null && mac.shown()) {
             l.add(mac);
         }
-        return l;
-    }
-
-    /** Every system a page of its own is for, in order: those not in front go on the More systems row (watchOS and iOS 16, once their folder is on the phone). */
-    private List<HomeSystem> moreSystems() {
-        List<HomeSystem> l = new ArrayList<>();
-        if (hosted16 != null && HostedGuestPanel.shown(this, HostedSystem.IOS16)) {
-            l.add(hosted16);
-        }
         if (hostedWatch != null && HostedGuestPanel.shown(this, HostedSystem.WATCHOS)) {
             l.add(hostedWatch);
         }
+        if (hosted16 != null && HostedGuestPanel.shown(this, HostedSystem.IOS16)) {
+            l.add(hosted16);
+        }
         return l;
     }
 
-    private static boolean up(HomeSystem s) {
-        SystemLine.Kind k = s.line().kind;
-        return k == SystemLine.Kind.RUNNING || k == SystemLine.Kind.STARTING;
-    }
-
     private void updateFront() {
-        List<HomeSystem> front = frontSystems();
+        List<HomeSystem> front = systems();
         StringBuilder k = new StringBuilder();
         for (HomeSystem s : front) {
             k.append(s.name()).append('|');
@@ -444,65 +386,8 @@ public class MainActivity extends Activity {
             homePage.refresh();
         }
     }
-
-    /** The More systems row: a tiny device and the name of each, a dot while it runs. */
-    private void updateMore() {
-        if (moreItems == null) {
-            return;
-        }
-        List<HomeSystem> list = moreSystems();
-        if (moreBox != null) {
-            moreBox.setVisibility(list.isEmpty() ? View.GONE : View.VISIBLE);
-        }
-        StringBuilder k = new StringBuilder();
-        for (HomeSystem c : list) {
-            k.append(c.name()).append(up(c) ? "+" : "-").append('|');
-        }
-        if (k.toString().equals(moreKey)) {
-            return;
-        }
-        moreKey = k.toString();
-        moreItems.removeAllViews();
-        for (HomeSystem c : list) {
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.HORIZONTAL);
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setMinimumHeight(dp(44));
-            item.setPadding(0, dp(4), dp(22), dp(4));
-            item.setContentDescription(c.name());
-            int[] sz = MiniDevice.sizeDp(c.device());
-            MiniDevice icon = new MiniDevice(this, c.device());
-            icon.setOn(up(c));
-            item.addView(icon, new LinearLayout.LayoutParams(dp(sz[0]), dp(sz[1])));
-            TextView t = text(item, c.name(), 13, DIM);
-            t.setPadding(dp(8), 0, 0, 0);
-            item.setOnClickListener(v -> openSystem(c));
-            moreItems.addView(item);
-        }
-    }
-
-    /** A system's own page: the home's stage with this one device, the same line, button, link and Details. */
-    private void openSystem(HomeSystem c) {
-        openPage = c;
-        List<HomeSystem> one = new ArrayList<>();
-        one.add(c);
-        sysPage.setSystems(one, null);
-        home.setVisibility(View.GONE);
-        systemView.setVisibility(View.VISIBLE);
-    }
-
-    private void showHome() {
-        openPage = null;
-        systemView.setVisibility(View.GONE);
-        home.setVisibility(View.VISIBLE);
-    }
-
     @Override
     public void onBackPressed() {
-        if (openPage != null) {
-            showHome();
-            return;
-        }
         super.onBackPressed();
     }
 
@@ -989,6 +874,10 @@ public class MainActivity extends Activity {
         footer.setText(String.format(java.util.Locale.ROOT, "%s %s  ·  %.1f GB free on this phone", Brand.NAME,
                 UpdateCheck.version(this), getFilesDir().getUsableSpace() / 1e9));
         updateFront();
-        updateMore();
     }
 }
+
+
+
+
+

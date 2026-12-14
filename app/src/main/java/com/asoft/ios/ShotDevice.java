@@ -9,4 +9,7 @@ interface ShotDevice {
 
     /** The faint number of the device's own wallpaper ("27"), drawn while the picture is missing or flat; null for none. */
     void setLabel(String label);
+
+    /** The device's three colours (HomeSystem.tint()) for the wallpaper it draws while the picture is missing or flat; null: the default. */
+    void setTint(int[] tint);
 }

@@ -4,7 +4,7 @@
 
 # iOS and macOS on your Android phone
 
-ASoftware is an Android app that runs iOS 27 and macOS on the phone itself. Apple's real kernel runs on the phone's own CPU, so iOS behaves like iOS, from the lock screen to the side button.
+ASoftware is an Android app that runs iOS 27 and macOS on the phone itself. Apple's open-source kernel (XNU), patched to run as a program on Android. App code runs directly on the phone's CPU, so iOS behaves like iOS, from the lock screen to the side button.
 
 It is a research preview: it is slow next to a real iPhone or Mac, a setup can take hours, and some phones hit problems that are not solved yet. The app and this repository contain no Apple files. The app downloads each system from Apple's servers on the phone and builds it there. No PC is needed.
 

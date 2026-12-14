@@ -142,12 +142,17 @@ public class RootedCheckTest {
     public void aSetChangedSinceRootListedItOwesSetUpAgain() {
         RootedCheck c = good().withPreflight(false, "image: kernel.kc changed since the image was installed");
         assertTrue(c.setUp());
-        RootedCheck owed = c.withListOwed();
+        RootedCheck owed = c.withListOwed(HostedSystem.MACOS);
         assertFalse(owed.setUp());
         assertFalse(owed.ready());
-        assertTrue(owed.toDo.contains(RootedCheck.LIST_THE_SET));
-        assertEquals(owed.toDo, owed.withListOwed().toDo);
-        assertFalse(RootedCheck.of(status("none", null, null, null), mine()).withListOwed().toDo.contains(RootedCheck.LIST_THE_SET));
+        assertTrue(owed.toDo.contains(RootedCheck.listAgain(HostedSystem.MACOS)));
+        assertEquals(owed.toDo, owed.withListOwed(HostedSystem.MACOS).toDo);
+        // the sentence names the page's system and says why
+        assertEquals("Root still has to list the " + HostedSystem.MACOS.name + " image set again: it changed since root listed it (Set up does it).",
+                owed.notReady());
+        assertTrue(owed.notReady().contains(HostedSystem.MACOS.name));
+        assertFalse(RootedCheck.of(status("none", null, null, null), mine()).withListOwed(HostedSystem.MACOS).toDo
+                .contains(RootedCheck.listAgain(HostedSystem.MACOS)));
     }
 
     @Test

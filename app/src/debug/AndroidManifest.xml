@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- debug builds only (this file is in src/debug): the home page with four made-up systems, to look at it without engines -->
+        <activity
+            android:name=".HomePreviewActivity"
+            android:exported="true" />
+    </application>
+</manifest>
+
