@@ -183,7 +183,7 @@ public class HostedGateTest {
         String oldK = "5.4.147-qgki", newK = "6.6.30-android15-8";
         for (HostedSystem s : systems) {
             String tail = s.ios27() ? IOS27_TAIL : s == HostedSystem.MACOS ? " macOS will be drawn by the CPU only, so it will open slower,"
-                    + " and nothing that needs 3D will work. macOS has not been tried with CPU drawing yet and may not reach the desktop."
+                    + " and nothing that needs 3D will work. When macOS was last tried without the GPU, its window server kept restarting and the desktop did not come up."
                     : " " + s.name + " will be drawn by the CPU only, so it will open slower, and nothing that needs 3D will work.";
             // Adreno, driver fine: GPU
             HostedGate.Facts f = s25();
@@ -419,8 +419,8 @@ public class HostedGateTest {
         assertTrue(v.reasons.toString(), v.ok());
         assertTrue(v.cpuDraw);
         assertEquals("This phone's GPU (Mali) has no GPU path in the app yet. macOS will be drawn by the CPU only, so it will open slower,"
-                + " and nothing that needs 3D will work. macOS has not been tried with CPU drawing yet and may not reach the desktop.", v.note);
-        assertFalse(HostedGate.decide(f, HostedSystem.IOS16).note.contains("not been tried"));
+                + " and nothing that needs 3D will work. When macOS was last tried without the GPU, its window server kept restarting and the desktop did not come up.", v.note);
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS16).note.contains("window server"));
     }
 
     @Test
