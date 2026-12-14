@@ -48,11 +48,11 @@ final class HostedSetupWords {
         String kit = plan == null || plan.kit == null ? "" : ", about " + Math.max(1, Math.round(plan.kit.size / 1e6)) + " MB";
         return new String[][] {
                 {"fetch", os + " from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
-                {"decrypt", "Decrypt the OS image"},
+                {"decrypt", s.ios16() ? "Make the OS image (iOS 16's disk image into the raw volume)" : "Decrypt the OS image"},
                 {"hashes", "Chunk hashes of the image"},
                 {"verify", "Check every file against Apple's pins"},
                 {"kit", "The helper files" + kit},
-                {"seed", "Make the Mac's Data seed (helper VM)"},
+                {"seed", s.own() ? "Make the Data seed and the device file (helper VM)" : "Make the Mac's Data seed (helper VM)"},
                 {"kernel", "Make " + s.name + "'s kernel collection (helper VM)"},
                 {"manifest", "Write the manifest and check the whole set"},
         };
@@ -69,10 +69,47 @@ final class HostedSetupWords {
         if (s.ios27()) {
             return PhoneSetupHosted.addGB(step);
         }
+        if (s.own() && plan != null) {
+            return ownAddGB(s, plan, step);
+        }
         switch (step) {
             case "fetch": return plan == null ? 13.75 : Math.ceil(plan.downloadBytes() / 1e7) / 100;
             case "decrypt": return 3.6;
             case "seed": return 5.5;
+            case "kit": return 0.1;
+            case "kernel": return 0.6;
+            case "manifest": return 0.05;
+            default: return 0.1;
+        }
+    }
+
+    /**
+     * watchOS and iOS 16, from the plan's sizes. The fetch writes each member as it will be on the disk (a deflated one inflated: iOS 16's
+     * SystemOS cryptex is 1.1 GB in the zip and 2.7 GB on the disk). The decrypt of the watch writes the 9.0 GB image while the 5.0 GB AEA
+     * file is freed behind it (3.9 GB net); iOS 16's UDIF file (4.7 GB) stays until the 5.6 GB raw image is whole, so that step adds the
+     * whole image (the peak of the whole setup: fetch + this step). The seed job: its scratch disk (the copy and the seed, sparse, 0.5 to
+     * 1 GB), the out disk and the unpacked answer, 1.5 GB at most for either system (the seed is 0.2 and 0.5 GB). The kernel 0.6 GB.
+     */
+    static double ownAddGB(HostedSystem s, HostedSetupPlan plan, String step) {
+        switch (step) {
+            case "fetch": {
+                long n = 0;
+                for (HostedSetupPlan.Member m : plan.members) {
+                    n += m.bytes;
+                }
+                return Math.ceil(n / 1e7) / 100;
+            }
+            case "decrypt": {
+                HostedSetupPlan.Member big = null;
+                for (HostedSetupPlan.Member m : plan.members) {
+                    if (m.converted() && (big == null || m.bytes > big.bytes)) {
+                        big = m;
+                    }
+                }
+                double img = big == null ? 0 : plan.file(big.to).size / 1e9;
+                return Math.ceil((big != null && big.aea ? img - big.bytes / 1e9 : img) * 100) / 100;
+            }
+            case "seed": return 1.5;
             case "kit": return 0.1;
             case "kernel": return 0.6;
             case "manifest": return 0.05;
@@ -157,6 +194,21 @@ final class HostedSetupWords {
                     + "choose a kernel built on a PC when the setup asks. Experimental: tried on the Galaxy S25 Ultra so far. "
                     + "Keep the phone on its charger; you can use it meanwhile.";
         }
+        if (s.own()) {
+            long own = 0;
+            if (plan != null) {
+                for (HostedSetupPlan.FileSpec f : plan.files) {
+                    own += f.size;
+                }
+            }
+            return (plan == null ? s.name : plan.os + " " + plan.version) + " for the hosted mode, from Apple's own servers"
+                    + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". The phone "
+                    + (s.ios16() ? "turns the OS disk image into its volume" : "decrypts the OS image") + " itself, makes the hash lists and checks "
+                    + "every file against Apple's pins, then fetches the helper files and makes the Data seed in a helper VM"
+                    + (own > 0 ? "; the set it makes is about " + Math.round(own / 1e9) + " GB" : "") + ". The last piece is the kernel "
+                    + "collection: the phone makes it with another helper file and a kernelcache of iOS 27.0.1 (23 MB, from Apple too), or, if you "
+                    + "prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use it meanwhile.";
+        }
         long set = 0;
         if (plan != null) {
             for (HostedSetupPlan.FileSpec f : plan.files) {
@@ -189,6 +241,10 @@ final class HostedSetupWords {
         if (s.ios27()) {
             return HostedStoreSeed.setupNote(storeBytes);
         }
+        if (s.own()) {
+            return "The " + s.name + " data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "")
+                    + " is still on this phone. Set up makes the set again and the data is used as it is.";
+        }
         return "The Mac's data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "") + " is still on this phone. Set up goes on only "
                 + "when it can make the set for the account that data was made with; if it cannot, it says so before it fetches anything and "
                 + "changes nothing. Erasing the Mac (its menu on the home screen) is the way to a new account.";
@@ -200,6 +256,10 @@ final class HostedSetupWords {
             return HostedStoreSeed.removeText(size, storeThere, storeBytes);
         }
         String data = storeBytes > 0 ? " (" + HostedData.size(storeBytes) + " of data)" : "";
+        if (s.own()) {
+            return "The image set (" + size + ") is deleted from this phone." + (storeThere ? " The " + s.name + " data" + data + " stays." : "")
+                    + " Set up makes the set again from Apple's servers.";
+        }
         if (!storeThere) {
             return "The image set (" + size + ") is deleted from this phone, with the account you chose for the Mac. There is no Mac data on it. "
                     + "Set up makes the set again from Apple's servers.";

@@ -4,8 +4,6 @@ import android.content.Context;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -19,11 +17,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The kernel step's own work on the phone: the kernel collection (kernel.kc) and its chunk hash list, made in the helper VM
- * from Apple's kernelcache (the IPSW member the fetch step brought, still an IM4P) and the kernel kit (HostedKit, the plan's
- * "kernelKit"). What OneiOS's kernel/prelink/build.sh does with the hosted kernel and Apple's kexts runs there as one job,
- * setup/phone/jobs/hosted27-kernel.sh, with the prelink tool built for the VM (Rust, static aarch64): decode the IM4P, pair
- * Apple's kernel with the hosted one, write the collection, audit every kext import, hash it in 1 MiB chunks.
+ * The kernel step's own work on the phone: the kernel collection (kernel.kc) and its chunk hash list, made by the setup's native
+ * tool (NativeTool, "asoft-setup kernel") from Apple's kernelcache (the IPSW member the fetch step brought, still an IM4P) and the
+ * kernel kit (HostedKit, the plan's "kernelKit"). What OneiOS's kernel/prelink/build.sh does with the hosted kernel and Apple's
+ * kexts runs there as one job (tools/setup-native/src/kernel.rs, the port of setup/phone/jobs/hosted27-kernel.sh that ran in a
+ * helper VM before 0.2.0): decode the IM4P, pair Apple's kernel with the hosted one, write the collection, audit every kext
+ * import, hash it in 1 MiB chunks. No VM: the tool is one process of the app's own, and a stop ends it.
  *
  * Why this can be done here and the kernel of OneiOS's own build cannot: that kernel links Apple's corecrypto (a source
  * licence that forbids passing it on). The kit's kernel links a stand-in instead (a symbol and a 32-byte field); the
@@ -31,7 +30,7 @@ import java.util.regex.Pattern;
  * still never an asset of an APK: that was decided while OneiOS's hosted machine layer in xnu.macho had no licence file (it is MIT
  * since 2026-11-29), and the kit stays a download. The kit comes from import/ or the pinned download (HostedKit).
  *
- * The pure parts (placeholders, the in.tar's files, the check of what the VM hands back, the pins) are static and tested
+ * The pure parts (the tool's arguments, the check of what the job hands back, the pins) are static and tested
  * without Android (HostedKernelJobTest); only run() needs the app. The job hands back, in kwork/: kernel.kc, kernel.kc.hashes,
  * kernel.kc.binds.summary (the audit's counts) and sums.txt (sha256sum of the three). The pins say what those bytes are.
  *
@@ -52,17 +51,12 @@ final class HostedKernelJob {
     static String job(HostedSetupPlan plan) {
         return plan.system.id + "-kernel";
     }
-    /** The folder the job works and answers in (a scratch folder on its own disk: the decoded kernelcache and the collection are too big for RAM). */
+    /** The folder the job works and answers in (the decoded kernelcache, the pairing maps and the collection: about 400 MB at most). */
     static final String KWORK = "kwork";
-    /** Where the kernelcache's IM4P is in the job's in.tar (the script reads this name whatever the IPSW calls the member). */
-    static final String INPUT = "inputs/kernelcache.im4p";
     static final String KERNEL = "kernel.kc", HASHES = "kernel.kc.hashes", SUMMARY = "kernel.kc.binds.summary", SUMS = "sums.txt";
     /** The script's exit codes that no second run can change (see HostedSeedJob). */
     static final int EXIT_NOT_SET_UP = HostedSeedJob.EXIT_NOT_SET_UP, EXIT_INPUT = HostedSeedJob.EXIT_INPUT;
-    /** The scratch disk (the decoded kernelcache 78 MB, the maps and the collection 94 MB: well under 1 GB, sparse) and the answer disk (a tar of 94 MB). */
-    static final long SCRATCH_BYTES = 2L << 30, OUT_BYTES = 512L << 20;
-
-    /** setup/kerneljob: the in.tar, the disks and what the VM handed back, for the length of the step. */
+    /** setup/kerneljob: the job's work folder and what it handed back, for the length of the step. */
     static File jobDir(File root) {
         return new File(root, "setup/kerneljob");
     }
@@ -95,15 +89,6 @@ final class HostedKernelJob {
 
     // -- the pure parts -------------------------------------------------------------------------------------
 
-    /** The job script's placeholders ({BUILD} ...) and what the plan fills them with. */
-    static Map<String, String> vars(HostedSetupPlan plan) throws IOException {
-        HostedSetupPlan.KernelKit kk = plan.needKernelKit();
-        Map<String, String> v = new LinkedHashMap<>();
-        v.put("BUILD", plan.build);
-        v.put("KERNELCACHE_SHA256", kk.decodedSha256);
-        return v;
-    }
-
     /** What the job writes out for the host to read, as .job/out lists it. */
     static final String[] OUT = {KWORK + "/" + KERNEL, KWORK + "/" + HASHES, KWORK + "/" + SUMMARY, KWORK + "/" + SUMS};
 
@@ -122,41 +107,57 @@ final class HostedKernelJob {
         return out;
     }
 
-    /**
-     * The files of the job's in.tar, in the order they are written (TarIo.write, ustar: names of at most 100 bytes): the
-     * job's control files (no disks of its own: the inputs are in the tar), run.sh (the prelude, then the script with its
-     * placeholders filled), kit.sums, the kit's files under kit/ and the kernelcache's IM4P as inputs/kernelcache.im4p.
-     */
-    static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir, File kernelcache)
-            throws IOException {
-        HostedSetupPlan.Kit kit = plan.needKernelKit().kit;
-        Map<String, String> v = vars(plan);
-        Map<String, Object> files = new LinkedHashMap<>();
-        files.put(".job/run", "run.sh\n");
-        files.put(".job/disks", "");
-        StringBuilder out = new StringBuilder();
-        for (String o : out(plan)) {
-            out.append(o).append('\n');
-        }
-        files.put(".job/out", out.toString());
-        files.put(".job/scratch", KWORK + "\n");
-        files.put("run.sh", "export ASOFT_S=scripts\n" + prelude + "\n" + HostedSeedJob.fill(script, v));
-        files.put("kit.sums", HostedSeedJob.kitSums(kit));
-        for (HostedSetupPlan.KitFile f : kit.files) {
-            files.put("kit/" + f.path, new File(kitDir, f.path));
-        }
-        files.put(INPUT, kernelcache);
-        return files;
+    /** The kernel profile of @system's job, under the kernel kit (the watch and iOS 16 jobs run on iOS 27's profile, as their scripts did). */
+    static String profile(HostedSetupPlan plan) {
+        return "oneios/kernel/unixnu/profiles/os/" + (plan.system == HostedSystem.MACOS ? "macos-27.2.1-" : "ios-27.0.1-") + build(plan)
+                + "/profile.toml";
     }
 
-    /** Whether a failure of the job is worth the one retry under TCG: not when the script says its input is wrong or it is not set up right. */
-    static boolean retryable(int rc) {
-        return HostedSeedJob.retryable(rc);
+    /** The build the prelink works on: the plan's, or for watchOS and iOS 16 (linked against iOS 27.0.1's kernelcache) the kernel kit's. */
+    static String build(HostedSetupPlan plan) {
+        HostedSetupPlan.KernelKit kk = plan.kernelKit;
+        return kk != null && kk.build != null ? kk.build : plan.build;
+    }
+
+    /** Our reviewed-records file under the kit's oneios/kernel/prelink. */
+    static String reviewed(HostedSetupPlan plan) {
+        return "reviewed-" + build(plan) + (plan.system == HostedSystem.MACOS ? "-vma2" : "-v54") + ".json";
+    }
+
+    /** The arguments of `asoft-setup kernel` for @plan: what the job script's placeholders and paths were. */
+    static List<String> toolArgs(HostedSetupPlan plan, File kitDir, File kitSums, File kernelcache, File work) throws IOException {
+        HostedSetupPlan.KernelKit kk = plan.needKernelKit();
+        List<String> a = new ArrayList<>();
+        a.add("kernel");
+        a.add("--tag");
+        a.add(plan.system.id);
+        a.add("--build");
+        a.add(build(plan));
+        a.add("--kc-sha");
+        a.add(kk.decodedSha256);
+        a.add("--kit");
+        a.add(kitDir.getPath());
+        a.add("--kit-sums");
+        a.add(kitSums.getPath());
+        a.add("--im4p");
+        a.add(kernelcache.getPath());
+        a.add("--work");
+        a.add(work.getPath());
+        a.add("--profile");
+        a.add(profile(plan));
+        a.add("--reviewed");
+        a.add(reviewed(plan));
+        if (plan.system != HostedSystem.MACOS) {
+            // the lead and user records of other agents that the iOS kits carry
+            a.add("--reviewed-dirs");
+            a.add("lead,user");
+        }
+        return a;
     }
 
     /**
      * What to tell the user about a failed job: the script's own line ("hosted27-fail STAGE: WHY") when it printed one, else
-     * @fallback (Helper.Result.failure). An input that is not what the pins say (exit 3) is said as that.
+     * @fallback (the tool's last console lines). An input that is not what the pins say (exit 3) is said as that.
      */
     static String failureText(int rc, String failLine, String fallback) {
         return failureText(HostedSystem.IOS27, rc, failLine, fallback);
@@ -165,7 +166,7 @@ final class HostedKernelJob {
     /** As above for @system's job: its lines start with "<id>-fail". */
     static String failureText(HostedSystem system, int rc, String failLine, String fallback) {
         if (failLine == null || failLine.isEmpty()) {
-            return "the helper VM's kernel job failed: " + fallback;
+            return "the kernel job failed: " + fallback;
         }
         String head = system.id + "-fail ";
         String why = failLine.startsWith(head) ? failLine.substring(head.length()) : failLine;
@@ -175,7 +176,7 @@ final class HostedKernelJob {
         if (rc == EXIT_INPUT) {
             return system.name + "'s files are not what this build expects (" + why + ")";
         }
-        return "the helper VM's kernel job failed (" + why + ")";
+        return "the kernel job failed (" + why + ")";
     }
 
     private static final Pattern SUM_LINE = Pattern.compile("^([0-9a-f]{64}) [ *](.+)$");
@@ -286,7 +287,7 @@ final class HostedKernelJob {
             String got = sha(new File(kw, e.getKey()), e.getKey().equals(KERNEL) ? progress : p -> { }, cancelled);
             if (!got.equals(e.getValue())) {
                 throw wrong(e.getKey() + " has SHA-256 " + got.substring(0, 16) + "... where the job's sums.txt has " + e.getValue().substring(0, 16)
-                        + "... (it was damaged on the way out of the helper VM)");
+                        + "... (it was damaged on the way out of the job)");
             }
         }
         // and the bytes this build was made for: the sums have just said they are what the VM made, so the file's pin is a size check
@@ -329,21 +330,6 @@ final class HostedKernelJob {
 
     // -- the job --------------------------------------------------------------------------------------------
 
-    private static String asset(Context c, String name) throws IOException {
-        try (InputStream s = c.getAssets().open(name)) {
-            return new String(Io.readAll(s), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        } catch (IOException e) {
-            throw new IOException("this build has no " + name + " (pull-setup.sh): " + e.getMessage());
-        }
-    }
-
-    private static void qemuImg(Context c, String... args) throws IOException {
-        String[] r = Emu.qemuImg(c, args);
-        if (!"0".equals(r[0])) {
-            throw new IOException("qemu-img " + args[0] + ": " + r[1].trim());
-        }
-    }
-
     /** The kernelcache's IM4P as the fetch step left it (inputs/<member>), or null when it is not there at its size. */
     static File kernelcache(File root, HostedSetupPlan plan) {
         HostedSetupPlan.Member m = plan.memberByRole("kernelcache");
@@ -356,10 +342,10 @@ final class HostedKernelJob {
 
     /**
      * Runs the kernel job over the unpacked kernel kit in @kitDir and puts the checked kernel.kc and kernel.kc.hashes in @to.
-     * @cpus is the helper VM's. A kernelcache that is not there (or not whole) any more clears the fetch before it and asks for a
-     * new run (HostedSetupCore.Refetch). Everything the job and its unpack take is deleted again when the step ends, whatever way it ends.
+     * A kernelcache that is not there (or not whole) any more clears the fetch before it and asks for a new run
+     * (HostedSetupCore.Refetch). Everything the job takes is deleted again when the step ends, whatever way it ends.
      */
-    static void run(Context c, HostedSetupCore.Env e, int cpus, File kitDir, File to) throws IOException {
+    static void run(Context c, HostedSetupCore.Env e, File kitDir, File to) throws IOException {
         HostedSetupPlan plan = e.plan;
         plan.needKernelKit();
         String step = step(plan), job = job(plan), life = plan.system.id;
@@ -372,23 +358,16 @@ final class HostedKernelJob {
             throw new HostedSetupCore.Refetch("Apple's kernelcache is not there at its size any more: the earlier steps are run again");
         }
         File jd = jobDir(e.root);
-        Helper.endLeftover(c, jd);
         HostedSetupCore.deleteTree(jd);
         jd.mkdirs();
-        File inTar = new File(jd, "in.tar"), outRaw = new File(jd, "out.raw"), scratch = new File(jd, "scratch.qcow2");
         File unpacked = new File(jd, "out");
+        File work = new File(unpacked, KWORK);
         try {
-            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), asset(c, "setup/phone/jobs/" + job + ".sh"), plan, kitDir, im4p));
-            try (RandomAccessFile r = new RandomAccessFile(outRaw, "rw")) {
-                r.setLength(OUT_BYTES);
-            }
-            qemuImg(c, "create", "-q", "-f", "qcow2", scratch.getPath(), String.valueOf(SCRATCH_BYTES));
-            List<Helper.Disk> all = new ArrayList<>();
-            all.add(new Helper.Disk("in", inTar, "raw", true));
-            all.add(new Helper.Disk("out", outRaw, "raw", false));
-            all.add(new Helper.Disk("scratch", scratch, "qcow2", false));
+            work.mkdirs();
+            File sums = new File(jd, "kit.sums");
+            Files.write(sums.toPath(), kitSums(plan.needKernelKit().kit).getBytes(StandardCharsets.UTF_8));
             String[] fail = {null};
-            Helper.Listener l = new Helper.Listener() {
+            NativeTool.Listener l = new NativeTool.Listener() {
                 @Override
                 public void progress(int pct, String text) {
                     // the job's own 0-100 is the middle of the kernel step (the kit came before it, the taking-in comes after)
@@ -398,54 +377,38 @@ final class HostedKernelJob {
                 @Override
                 public void line(String text) {
                     e.progress.log(text);
-                    if (text.startsWith(life)) {
-                        AppLog.note(c, "setup-hosted: kernel job: " + text);
-                        if (text.startsWith(life + "-fail")) {
-                            fail[0] = text;
+                    if (text.startsWith("ASOFT: " + life)) {
+                        note(c, "setup-hosted: kernel job: " + text);
+                        if (text.startsWith("ASOFT: " + life + "-fail")) {
+                            fail[0] = text.substring("ASOFT: ".length());
                         }
                     }
                 }
             };
-            int ram = Helper.ramMiB(c, Helper.FLOOR_WORK_IN_RAM);
-            Helper.Result r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, true, ram);
-            if (Helper.worthRetry(r, Helper.FLOOR_WORK_IN_RAM) && retryable(r.rc) && !e.cancelled.getAsBoolean()) {
-                // the native engine for Linux is young: once more under TCG (after Android's memory killer with less RAM)
-                int again = Helper.retryRam(r, Helper.FLOOR_WORK_IN_RAM);
-                AppLog.note(c, "setup-hosted: kernel job failed (" + r.failure() + ", " + r.how() + "); again under TCG with " + again + " MiB");
-                fail[0] = null;
-                scratch.delete();
-                qemuImg(c, "create", "-q", "-f", "qcow2", scratch.getPath(), String.valueOf(SCRATCH_BYTES));
-                r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, false, again);
-            }
+            e.progress.step(step, pctJob(0), "Starting the kernel job");
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), toolArgs(plan, kitDir, sums, im4p, work), jd, l, e.cancelled);
             if (r.rc != 0) {
-                throw new IOException(failureText(plan.system, r.rc, fail[0], r.failure()));
+                String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
+                throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
             }
-            if (r.outBytes <= 0) {
-                throw new IOException("the helper VM's kernel job handed nothing back");
-            }
-            AppLog.note(c, "setup-hosted: kernel job rc 0 in " + r.seconds + " s" + (r.nat ? " (native)" : " (TCG)") + ", " + r.outBytes + " bytes out");
-            scratch.delete();
-            inTar.delete();
-            e.progress.step(step, PCT_UNPACK, "Unpacking the kernel");
-            TarIo.read(outRaw, r.outBytes, unpacked);
-            outRaw.delete();
+            note(c, "setup-hosted: kernel job rc 0 in " + r.seconds + " s");
             e.progress.step(step, pctVerify(0), "Checking the kernel");
             verifyOut(unpacked, plan, p -> e.progress.step(step, pctVerify(p), "Checking the kernel"), e.cancelled);
             place(unpacked, to);
         } finally {
             // (on a failure too: the first runs of a new job are read from it)
-            keepConsole(c, e, jd, job);
             HostedSetupCore.deleteTree(jd);
         }
     }
 
-    /** The job's console (what its script printed) stays in setup/phone/logs for later questions, as the seed job's does. */
-    private static void keepConsole(Context c, HostedSetupCore.Env e, File jd, String job) {
-        File logs = new File(e.root, "setup/phone/logs");
-        logs.mkdirs();
-        File serial = new File(jd, "serial.txt");
-        if (serial.isFile() && !serial.renameTo(new File(logs, job + ".txt"))) {
-            AppLog.note(c, "setup-hosted: could not keep " + serial);
+    private static void note(Context c, String text) {
+        if (c != null) {
+            AppLog.note(c, text);
         }
+    }
+
+    /** sha256sum's lines for the kernel kit's files (path relative to the kit folder), which the job checks first. */
+    static String kitSums(HostedSetupPlan.Kit kit) {
+        return HostedSeedJob.kitSums(kit);
     }
 }

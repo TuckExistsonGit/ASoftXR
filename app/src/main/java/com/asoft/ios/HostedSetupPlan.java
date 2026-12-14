@@ -42,6 +42,11 @@ final class HostedSetupPlan {
     /** The roles the steps cannot do without: the three images. */
     static final String[] IMAGE_ROLES = {"os", "systemos", "app"};
 
+    /** The images a system's set has: a watch has one OS volume and no cryptexes. */
+    static String[] imageRoles(HostedSystem system) {
+        return system.watch() ? new String[] {"os"} : IMAGE_ROLES;
+    }
+
     /** One member of the IPSW's zip. */
     static final class Member {
         /** Its name in the zip ("Firmware/043-69297-793.dmg.trustcache"). */
@@ -66,9 +71,24 @@ final class HostedSetupPlan {
         final String to;
         /** Kept for the later steps and not part of the set (kernel, device tree, the two plists). */
         final boolean input;
+        /**
+         * A UDIF disk image (iOS 16's OS volume: stored in the zip, LZFSE, stored and zero chunks inside) that is turned into the raw
+         * APFS image of @to by the decrypt step (HostedUdif). Like an AEA member it is not placed as it is: @bytes is the file's size,
+         * the set's file has the raw image's.
+         */
+        final boolean udif;
+        /** The IPSW this member is fetched from when it is not the plan's (watchOS and iOS 16 read iOS 27.0.1's kernelcache), else null. */
+        final String url;
 
         Member(String name, String role, String component, long bytes, int method, long zipBytes, String crc32, String sha384,
                 String sha256, boolean aea, String to, boolean input) {
+            this(name, role, component, bytes, method, zipBytes, crc32, sha384, sha256, aea, to, input, false, null);
+        }
+
+        Member(String name, String role, String component, long bytes, int method, long zipBytes, String crc32, String sha384,
+                String sha256, boolean aea, String to, boolean input, boolean udif, String url) {
+            this.udif = udif;
+            this.url = url;
             this.name = name;
             this.role = role;
             this.component = component;
@@ -91,6 +111,11 @@ final class HostedSetupPlan {
         /** "SHA-384" or "SHA-256", whichever the pin is; null for an AEA member. */
         String algorithm() {
             return sha384 != null ? "SHA-384" : sha256 != null ? "SHA-256" : null;
+        }
+
+        /** Not placed as fetched: a later step makes the set's file of it (decrypted, or converted from UDIF). */
+        boolean converted() {
+            return aea || udif;
         }
 
         /** The pinned digest of the unpacked bytes (hex), or null. */
@@ -135,6 +160,11 @@ final class HostedSetupPlan {
          * that no member goes to. It is made at the start of the decrypt step (HostedSetupCore.fromInputs) and checked like the others.
          */
         final String from;
+        /**
+         * "seed" for a file made by the seed job of the payload of the input member @from (watchOS's and iOS 16's identity.adt:
+         * make-identity.py reduces the device tree), else null: a file made at the start of the decrypt (macOS) or fetched.
+         */
+        final String by;
 
         FileSpec(String path, String role, long size, String sha256, Hashes hashes) {
             this(path, role, size, sha256, hashes, null);
@@ -145,6 +175,11 @@ final class HostedSetupPlan {
         }
 
         FileSpec(String path, String role, long size, String sha256, Hashes hashes, Map<String, Object> entry, String from) {
+            this(path, role, size, sha256, hashes, entry, from, null);
+        }
+
+        FileSpec(String path, String role, long size, String sha256, Hashes hashes, Map<String, Object> entry, String from, String by) {
+            this.by = by;
             this.path = path;
             this.role = role;
             this.size = size;
@@ -237,14 +272,24 @@ final class HostedSetupPlan {
         final HostedMacAccount referenceAccount;
         final String referenceSeedSha256;
         final long referenceSeedBytes;
+        /** watchOS's and iOS 16's: the hook's place in the kit (oneios/userland/image-hook-watchos); null for the others. */
+        final String hook;
 
         Seed(long epoch, int scale, long entries, String roottweakArgs, List<Expect> expect) {
-            this(epoch, scale, entries, roottweakArgs, expect, null, -1, -1, -1, -1, -1, null, null, -1);
+            this(epoch, scale, entries, roottweakArgs, expect, null, -1, -1, -1, -1, -1, null, null, -1, null);
         }
 
         Seed(long epoch, int scale, long entries, String roottweakArgs, List<Expect> expect, String plainSha256, long plainBytes, long changed,
                 long added, long addedNoLogin, long addedWallpaper, HostedMacAccount referenceAccount, String referenceSeedSha256,
                 long referenceSeedBytes) {
+            this(epoch, scale, entries, roottweakArgs, expect, plainSha256, plainBytes, changed, added, addedNoLogin, addedWallpaper,
+                    referenceAccount, referenceSeedSha256, referenceSeedBytes, null);
+        }
+
+        Seed(long epoch, int scale, long entries, String roottweakArgs, List<Expect> expect, String plainSha256, long plainBytes, long changed,
+                long added, long addedNoLogin, long addedWallpaper, HostedMacAccount referenceAccount, String referenceSeedSha256,
+                long referenceSeedBytes, String hook) {
+            this.hook = hook;
             this.epoch = epoch;
             this.scale = scale;
             this.entries = entries;
@@ -259,6 +304,11 @@ final class HostedSetupPlan {
             this.referenceAccount = referenceAccount;
             this.referenceSeedSha256 = referenceSeedSha256;
             this.referenceSeedBytes = referenceSeedBytes;
+        }
+
+        /** The seed of watchOS or iOS 16: a hook of the kit runs on the copy, the answer is pinned by @expect (one entry, roottweakArgs ""). */
+        static Seed guest(long epoch, int scale, long entries, String hook, List<Expect> expect) {
+            return new Seed(epoch, scale, entries, "", expect, null, -1, -1, -1, -1, -1, null, null, -1, hook);
         }
 
         /** The entries and counts seed.json must say for an account that logs in by itself or not and names a wallpaper or not; null for iOS 27. */
@@ -373,12 +423,22 @@ final class HostedSetupPlan {
         final KitFile kernel, hashes, summary;
         /** Files of the kit that go into the set as they are (macOS: the GPU add-on, xnuhost.conf, owner-trust.json); empty for iOS 27. */
         final List<Place> place;
+        /**
+         * The build the prelink job works on when it is not the plan's: watchOS and iOS 16 are linked against iOS 27.0.1's kernelcache
+         * (24A446: the job's BUILD, the kit's prelink data and profile). Null: the plan's build.
+         */
+        final String build;
 
         KernelKit(Kit kit, String member, String decodedSha256, KitFile kernel, KitFile hashes, KitFile summary) {
             this(kit, member, decodedSha256, kernel, hashes, summary, new ArrayList<>());
         }
 
         KernelKit(Kit kit, String member, String decodedSha256, KitFile kernel, KitFile hashes, KitFile summary, List<Place> place) {
+            this(kit, member, decodedSha256, kernel, hashes, summary, place, null);
+        }
+
+        KernelKit(Kit kit, String member, String decodedSha256, KitFile kernel, KitFile hashes, KitFile summary, List<Place> place, String build) {
+            this.build = build;
             this.kit = kit;
             this.member = member;
             this.decodedSha256 = decodedSha256;
@@ -455,9 +515,17 @@ final class HostedSetupPlan {
         this.kernelKit = kernelKit;
     }
 
+    /**
+     * The build the kernel collection names: the kernel kit's (watchOS and iOS 16 are prelinked against iOS 27.0.1's kernelcache,
+     * 24A446), else the plan's own.
+     */
+    String kernelBuild() {
+        return kernelKit != null && kernelKit.build != null && !kernelKit.build.isEmpty() ? kernelKit.build : build;
+    }
+
     /** The file's name, as the errors say it: "hosted27.json", "hostedmac.json". */
     String fileName() {
-        return system.id + ".json";
+        return system.planFile();
     }
 
     ManifestPins needManifest() throws IOException {
@@ -656,7 +724,7 @@ final class HostedSetupPlan {
             // (the helpers below say "hosted27.json:"; the file of another system is called after it)
             String own = "hosted27.json: ";
             if (!system.ios27() && e.getMessage() != null && e.getMessage().startsWith(own)) {
-                throw bad(system.id + ".json", e.getMessage().substring(own.length()));
+                throw bad(system.planFile(), e.getMessage().substring(own.length()));
             }
             throw e;
         }
@@ -715,7 +783,14 @@ final class HostedSetupPlan {
             }
             String crc = hex(m, "crc32", 8, what, true);
             String sha384 = hex(m, "sha384", 96, what, false), sha256 = hex(m, "sha256", 64, what, false);
-            boolean aea = MiniJson.bool(m, "aea"), input = MiniJson.bool(m, "input");
+            boolean aea = MiniJson.bool(m, "aea"), input = MiniJson.bool(m, "input"), udif = MiniJson.bool(m, "udif");
+            String memberUrl = m.containsKey("url") ? text(m, "url", what) : null;
+            if (memberUrl != null && !memberUrl.startsWith("https://") && !memberUrl.startsWith("http://")) {
+                throw bad(what + ": its url \"" + memberUrl + "\" is not an http(s) address");
+            }
+            if (udif && (aea || input || method != 0)) {
+                throw bad(what + " is a UDIF image: it must be stored, not AEA and not an input");
+            }
             if (name.endsWith(".aea") != aea) {
                 throw bad(what + (aea ? " has aea:true but is not an .aea file" : " is an .aea file without aea:true"));
             }
@@ -733,7 +808,7 @@ final class HostedSetupPlan {
                 throw bad(what + " is an AEA image and must go to the set");
             }
             members.add(new Member(name, role, MiniJson.str(m, "component"), bytes, (int) method, zipBytes, crc, sha384, sha256,
-                    aea, to, input));
+                    aea, to, input, udif, memberUrl));
         }
 
         List<FileSpec> files = new ArrayList<>();
@@ -764,10 +839,14 @@ final class HostedSetupPlan {
                 }
             }
             String from = f.containsKey("from") ? text(f, "from", what) : null;
+            String by = f.containsKey("by") ? text(f, "by", what) : null;
+            if (by != null && (!by.equals("seed") || from == null)) {
+                throw bad(what + ": \"by\" is only \"seed\", and for a file that is made from a member (\"from\")");
+            }
             if (from != null && hashes != null) {
                 throw bad(what + " is made from a member's payload and cannot have a hash list");
             }
-            files.add(new FileSpec(path, role, size, sha, hashes, entry, from));
+            files.add(new FileSpec(path, role, size, sha, hashes, entry, from, by));
         }
 
         // the pairs: every member that lands in the set has its file, and every file has its member
@@ -817,7 +896,7 @@ final class HostedSetupPlan {
             if (!f.role.equals(m.role)) {
                 throw bad(m.to + " has the role " + f.role + ", its member " + m.name + " " + m.role);
             }
-            if (!m.aea && f.size != m.bytes) {
+            if (!m.converted() && f.size != m.bytes) {
                 throw bad(m.to + " is pinned at " + f.size + " bytes, its member " + m.name + " unpacks to " + m.bytes);
             }
             unmade.remove(m.to);
@@ -826,7 +905,7 @@ final class HostedSetupPlan {
             throw bad("no member makes " + unmade.iterator().next());
         }
         // the three images are what the steps are for, and each needs its hash list pin
-        for (String role : IMAGE_ROLES) {
+        for (String role : imageRoles(system)) {
             String to = null;
             for (Member m : members) {
                 if (m.role.equals(role)) {
@@ -865,10 +944,14 @@ final class HostedSetupPlan {
                 }
             }
             if (kit != null && manifest.hooked()) {
-                HostedSetupPlan.KitFile hook = kit.file(HOOK_IN_KIT);
+                HostedSetupPlan.KitFile hook = kit.file(seed != null && seed.hook != null ? seed.hook : HOOK_IN_KIT);
                 if (hook == null || !hook.sha256.equals(manifest.hookSha256)) {
                     throw bad("the kit's " + HOOK_IN_KIT + " is not the hook the manifest's tweaks.hook_sha256 names");
                 }
+            }
+            if (system.own() && (seed == null || seed.hook == null || kit == null || kernelKit == null || !manifest.hooked()
+                    || !manifest.kernelList())) {
+                throw bad(system.name + "'s plan needs a seed with a hook, a kit, a kernel kit, a hooked manifest and a kernel hash list");
             }
             if (kernelKit != null) {
                 for (Place p : kernelKit.place) {
@@ -1031,6 +1114,9 @@ final class HostedSetupPlan {
         if (epoch <= 0 || entries <= 0) {
             throw bad(what + " has no epoch or no entries");
         }
+        if (system.own()) {
+            return guestSeed(m, epoch, entries);
+        }
         if (!ios) {
             return macSeed(m, epoch, entries, system);
         }
@@ -1079,6 +1165,46 @@ final class HostedSetupPlan {
             }
         }
         return new Seed(epoch, (int) scale, entries, (String) args, expect);
+    }
+
+    /**
+     * watchOS's and iOS 16's seed block: the UI scale, the hook of the kit (its path, whose SHA-256 is the manifest's
+     * tweaks.hook_sha256), the commit and dirty flag the reference manifest names, and in expect the seed and the overlay files the job
+     * gives for the reference set, byte for byte (the hook's report, hook-info.json, becomes tweaks.info).
+     */
+    private static Seed guestSeed(Map<?, ?> m, long epoch, long entries) throws IOException {
+        String what = "\"seed\"";
+        keysAre(m, what, "epoch", "scale", "entries", "hook", "commit", "dirty", "expect");
+        long scale = whole(m, "scale", what);
+        if (scale != 2 && scale != 3) {
+            throw bad(what + ": scale " + scale + " is not 2 or 3");
+        }
+        String hook = path(m, "hook", what);
+        hex(m, "commit", 40, what, true);
+        if (!(m.get("dirty") instanceof Boolean)) {
+            throw bad(what + ".dirty is not true or false");
+        }
+        Map<?, ?> x = object(m.get("expect"), what + "'s expect");
+        String w = "seed.expect";
+        keysAre(x, w, "seedSha256", "seedBytes", "entries", "added", "changed", "overlay");
+        String sha = hex(x, "seedSha256", 64, w, true);
+        long bytes = whole(x, "seedBytes", w), total = whole(x, "entries", w), added = whole(x, "added", w), changed = whole(x, "changed", w);
+        if (bytes <= 0 || added <= 0 || total != entries + added) {
+            throw bad(w + " does not fit the seed's entries (" + entries + " copied, " + added + " added, " + total + " in the seed)");
+        }
+        List<KitFile> files = new ArrayList<>();
+        Set<String> paths = new HashSet<>();
+        for (Object f : array(x.get("overlay"), w + "'s overlay")) {
+            Map<?, ?> fm = object(f, "an overlay file of " + w);
+            String p = path(fm, "path", "an overlay file of " + w);
+            if (!p.startsWith("overlay/") || !paths.add(p)) {
+                throw bad(w + ": " + p + " is not under overlay/ or is listed twice");
+            }
+            files.add(new KitFile(p, whole(fm, "size", w + ": " + p), hex(fm, "sha256", 64, w + ": " + p, true)));
+        }
+        List<Expect> expect = new ArrayList<>();
+        expect.add(new Expect("", sha, bytes, files, "/private/var", total, added, changed));
+        return Seed.guest(epoch, (int) scale, entries, hook, expect);
     }
 
     /**
@@ -1167,7 +1293,7 @@ final class HostedSetupPlan {
      * like any other file, and the job's own check ("the kit has no ...") names the one that is missing.
      */
     static String[] kernelKitRequired(HostedSystem system, String build) {
-        return system.ios27() ? kernelKitRequired(build) : new String[] {"bin/oneios-tool", "kernel/xnu.macho"};
+        return system.ios27() || system.own() ? kernelKitRequired(build) : new String[] {"bin/oneios-tool", "kernel/xnu.macho"};
     }
 
     /** The files the kernel job's script refuses to start without, for @build (the plan names them so that a mistake shows on the first read). */
@@ -1196,7 +1322,14 @@ final class HostedSetupPlan {
         String what = "\"kernelKit\"";
         Map<?, ?> m = object(o, what);
         Kit kit = kit(o, "kernelKit", "kernel kit file");
-        for (String need : kernelKitRequired(system, build)) {
+        String prelinkBuild = null;
+        if (system.own()) {
+            prelinkBuild = text(m, "build", what);
+            if (!prelinkBuild.matches("[0-9]+[A-Z][0-9]+[a-z]?")) {
+                throw bad(what + "'s build \"" + prelinkBuild + "\" is not a build number");
+            }
+        }
+        for (String need : kernelKitRequired(system, prelinkBuild != null ? prelinkBuild : build)) {
             if (kit.file(need) == null) {
                 throw bad(what + " has no file " + need + " (the job script needs it)");
             }
@@ -1215,7 +1348,7 @@ final class HostedSetupPlan {
         String decoded = hex(kc, "decodedSha256", 64, what + "'s kernelcache", true);
         Map<?, ?> r = object(m.get("result"), what + "'s result");
         // (macOS's set has no kernel hash list, and its job may leave no audit line: both are pinned when the job makes them)
-        boolean ios = system.ios27();
+        boolean ios = system.ios27() || system.own();
         KitFile kernel = result(r, "kernel"), hashes = ios ? result(r, "hashes") : optionalResult(r, "hashes"),
                 summary = ios ? result(r, "summary") : optionalResult(r, "summary");
         if (kernel.size < HostedKernelImport.MIN_BYTES || kernel.size > HostedKernelImport.MAX_BYTES) {
@@ -1248,6 +1381,6 @@ final class HostedSetupPlan {
         }
         return new KernelKit(kit, member, decoded, new KitFile("kernel.kc", kernel.size, kernel.sha256),
                 hashes == null ? null : new KitFile("kernel.kc.hashes", hashes.size, hashes.sha256),
-                summary == null ? null : new KitFile("kernel.kc.binds.summary", summary.size, summary.sha256), place);
+                summary == null ? null : new KitFile("kernel.kc.binds.summary", summary.size, summary.sha256), place, prelinkBuild);
     }
 }

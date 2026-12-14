@@ -221,17 +221,6 @@ public class CounterFreqTest {
     // -- a 19.2 MHz phone gets what rc-0.1.6 gave it -----------------------------------------------------------------
 
     @Test
-    public void helperCommandLineIsTheOldOneOnA19MhzPhone() {
-        CounterFreq.setForTest(19_200_000L);
-        assertEquals("cortex-a76,x-host-counter=on,cntfrq=19200000", Helper.cpuArg(true, Helper.hostCounterHz()));
-        assertEquals("cortex-a76", Helper.cpuArg(false, Helper.hostCounterHz()));
-        CounterFreq.setForTest(1_000_000_000L);
-        assertEquals("cortex-a76,x-host-counter=on,cntfrq=1000000000", Helper.cpuArg(true, Helper.hostCounterHz()));
-    }
-
-    // -- quick saves ------------------------------------------------------------------------------------------------
-
-    @Test
     public void aSaveOn19MhzKeepsItsOldNoteAndLoads() {
         assertEquals("host-counter-in-state", CounterFreq.clockNote("host-counter-in-state", 19_200_000L));
         assertEquals("watch-host-counter-19m2", CounterFreq.clockNote("watch-host-counter-19m2", 19_200_000L));

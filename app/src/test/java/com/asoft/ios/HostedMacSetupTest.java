@@ -372,24 +372,6 @@ public class HostedMacSetupTest {
     }
 
     @Test
-    public void theSeedJobsInTarHasTheAccountBesideRunShAndNoPlaceholderLeft() throws Exception {
-        HostedMacAccount a = account(true);
-        File kitDir = s.helper.unpacked(tmp.newFolder("kit"));
-        Map<String, Object> files = HostedSeedJob.inFiles("# prelude", "BUILD={BUILD} EPOCH={EPOCH} ENTRIES={ENTRIES} PLAIN={PLAIN_SHA256}\n", s.plan, kitDir, a);
-        List<String> names = new ArrayList<>(files.keySet());
-        assertEquals(Arrays.asList(".job/run", ".job/disks", ".job/out", ".job/scratch", "run.sh", "account.json", "kit.sums"), names.subList(0, 7));
-        assertEquals("seedwork/data.seed\nseedwork/seed.json\nseedwork/sums.txt\n", files.get(".job/out"));
-        assertEquals("d0 os.img\n", files.get(".job/disks"));
-        String run = (String) files.get("run.sh");
-        assertTrue(run, run.contains("BUILD=26B131 EPOCH=1791936000 ENTRIES=19289 PLAIN=" + s.plan.seed.plainSha256));
-        assertFalse(run, run.contains("{"));
-        assertEquals(a.toJson(), files.get("account.json"));
-        assertTrue(files.containsKey("kit/oneios/scripts/image/setup_seed.py"));
-        // iOS 27's job has no account file
-        assertFalse(HostedSeedJob.inFiles("p", "s", HostedSetupPlan.load(HostedK2Fixture.PINS), kitDir.getParentFile(), null).containsKey("account.json"));
-    }
-
-    @Test
     public void theAnswerIsCheckedAgainstTheCountsOfTheAccountsLogin() throws Exception {
         HostedMacAccount login = account(true), noLogin = account(false);
         File ok = answer("ok", 19303, 14, 2), ok2 = answer("ok2", 19301, 12, 2), old = answer("old", 19298, 9, 2);
@@ -465,7 +447,7 @@ public class HostedMacSetupTest {
     @Test
     public void theSeedJobsWordsAndNotesAreTheSystemsOwn() throws Exception {
         assertEquals("macOS's files are not what this build expects (in: x)", HostedSeedJob.failureText(HostedSystem.MACOS, 3, "hostedmac-fail in: x", "f"));
-        assertEquals("the helper VM's seed job failed (hosted27-fail y)", HostedSeedJob.failureText(HostedSystem.MACOS, 4, "hosted27-fail y", "f"));
+        assertEquals("the seed job failed (hosted27-fail y)", HostedSeedJob.failureText(HostedSystem.MACOS, 4, "hosted27-fail y", "f"));
         assertEquals("iOS 27's files are not what this build expects (x)", HostedSeedJob.failureText(3, "hosted27-fail x", "f"));
         assertEquals("hostedmac:seed", HostedSeedJob.step(s.plan));
         assertEquals("hostedmac-seed", HostedSeedJob.job(s.plan));

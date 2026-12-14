@@ -75,7 +75,7 @@ final class LowMemory {
      * at once: the sheet is not one more tap before every quick resume.
      */
     static void askBeforeStart(Activity a, String what, long need, Runnable go) {
-        if (!isShort(Helper.available(a), need)) {
+        if (!isShort(PhoneMemory.available(a), need)) {
             go.run();
             return;
         }

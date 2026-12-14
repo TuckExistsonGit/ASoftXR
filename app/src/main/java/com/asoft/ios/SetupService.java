@@ -63,7 +63,12 @@ public class SetupService extends Service {
      * The hosted system a target ("hosted27", "hostedmac") names, null for null and anything else.
      */
     static HostedSystem hostedTarget(String target) {
-        return HOSTED27.equals(target) ? HostedSystem.IOS27 : HOSTEDMAC.equals(target) ? HostedSystem.MACOS : null;
+        for (HostedSystem s : HostedSystem.ALL) {
+            if (s.id.equals(target)) {
+                return s;
+            }
+        }
+        return null;
     }
 
     static final State state = new State();
@@ -512,7 +517,6 @@ public class SetupService extends Service {
         state.error = null;
         state.record = null;
         state.slowNote = null;
-        Helper.memoryNote = null;
         state.finished = false;
         state.running = true;
         state.paused = false;
@@ -526,21 +530,6 @@ public class SetupService extends Service {
         final String target = state.target;
         final boolean update = hostedUpdate();
         final HostedSystem hosted = hostedTarget(target) != null ? hostedTarget(target) : HostedSystem.IOS27;
-        // a helper VM job is held (SIGSTOP) while paused, too hot or low on battery off the charger, and goes on after
-        // (HoldRule: severe heat holds unless Settings switched that wait off, moderate never does; the screens and
-        // the notification say why)
-        HoldRule rule = new HoldRule(true);
-        Helper.hold = () -> {
-            HoldRule.Hold d = rule.decide(SetupHost.holdThermal(this), SetupHost.lowBattery(this), android.os.SystemClock.elapsedRealtime());
-            boolean h = pause || d.holding;
-            if (h != state.held) {
-                Helper.holdWhy = pause ? "paused" : d.log();
-                state.holdNote = h && !pause ? d.note() : null;
-                state.held = h;
-                post(h ? (state.holdNote != null ? state.holdNote : "Paused") : state.text + (state.pct >= 0 ? " (" + state.pct + "%)" : ""), state.pct);
-            }
-            return h;
-        };
         worker = new Thread(() -> {
             long t0 = System.currentTimeMillis();
             // where this run's lines start in the app's log, for a record of its end
@@ -667,9 +656,7 @@ public class SetupService extends Service {
                 state.held = false;
                 state.holdNote = null;
                 state.slowNote = null;
-                Helper.hold = null;
-                Helper.memoryNote = null;
-                AppExit.end(this, AppExit.SETUP);
+                        AppExit.end(this, AppExit.SETUP);
                 worker = null;
                 if (state.finished) {
                     post(update ? HostedUpdate.doneText(hosted, new RootedPrefs(this).grantedBefore()) : hostedDoneNote(this, hosted), 100);
@@ -832,7 +819,7 @@ public class SetupService extends Service {
     private static String hostedDoneNote(Context c, HostedSystem system) {
         boolean ok;
         try {
-            ok = HostedImage.check(HostedRun.image(PhoneSetupHosted.root(c, system))).ok;
+            ok = HostedImage.check(HostedRun.image(PhoneSetupHosted.root(c, system)), system).ok;
         } catch (RuntimeException e) {
             ok = false;
         }

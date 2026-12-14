@@ -51,7 +51,7 @@ final class HostedManifest {
     }
 
     /** The roles after the sorted files of a reference-style manifest, in the order the PC's reference lists them. */
-    static final String[] TAIL_ROLES = {"kernel", "kernel-addon", "identity", "config", "owner-trust"};
+    static final String[] TAIL_ROLES = {"kernel", "kernel-addon", "identity", "config", "conf", "owner-trust", "gpu-addon", "gpu-addon-cdhashes"};
 
     /** What the setup measured and the job reported: everything in the manifest that is not a constant of the plan. */
     static final class Facts {
@@ -303,13 +303,15 @@ final class HostedManifest {
         }
         HostedSetupPlan.ManifestPins pins = plan.manifest;
         boolean reference = pins.referenceStyle();
+        // (watchOS's and iOS 16's reference sets list the device tree's file and the files of the kernel kit after the sorted rest, as macOS's do)
+        boolean tailed = reference || plan.system.own();
         List<Map<String, Object>> files = new ArrayList<>(), tail = new ArrayList<>();
         for (HostedSetupPlan.FileSpec f : plan.files) {
             Map<String, Object> e = entry(f.path, f.size, f.sha256);
             e.put("role", f.role);
             e.putAll(f.entry);
             // (the reference lists what no IPSW member goes to after the kernel, not among the sorted files)
-            (reference && f.from != null ? tail : files).add(e);
+            (tailed && f.from != null ? tail : files).add(e);
             if (f.hashes != null) {
                 files.add(hashEntry(f.hashes.path, f.hashes.size, f.hashes.sha256));
             }
@@ -341,7 +343,7 @@ final class HostedManifest {
             if (p.format != null) {
                 e.put("format", p.format);
             }
-            (reference ? tail : files).add(e);
+            (tailed ? tail : files).add(e);
         }
         Collections.sort(files, (a, b) -> compareBytes((String) a.get("path"), (String) b.get("path")));
         // (a stable sort: files of one role keep the plan's order)

@@ -1,0 +1,116 @@
+Source: ours (asoft-setup, 2026-12-14). oneios-image's decmpfs.rs read a chunk's LZVN through lzfse_rust's block reader, which wants an end mark and
+8 bytes of lookahead; the 9,152 compressed files of macOS 26B131's Data template have neither. This reads the LZVN ops directly (the opcode
+layouts of lzfse_rust's constants.rs and opc.rs, MIT). Proved by the plain seed 69ac5b88... that the PC's apfs-fuse copy gave.
+
+--- a/crates/oneios-image/src/apfs/decmpfs.rs
++++ b/crates/oneios-image/src/apfs/decmpfs.rs
+@@ -41,16 +41,100 @@
+     Ok(out)
+ }
+ 
+-/// A bare LZVN payload, as one `bvxn` block of an LZFSE stream.
++/// A bare LZVN payload as a decmpfs chunk keeps it: the stream of Apple's LZVN ops (literals, matches at a distance, a match at the
++/// previous distance), with no block header and often no end mark (the 0x06 opcode), decoded until the chunk's plain size is made or
++/// the payload is used up. lzfse_rust's LZVN reader wants the block form, an end mark and 8 bytes of lookahead, which a chunk of
++/// macOS's Data template does not give (asoft-setup: 9,152 of them there), so the ops are read here. The opcode layouts are the ones
++/// lzfse_rust's constants.rs and opc.rs name: SmlD LLMMMDDD DDDDDDDD, MedD 101LLMMM DDDDDDMM DDDDDDDD, LrgD LLMMM111 + 16 bits,
++/// PreD LLMMM110, SmlL 1110LLLL, LrgL 11100000 + 8 bits, SmlM 1111MMMM, LrgM 11110000 + 8 bits, NOP 0x0e/0x16, EOS 0x06.
+ fn lzvn(src: &[u8], want: usize) -> Result<Vec<u8>, String> {
+-    let mut stream = Vec::with_capacity(src.len() + 16);
+-    stream.extend_from_slice(b"bvxn");
+-    stream.extend_from_slice(&(want as u32).to_le_bytes());
+-    stream.extend_from_slice(&(src.len() as u32).to_le_bytes());
+-    stream.extend_from_slice(src);
+-    stream.extend_from_slice(b"bvx$");
+-    let mut out = Vec::with_capacity(want);
+-    lzfse_rust::decode_bytes(&stream, &mut out).map_err(|e| format!("LZVN: {e}"))?;
++    let mut out: Vec<u8> = Vec::with_capacity(want);
++    let (mut i, mut dist) = (0usize, 0usize);
++    let bad = |what: &str| format!("LZVN: {what}");
++    let need = |i: usize, n: usize| -> Result<(), String> {
++        if i + n > src.len() {
++            Err("LZVN: the payload ends inside an op".to_string())
++        } else {
++            Ok(())
++        }
++    };
++    while i < src.len() && out.len() < want {
++        let b = src[i];
++        // (literal length, match length, distance bytes, whether the distance is new, op length)
++        let (lit, mat, op_len): (usize, usize, usize);
++        match b {
++            0xE0 => {
++                need(i, 2)?;
++                lit = src[i + 1] as usize + 16;
++                mat = 0;
++                op_len = 2;
++            }
++            0xE1..=0xEF => {
++                lit = (b & 0x0F) as usize;
++                mat = 0;
++                op_len = 1;
++            }
++            0xF0 => {
++                need(i, 2)?;
++                lit = 0;
++                mat = src[i + 1] as usize + 16;
++                op_len = 2;
++            }
++            0xF1..=0xFF => {
++                lit = 0;
++                mat = (b & 0x0F) as usize;
++                op_len = 1;
++            }
++            0x06 => break,
++            0x0E | 0x16 => {
++                i += 1;
++                continue;
++            }
++            0xD0..=0xDF | 0x70..=0x7F | 0x1E | 0x26 | 0x2E | 0x36 | 0x3E => return Err(bad("an undefined opcode")),
++            0xA0..=0xBF => {
++                need(i, 3)?;
++                lit = ((b >> 3) & 3) as usize;
++                mat = ((((b & 7) as usize) << 2) | (src[i + 1] & 3) as usize) + 3;
++                dist = (src[i + 1] as usize >> 2) | ((src[i + 2] as usize) << 6);
++                op_len = 3;
++            }
++            _ => match b & 7 {
++                6 => {
++                    lit = (b >> 6) as usize;
++                    mat = (((b >> 3) & 7) as usize) + 3;
++                    op_len = 1;
++                }
++                7 => {
++                    need(i, 3)?;
++                    lit = (b >> 6) as usize;
++                    mat = (((b >> 3) & 7) as usize) + 3;
++                    dist = src[i + 1] as usize | ((src[i + 2] as usize) << 8);
++                    op_len = 3;
++                }
++                _ => {
++                    need(i, 2)?;
++                    lit = (b >> 6) as usize;
++                    mat = (((b >> 3) & 7) as usize) + 3;
++                    dist = (((b & 7) as usize) << 8) | src[i + 1] as usize;
++                    op_len = 2;
++                }
++            },
++        }
++        i += op_len;
++        need(i, lit)?;
++        out.extend_from_slice(&src[i..i + lit]);
++        i += lit;
++        if mat > 0 {
++            if dist == 0 || dist > out.len() {
++                return Err(bad("a match reaches before the start"));
++            }
++            for _ in 0..mat {
++                let c = out[out.len() - dist];
++                out.push(c);
++            }
++        }
++    }
++    out.truncate(want);
+     Ok(out)
+ }
+ 

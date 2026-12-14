@@ -9,16 +9,15 @@
   (`pull-hosted-kit.sh mac` for macOS's two); a release fetches them from the addresses
   `setup/hosted27.json` and `setup/hostedmac.json` pin. The rooted mode's ports are the data files
   in `ports/`.
-- The setup from Apple: `pull-setup.sh` copies the helper VM (a small arm64 Linux: `Image.gz`,
-  `initrd.gz`, built with `setup/helper-kernel16k.config`) and the phone's own setup jobs
-  (`setup/phone`) into `app/src/main/assets`.
-<!-- 0.2.0-PENDING qemu-out -->
-- `pull-setup.sh` and `pull-libs26.sh` still carry the 0.1.x iOS 16 kernel and the iOS 26 and watchOS step
-  bodies and libraries; they go with the QEMU work.
-- The helper VM still runs on the QEMU the app carries: `pull-libs.sh` copies it (as `libqemu.so`,
-  `libqemuimg.so`) and its Termux libraries into `app/src/main/jniLibs`. Rewrite or cut this item
-  when the branch `qemu-out-020` lands: it says what is left of QEMU in the build.
-<!-- /0.2.0-PENDING -->
+- The setup's own tool: `bash tools/build-setup-native.sh` (in WSL, NDK r29, Rust 1.98) builds `tools/setup-native` with OneiOS's
+  prelink and image crates and our patches (`tools/setup-native/patches`) into `app/src/oneios/jniLibs/arm64-v8a/libasoftsetup.so`
+  and checks its SHA-256 against `app/src/main/assets/hosted/setup-tool.json` (the same sources give the same bytes, built twice
+  in different folders). `... host` builds it for the PC and `... test` runs its tests. It runs the setups' kernel and seed jobs:
+  there is no helper VM, no QEMU and no qemu-img in the build any more (0.2.0).
+- The setup from Apple: `pull-setup.sh` copies the plans (`setup/*.json`) and the old job scripts into `app/src/main/assets/setup`.
+  The scripts (`setup/phone/jobs`) are no longer run: their text is what `HostedSeedJob.recipe` hashes, so a set made by the old
+  helper VM job stays current. `setup/phone/guests`, `setup/phone/mac` and `tools/setup-native/tests` hold the Python the tool
+  was proven against (`compare-hook.sh`, `compare-guests.sh`).
 - The app: `./gradlew assembleDebug` (Android Studio's JDK, SDK 36, NDK 29). A release build is
   signed when `~/.android/asoft-ios-release.properties` (or `$ASOFT_SIGNING`) names a key.
 - Tests and measurements on a phone over adb: `dev/` (`dev/test-*.sh`; input goes to the phone only

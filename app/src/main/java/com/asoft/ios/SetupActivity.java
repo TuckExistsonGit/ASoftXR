@@ -32,11 +32,25 @@ public class SetupActivity extends Activity {
     static final int PICK_KERNEL = 2, PICK_KERNEL_HASHES = 3;
     /** The same two for macOS's section (SetupHostedScreen.pickKernel says which it asks). */
     static final int PICK_KERNEL_MAC = 4, PICK_KERNEL_HASHES_MAC = 5;
+    /** watchOS's and iOS 16's file pickers (the other import is 1). */
+    static final int PICK_KERNEL_WATCH = 6, PICK_KERNEL_HASHES_WATCH = 7, PICK_KERNEL_16 = 8, PICK_KERNEL_HASHES_16 = 9;
+
+    /** The request code of the kernel file picker of @system (the kernel, or its hash list). */
+    static int pickCode(HostedSystem system, boolean hashes) {
+        if (system.watch()) {
+            return hashes ? PICK_KERNEL_HASHES_WATCH : PICK_KERNEL_WATCH;
+        }
+        if (system.ios16()) {
+            return hashes ? PICK_KERNEL_HASHES_16 : PICK_KERNEL_16;
+        }
+        return system.ios27() ? hashes ? PICK_KERNEL_HASHES : PICK_KERNEL : hashes ? PICK_KERNEL_HASHES_MAC : PICK_KERNEL_MAC;
+    }
+
     private LinearLayout box;
     /** iOS 27's section (a build that carries its engine, HostedDevice.panelShown), null elsewhere. */
     private SetupHostedScreen hosted;
     /** macOS's section, under iOS 27's (same rule). */
-    private SetupHostedScreen hostedMac;
+    private SetupHostedScreen hostedMac, hostedWatch, hosted16;
     /** The ring page (SetupRunPage) while a setup is active, and the container of the sections it puts away. */
     private SetupRunPage runPage;
     private LinearLayout sections;
@@ -181,6 +195,10 @@ public class SetupActivity extends Activity {
                 hosted.askCancel();
             } else if (SetupCancel.HOSTEDMAC.equals(target) && hostedMac != null) {
                 hostedMac.askCancel();
+            } else if (HostedSystem.WATCHOS.id.equals(target) && hostedWatch != null) {
+                hostedWatch.askCancel();
+            } else if (HostedSystem.IOS16.id.equals(target) && hosted16 != null) {
+                hosted16.askCancel();
             }
             // (show() builds the screens before this runs: no screen means the page is gone, and nothing is cancelled)
         });
@@ -478,7 +496,7 @@ public class SetupActivity extends Activity {
                 text = HostedUpdate.doneText(done, new RootedPrefs(this).grantedBefore());
             } else if (done != null) {
                 // (iOS 27 starts only from a whole set: the four setup steps alone leave out the Data seed and the kernel)
-                SetupHostedScreen screen = done.ios27() ? hosted : hostedMac;
+                SetupHostedScreen screen = done.ios27() ? hosted : done.mac() ? hostedMac : done.watch() ? hostedWatch : hosted16;
                 text = HostedSetupText.banner(done, screen != null && screen.setOk());
                 tail = "";
             }
@@ -581,6 +599,17 @@ public class SetupActivity extends Activity {
             }
             sections.addView(hostedMac.view());
             Ui.line(this, sections, 22, 22);
+            // watchOS and iOS 16 the same way (their sets are made from Apple's files on the phone too)
+            if (hostedWatch == null) {
+                hostedWatch = new SetupHostedScreen(this, HostedSystem.WATCHOS);
+            }
+            sections.addView(hostedWatch.view());
+            Ui.line(this, sections, 22, 22);
+            if (hosted16 == null) {
+                hosted16 = new SetupHostedScreen(this, HostedSystem.IOS16);
+            }
+            sections.addView(hosted16.view());
+            Ui.line(this, sections, 22, 22);
         }
         updateRun();
     }
@@ -588,10 +617,12 @@ public class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == PICK_KERNEL || req == PICK_KERNEL_HASHES || req == PICK_KERNEL_MAC || req == PICK_KERNEL_HASHES_MAC) {
-            SetupHostedScreen to = req == PICK_KERNEL || req == PICK_KERNEL_HASHES ? hosted : hostedMac;
+        if (req >= PICK_KERNEL && req <= PICK_KERNEL_HASHES_16) {
+            boolean list = req == PICK_KERNEL_HASHES || req == PICK_KERNEL_HASHES_MAC || req == PICK_KERNEL_HASHES_WATCH || req == PICK_KERNEL_HASHES_16;
+            SetupHostedScreen to = req <= PICK_KERNEL_HASHES ? hosted : req <= PICK_KERNEL_HASHES_MAC ? hostedMac
+                    : req <= PICK_KERNEL_HASHES_WATCH ? hostedWatch : hosted16;
             if (to != null && res == RESULT_OK && data != null && data.getData() != null) {
-                to.takePicked(data.getData(), req == PICK_KERNEL_HASHES || req == PICK_KERNEL_HASHES_MAC);
+                to.takePicked(data.getData(), list);
             }
             return;
         }

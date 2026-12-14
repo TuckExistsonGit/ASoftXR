@@ -1,0 +1,39 @@
+Source: OneiOS commit f9301a7 "Prelink for the macOS collection: build.sh takes PRELINK_BUILD/PROFILE/REVIEWED; the kernel's __TEXT before the
+native __TEXT_EXEC when __PRELINK_TEXT has no hole; pairs and stubs of 26B131 by name", file tools/oneios-tool/crates/oneios-prelink/src/layout.rs,
+in the macOS session's tree /root/asoft-macos/oneios (WSL ios-emu; 2026-11-30). Not in D:\asoft-android\oneios-src (4c2b05f), which is older.
+The macOS kernel kit cmb14's oneios-tool was built with it; without it the macOS collection fails with "No room for 0x1a4000 bytes in
+__PRELINK_TEXT". iOS 27's collection is the same bytes with and without it (proved: ce25df67...).
+
+--- a/crates/oneios-prelink/src/layout.rs
++++ b/crates/oneios-prelink/src/layout.rs
+@@ -123,15 +123,27 @@
+             moved: None,
+         };
+         let root = |l: &Layout, name: &str| l.roots.get(name).cloned().ok_or_else(|| anyhow!("the collection has no {name}"));
+-        let text = l.hole("__PRELINK_TEXT", l.segment("__TEXT")?.size)?;
+-        l.reserve("__TEXT", text);
++        // The kernel's __TEXT in a hole of __PRELINK_TEXT, where Apple's kernel has its own. When the kept kexts leave
++        // none big enough (macOS 26B131's vma2 collection: Apple's kernel __TEXT 0x11c000 bytes, ours 0x1a8000), it goes
++        // after the kept kext code instead, right before the native __TEXT_EXEC: XNU's kernel text range runs from
++        // __TEXT to the end of __TEXT_EXEC (arm_vm_init: vm_kernel_stext, vm_kernel_etext), so __TEXT stays below it.
++        let text_size = l.segment("__TEXT")?.size;
++        let text_in_prelink = l.hole("__PRELINK_TEXT", text_size).ok();
++        if let Some(text) = text_in_prelink {
++            l.reserve("__TEXT", text);
++        }
+         l.reserve("__DATA_CONST", root(&l, "__DATA_CONST")?.va);
+         l.reserve("__LASTDATA_CONST", align(l.end("__DATA_CONST")?, PAGE));
+         // All native code follows selected kext code; XNU derives the kext-code range from the start of native
+         // __TEXT_EXEC.
+         let code = root(&l, "__TEXT_EXEC")?;
+         let end_kept = l.occupied.iter().filter(|(begin, _)| code.va <= *begin && *begin < code.va + code.size).map(|r| r.1).chain([code.va]).max().unwrap();
+-        l.reserve("__TEXT_EXEC", align(end_kept, PAGE));
++        let mut native_code = align(end_kept, PAGE);
++        if text_in_prelink.is_none() {
++            l.reserve("__TEXT", native_code);
++            native_code = align(native_code + text_size, PAGE);
++        }
++        l.reserve("__TEXT_EXEC", native_code);
+         l.reserve("__KLD", align(l.end("__TEXT_EXEC")?, PAGE));
+         l.reserve("__LAST", l.end("__KLD")?);
+         let code_end = l.end("__KLD")?;

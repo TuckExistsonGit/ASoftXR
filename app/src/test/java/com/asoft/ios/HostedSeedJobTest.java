@@ -209,49 +209,6 @@ public class HostedSeedJobTest {
     // -- the in.tar -----------------------------------------------------------------------------------------------
 
     @Test
-    public void theInTarHoldsTheJobsFilesAndTheKitAndNothingOfIos26() throws Exception {
-        String prelude = text(PRELUDE), script = text(SCRIPT);
-        Map<String, Object> files = HostedSeedJob.inFiles(prelude, script, plan, kitDir);
-        List<String> names = new ArrayList<>(files.keySet());
-        assertEquals(Arrays.asList(".job/run", ".job/disks", ".job/out", ".job/scratch", "run.sh", "kit.sums"), names.subList(0, 6));
-        assertEquals("run.sh\n", files.get(".job/run"));
-        assertEquals("d0 os.img\n", files.get(".job/disks"));
-        assertEquals("seedwork/data.seed\nseedwork/seed.json\nseedwork/hook-info.json\nseedwork/sums.txt\nseedwork/overlay\n", files.get(".job/out"));
-        assertEquals("seedwork\n", files.get(".job/scratch"));
-        String run = (String) files.get("run.sh");
-        assertTrue(run.startsWith("export ASOFT_S=scripts\n" + prelude + "\n"));
-        assertTrue(run.endsWith(HostedSeedJob.fill(script, HostedSeedJob.vars(plan))));
-        assertEquals(HostedSeedJob.kitSums(plan.kit), files.get("kit.sums"));
-        // every kit file under kit/, as a file to copy from the unpacked folder; nothing else
-        TreeSet<String> kitNames = new TreeSet<>();
-        for (String n : names.subList(6, names.size())) {
-            assertTrue(n, n.startsWith("kit/"));
-            kitNames.add(n.substring(4));
-            assertEquals(new File(kitDir, n.substring(4)), files.get(n));
-        }
-        assertEquals(new TreeSet<>(kit.files.keySet()), kitNames);
-        for (String n : names) {
-            assertTrue(n, n.getBytes(StandardCharsets.UTF_8).length <= 100);
-            assertFalse(n, n.startsWith("steps/") || n.startsWith("scripts/") || n.startsWith("phone/"));
-        }
-    }
-
-    @Test
-    public void theInTarIsAUstarTheHelperReadsBack() throws Exception {
-        Map<String, Object> files = HostedSeedJob.inFiles(text(PRELUDE), text(SCRIPT), plan, kitDir);
-        File tar = new File(tmp.getRoot(), "in.tar"), out = tmp.newFolder("unpacked");
-        long n = TarIo.write(tar, files);
-        assertEquals(tar.length(), n);
-        List<String> read = TarIo.read(tar, tar.length(), out);
-        assertEquals(new TreeSet<>(files.keySet()), new TreeSet<>(read));
-        assertEquals(files.get("run.sh"), text(new File(out, "run.sh")));
-        assertEquals(files.get("kit.sums"), text(new File(out, "kit.sums")));
-        for (Map.Entry<String, byte[]> e : kit.files.entrySet()) {
-            assertArrayEquals(e.getKey(), e.getValue(), Files.readAllBytes(new File(out, "kit/" + e.getKey()).toPath()));
-        }
-    }
-
-    @Test
     public void kitSumsAreSha256sumLines() {
         String sums = HostedSeedJob.kitSums(plan.kit);
         String[] lines = sums.split("\n");
@@ -264,23 +221,14 @@ public class HostedSeedJobTest {
     // -- retry and words ---------------------------------------------------------------------------------------
 
     @Test
-    public void aJobWhoseInputIsWrongOrWhichIsNotSetUpRightIsNotRetried() {
-        assertFalse(HostedSeedJob.retryable(3));
-        assertFalse(HostedSeedJob.retryable(2));
-        for (int rc : new int[] {1, 4, 5, 6, 127, 137, -1}) {
-            assertTrue("" + rc, HostedSeedJob.retryable(rc));
-        }
-    }
-
-    @Test
     public void theFailureIsTheScriptsOwnLineWhenItPrintedOne() {
         assertEquals("iOS 27's files are not what this build expects (inputs: os.img is '27.0 24A400', the pins say '27.0.1 24A446')",
                 HostedSeedJob.failureText(3, "hosted27-fail inputs: os.img is '27.0 24A400', the pins say '27.0.1 24A446'", "its job failed with exit code 3"));
-        assertEquals("the helper VM's seed job failed (tree-copy: tree-copy of /private/var failed)",
+        assertEquals("the seed job failed (tree-copy: tree-copy of /private/var failed)",
                 HostedSeedJob.failureText(4, "hosted27-fail tree-copy: tree-copy of /private/var failed", "x"));
-        assertEquals("the helper VM's seed job failed: its job failed with exit code 4 while Copying",
+        assertEquals("the seed job failed: its job failed with exit code 4 while Copying",
                 HostedSeedJob.failureText(4, null, "its job failed with exit code 4 while Copying"));
-        assertEquals("the helper VM's seed job failed: the helper VM was killed", HostedSeedJob.failureText(-1, "", "the helper VM was killed"));
+        assertEquals("the seed job failed: the helper VM was killed", HostedSeedJob.failureText(-1, "", "the helper VM was killed"));
     }
 
     // -- what the job hands back -----------------------------------------------------------------------------

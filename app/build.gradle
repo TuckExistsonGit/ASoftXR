@@ -39,7 +39,7 @@ android {
         // plug-in (assets/hosted/kernel.kc.gpuaddon) travels the same way: pull-gpuaddon.sh puts it into src/debug/assets, a release
         // downloads it (HostedAddon), so no release APK carries its 12 MB.
         main {
-            jniLibs.srcDirs = ['src/main/jniLibs', 'src/oneios/jniLibs']
+            jniLibs.srcDirs = ['src/oneios/jniLibs']
             assets.srcDirs += ['src/oneios/assets']
         }
     }
@@ -70,18 +70,17 @@ android {
     externalNativeBuild {
         cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
     }
-    // the helper VM's kernels and initramfs (pull-setup.sh: *.gz.bin) are gzip already: stored, so the
-    // app reads their length without unpacking them (AssetManager.openFd); the boot screen's picture pack (BootPack) is
-    // stored too, so it is mapped from the apk instead of read into the heap
+    // the boot screen's picture pack (BootPack) is stored, so it is mapped from the apk instead of read into the heap
     androidResources {
-        noCompress += ['bin', 'pack']
+        noCompress += ['pack']
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    // libqemu.so (the setups' helper VM) is an executable and lib_*.so its libraries: they must be real files in
-    // nativeLibraryDir, the one place an app may exec from, and stay as they were built.
+    // libxnuhost.so (the engine), libasoftsetup.so (the setup's tool), libioslog.so and liboneiosaudio.so are executables under a
+    // library's name: they must be real files in nativeLibraryDir, the one place an app may exec from, and stay as they were built.
+    // (No QEMU and no helper VM since 0.2.0.)
     packaging {
         jniLibs {
             useLegacyPackaging = true

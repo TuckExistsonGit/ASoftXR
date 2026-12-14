@@ -5,12 +5,14 @@
 Set up builds each system on the phone from Apple's files. The downloader fetches only the parts of
 Apple's restore file a system is made of, straight from Apple's servers; it goes on after an app
 kill, a restart or a lost network, can wait for Wi-Fi, and has Pause and Cancel on its notification.
-Then a small arm64 Linux that comes with the app (the helper VM) does the steps that need Linux's
-tools: the first content of the system's data volume and its kernel.
+Then a small program that comes with the app (the setup's tool, `libasoftsetup.so`; before 0.2.0 a Linux
+helper VM) does the steps that were Linux's: the first content of the system's data volume and its kernel.
+It reads the system's volume straight from its image, with no mount and no VM, and runs as one process of
+the app: it needs a few hundred MB of memory at most and stops when you cancel.
 
-- **iOS 27**: 11.4 GB of iOS 27.0.1 (iPhone18,2), and no first boot. The helper VM makes the first
+- **iOS 27**: 11.4 GB of iOS 27.0.1 (iPhone18,2), and no first boot. The tool makes the first
   content of iOS's data volume and the kernel, from Apple's kernelcache and a kernel kit. That kit and
-  a second one (OneiOS's hook scripts and the iOS programs built from its tree) come from this
+  a second one (OneiOS's configuration files and the iOS programs built from its tree; its Python is not run any more: the tool has the hook built in) come from this
   repository's releases, about 40 and 37 MB, each file checked against the SHA-256 the app pins. The
   boot add-on (the GPU plug-in and the App Store's signing service, 14 MB, from the same releases,
   checked the same way) comes later: a start without root fetches it, and so does the rooted page's
@@ -19,7 +21,7 @@ tools: the first content of the system's data volume and its kernel.
   needed** and remakes only the kernel (about a minute, with a 40 MB download); iOS's data is not
   touched.
 - **macOS**: macOS 27.2.1 (26B131), about 14 GB from Apple's servers (the OS image arrives encrypted
-  and the phone decrypts it). The helper VM makes the Mac's data volume for the account you write at
+  and the phone decrypts it). The tool makes the Mac's data volume for the account you write at
   Set up, and the kernel, from Apple's kernelcache and a kernel kit. The account is part of that data, so a new account
   means erasing the Mac and setting it up again.
 

@@ -286,7 +286,7 @@ final class HostedSetupCore {
         for (Member m : plan.members) {
             stopCheck(e);
             File out = new File(ipsw, m.leaf());
-            if (m.aea ? decrypted(e, m) : placed(e, m)) {
+            if (m.converted() ? decrypted(e, m) : placed(e, m)) {
                 // done before: the member's own markers may be all that is left of its fetch
                 if (!out.isFile()) {
                     dropMarkers(m, out);
@@ -299,16 +299,32 @@ final class HostedSetupCore {
                 // an .ok whose file went (a cleaner, a half-finished move): IpswFetch would trust it
                 dropMarkers(m, out);
             }
-            (m.aea ? big : small).add(m);
+            (m.converted() ? big : small).add(m);
         }
         List<Member> want = new ArrayList<>(small);
         want.addAll(big);
         if (!want.isEmpty()) {
             e.progress.step(step(plan, "fetch"), -1, "Reading Apple's file list");
-            download(e, want);
+            // (a member of another IPSW, as the kernelcache of watchOS and iOS 16 is of iOS 27.0.1's, has its own download)
+            List<String> urls = new ArrayList<>();
+            for (Member m : want) {
+                String u = m.url != null ? m.url : e.url;
+                if (!urls.contains(u)) {
+                    urls.add(u);
+                }
+            }
+            for (String u : urls) {
+                List<Member> some = new ArrayList<>();
+                for (Member m : want) {
+                    if ((m.url != null ? m.url : e.url).equals(u)) {
+                        some.add(m);
+                    }
+                }
+                download(e, some, u);
+            }
             int placedCount = 0;
             for (Member m : want) {
-                if (m.aea) {
+                if (m.converted()) {
                     continue;
                 }
                 stopCheck(e);
@@ -331,8 +347,8 @@ final class HostedSetupCore {
     }
 
     /** IpswFetch of @want into setup/ipsw, as the iOS 26 setup fetches an IPSW's members. */
-    private static void download(Env e, List<Member> want) throws IOException {
-        IpswFetch f = new IpswFetch(e.url, new IpswFetch.Listener() {
+    private static void download(Env e, List<Member> want, String url) throws IOException {
+        IpswFetch f = new IpswFetch(url, new IpswFetch.Listener() {
             @Override
             public void progress(IpswFetch.Item item) {
             }
@@ -434,7 +450,7 @@ final class HostedSetupCore {
         fromInputs(e);
         List<Member> aeas = new ArrayList<>();
         for (Member m : e.plan.members) {
-            if (m.aea) {
+            if (m.converted()) {
                 aeas.add(m);
             }
         }
@@ -446,10 +462,14 @@ final class HostedSetupCore {
         long base = 0;
         for (Member m : aeas) {
             stopCheck(e);
-            decryptOne(e, m, base, total);
+            if (m.udif) {
+                convertOne(e, m, base, total);
+            } else {
+                decryptOne(e, m, base, total);
+            }
             base += e.plan.file(m.to).size;
         }
-        e.progress.step(step(e.plan, "decrypt"), 100, "Both images are decrypted");
+        e.progress.step(step(e.plan, "decrypt"), 100, aeas.size() == 1 ? "The image is ready" : "Both images are ready");
         tidy(e);
     }
 
@@ -461,7 +481,7 @@ final class HostedSetupCore {
      */
     static void fromInputs(Env e) throws IOException {
         for (HostedSetupPlan.FileSpec f : e.plan.files) {
-            if (f.from == null) {
+            if (f.from == null || f.by != null) {
                 continue;
             }
             stopCheck(e);
@@ -531,6 +551,40 @@ final class HostedSetupCore {
             // not the image the pins are for; the hashes step names it and drops it
             e.progress.log(name + " decrypted to " + plain.length() + " bytes, " + spec.size + " pinned");
         }
+    }
+
+    /**
+     * A UDIF member into its raw APFS image (iOS 16's OS volume): the image is written straight into image/ with a .progress file as the
+     * decrypt's is, and the UDIF file goes once the image is whole. The member's SHA-384 (the BuildManifest's) is checked on the way.
+     */
+    private static void convertOne(Env e, Member m, long base, long total) throws IOException {
+        HostedSetupPlan.FileSpec spec = e.plan.file(m.to);
+        File udif = new File(ipsw(e.root), m.leaf()), plain = placeOf(e, m);
+        if (decrypted(e, m)) {
+            if (udif.isFile()) {
+                udif.delete();
+                dropMarkers(m, udif);
+            }
+            return;
+        }
+        if (!udif.isFile()) {
+            throw refetch(e, m, " is not there any more: it is downloaded again");
+        }
+        if (udif.length() != m.bytes) {
+            throw refetch(e, m, " is " + udif.length() + " bytes, not " + m.bytes + ": it is downloaded again");
+        }
+        plain.getParentFile().mkdirs();
+        String name = plain.getName();
+        HostedUdif.convert(udif, plain, spec.size, m.sha384, done -> {
+            int pct = (int) Math.min(99, 100 * (base + done) / Math.max(1, total));
+            e.progress.step(step(e.plan, "decrypt"), pct, String.format(Locale.ROOT, "Making %s: %s of %s GB", name, gb(base + done), gb(total)));
+            Runnable hold = e.hold;
+            if (hold != null) {
+                hold.run();
+            }
+        }, e.cancelled);
+        udif.delete();
+        dropMarkers(m, udif);
     }
 
     // -- hashes -----------------------------------------------------------------------------------------------
@@ -689,6 +743,10 @@ final class HostedSetupCore {
             e.progress.step(step(e.plan, "verify"), 100 * i++ / e.plan.files.size(), "Checking " + s.path);
             listed.add(s.path);
             File f = new File(image, s.path);
+            if (s.by != null && !f.exists()) {
+                // made by the seed job, after this step; the manifest step's check finds it whole or not
+                continue;
+            }
             if (!Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                 problem(problems, s.path + " is missing");
                 continue;
@@ -783,7 +841,7 @@ final class HostedSetupCore {
      */
     static String kernelProblem(Env e, File image) throws IOException {
         File k = new File(image, HostedKernelImport.KERNEL), l = new File(image, HostedKernelImport.HASHES);
-        String why = HostedKernelImport.problem(k, e.plan.build, e.cancelled, e.plan.system);
+        String why = HostedKernelImport.problem(k, e.plan.kernelBuild(), e.cancelled, e.plan.system);
         if (why != null) {
             return why;
         }
@@ -847,7 +905,7 @@ final class HostedSetupCore {
                     + (unusable == null ? "" : " (The kernel.kc that is in the image folder cannot be used: " + unusable + ")"));
         }
         long size = Math.max(1, ik.length());
-        HostedKernelImport.Taken t = HostedKernelImport.take(ik, il.isFile() ? il : null, image, e.plan.chunk, e.plan.build,
+        HostedKernelImport.Taken t = HostedKernelImport.take(ik, il.isFile() ? il : null, image, e.plan.chunk, e.plan.kernelBuild(),
                 done -> e.progress.step(kernelStep, (int) Math.min(99, 100 * done / size), "Taking in the kernel"), e.cancelled,
                 e.plan.system, kernelList(e.plan));
         // (before the copies go: a kill in between leaves the record with the kernel it is of)
@@ -1024,7 +1082,7 @@ final class HostedSetupCore {
         long size = Math.max(1, mk.length());
         // (the copy and the list each count up from 0: the line shows the furthest it has been, never a step back)
         int[] shown = {HostedKernelJob.pctTake(0, size) - 1};
-        HostedKernelImport.Taken t = HostedKernelImport.take(mk, ml, image, e.plan.chunk, e.plan.build, done -> {
+        HostedKernelImport.Taken t = HostedKernelImport.take(mk, ml, image, e.plan.chunk, e.plan.kernelBuild(), done -> {
             int pct = HostedKernelJob.pctTake(done, size);
             if (pct > shown[0]) {
                 shown[0] = pct;
@@ -1180,7 +1238,7 @@ final class HostedSetupCore {
         }
         Files.move(part.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
         part.delete();
-        HostedImage.Check c = HostedImage.check(image);
+        HostedImage.Check c = HostedImage.check(image, e.plan.system);
         if (!c.ok) {
             throw new IOException("The image set is not whole: " + c.problem);
         }

@@ -82,18 +82,7 @@ final class SetupRecord {
         if (e != null && !String.valueOf(e.getMessage()).equals(error)) {
             h.put("error", e.toString());
         }
-        List<Helper.Result> runs = Helper.failuresSince(stepSince);
-        for (int i = 0; i < runs.size(); i++) {
-            Helper.Result r = runs.get(i);
-            h.put("helper " + (i + 1), String.format(Locale.ROOT, "%s job, %s: %s after %s; QEMU %s; lowest MemAvailable %s;"
-                    + " QEMU's RSS up to %s", r.job, r.how(), r.failure(), CrashReport.duration(r.endedMs - r.startedMs),
-                    CrashText.describeStatus(r.status), mb(r.lowestAvailKb), mb(r.peakRssKb)));
-        }
         hostedFacts(c, h, SetupService.hostedTarget(target) != null ? SetupService.hostedTarget(target) : HostedSystem.IOS27);
-        h.put("engine", NativeCpu.missing().isEmpty()
-                ? "native EL0 possible" + (Helper.useNative(c) ? "" : " (turned off)") : "TCG only (the CPU lacks " + NativeCpu.missing() + ")");
-        h.put("helper RAM", String.format(Locale.ROOT, "%d MiB for the setup's helper VM jobs (the phone has %.1f GB)",
-                Helper.ramMiB(c, Helper.FLOOR_WORK_IN_RAM), Helper.phoneRam(c) / 1e9));
         h.put("app", CrashReport.appVersion(c));
         h.put("phone", CrashReport.phone());
         h.put("network", NetFacts.describe(c));
@@ -104,20 +93,13 @@ final class SetupRecord {
         h.put("setup ran", CrashReport.duration(now - runSince) + " (this step " + CrashReport.duration(now - stepSince) + ")");
 
         LinkedHashMap<String, List<String>> s = new LinkedHashMap<>();
-        for (int i = 0; i < runs.size(); i++) {
-            Helper.Result r = runs.get(i);
-            String n = "helper run " + (i + 1) + " (" + r.how() + ")";
-            s.put(n + ": console (serial.txt)", r.console);
-            s.put(n + ": QEMU stderr", r.stderr);
-            s.put(n + ": command line", Collections.singletonList(r.cmdline));
-        }
         if (e != null && !(e instanceof java.io.IOException)) {
             s.put("java stack trace", stack(e));
         }
         s.put(CrashText.RUN_APPLOG, CrashReport.appLog(c, logAt, -1, 150));
         String id = CrashReport.write(c, CrashReport.SETUP, "setup", now, h, s, "last-setup-failure.txt", true);
         if (id != null) {
-            AppLog.note(c, "setup record " + id + " (" + runs.size() + " failed helper runs)");
+            AppLog.note(c, "setup record " + id);
         }
         return id;
     }

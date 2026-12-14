@@ -35,8 +35,6 @@ import com.asoft.ios.HostedK2Fixture.KernelMade;
  * that this class does not follow shows here.
  */
 public class HostedKernelJobTest {
-    private static final File PRELUDE = new File("../setup/phone/prelude.sh");
-    private static final File SCRIPT = new File("../setup/phone/jobs/hosted27-kernel.sh");
     private static final int KERNEL_BYTES = 9 << 20;
 
     @Rule
@@ -65,126 +63,84 @@ public class HostedKernelJobTest {
         return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
-    // -- the placeholders ---------------------------------------------------------------------------------------
+    // -- the tool's arguments ------------------------------------------------------------------------------------
 
-    @Test
-    public void theVarsAreTheBuildAndTheDecodedKernelcachesPin() throws Exception {
-        Map<String, String> v = HostedKernelJob.vars(HostedSetupPlan.load(HostedK2Fixture.PINS));
-        assertEquals("24A446", v.get("BUILD"));
-        assertEquals("349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3", v.get("KERNELCACHE_SHA256"));
-        assertEquals(Arrays.asList("BUILD", "KERNELCACHE_SHA256"), new ArrayList<>(v.keySet()));
+    private static final File KERNEL_RS = new File("../tools/setup-native/src/kernel.rs");
+
+    private static String value(List<String> args, String key) {
+        int i = args.indexOf(key);
+        assertTrue(key + " is not an argument: " + args, i >= 0 && i + 1 < args.size());
+        return args.get(i + 1);
     }
 
     @Test
-    public void theRealScriptHasExactlyThePlaceholdersTheVarsFill() throws Exception {
-        String script = text(SCRIPT);
-        Map<String, String> v = HostedKernelJob.vars(HostedSetupPlan.load(HostedK2Fixture.PINS));
-        for (String k : v.keySet()) {
-            assertTrue(k + " is not a placeholder of the script any more", script.contains("{" + k + "}"));
+    public void theToolGetsTheBuildTheDecodedKernelcachesPinAndTheJobsPaths() throws Exception {
+        File sums = new File(tmp.getRoot(), "kit.sums"), work = new File(tmp.getRoot(), "kwork");
+        List<String> a = HostedKernelJob.toolArgs(HostedSetupPlan.load(HostedK2Fixture.PINS), kitDir, sums, im4p, work);
+        assertEquals("kernel", a.get(0));
+        assertEquals("hosted27", value(a, "--tag"));
+        assertEquals("24A446", value(a, "--build"));
+        assertEquals("349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3", value(a, "--kc-sha"));
+        assertEquals(kitDir.getPath(), value(a, "--kit"));
+        assertEquals(sums.getPath(), value(a, "--kit-sums"));
+        assertEquals(im4p.getPath(), value(a, "--im4p"));
+        assertEquals(work.getPath(), value(a, "--work"));
+        assertEquals("oneios/kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml", value(a, "--profile"));
+        assertEquals("reviewed-24A446-v54.json", value(a, "--reviewed"));
+        assertEquals("lead,user", value(a, "--reviewed-dirs"));
+    }
+
+    @Test
+    public void macOSHasItsOwnProfileAndReviewedFileAndNoLeadOrUserRecords() throws Exception {
+        HostedSetupPlan mac = HostedSetupPlan.load(new File(HostedK2Fixture.PINS.getParentFile(), "hostedmac.json"));
+        List<String> a = HostedKernelJob.toolArgs(mac, kitDir, new File("k.sums"), im4p, new File("w"));
+        assertEquals("hostedmac", value(a, "--tag"));
+        assertEquals("26B131", value(a, "--build"));
+        assertEquals("b9dd1cdf46a499b43fbd2a304ee0da2a2311bfbde5f7bc7bd1cf1e3b9c4b8142", value(a, "--kc-sha"));
+        assertEquals("oneios/kernel/unixnu/profiles/os/macos-27.2.1-26B131/profile.toml", value(a, "--profile"));
+        assertEquals("reviewed-26B131-vma2.json", value(a, "--reviewed"));
+        assertFalse(a.toString(), a.contains("--reviewed-dirs"));
+    }
+
+    @Test
+    public void everyArgumentTheToolReadsIsOneThatTheNativeJobDeclares() throws Exception {
+        String rs = text(KERNEL_RS);
+        for (String k : new String[] {"tag", "build", "kc_sha", "kit", "kit_sums", "im4p", "work", "profile", "reviewed", "reviewed_dirs"}) {
+            assertTrue(k + " is not an argument of kernel.rs", rs.contains("    " + k + ": "));
         }
-        String filled = HostedSeedJob.fill(script, v);
-        Matcher left = Pattern.compile("\\{[A-Z][A-Z_0-9]+\\}").matcher(filled);
-        boolean found = left.find();
-        assertFalse("the script has a placeholder that the runner does not fill: " + (found ? left.group() : ""), found);
-        assertTrue(filled, filled.contains("\nBUILD=24A446\n"));
-        assertTrue(filled.contains("\nKC_SHA=349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3\n"));
     }
 
     @Test
-    public void theRealScriptWorksInTheFoldersAndWithTheFilesTheRunnerGives() throws Exception {
-        String script = text(SCRIPT);
-        // the scratch folder it answers in, the files it writes there (the runner lists them), the kit's checksum file and its input
-        assertTrue(script.contains("KW=$A/" + HostedKernelJob.KWORK + "\n"));
+    public void theNativeJobKeepsTheScriptsLinesCodesAndChecks() throws Exception {
+        // what HostedKernelJob and the app's error text read from the job's console, and the exit codes it decides by
+        String rs = text(KERNEL_RS);
+        for (String must : new String[] {"ASOFT: {}-fail {}: {}", "ASOFT: progress {} {}", "ASOFT: {}-time {} {} s", "kit checked against kit.sums",
+                "a kit file is not what kit.sums says", "the audit report has no counts", "the decoded kernelcache is {}, the pins say {}",
+                "the profile pins kernelcache {}, the setup's pin is {}", "kernel.kc is not a 64-bit Mach-O", "an output is empty",
+                "no kit.sums: the job does not run a kit it cannot check", "die(3,", "die(2,", "die(4,", "die(6,"}) {
+            assertTrue(must + " is gone from kernel.rs", rs.contains(must));
+        }
+        // the files it hands back are the ones verifyOut reads
         for (String out : HostedKernelJob.OUT) {
-            String name = out.substring(out.indexOf('/') + 1);
-            assertTrue(name + " is not named in the script", script.contains(name));
+            assertTrue(out, rs.contains("\"" + out.substring(out.indexOf('/') + 1) + "\""));
         }
-        assertTrue(script.contains("K=$A/kit"));
-        assertTrue(script.contains("$A/kit.sums"));
-        assertTrue(script.contains("$A/" + HostedKernelJob.INPUT));
-        // it does not read a disk of its own (the runner gives it none) and never asks for the network or a PC
-        assertFalse(script.contains("$A/os.img"));
-        // the exit codes the runner decides a retry by
-        assertTrue(script.contains("die 3 "));
-        assertTrue(script.contains("die 2 "));
-        String prelude = text(PRELUDE);
-        assertTrue(prelude.contains("A=$ASOFT26"));
-        assertTrue(prelude.contains(".job/scratch"));
-        assertTrue(prelude.contains("progress()"));
-    }
-
-    // -- the in.tar -----------------------------------------------------------------------------------------------
-
-    @Test
-    public void theInTarHoldsTheJobsFilesTheKitAndTheKernelcacheAndNothingOfIos26() throws Exception {
-        String prelude = text(PRELUDE), script = text(SCRIPT);
-        Map<String, Object> files = HostedKernelJob.inFiles(prelude, script, plan, kitDir, im4p);
-        List<String> names = new ArrayList<>(files.keySet());
-        assertEquals(Arrays.asList(".job/run", ".job/disks", ".job/out", ".job/scratch", "run.sh", "kit.sums"), names.subList(0, 6));
-        assertEquals("run.sh\n", files.get(".job/run"));
-        assertEquals("", files.get(".job/disks"));
-        assertEquals("kwork/kernel.kc\nkwork/kernel.kc.hashes\nkwork/kernel.kc.binds.summary\nkwork/sums.txt\n", files.get(".job/out"));
-        assertEquals("kwork\n", files.get(".job/scratch"));
-        String run = (String) files.get("run.sh");
-        assertTrue(run.startsWith("export ASOFT_S=scripts\n" + prelude + "\n"));
-        assertTrue(run.endsWith(HostedSeedJob.fill(script, HostedKernelJob.vars(plan))));
-        assertEquals(HostedSeedJob.kitSums(plan.kernelKit.kit), files.get("kit.sums"));
-        // the kernel kit's files under kit/, then the kernelcache; the helper kit's files are not in it
-        TreeSet<String> kitNames = new TreeSet<>();
-        for (String n : names.subList(6, names.size() - 1)) {
-            assertTrue(n, n.startsWith("kit/"));
-            kitNames.add(n.substring(4));
-            assertEquals(new File(kitDir, n.substring(4)), files.get(n));
-        }
-        assertEquals(new TreeSet<>(kernelKit.files.keySet()), kitNames);
-        assertEquals("inputs/kernelcache.im4p", names.get(names.size() - 1));
-        assertEquals(im4p, files.get("inputs/kernelcache.im4p"));
-        for (String n : names) {
-            assertTrue(n, n.getBytes(StandardCharsets.UTF_8).length <= 100);
-            assertFalse(n, n.startsWith("steps/") || n.startsWith("scripts/") || n.startsWith("phone/"));
-        }
+        // no kit.sums stays a stop: the job never runs a kit it cannot check
+        assertFalse(rs.contains("-warn"));
     }
 
     @Test
-    public void theInTarIsAUstarTheHelperReadsBackEmptyDisksFileIncluded() throws Exception {
-        Map<String, Object> files = HostedKernelJob.inFiles(text(PRELUDE), text(SCRIPT), plan, kitDir, im4p);
-        File tar = new File(tmp.getRoot(), "in.tar"), out = tmp.newFolder("unpacked");
-        long n = TarIo.write(tar, files);
-        assertEquals(tar.length(), n);
-        List<String> read = TarIo.read(tar, tar.length(), out);
-        assertEquals(new TreeSet<>(files.keySet()), new TreeSet<>(read));
-        assertEquals(files.get("run.sh"), text(new File(out, "run.sh")));
-        assertEquals(0, new File(out, ".job/disks").length());
-        assertArrayEquals(Files.readAllBytes(im4p.toPath()), Files.readAllBytes(new File(out, "inputs/kernelcache.im4p").toPath()));
-        for (Map.Entry<String, byte[]> e : kernelKit.files.entrySet()) {
-            assertArrayEquals(e.getKey(), e.getValue(), Files.readAllBytes(new File(out, "kit/" + e.getKey()).toPath()));
-        }
-    }
-
-    @Test
-    public void theLongestRealKitNameStillFitsAUstarNameWithItsFolder() throws Exception {
-        HostedSetupPlan real = HostedSetupPlan.load(HostedK2Fixture.PINS);
-        for (HostedSetupPlan.KitFile f : real.kernelKit.kit.files) {
-            assertTrue(f.path, ("kit/" + f.path).getBytes(StandardCharsets.UTF_8).length <= 100);
-        }
-    }
-
-    @Test
-    public void aJobWhoseInputIsWrongOrWhichIsNotSetUpRightIsNotRetried() {
-        assertFalse(HostedKernelJob.retryable(HostedKernelJob.EXIT_NOT_SET_UP));
-        assertFalse(HostedKernelJob.retryable(HostedKernelJob.EXIT_INPUT));
-        assertTrue(HostedKernelJob.retryable(4));
-        assertTrue(HostedKernelJob.retryable(137));
+    public void theKernelJobsFolderIsThePathsTheAppCleansUp() {
+        assertEquals("setup/kerneljob", HostedKernelJob.jobDir(new File("r")).getPath().replace('\\', '/').substring(2));
     }
 
     @Test
     public void theFailureIsTheScriptsOwnLineWhenItPrintedOne() {
-        assertEquals("the helper VM's kernel job failed (emit: prelink emit failed (exit 4))",
+        assertEquals("the kernel job failed (emit: prelink emit failed (exit 4))",
                 HostedKernelJob.failureText(4, "hosted27-fail emit: prelink emit failed (exit 4)", "killed"));
         assertEquals("iOS 27's files are not what this build expects (kernelcache: the decoded kernelcache is 00, the pins say 11)",
                 HostedKernelJob.failureText(3, "hosted27-fail kernelcache: the decoded kernelcache is 00, the pins say 11", "x"));
-        assertEquals("the helper VM's kernel job failed: killed by Android", HostedKernelJob.failureText(137, null, "killed by Android"));
-        assertEquals("the helper VM's kernel job failed: killed by Android", HostedKernelJob.failureText(137, "", "killed by Android"));
+        assertEquals("the kernel job failed: killed by Android", HostedKernelJob.failureText(137, null, "killed by Android"));
+        assertEquals("the kernel job failed: killed by Android", HostedKernelJob.failureText(137, "", "killed by Android"));
     }
 
     // -- sums.txt ---------------------------------------------------------------------------------------------
@@ -221,26 +177,13 @@ public class HostedKernelJobTest {
     @Test
     public void aKitFileTheVmFoundDamagedIsNotBlamedOnApplesFiles() {
         String text = HostedKernelJob.failureText(3, "hosted27-fail inputs: a kit file is not what kit.sums says", "x");
-        assertTrue(text, text.startsWith("a helper file was damaged on its way into the helper VM; tap Resume to try again ("));
+        assertTrue(text, text.startsWith("a helper file is not what it should be (it was damaged in the phone's storage); tap Resume to try again ("));
         assertFalse(text, text.contains("not what this build expects"));
         assertEquals(text.replace("kernel job", "seed job"), text);
         // the seed job says the same thing for the same line
         assertEquals(text, HostedSeedJob.failureText(3, "hosted27-fail inputs: a kit file is not what kit.sums says", "x"));
         // the other exit-3 lines (the kernelcache's pin) keep their words
         assertTrue(HostedKernelJob.failureText(3, "hosted27-fail kernelcache: the decoded kernelcache is 00", "x").startsWith("iOS 27's files are not what"));
-    }
-
-    @Test
-    public void theRealScriptNeedsItsKitChecksumFileAndRefusesAnAuditWithoutCounts() throws Exception {
-        String script = text(SCRIPT);
-        // no kit.sums is a stop (exit 2), not a warning that lets the tool run unchecked
-        assertTrue(script.contains("[ -f \"$A/kit.sums\" ] || die 2 "));
-        assertFalse(script, script.contains("hosted27-warn"));
-        assertFalse(script, script.contains("kit.sums (optional)"));
-        // the audit's counts or a stop with exit 6, never the whole report as a summary
-        assertTrue(script.contains("the audit report has no counts"));
-        assertTrue(script.contains("printf '%s' \"$counts\" > \"$KW/kernel.kc.binds.summary\""));
-        assertFalse(script, script.contains("|| true\nstage=sums"));
     }
 
     @Test
@@ -338,7 +281,7 @@ public class HostedKernelJobTest {
         b[5000] ^= 1;
         Files.write(k.toPath(), b);
         refuses(dir, "kernel.kc has SHA-256");
-        refuses(dir, "damaged on the way out of the helper VM");
+        refuses(dir, "damaged on the way out of the job");
     }
 
     @Test

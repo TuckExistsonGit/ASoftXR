@@ -38,9 +38,10 @@ import java.util.function.BooleanSupplier;
  * DIR/root/setup/kernelkit and compares the plan's kernelKit pins with the kit.json beside the tar; "kernelout" puts what the helper VM
  * handed back (HOSTED_KERNEL_OUT, default D:\asoft-android\tmp-hosted-kernel\out: kernel.kc, kernel.kc.hashes, kernel.kc.binds.summary, sums.txt)
  * in a kwork/ folder, runs the job's own output check (HostedKernelJob.verifyOut, the plan's pins) and takes the kernel in
- * (HostedKernelImport.take) with the job's list as the reference; "kernelintar" writes the job's in.tar exactly as the app does
- * (HostedKernelJob.inFiles and TarIo.write, over the kernel kit folder that "kernelkit" left in DIR/root and the kernelcache IM4P of
- * HOSTED_KERNEL_IM4P) to HOSTED_KERNEL_INTAR, for a PC run of the job in the real helper VM (run-vm-kernel.sh with IN_TAR). None needs the network.
+ * (HostedKernelImport.take) with the job's list as the reference; "kernelrun" runs the kernel job exactly as the app does (HostedKernelJob.run over the kernel
+ * kit folder that "kernelkit" left in DIR/root and the kernelcache IM4P of HOSTED_KERNEL_IM4P), with the setup tool the system property
+ * asoft.setup.tool names (an executable or a wrapper script that runs libasoftsetup.so under qemu-aarch64: java -Dasoft.setup.tool=...), checks
+ * the plan's pins and the job's own output check, and keeps the files in DIR/kernel-native-made. None needs the network.
  *
  * macOS: HOSTED_PLAN pointing at setup/hostedmac.json is all it takes; the system is the plan's. The same steps run with macOS's own
  * parts: "kit" and "kernelkit" (the kernel kit's default tar is D:\asoft-android\tmp-macos-setup\kits\hostedmac-kernel-kit-26B131.tar),
@@ -55,7 +56,7 @@ import java.util.function.BooleanSupplier;
  * end); what the reference does not have (the owner trust list, the plan's other pins) is named, not hidden. No account value is ever printed.
  *
  * Environment: HOSTED_PLAN (default setup/hosted27.json, found from the working directory or app/), HOSTED_REFERENCE (default
- * the PC set's manifest of this machine), HOSTED_KIT, HOSTED_KIT_JSON, HOSTED_IMAGE, HOSTED_KERNEL_KIT, HOSTED_KERNEL_OUT, HOSTED_KERNEL_IM4P, HOSTED_KERNEL_INTAR,
+ * the PC set's manifest of this machine), HOSTED_KIT, HOSTED_KIT_JSON, HOSTED_IMAGE, HOSTED_KERNEL_KIT, HOSTED_KERNEL_OUT, HOSTED_KERNEL_IM4P,
  * HOSTED_DEVICETREE_IM4P, HOSTED_SEED_OUT, HOSTED_ACCOUNT.
  */
 public final class HostedSetupHarness {
@@ -146,7 +147,7 @@ public final class HostedSetupHarness {
                     case "seedout": failed += seedOut(plan, dir); break;
                     case "setmanifest": failed += setManifest(plan, env, dir, reference); break;
                     case "kernel": failed += kernelStep(plan, env, dir); break;
-                    case "kernelintar": failed += kernelInTar(plan, env); break;
+                    case "kernelrun": failed += kernelRun(plan, env, dir); break;
                     case "kernelout": failed += kernelOut(plan, new File(System.getenv().getOrDefault("HOSTED_KERNEL_OUT",
                             "D:\\asoft-android\\tmp-hosted-kernel\\out")), dir); break;
                     case "kernelcheck": failed += kernelCheck(plan, new File(System.getenv().getOrDefault("HOSTED_IMAGE",
@@ -384,18 +385,20 @@ public final class HostedSetupHarness {
     }
 
     /** The job's in.tar as the app writes it: the real prelude and script, the plan, the unpacked kernel kit, the kernelcache's IM4P. */
-    private static int kernelInTar(HostedSetupPlan plan, HostedSetupCore.Env env) throws IOException {
+    private static int kernelRun(HostedSetupPlan plan, HostedSetupCore.Env env, File dir) throws IOException {
         File im4p = new File(System.getenv().getOrDefault("HOSTED_KERNEL_IM4P", "D:\\asoft-android\\tmp-hosted-kernel\\in\\kernelcache.release.v54"));
-        File to = new File(System.getenv().getOrDefault("HOSTED_KERNEL_INTAR", "D:\\asoft-android\\tmp-hosted-kernel\\in\\in.tar"));
-        File base = new File(findPlan()).getParentFile();
-        String prelude = new String(Files.readAllBytes(new File(base, "phone/prelude.sh").toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n");
-        String script = new String(Files.readAllBytes(new File(base, "phone/jobs/" + HostedKernelJob.job(plan) + ".sh").toPath()), StandardCharsets.UTF_8)
-                .replace("\r\n", "\n");
-        Map<String, Object> files = HostedKernelJob.inFiles(prelude, script, plan, HostedKit.kernelDir(env.root), im4p);
-        to.getParentFile().mkdirs();
-        long n = TarIo.write(to, files);
-        say("PASS " + to + ": " + files.size() + " members, " + n + " bytes; .job/disks is " + ((String) files.get(".job/disks")).length() + " bytes; "
-                + "run.sh " + ((String) files.get("run.sh")).length() + " bytes");
+        HostedSetupPlan.Member m = plan.memberByRole("kernelcache");
+        File into = new File(HostedSetupCore.inputs(env.root), m.leaf());
+        copy(im4p, into);
+        File to = new File(dir, "kernel-native-made");
+        HostedSetupCore.deleteTree(to);
+        long t0 = System.currentTimeMillis();
+        HostedKernelJob.run(null, env, HostedKit.kernelDir(env.root), to);
+        say("the kernel job ran in " + (System.currentTimeMillis() - t0) / 1000 + " s (tool " + System.getProperty(NativeTool.PROPERTY) + ")");
+        HostedKernelJob.checkPins(plan, new File(to, "kernel.kc"), new File(to, "kernel.kc.hashes"), pct -> {
+        }, () -> false);
+        say("PASS kernel.kc " + new File(to, "kernel.kc").length() + " bytes sha256 " + Unpack.sha256(new File(to, "kernel.kc"))
+                + " and its list are the plan's pins");
         return 0;
     }
 

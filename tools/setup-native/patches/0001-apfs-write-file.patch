@@ -1,0 +1,58 @@
+Source: ours (asoft-setup, 2026-12-14). Adds ApfsTree::write_file to oneios-image's apfs/files.rs: the contents of a file written extent
+by extent from the mapped image (a hole as zeros), so that the seed's copy never holds a whole large file. Applies to OneiOS tools/oneios-tool
+at 4c2b05f (D:\asoft-android\oneios-src). MIT, as the file it changes.
+
+--- a/crates/oneios-image/src/apfs/files.rs	2026-12-14 16:09:01.546364300 +0300
++++ b/crates/oneios-image/src/apfs/files.rs	2026-12-14 16:09:01.611855600 +0300
+@@ -264,6 +264,51 @@
+         self.read_stream(st.private_id, st.size)
+     }
+ 
++    /// Writes the contents of file `oid` to `out`, the bytes `read_file` returns, and how many they are. A stored file goes out extent
++    /// by extent from the mapped image (a hole as zeros), so a large file is never held whole; a file kept compressed (decmpfs) is
++    /// decoded whole, as `read_file` does (what the format allows inline or in a resource fork). (asoft-setup: the seed's copy.)
++    pub fn write_file(&self, oid: u64, out: &mut dyn std::io::Write) -> Result<u64, Fail> {
++        let st = self.stat(oid)?;
++        let io = |e: std::io::Error| err!("{}: object {oid}: writing its contents: {e}", self.path);
++        if st.bsd_flags & UF_COMPRESSED != 0 {
++            let data = self.read_file(oid)?;
++            out.write_all(&data).map_err(io)?;
++            return Ok(data.len() as u64);
++        }
++        if st.size > self.map.len() as u64 {
++            return Err(err!("{}: stream {} says it has {} bytes, more than the image", self.path, st.private_id, st.size));
++        }
++        let mut extents = self.extents(st.private_id)?;
++        extents.sort_by_key(|e| e.0);
++        let zeros = vec![0u8; 1 << 16];
++        let fill = |out: &mut dyn std::io::Write, mut n: u64| -> Result<(), Fail> {
++            while n > 0 {
++                let k = n.min(zeros.len() as u64) as usize;
++                out.write_all(&zeros[..k]).map_err(io)?;
++                n -= k as u64;
++            }
++            Ok(())
++        };
++        let mut at = 0u64;
++        for (offset, len, block) in extents {
++            if block == 0 || offset >= st.size {
++                continue;
++            }
++            let len = len.min(st.size - offset);
++            if offset < at {
++                // extents that overlap are not in a real volume; read_file lets the later one win, and so does this
++                let data = self.read_stream(st.private_id, st.size)?;
++                out.write_all(&data).map_err(io)?;
++                return Ok(data.len() as u64);
++            }
++            fill(out, offset - at)?;
++            out.write_all(self.extent_at(st.private_id, offset, len as usize, block)?).map_err(io)?;
++            at = offset + len;
++        }
++        fill(out, st.size - at)?;
++        Ok(st.size)
++    }
++
+     /// `size` bytes of data stream `id`.
+     fn read_stream(&self, id: u64, size: u64) -> Result<Vec<u8>, Fail> {
+         if size > self.map.len() as u64 {

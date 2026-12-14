@@ -5,7 +5,6 @@ import android.content.Context;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -65,7 +64,6 @@ final class HostedSeedJob {
     /** The script's exit codes that no second run can change: its input is not what the pins say (3) or the job is not set up right (2). */
     static final int EXIT_NOT_SET_UP = 2, EXIT_INPUT = 3;
     /** The scratch disk (the copy 1.2 GB + the seed 1.3 GB + the binaries) and the answer disk (the seed 1.3 GB, a tar). */
-    static final long SCRATCH_BYTES = 8L << 30, OUT_BYTES = 2L << 30;
 
     /** setup/seed/: seed.json and hook-info.json, kept for the manifest step. */
     static File keep(File root) {
@@ -82,14 +80,22 @@ final class HostedSeedJob {
     /**
      * What the seed job is made of, as one SHA-256: its script with the placeholders filled from the plan, the kit's files
      * (kit.sums) and the OS image it reads (the pin of os.img). The same recipe gives the same job, so a set whose seed was
-     * made by this recipe is this build's, whatever came out of the helper VM (HostedCurrency); a build that changes the
+     * made by this recipe is this build's, whatever made it (the old helper VM job or the native tool; HostedCurrency); a build that changes the
      * script, a constant, the kit or the image has another one. The prelude is not in it: every job of the app starts with
      * it, and a change made there for another system must not make every iOS 27 seed look old.
+     *
+     * Since 0.2.0 the jobs run in the setup's native tool (tools/setup-native), not in a helper VM, but the recipe is still computed
+     * from the text of the old job script. That is deliberate: the native job is proven byte-identical to the script's output for the
+     * same inputs (data.seed, overlay files, kernel.kc; see notes in the native-setup branch), so a set made by the VM job is as
+     * current as one made natively, and a different recipe would mark every existing set out of date (an update, and for a set with
+     * data a new seed erases the Data store). The scripts stay in setup/phone/jobs as the recipe's definition and the reference for
+     * the proofs; they are not run. A change to what the native job produces must change the script text (or the recipe's
+     * header line) so that this hash changes with it.
      */
     static String recipe(String script, HostedSetupPlan plan) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
         String text = "asoft " + plan.system.id + " seed recipe 1\n" + fill(script, vars(plan)) + "\n-- kit\n" + kitSums(kit) + "-- os\n"
-                + plan.file("os.img").sha256 + "\n";
+                + plan.file("os.img").sha256 + "\n" + (!plan.system.ios16() ? "" : plan.file("systemos.img").sha256 + "\n");
         try {
             return HostedHashList.hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
@@ -119,6 +125,15 @@ final class HostedSeedJob {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("BUILD", plan.build);
         v.put("EPOCH", String.valueOf(seed.epoch));
+        if (plan.system.own()) {
+            // watchOS and iOS 16: the hook's constants (scale, the commit and the dirty flag the reference manifest names)
+            v.put("VERSION", plan.version);
+            v.put("SCALE", String.valueOf(seed.scale));
+            v.put("ENTRIES", String.valueOf(seed.entries));
+            v.put("COMMIT", plan.needManifest().commit);
+            v.put("DIRTY", String.valueOf(plan.needManifest().dirty));
+            return v;
+        }
         if (!plan.system.ios27()) {
             // (no UI scale, no SpringBoard keys, no hook's commit; the account is a file of the job's, never a placeholder)
             v.put("ENTRIES", String.valueOf(seed.entries));
@@ -155,52 +170,19 @@ final class HostedSeedJob {
     /** The same for a system whose seed has no hook and no overlay (macOS). */
     static final String[] OUT_PLAIN = {SEEDWORK + "/data.seed", SEEDWORK + "/seed.json", SEEDWORK + "/sums.txt"};
 
+    /** The same for watchOS and iOS 16: the hook's report and overlay, and identity.adt, which the job makes of the device tree. */
+    static final String[] OUT_GUEST = {SEEDWORK + "/data.seed", SEEDWORK + "/seed.json", SEEDWORK + "/hook-info.json", SEEDWORK + "/sums.txt",
+            SEEDWORK + "/identity.adt", SEEDWORK + "/overlay"};
+    /** Where the device tree's payload is in the job's in.tar (watchOS, iOS 16). */
+    static final String DEVICETREE = "inputs/devicetree.bin";
+
     static String[] out(HostedSetupPlan plan) {
-        return plan.system.ios27() ? OUT : OUT_PLAIN;
-    }
-
-    /**
-     * The files of the job's in.tar, in the order they are written (TarIo.write, ustar: names of at most 100 bytes): the
-     * job's control files, run.sh (the prelude, then the script with its placeholders filled), kit.sums and the kit's
-     * files under kit/. None of the iOS 26 setup's steps or scripts: the job needs none of them.
-     */
-    static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir) throws IOException {
-        return inFiles(prelude, script, plan, kitDir, null);
-    }
-
-    /** As above with the Mac's account (account.json beside run.sh); null for iOS 27. */
-    static Map<String, Object> inFiles(String prelude, String script, HostedSetupPlan plan, File kitDir, HostedMacAccount account)
-            throws IOException {
-        HostedSetupPlan.Kit kit = plan.needKit();
-        Map<String, String> v = vars(plan);
-        Map<String, Object> files = new LinkedHashMap<>();
-        files.put(".job/run", "run.sh\n");
-        files.put(".job/disks", "d0 os.img\n");
-        StringBuilder out = new StringBuilder();
-        for (String o : out(plan)) {
-            out.append(o).append('\n');
-        }
-        files.put(".job/out", out.toString());
-        files.put(".job/scratch", SEEDWORK + "\n");
-        files.put("run.sh", "export ASOFT_S=scripts\n" + prelude + "\n" + fill(script, v));
-        if (account != null) {
-            files.put("account.json", account.toJson());
-        }
-        files.put("kit.sums", kitSums(kit));
-        for (HostedSetupPlan.KitFile f : kit.files) {
-            files.put("kit/" + f.path, new File(kitDir, f.path));
-        }
-        return files;
-    }
-
-    /** Whether a failure of the job is worth the one retry under TCG: not when the script says its input is wrong or it is not set up right. */
-    static boolean retryable(int rc) {
-        return rc != EXIT_NOT_SET_UP && rc != EXIT_INPUT;
+        return plan.system.own() ? OUT_GUEST : plan.system.ios27() ? OUT : OUT_PLAIN;
     }
 
     /**
      * What to tell the user about a failed job: the script's own line ("hosted27-fail STAGE: WHY") when it printed one,
-     * else @fallback (Helper.Result.failure). An input that is not what the pins say (exit 3) is said as that.
+     * else @fallback (the tool's last console lines). An input that is not what the pins say (exit 3) is said as that.
      */
     static String failureText(int rc, String failLine, String fallback) {
         return failureText(HostedSystem.IOS27, rc, failLine, fallback);
@@ -209,7 +191,7 @@ final class HostedSeedJob {
     /** As above for @system's job: its lines start with "<id>-fail" and its files are named after it. */
     static String failureText(HostedSystem system, int rc, String failLine, String fallback) {
         if (failLine == null || failLine.isEmpty()) {
-            return "the helper VM's seed job failed: " + fallback;
+            return "the seed job failed: " + fallback;
         }
         String head = system.id + "-fail ";
         String why = failLine.startsWith(head) ? failLine.substring(head.length()) : failLine;
@@ -219,14 +201,14 @@ final class HostedSeedJob {
         if (rc == EXIT_INPUT) {
             return system.name + "'s files are not what this build expects (" + why + ")";
         }
-        return "the helper VM's seed job failed (" + why + ")";
+        return "the seed job failed (" + why + ")";
     }
 
     /**
      * What the job says when a kit file is not what kit.sums lists: the kit was pinned and checked on the phone before the job was
-     * given it, so this is a file damaged on the way into the helper VM, not Apple's files being other than expected (exit 3 would read so).
+     * given it, so this is a file damaged in the phone's storage, not Apple's files being other than expected (exit 3 would read so).
      */
-    static final String KIT_DAMAGED = "a helper file was damaged on its way into the helper VM; tap Resume to try again";
+    static final String KIT_DAMAGED = "a helper file is not what it should be (it was damaged in the phone's storage); tap Resume to try again";
 
     /** Whether the script's failure text @why is the kit.sums check. */
     static boolean kitDamaged(String why) {
@@ -304,9 +286,11 @@ final class HostedSeedJob {
         if (!sw.isDirectory()) {
             throw wrong("it handed back no " + SEEDWORK + " folder");
         }
-        boolean ios = plan.system.ios27();
+        boolean own = plan.system.own();
+        boolean ios = plan.system.ios27() || own;   // (a hook ran: hook-info.json and an overlay come back)
         File data = new File(sw, "data.seed");
-        for (String n : ios ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}
+        for (String n : own ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt", "identity.adt"}
+                : ios ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}
                 : new String[] {"data.seed", "seed.json", "sums.txt"}) {
             if (!new File(sw, n).isFile()) {
                 throw wrong(n + " is missing");
@@ -328,6 +312,11 @@ final class HostedSeedJob {
             if (n[i] < 0 || n[i] != Math.rint(n[i])) {
                 throw wrong("seed.json has no whole number \"" + keys[i] + "\"");
             }
+        }
+        HostedSetupPlan.Expect pin = own ? seed.expectFor("") : null;
+        if (pin != null && (n[0] != pin.entries || n[1] != pin.added || n[2] != pin.changed)) {
+            throw wrong("seed.json says " + (long) n[0] + " entries, " + (long) n[1] + " added, " + (long) n[2] + " changed; the pins say "
+                    + pin.entries + ", " + pin.added + ", " + pin.changed);
         }
         long[] pinned = ios ? null : seed.counts(account == null || account.autoLogin(), account != null && account.wallpaper != null);
         if (pinned != null) {
@@ -364,6 +353,9 @@ final class HostedSeedJob {
         if (!named.remove("data.seed")) {
             throw wrong("sums.txt does not name data.seed");
         }
+        if (own && !named.remove("identity.adt")) {
+            throw wrong("sums.txt does not name identity.adt");
+        }
         for (String o : overlay) {
             if (!named.remove(o)) {
                 throw wrong(o + " came back but sums.txt does not name it");
@@ -372,7 +364,8 @@ final class HostedSeedJob {
         if (!named.isEmpty()) {
             throw wrong("sums.txt names " + named.iterator().next() + ", which did not come back");
         }
-        for (String need : ios ? new String[] {"overlay/userland/owner-trust.json", "overlay/userland/xnuhost.conf"} : new String[0]) {
+        for (String need : own ? new String[] {"overlay/userland/xnuhost.conf"}
+                : ios ? new String[] {"overlay/userland/owner-trust.json", "overlay/userland/xnuhost.conf"} : new String[0]) {
             if (!overlay.contains(need)) {
                 throw wrong("the hook left no " + need + " (xnuhost reads it)");
             }
@@ -385,7 +378,14 @@ final class HostedSeedJob {
             String got = sha256(f, e.getKey().equals("data.seed") ? progress : p -> { }, cancelled);
             if (!got.equals(e.getValue())) {
                 throw wrong(e.getKey() + " has SHA-256 " + got.substring(0, 16) + "... where the job's sums.txt has " + e.getValue().substring(0, 16)
-                        + "... (it was damaged on the way out of the helper VM)");
+                        + "... (it was damaged on the way out of the job)");
+            }
+        }
+        if (own) {
+            HostedSetupPlan.FileSpec id = plan.file("identity.adt");
+            File idf = new File(sw, "identity.adt");
+            if (id == null || idf.length() != id.size || !sums.get("identity.adt").equals(id.sha256)) {
+                throw wrong("identity.adt is not the " + (id == null ? "pinned" : id.size + "-byte") + " file the plan pins (the device tree is not the one this build was made for)");
             }
         }
         List<HostedManifest.FileFact> facts = new ArrayList<>();
@@ -497,6 +497,9 @@ final class HostedSeedJob {
             Files.write(new File(keep, RECIPE).toPath(), (recipe + "\n").getBytes(StandardCharsets.US_ASCII));
         }
         image.mkdirs();
+        if (new File(sw, "identity.adt").exists()) {
+            Files.move(new File(sw, "identity.adt").toPath(), new File(image, "identity.adt").toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
         if (new File(sw, "overlay").exists()) {
             File overlay = new File(image, "overlay");
             HostedSetupCore.deleteTree(overlay);
@@ -520,7 +523,7 @@ final class HostedSeedJob {
      * HostedStoreSeed's, asked at the start: null here.
      */
     static String resultRefusal(File root, HostedSetupPlan plan, String resultSha256) {
-        if (plan.system.ios27() || !HostedData.exists(HostedRun.data(root))) {
+        if (!plan.system.mac() || !HostedData.exists(HostedRun.data(root))) {
             return null;
         }
         String recorded = HostedStoreSeed.recorded(HostedRun.data(root));
@@ -539,13 +542,6 @@ final class HostedSeedJob {
             return new String(Io.readAll(s), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
             throw new IOException("this build has no " + name + " (pull-setup.sh): " + e.getMessage());
-        }
-    }
-
-    private static void qemuImg(Context c, String... args) throws IOException {
-        String[] r = Emu.qemuImg(c, args);
-        if (!"0".equals(r[0])) {
-            throw new IOException("qemu-img " + args[0] + ": " + r[1].trim());
         }
     }
 
@@ -571,7 +567,7 @@ final class HostedSeedJob {
         String step = step(plan), job = job(plan), life = plan.system.id;
         // macOS: the account the seed is made for (the form wrote account.json, or the store's own account is used again)
         HostedMacAccount account = null;
-        if (!plan.system.ios27()) {
+        if (plan.system.mac()) {
             HostedMacAccount.Decision d = HostedMacAccount.decide(e.root, plan);
             if (d.kind == HostedMacAccount.Kind.REFUSED) {
                 throw new IOException(d.reason);
@@ -591,8 +587,10 @@ final class HostedSeedJob {
             }
             throw new HostedSetupCore.Refetch("os.img is not there at its size any more: the earlier steps are run again");
         }
-        if (os.length() % 512 != 0) {
-            throw new IOException("os.img is " + os.length() + " bytes, not a multiple of 512: the helper VM cannot read it as a disk");
+        if (plan.system.mac()) {
+            // macOS: the native tool reads the OS volume from its records (no helper VM, no kit: the account step is in the tool)
+            runMac(c, e, plan, os, account, toImage, toKeep);
+            return;
         }
         File kitDir = HostedKit.dir(e.root);
         e.progress.step(step, 0, "Checking the helper files");
@@ -602,99 +600,294 @@ final class HostedSeedJob {
             throw new HostedSetupCore.Refetch("the " + plan.system.name + " helper files are not whole any more (" + why + "): they are made again");
         }
 
+        if (plan.system.ios27() || plan.system.own()) {
+            // iOS 27 (and the guests that use the same tool): the hook is ported into the native tool, no helper VM
+            runHook(c, e, plan, os, kitDir, toImage, toKeep);
+            return;
+        }
+        throw new IOException("no seed job for " + plan.system.name);
+    }
+
+    /** The tool's arguments for the macOS seed job (`asoft-setup seed-mac`): what the script's placeholders and paths were. */
+    static List<String> macToolArgs(HostedSetupPlan plan, File os, File account, File work) throws IOException {
+        HostedSetupPlan.Seed seed = plan.needSeed();
+        List<String> a = new ArrayList<>();
+        a.add("seed-mac");
+        a.add("--tag");
+        a.add(plan.system.id);
+        a.add("--build");
+        a.add(plan.build);
+        a.add("--version");
+        a.add(plan.version);
+        a.add("--epoch");
+        a.add(String.valueOf(seed.epoch));
+        a.add("--entries");
+        a.add(String.valueOf(seed.entries));
+        a.add("--plain-sha");
+        a.add(seed.plainSha256);
+        a.add("--os");
+        a.add(os.getPath());
+        a.add("--account");
+        a.add(account.getPath());
+        a.add("--work");
+        a.add(work.getPath());
+        return a;
+    }
+
+    private static void note(Context c, String text) {
+        if (c != null) {
+            AppLog.note(c, text);
+        }
+    }
+
+    /**
+     * The macOS seed job without a helper VM: the setup's native tool reads the OS volume from its records, copies the Data template,
+     * packs it and makes the account's seed (tools/setup-native, the port of hostedmac-seed.sh and setup_seed.py). What it hands back,
+     * the checks after it and the placing are the VM job's, unchanged.
+     */
+    private static void runMac(Context c, HostedSetupCore.Env e, HostedSetupPlan plan, File os, HostedMacAccount account, File toImage,
+            File toKeep) throws IOException {
+        String step = step(plan), job = job(plan), life = plan.system.id;
+        File image = HostedSetupCore.image(e.root);
         File jd = jobDir(e.root);
-        Helper.endLeftover(c, jd);
         HostedSetupCore.deleteTree(jd);
         jd.mkdirs();
-        File inTar = new File(jd, "in.tar"), outRaw = new File(jd, "out.raw"), scratch = new File(jd, "scratch.qcow2");
-        File unpacked = new File(jd, "out");
+        File unpacked = new File(jd, "out"), work = new File(unpacked, SEEDWORK), acct = new File(jd, "account.json");
+        List<String> console = new ArrayList<>();
         try {
-            String script = asset(c, "setup/phone/jobs/" + job + ".sh");
-            String recipe = recipe(script, plan);
-            TarIo.write(inTar, inFiles(asset(c, "setup/phone/prelude.sh"), script, plan, kitDir, account));
-            try (RandomAccessFile r = new RandomAccessFile(outRaw, "rw")) {
-                r.setLength(OUT_BYTES);
-            }
-            qemuImg(c, "create", "-q", "-f", "qcow2", scratch.getPath(), String.valueOf(SCRATCH_BYTES));
-            List<Helper.Disk> all = new ArrayList<>();
-            all.add(new Helper.Disk("in", inTar, "raw", true));
-            all.add(new Helper.Disk("out", outRaw, "raw", false));
-            all.add(new Helper.Disk("scratch", scratch, "qcow2", false));
-            all.add(new Helper.Disk("d0", os, "raw", true));
+            work.mkdirs();
+            // the recipe: what the VM job's script said, which the tool reproduces byte for byte (the same recipe keeps a set's seed current)
+            String recipe = recipe(asset(c, "setup/phone/jobs/" + job + ".sh"), plan);
+            Files.write(acct.toPath(), account.toJson().getBytes(StandardCharsets.UTF_8));
+            acct.setReadable(false, false);
+            acct.setReadable(true, true);
+            acct.setWritable(false, false);
+            acct.setWritable(true, true);
             String[] fail = {null};
-            Helper.Listener l = new Helper.Listener() {
+            NativeTool.Listener l = new NativeTool.Listener() {
                 @Override
                 public void progress(int pct, String text) {
-                    e.progress.step(step, pct, text);
+                    // the job's 0-100 is the first 88 % of the step (the checks after it take the rest)
+                    e.progress.step(step, pct * 88 / 100, text);
                 }
 
                 @Override
                 public void line(String text) {
                     e.progress.log(text);
-                    if (text.startsWith(life)) {
-                        // the script's own lines (versions, timings, what failed): the app's log keeps them for later questions
-                        AppLog.note(c, "setup-hosted: seed job: " + text);
-                        if (text.startsWith(life + "-fail")) {
-                            fail[0] = text;
+                    console.add(text);
+                    if (text.startsWith("ASOFT: " + life)) {
+                        // the tool's own lines (versions, timings, what failed): the app's log keeps them for later questions
+                        note(c, "setup-hosted: seed job: " + text);
+                        if (text.startsWith("ASOFT: " + life + "-fail")) {
+                            fail[0] = text.substring("ASOFT: ".length());
                         }
                     }
                 }
             };
-            int ram = Helper.ramMiB(c, Helper.FLOOR_WORK_IN_RAM);
-            Helper.Result r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, true, ram);
-            if (Helper.worthRetry(r, Helper.FLOOR_WORK_IN_RAM) && retryable(r.rc) && !e.cancelled.getAsBoolean()) {
-                // the native engine for Linux is young: once more under TCG (after Android's memory killer with less RAM)
-                int again = Helper.retryRam(r, Helper.FLOOR_WORK_IN_RAM);
-                AppLog.note(c, "setup-hosted: seed job failed (" + r.failure() + ", " + r.how() + "); again under TCG with " + again + " MiB");
-                fail[0] = null;
-                scratch.delete();
-                qemuImg(c, "create", "-q", "-f", "qcow2", scratch.getPath(), String.valueOf(SCRATCH_BYTES));
-                r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, false, again);
-            }
+            e.progress.step(step, 0, "Starting the seed job");
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), macToolArgs(plan, os, acct, work), jd, l, e.cancelled);
             if (r.rc != 0) {
-                throw new IOException(failureText(plan.system, r.rc, fail[0], r.failure()));
+                String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
+                throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
             }
-            if (r.outBytes <= 0) {
-                throw new IOException("the helper VM's seed job handed nothing back");
-            }
-            AppLog.note(c, "setup-hosted: seed job rc 0 in " + r.seconds + " s" + (r.nat ? " (native)" : " (TCG)") + ", " + r.outBytes + " bytes out");
-            // the disks have done their work: their room is needed for the unpack
-            scratch.delete();
-            inTar.delete();
-            e.progress.step(step, 88, "Unpacking the seed");
-            TarIo.read(outRaw, r.outBytes, unpacked);
-            outRaw.delete();
+            note(c, "setup-hosted: seed job rc 0 in " + r.seconds + " s");
+            acct.delete();
             e.progress.step(step, 90, "Checking the seed");
             Answer answer = verifyOut(unpacked, plan, p -> e.progress.step(step, 90 + p / 10, "Checking the seed"), e.cancelled, account);
-            // whether this phone's seed is the PC build's: a note for the log, never a stop (an unexplained difference is for later)
-            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay,
-                    account == null || account.isReference(plan));
+            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay, account.isReference(plan));
             e.progress.log(same);
-            AppLog.note(c, "setup-hosted: seed " + same + "; recipe " + recipe.substring(0, 12));
-            // (a store there, now or made while the job ran: only the seed it was started from is put in place)
+            note(c, "setup-hosted: seed " + same + "; recipe " + recipe.substring(0, 12));
             String refused = resultRefusal(e.root, plan, answer.seedSha256);
             if (refused != null) {
                 throw new IOException(refused);
             }
             place(unpacked, toImage, toKeep, recipe);
-            if (account != null && toImage.equals(image)) {
+            if (toImage.equals(image)) {
                 HostedMacAccount.writeSeedRecord(e.root, answer.seedSha256);
             }
             e.progress.step(step, 100, "The seed is made");
         } finally {
-            // (on a failure too: the first runs of a new job are read from it)
-            keepConsole(c, e, jd, job);
+            acct.delete();
+            keepConsoleLines(c, e, console, job);
             HostedSetupCore.deleteTree(jd);
         }
     }
 
-    /** The job's console (what its script printed) stays in setup/phone/logs for later questions, as the iOS 26 jobs' does. */
-    private static void keepConsole(Context c, HostedSetupCore.Env e, File jd, String job) {
-        File logs = new File(e.root, "setup/phone/logs");
-        logs.mkdirs();
-        File serial = new File(jd, "serial.txt");
-        if (serial.isFile() && !serial.renameTo(new File(logs, job + ".txt"))) {
-            AppLog.note(c, "setup-hosted: could not keep " + serial);
+    /** The files the hook must leave under overlay/ (the script's list). */
+    static final String[] HOOK_OVERLAY = {"userland/boot-contract.json", "userland/owner-trust.json", "userland/report.json", "userland/report.txt",
+            "userland/tweaks.manifest.json", "userland/xnuhost.conf", "userland/bin/oneios-seed"};
+
+    /** The tool's arguments for the iOS 27 seed job (`asoft-setup seed-hook`): the script's placeholders and paths. */
+    static List<String> hookToolArgs(HostedSetupPlan plan, File os, File kitDir, File work) throws IOException {
+        return hookToolArgs(plan, os, null, null, kitDir, work);
+    }
+
+    /** The overlay files the hook of watchOS and iOS 16 leaves (the scripts' list). */
+    static String[] guestOverlay(HostedSystem s) {
+        return new String[] {"userland/" + (s.watch() ? "watchos" : "ios16") + "-first-boot.json", "userland/xnuhost.conf"};
+    }
+
+    /**
+     * As above for watchOS and iOS 16 (kind watchos / ios16): @systemos is iOS 16's cryptex image, @deviceTree the payload of the device
+     * tree member (identity.adt is made of it); the hook's name in the kit and the OneiOS tree, the strict seed check and the path the
+     * volume must have are what hostedwatch-seed.sh and hosted16-seed.sh said.
+     */
+    static List<String> hookToolArgs(HostedSetupPlan plan, File os, File systemos, File deviceTree, File kitDir, File work) throws IOException {
+        HostedSetupPlan.Seed seed = plan.needSeed();
+        if (plan.system.own()) {
+            List<String> g = new ArrayList<>();
+            g.add("seed-hook");
+            g.add("--tag");
+            g.add(plan.system.id);
+            g.add("--kind");
+            g.add(plan.system.watch() ? "watchos" : "ios16");
+            g.add("--build");
+            g.add(plan.build);
+            g.add("--version");
+            g.add(plan.version);
+            g.add("--epoch");
+            g.add(String.valueOf(seed.epoch));
+            g.add("--entries");
+            g.add(String.valueOf(seed.entries));
+            g.add("--os");
+            g.add(os.getPath());
+            if (systemos != null) {
+                g.add("--systemos");
+                g.add(systemos.getPath());
+            }
+            g.add("--work");
+            g.add(work.getPath());
+            g.add("--kit");
+            g.add(kitDir.getPath());
+            g.add("--scale");
+            g.add(String.valueOf(seed.scale));
+            g.add("--commit");
+            g.add(plan.needManifest().commit);
+            g.add("--dirty");
+            g.add(String.valueOf(plan.needManifest().dirty));
+            g.add("--hook");
+            g.add(seed.hook);
+            g.add("--hook-label");
+            g.add("userland/" + seed.hook.substring(seed.hook.lastIndexOf('/') + 1));
+            g.add("--seed-check");
+            g.add("strict");
+            g.add("--require");
+            g.add(plan.system.watch() ? "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" : "private/var/mobile");
+            if (deviceTree != null) {
+                g.add("--devicetree");
+                g.add(deviceTree.getPath());
+            }
+            for (String f : guestOverlay(plan.system)) {
+                g.add("--overlay-file");
+                g.add(f);
+            }
+            return g;
+        }
+        List<String> a = new ArrayList<>();
+        a.add("seed-hook");
+        a.add("--tag");
+        a.add(plan.system.id);
+        a.add("--build");
+        a.add(plan.build);
+        a.add("--version");
+        a.add(plan.version);
+        a.add("--epoch");
+        a.add(String.valueOf(seed.epoch));
+        a.add("--entries");
+        a.add(String.valueOf(seed.entries));
+        a.add("--os");
+        a.add(os.getPath());
+        a.add("--work");
+        a.add(work.getPath());
+        a.add("--kit");
+        a.add(kitDir.getPath());
+        a.add("--scale");
+        a.add(String.valueOf(seed.scale));
+        a.add("--roottweak-args=" + seed.roottweakArgs);
+        a.add("--commit");
+        a.add(plan.needManifest().commit);
+        a.add("--device-name");
+        a.add("ASoftware iPhone");
+        a.add("--host-name");
+        a.add("ASoftware-iPhone");
+        for (String f : HOOK_OVERLAY) {
+            a.add("--overlay-file");
+            a.add(f);
+        }
+        return a;
+    }
+
+    /** The seed job of iOS 27 without a helper VM: the ported hook runs in the native tool; what comes back is checked and placed as before. */
+    private static void runHook(Context c, HostedSetupCore.Env e, HostedSetupPlan plan, File os, File kitDir, File toImage, File toKeep) throws IOException {
+        String step = step(plan), job = job(plan), life = plan.system.id;
+        File jd = jobDir(e.root);
+        HostedSetupCore.deleteTree(jd);
+        jd.mkdirs();
+        File unpacked = new File(jd, "out"), work = new File(unpacked, SEEDWORK);
+        List<String> console = new ArrayList<>();
+        try {
+            work.mkdirs();
+            String recipe = recipe(asset(c, "setup/phone/jobs/" + job + ".sh"), plan);
+            File systemos = null, deviceTree = null;
+            if (plan.system.own()) {
+                if (plan.system.ios16()) {
+                    systemos = new File(HostedSetupCore.image(e.root), "systemos.img");
+                }
+                // the device tree member as the IPSW has it (an IM4P): the tool decodes it itself (make-identity), the same bytes as Unpack.im4p's
+                deviceTree = new File(HostedSetupCore.inputs(e.root), plan.memberByRole("devicetree").leaf());
+            }
+            String[] fail = {null};
+            NativeTool.Listener l = new NativeTool.Listener() {
+                @Override
+                public void progress(int pct, String text) {
+                    e.progress.step(step, pct * 88 / 100, text);
+                }
+
+                @Override
+                public void line(String text) {
+                    e.progress.log(text);
+                    console.add(text);
+                    if (text.startsWith("ASOFT: " + life)) {
+                        note(c, "setup-hosted: seed job: " + text);
+                        if (text.startsWith("ASOFT: " + life + "-fail")) {
+                            fail[0] = text.substring("ASOFT: ".length());
+                        }
+                    }
+                }
+            };
+            e.progress.step(step, 0, "Starting the seed job");
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), hookToolArgs(plan, os, systemos, deviceTree, kitDir, work), jd, l, e.cancelled);
+            if (r.rc != 0) {
+                String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
+                throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
+            }
+            note(c, "setup-hosted: seed job rc 0 in " + r.seconds + " s");
+            e.progress.step(step, 90, "Checking the seed");
+            Answer answer = verifyOut(unpacked, plan, p -> e.progress.step(step, 90 + p / 10, "Checking the seed"), e.cancelled, null);
+            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay, true);
+            e.progress.log(same);
+            note(c, "setup-hosted: seed " + same + "; recipe " + recipe.substring(0, 12));
+            String refused = resultRefusal(e.root, plan, answer.seedSha256);
+            if (refused != null) {
+                throw new IOException(refused);
+            }
+            place(unpacked, toImage, toKeep, recipe);
+            e.progress.step(step, 100, "The seed is made");
+        } finally {
+            keepConsoleLines(c, e, console, job);
+            HostedSetupCore.deleteTree(jd);
         }
     }
+
+    /** The job's console (what the tool printed) stays in setup/phone/logs for later questions. */
+    private static void keepConsoleLines(Context c, HostedSetupCore.Env e, List<String> lines, String job) {
+        File logs = new File(e.root, "setup/phone/logs");
+        logs.mkdirs();
+        try {
+            Files.write(new File(logs, job + ".txt").toPath(), (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ex) {
+            note(c, "setup-hosted: could not keep the console of " + job + ": " + ex.getMessage());
+        }
+    }
+
 }

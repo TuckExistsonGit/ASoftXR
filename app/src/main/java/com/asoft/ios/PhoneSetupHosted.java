@@ -193,13 +193,13 @@ final class PhoneSetupHosted {
      * account that was written for the setup goes with it unless a seed was placed or a Data store is there (HostedMacAccount.cancel).
      */
     static void cancel(Context c, HostedSystem system) {
-        if (installed(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system))).ok) {
+        if (installed(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system)), system).ok) {
             return;
         }
         for (File f : own(c, system)) {
             FileTrees.deleteTree(f);
         }
-        if (!system.ios27()) {
+        if (system.mac()) {
             HostedMacAccount.cancel(root(c, system));
         }
     }
@@ -224,7 +224,9 @@ final class PhoneSetupHosted {
         HostedSetupCore.ownKernelFile(root).delete();
         if (!system.ios27()) {
             HostedSetupCore.madeKernelFile(root).delete();
-            HostedMacAccount.remove(root);
+            if (system.mac()) {
+                HostedMacAccount.remove(root);
+            }
         }
         setUnfinished(system, null);
         waived.remove(system);
@@ -470,7 +472,7 @@ final class PhoneSetupHosted {
             if (system.ios27() && !installed(c, system)) {
                 throw new IOException("iOS 27 is not set up on this phone: Set up makes it.");
             }
-            HostedImage.Check whole = HostedImage.check(HostedRun.image(root));
+            HostedImage.Check whole = HostedImage.check(HostedRun.image(root), system);
             if (!whole.ok) {
                 throw new IOException(HostedSetupText.notWhole(whole.problem));
             }
@@ -515,7 +517,7 @@ final class PhoneSetupHosted {
 
     /** The plan of @system: assets/setup/<its id>.json (hosted27.json, hostedmac.json), which must be for that system. */
     static HostedSetupPlan plan(Context c, HostedSystem system) throws IOException {
-        String name = "setup/" + system.id + ".json";
+        String name = planAsset(system);
         HostedSetupPlan plan;
         try (InputStream s = c.getAssets().open(name)) {
             plan = HostedSetupPlan.parse(new String(Io.readAll(s), StandardCharsets.UTF_8));
@@ -713,8 +715,9 @@ final class PhoneSetupHosted {
         HostedSetupPlan plan = plan(c, system);
         File root = root(c, system);
         if (!system.ios27()) {
-            String no = HostedSetupStart.runRefusal(system, whole(root) && !done(c, system, "kernel"), !done(c, system, "seed"),
-                    HostedMacAccount.decide(root, plan));
+            // (the Mac's account is the user's; watchOS and iOS 16 have none)
+            String no = HostedSetupStart.runRefusal(system, whole(root, system) && !done(c, system, "kernel"), !done(c, system, "seed"),
+                    system.mac() ? HostedMacAccount.decide(root, plan) : null);
             if (no != null) {
                 throw new IOException(no);
             }
@@ -784,13 +787,23 @@ final class PhoneSetupHosted {
     }
 
     /** A whole image set is in @root's image folder. */
-    private static boolean whole(File root) {
-        return HostedImage.check(HostedRun.image(root)).ok;
+    private static boolean whole(File root, HostedSystem system) {
+        return HostedImage.check(HostedRun.image(root), system).ok;
     }
 
-    /** This build carries the system's plan (assets/setup/<id>.json). */
+    /** The asset the system's plan is read from (the one place that builds the name). */
+    static String planAsset(HostedSystem system) {
+        return "setup/" + system.planFile();
+    }
+
+    /** Whether Set up must ask for an account before it starts: only macOS has one to make, and only until its seed is made. */
+    static boolean accountNeeded(HostedSystem system, boolean seedDone) {
+        return system.mac() && !seedDone;
+    }
+
+    /** This build carries the system's plan (assets/setup/<HostedSystem.planFile>: hosted-watch.json for watchOS). */
     static boolean hasPlan(Context c, HostedSystem system) {
-        try (InputStream s = c.getAssets().open("setup/" + system.id + ".json")) {
+        try (InputStream s = c.getAssets().open(planAsset(system))) {
             return true;
         } catch (IOException e) {
             return false;
@@ -812,12 +825,12 @@ final class PhoneSetupHosted {
             return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP, String.valueOf(e.getMessage()));
         }
         File root = root(c, system);
-        if (whole(root) && !done(c, system, "kernel")) {
+        if (whole(root, system) && !done(c, system, "kernel")) {
             return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP,
                     HostedSetupStart.runRefusal(system, true, false, null));
         }
         boolean fetched = done(c, system, "fetch");
-        boolean accountNeeded = !done(c, system, "seed");
+        boolean accountNeeded = accountNeeded(system, done(c, system, "seed"));
         HostedSetupStart.Outcome o = HostedSetupStart.check(() -> HostedDevice.problem(c, system),
                 () -> accountNeeded ? HostedMacAccount.decide(root, plan) : new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null),
                 () -> {
@@ -860,7 +873,7 @@ final class PhoneSetupHosted {
         env.kitUrl = localKit(env.root, plan);
         env.kernelKitUrl = localKernelKit(env.root, plan);
         if (plan.kernelKit != null) {
-            env.kernelJob = (e, kitDir, to) -> HostedKernelJob.run(c, e, cpus, kitDir, to);
+            env.kernelJob = (e, kitDir, to) -> HostedKernelJob.run(c, e, kitDir, to);
         }
         String asset = kitAsset(c, plan);
         if (asset != null) {

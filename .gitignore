@@ -3,10 +3,10 @@ app/build/
 app/.cxx/
 .gradle/
 local.properties
-# QEMU and its Termux libraries, copied from the phone by pull-libs.sh
+# (old QEMU libraries, 0.1.x: keep them out of a commit if an old folder is still about)
 app/src/main/jniLibs/
 app/src/main/jniLibs26/
-# what the setup from Apple brings, copied by pull-setup.sh from an asoft-ios checkout
+# the setup's plans and recipe scripts, copied by pull-setup.sh (old helper VM folders, 0.1.x, stay ignored)
 app/src/main/assets/helper/
 app/src/main/assets/xnu/
 app/src/main/assets/setup/

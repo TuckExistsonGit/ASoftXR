@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""The image build's userland hook for iOS 16 (hook API 1; scripts/image/build.sh picks it for a profile whose version is 16.*).
+
+A first-boot minimal mode, the iOS 16 counterpart of userland/image-hook-watchos: the Data seed stays the OS volume's own
+/private/var, the OS, SystemOS and AppOS images are never touched, and nothing of roottweak's iOS 27 policy is applied. The
+hook only makes the seed what iOS 16 needs to start, skip Setup and stay lit, and checks the volumes are the profile's build:
+
+  - the OS volume is the build the profile names (SystemVersion.plist); the SystemOS cryptex, when its root is given, holds
+    the dyld shared cache (iOS 16 keeps it in the cryptex: System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64*),
+  - the seed has the folders launchd and the kernel's Data mount expect (private/var/{mobile,root,tmp,db,run,log}),
+  - the Data layout a restore leaves and a fresh seed lacks: containers/{Bundle,Data/System,Shared/SystemGroup,Temp},
+    keybags, mobile/tmp, vm, and logd's stores db/{diagnostics,uuidtext,diagnostics/timesync} with their .migrated markers
+    (owner _logd 272, or logd stops with "Failed to migrate directory"),
+  - the preference groups of the QEMU route's tools/sweet-root-tweaks.py that live in the Data volume (binary plists, merged
+    with what is there, owner 501:501, mode 0600; owners go to ONEIOS_OWNERS because the hook is not root): migration (no
+    DataMigration run), springboard (no scene watchdog kills, no cloud-configuration UI), purplebuddy and its
+    notbackedup keys (Setup skipped), managedconfiguration, and .GlobalPreferences (language en, region en_US),
+  - the screen stays on: Auto-Lock "Never" in mobile's UserConfigurationProfiles (the user setting and the two effective
+    files, mobile-owned: root-owned files make iOS keep 1 minute) and the Lock Screen's own dark time raised
+    (SBMinimumLockscreenIdleTime, ios26-boot-services 11). Never keeps the side button from locking on iOS 26 and may on iOS 16:
+    this is for the first boots (ONEIOS_AUTOLOCK=0 leaves the setting alone; a number of seconds sets that),
+  - writes overlay/userland/xnuhost.conf (scale=3: the iPhone X's panel is 1125x2436 at @3x, 375x812 points),
+  - writes overlay/userland/ios16-first-boot.json: what this mode did and which tweaks it left out,
+  - fills ONEIOS_INFO (manifest tweaks.info).
+
+The preference groups and folders come from the QEMU route (sweet-root-tweaks.py, mkiosroot.sh) and, for the layout, from
+userland/roottweak's data layout step (itself from ios-sweet and UniXNU's make-data-seed.py).
+
+Left out on purpose (the OS volume is read-only here, or the hosted kernel/runtime decides): see LEFT_OUT.
+Env: the hook API's; ONEIOS_SCALE (2 or 3, default 3), ONEIOS_AUTOLOCK (seconds, default 2147483647, 0 = not touched),
+ONEIOS_PLAIN_KEYBAG=1 (write ios-sweet's plain systembag.kb, only for a kernel that reads one).
+"""
+import json
+import os
+import plistlib
+import sys
+
+LEFT_OUT = [
+    'launchd.plist edits of the QEMU route (_PanicOnCrash renamed, CommCenter/driverkitd/bluetoothd jobs removed): the OS volume is read-only; the runtime decides the launch policy',
+    'plug-ins moved to PlugIns.disabled (MacinTalkAUSP, SiriTTSSynthesizerAU, KonaSynthesizer, AegirPoster): OS-volume edits',
+    'VirtualAudio HAL plug-in and MediaToolbox StartRecorderServer: OS-volume edits',
+    'activation data ark (mobileactivationd): its system container does not exist in a fresh seed; the log of the first boots will say what is needed',
+    'plain systembag.kb (written only with ONEIOS_PLAIN_KEYBAG=1)',
+    'MobileGestalt cache, device tree and boot arguments (xnuhost builds its own tree; the iOS 16 boot arguments are the runtime\'s)',
+    'guest helpers (oneios-init, -mg, -bootstat, -thermal), the Metal and camera plug-ins, owner trust list: none exist for iOS 16 yet',
+    'the 20F66/24A446 text fixups of roottweak (keybagd, QuartzCore vsync, baseband): keyed to other builds',
+]
+NEEDED = ['mobile', 'root', 'tmp', 'db', 'run', 'log']
+ROOT = (0, 0)
+MOBILE = (501, 501)
+LOGD = (272, 272)
+PREFS = 'mobile/Library/Preferences'
+CONFIG = 'mobile/Library/UserConfigurationProfiles'
+KEYBAG = (b'<?xml version="1.0" encoding="UTF-8"?>\n'
+          b'<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+          b'<plist version="1.0"><dict><key>KeyBagKeys</key><data>U1dFRVQ=</data></dict></plist>\n')
+NEVER = 2147483647
+
+
+class Seed:
+    """The Data seed on disk (ONEIOS_DATA) and the owner rules for ONEIOS_OWNERS. The hook is not root: modes are set
+    here, owners are only recorded (docs/image-format.md section 6)."""
+
+    def __init__(self, data):
+        self.data = data
+        self.owners = {}   # path -> (uid, gid, mode)
+
+    def host(self, path):
+        return os.path.join(self.data, *path.split('/'))
+
+    def mkdir(self, path, owner=MOBILE, mode=0o755):
+        """Makes `path` and the missing folders above it (those 0755, owner `owner`); a folder that is there is left as it is."""
+        made = False
+        parts = path.split('/')
+        for i in range(1, len(parts) + 1):
+            sub = '/'.join(parts[:i])
+            host = self.host(sub)
+            if not os.path.isdir(host):
+                os.mkdir(host)
+                os.chmod(host, mode if i == len(parts) else 0o755)
+                self.owners[sub] = (*owner, mode if i == len(parts) else 0o755)
+                made = True
+        return made
+
+    def write(self, path, data, owner, mode):
+        """A file, in a folder made (mobile-owned) when missing."""
+        if '/' in path:
+            self.mkdir(path.rsplit('/', 1)[0], owner)
+        with open(self.host(path), 'wb') as f:
+            f.write(data)
+        os.chmod(self.host(path), mode)
+        self.owners[path] = (*owner, mode)
+
+    def merge_pref(self, domain, values):
+        """Sets `values` in mobile's `domain` preferences, keeping the other keys. Binary plist, 501:501, 0600."""
+        self.mkdir(PREFS)
+        path = f'{PREFS}/{domain}.plist'
+        have = {}
+        if os.path.isfile(self.host(path)):
+            with open(self.host(path), 'rb') as f:
+                have = plistlib.load(f)
+        have.update(values)
+        self.write(path, plistlib.dumps(have, fmt=plistlib.FMT_BINARY), MOBILE, 0o600)
+        return sorted(values)
+
+    def write_owners(self, path):
+        with open(path, 'a') as f:
+            for p, (uid, gid, mode) in sorted(self.owners.items()):
+                f.write(f'{p}\t{uid}\t{gid}\t{mode:o}\n')
+
+
+def data_layout(seed, plain_keybag):
+    """The Data layout a fresh seed lacks (userland/roottweak data layout, ios-sweet mkiosroot.sh)."""
+    made = []
+
+    def need(path, owner, mode):
+        if seed.mkdir(path, owner, mode):
+            made.append(path)
+
+    need('containers/Bundle', (33, 33), 0o755)
+    need('containers/Data/System', ROOT, 0o755)
+    need('containers/Shared/SystemGroup', ROOT, 0o755)
+    need('containers/Temp', ROOT, 0o755)
+    need('keybags', ROOT, 0o700)
+    need('mobile/tmp', MOBILE, 0o755)
+    need('vm', ROOT, 0o755)
+    for path, mode in (('db/diagnostics', 0o751), ('db/uuidtext', 0o755), ('db/diagnostics/timesync', 0o755)):
+        need(path, LOGD, mode)
+        if not os.path.exists(seed.host(f'{path}/.migrated')):
+            seed.write(f'{path}/.migrated', b'', LOGD, 0o644)
+            made.append(f'{path}/.migrated')
+    if plain_keybag:
+        seed.write('keybags/systembag.kb', KEYBAG, ROOT, 0o600)
+        made.append('keybags/systembag.kb')
+    return made
+
+
+def prefs(seed, build, autolock):
+    groups = {
+        'com.apple.migration': seed.merge_pref('com.apple.migration', {
+            'LastSystemVersion': build, 'DMUserDataDisposition': {'SyntheticDidUpgrade': False, 'buildVersion': build}}),
+        'com.apple.purplebuddy': seed.merge_pref('com.apple.purplebuddy', {
+            'SetupDone': True, 'SetupFinishedAllSteps': True, 'SetupVersion': 11, 'daemonizeNeedsToRun': False}),
+        'com.apple.purplebuddy.notbackedup': seed.merge_pref('com.apple.purplebuddy.notbackedup', {
+            k: False for k in ('ShouldRunDiagnosticsMiniBuddy', 'ShouldRunHSA2MiniBuddy', 'ShouldRunKeychainSyncMiniBuddy',
+                               'ShouldRunMesaMiniBuddy', 'ShouldRunPaymentMiniBuddy', 'ShouldRunStandardMiniBuddy',
+                               'SilentICDPUpgrade')}),
+        'com.apple.managedconfiguration.notbackedup': seed.merge_pref('com.apple.managedconfiguration.notbackedup', {
+            'LockdownActivationIndicatesCloudConfigurationAvailable': False}),
+        '.GlobalPreferences': seed.merge_pref('.GlobalPreferences', {'AppleLanguages': ['en'], 'AppleLocale': 'en_US'}),
+    }
+    springboard = {'BKNoWatchdogs': True, 'FBLaunchWatchdogExceptions': {'com.apple.purplebuddy': 100.0},
+                   'MCForceShowCloudConfigurationUI': False}
+    if autolock:
+        springboard['SBMinimumLockscreenIdleTime'] = 86400
+    groups['com.apple.springboard'] = seed.merge_pref('com.apple.springboard', springboard)
+    return groups
+
+
+def auto_lock(seed, seconds):
+    """Settings > Display & Brightness > Auto-Lock as Settings writes it: the user setting, and the effective settings
+    managed configuration derives from it. Mobile's, 0644 (iOS 26 notes: root-owned makes iOS keep 1 minute)."""
+    files = []
+    for name in ('UserSettings.plist', 'EffectiveUserSettings.plist', 'PublicInfo/PublicEffectiveUserSettings.plist'):
+        path = f'{CONFIG}/{name}'
+        have = {}
+        if os.path.isfile(seed.host(path)):
+            with open(seed.host(path), 'rb') as f:
+                have = plistlib.load(f)
+        have.setdefault('restrictedValue', {}).setdefault('maxInactivity', {})['value'] = seconds
+        seed.write(path, plistlib.dumps(have, fmt=plistlib.FMT_BINARY), MOBILE, 0o644)
+        files.append(path)
+    return files
+
+
+def main():
+    env = os.environ
+    if env.get('ONEIOS_HOOK_API') != '1':
+        sys.exit(f'image-hook-ios16: hook API {env.get("ONEIOS_HOOK_API")!r}, this hook speaks 1')
+    try:
+        os_root, data, overlay = env['ONEIOS_OS_ROOT'], env['ONEIOS_DATA'], env['ONEIOS_OVERLAY']
+    except KeyError as e:
+        sys.exit(f'image-hook-ios16: {e.args[0]} is not set')
+    with open(os.path.join(os_root, 'System/Library/CoreServices/SystemVersion.plist'), 'rb') as f:
+        version = plistlib.load(f)
+    build = version.get('ProductBuildVersion')
+    if not build:
+        sys.exit('image-hook-ios16: SystemVersion.plist has no ProductBuildVersion')
+    want = env.get('ONEIOS_BUILD')
+    if want and build != want:
+        sys.exit(f'image-hook-ios16: the OS volume is {build}, the profile says {want}')
+    if not str(version.get('ProductVersion', '')).startswith('16.'):
+        sys.exit(f'image-hook-ios16: the OS volume is iOS {version.get("ProductVersion")}, this hook is for iOS 16')
+    cache = None
+    sys_root = env.get('ONEIOS_SYSTEMOS_ROOT')
+    if sys_root:
+        folder = os.path.join(sys_root, 'System/Library/Caches/com.apple.dyld')
+        found = sorted(n for n in os.listdir(folder) if n.startswith('dyld_shared_cache_arm64')) if os.path.isdir(folder) else []
+        if not found:
+            sys.exit(f'image-hook-ios16: no shared cache in {folder} (iOS 16 keeps it in the SystemOS cryptex)')
+        cache = f'System/Library/Caches/com.apple.dyld/{found[0]}'
+    missing = [d for d in NEEDED if not os.path.isdir(os.path.join(data, d))]
+    if missing:
+        sys.exit(f'image-hook-ios16: the seed has no private/var/{", ".join(missing)}')
+    scale = env.get('ONEIOS_SCALE') or '3'
+    if scale not in ('2', '3'):
+        sys.exit(f'image-hook-ios16: ONEIOS_SCALE {scale!r} is not 2 or 3')
+    try:
+        autolock = int(env.get('ONEIOS_AUTOLOCK') or NEVER)
+    except ValueError:
+        sys.exit(f'image-hook-ios16: ONEIOS_AUTOLOCK {env.get("ONEIOS_AUTOLOCK")!r} is not a number of seconds')
+    if not 0 <= autolock <= NEVER:
+        sys.exit(f'image-hook-ios16: ONEIOS_AUTOLOCK {autolock} is outside 0..{NEVER}')
+
+    seed = Seed(data)
+    layout = data_layout(seed, env.get('ONEIOS_PLAIN_KEYBAG') == '1')
+    groups = prefs(seed, build, autolock)
+    locked = auto_lock(seed, autolock) if autolock else []
+    if env.get('ONEIOS_OWNERS'):
+        seed.write_owners(env['ONEIOS_OWNERS'])
+
+    out = os.path.join(overlay, 'userland')
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, 'xnuhost.conf'), 'w') as f:
+        f.write(f'# written by image-hook-ios16: the UI scale of this image (an iPhone X is @3x)\nscale={scale}\n')
+    report = {'tool': 'userland/image-hook-ios16', 'mode': 'first-boot-minimal', 'build': build,
+              'product': version.get('ProductName'), 'version': version.get('ProductVersion'), 'layout': 'cryptexes',
+              'shared_cache': cache, 'scale': int(scale), 'auto_lock_seconds': autolock or None,
+              'seed': 'the OS volume\'s private/var plus the preferences, settings and folders below',
+              'preferences': {f'{PREFS}/{d}.plist': keys for d, keys in groups.items()},
+              'auto_lock_files': locked, 'data_layout_made': layout, 'left_out': LEFT_OUT}
+    with open(os.path.join(out, 'ios16-first-boot.json'), 'w') as f:
+        json.dump(report, f, indent=2)
+        f.write('\n')
+    info = env.get('ONEIOS_INFO')
+    if info:
+        with open(info, 'w') as f:
+            json.dump(report, f, indent=2)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
