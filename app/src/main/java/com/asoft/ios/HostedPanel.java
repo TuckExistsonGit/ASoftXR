@@ -878,6 +878,10 @@ final class HostedPanel implements HomeSystem {
 
     /** The memory sheet, then the service and the screen. */
     private void askAndStart() {
+        HostedCpuDraw.askThen(activity, this::askMemoryAndStart);
+    }
+
+    private void askMemoryAndStart() {
         LowMemory.askBeforeStart(activity, "iOS 27", HostedPrefs.needBytes(HostedPrefs.ramMiB(activity)), () -> {
             try {
                 HostedService.start(activity);

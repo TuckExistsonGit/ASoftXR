@@ -646,6 +646,13 @@ public class HostedService extends Service {
             boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                     knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
             sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+            // CPU drawing (a phone without Adreno, HostedGate): the engine makes no 3D half and no GPU pool
+            boolean cpuDraw = sys.ios27() && HostedDevice.cpuDraw();
+            sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
+            if (cpuDraw) {
+                note("CPU drawing: this phone has no GPU path in the app (or dev-gate.txt asks for it): iOS 27 is drawn by the CPU only"
+                        + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
+            }
             note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
             // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
             String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),

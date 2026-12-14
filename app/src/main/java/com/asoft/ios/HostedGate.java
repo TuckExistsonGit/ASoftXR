@@ -68,6 +68,13 @@ final class HostedGate {
     static final String DEV_FILE = "dev-gate.txt";
     static final Set<String> SKIPPABLE = new HashSet<>(java.util.Arrays.asList("ram", "kernel", "gpu", "phantom"));
 
+    /**
+     * A line of a dev build's dev-gate.txt that is not a skip: with it the app treats this phone as one without an Adreno GPU, so
+     * iOS 27 starts in the CPU drawing mode (the warning, the one-time confirmation, the engine's gpu=2d) even on a phone that has
+     * Adreno. A dev build only; a release build ignores the file (HostedDevice.facts reads it only when debuggable).
+     */
+    static final String DEV_CPU_DRAW = "cpu-draw";
+
     /** What the phone showed; the checks read these and nothing else. */
     static final class Facts {
         /** Build.SUPPORTED_ABIS[0] ("" when none). */
@@ -90,6 +97,8 @@ final class HostedGate {
         String depacMapProblem;
         /** Checks to leave out (dev builds only; {@link #skips}). */
         Set<String> skip = new HashSet<>();
+        /** The dev word {@link #DEV_CPU_DRAW} was found (set only in a dev build). */
+        boolean devCpuDraw;
     }
 
     /** The answer: the reasons a phone is out (empty: it is in) and a note for a phone that is in. */
@@ -97,6 +106,8 @@ final class HostedGate {
         final List<String> reasons = new ArrayList<>();
         /** A visible caution on a phone that passes every check; null when there is none. */
         String note;
+        /** iOS 27 will be drawn by the CPU only (the engine gets gpu=2d): a phone without an Adreno GPU, or the dev word. */
+        boolean cpuDraw;
 
         boolean ok() {
             return reasons.isEmpty();
@@ -135,10 +146,16 @@ final class HostedGate {
             // CPU and the kernel can do what it needs (on a phone that failed the first checks it was left out on purpose)
             v.reasons.add(s.name + "'s engine (" + HostedRun.ENGINE + ") is not in this build, so this phone cannot be checked.");
         }
-        if (!f.skip.contains("gpu") && f.gpu != GPU_ADRENO) {
+        // CPU drawing: iOS 27 only, on a phone without an Adreno GPU (or asked for by the dev word). Nothing in the app
+        // reaches another GPU, so the engine draws nothing in 3D (gpu=2d) and iOS uses its own software renderer.
+        boolean noAdreno = f.gpu != GPU_ADRENO && !f.skip.contains("gpu");
+        v.cpuDraw = s.ios27() && (noAdreno || f.devCpuDraw);
+        if (noAdreno && !v.cpuDraw) {
+            // macOS was never tried without the GPU
             v.reasons.add(s.name + " only runs on phones with a Qualcomm Adreno GPU for now; " + (f.gpu == GPU_MALI
                     ? "this phone has a Mali GPU." : "this phone's GPU is another kind (it has no /dev/kgsl-3d0)."));
-        } else if (!f.skip.contains("kernel") && f.gpu == GPU_ADRENO) {
+        } else if (!v.cpuDraw && !f.skip.contains("kernel") && f.gpu == GPU_ADRENO) {
+            // (in CPU drawing nothing is imported into the GPU driver, so its kernel does not matter)
             String probe = f.selftest == null ? null : f.selftest.kgslImport;
             int[] k = kernelVersion(f.kernelRelease);
             if ("direct".equals(probe) || "thread".equals(probe)) {
@@ -156,9 +173,13 @@ final class HostedGate {
                         + MIN_KERNEL_MAJOR + "." + MIN_KERNEL_MINOR + " or newer; the engine's own test of the driver could not be read).");
             }
         }
+        if (v.ok() && v.cpuDraw) {
+            v.note = cpuDrawWarning(f.gpu, f.devCpuDraw && f.gpu == GPU_ADRENO);
+        }
         if (v.ok() && !modelOk(f.model)) {
-            v.note = "Not tested on this phone model yet: " + s.name + " has only been run on the Galaxy S25 Ultra"
+            String m = "Not tested on this phone model yet: " + s.name + " has only been run on the Galaxy S25 Ultra"
                     + (f.model.isEmpty() ? "." : " (this is a " + f.model + ").");
+            v.note = v.note == null ? m : v.note + "\n" + m;
         }
         if (v.ok() && !f.skip.contains("ram") && f.totalRamBytes < ramFloorBytes()) {
             // (the smaller memory is iOS 27's own setting; another system's note says the floor alone)
@@ -170,6 +191,23 @@ final class HostedGate {
             v.note = v.note == null ? low : v.note + "\n" + low;
         }
         return v;
+    }
+
+    /** The title of the one-time question before the first start in CPU drawing. */
+    static final String CPU_DRAW_TITLE = "iOS 27 will be drawn by the CPU only";
+    static final String CPU_DRAW_YES = "Start with CPU drawing";
+
+    /**
+     * The warning of CPU drawing, for the card and for the one-time question. What it says is what was measured: a Galaxy S25 Ultra
+     * with 3D unavailable (2026-11-20) showed its first picture after 34-54 s, the lock screen after about two minutes, the
+     * home screen after about two and a half, with a black wallpaper and slow icons; Settings was usable.
+     * @devAdreno the phone has Adreno and the dev word asked for this.
+     */
+    static String cpuDrawWarning(int gpu, boolean devAdreno) {
+        String why = devAdreno ? "CPU drawing was asked for in dev-gate.txt on this Adreno phone."
+                : "This phone's GPU" + (gpu == GPU_MALI ? " (Mali)" : "") + " has no GPU path in the app yet.";
+        return why + " iOS 27 will be drawn by the CPU only, and that is slow: even on the fastest phone tried, the lock screen"
+                + " took about two minutes. The wallpaper stays black, and games and 3D apps will not work.";
     }
 
     /** The phone the mode ran on: the Galaxy S25 Ultra (SM-S938B, -S938U ...). */
