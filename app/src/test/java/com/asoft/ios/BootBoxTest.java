@@ -125,7 +125,7 @@ public class BootBoxTest {
         assertEquals("macOS 27", BootSet.of(HostedSystem.MACOS).title);
         assertEquals("The window server is starting", BootSet.of(HostedSystem.MACOS).caption(8));
         assertEquals("watchOS's system volume is mounted", BootSet.of(HostedSystem.WATCHOS).caption(4));
-        assertEquals("The clock face (Carousel) is starting", BootSet.of(HostedSystem.WATCHOS).caption(9));
+        assertEquals("The clock face draws its first picture", BootSet.of(HostedSystem.WATCHOS).caption(9));
         assertEquals("The display server (backboardd) is up", BootSet.of(HostedSystem.WATCHOS).caption(8));
         assertEquals("iOS 16 runs; its first picture is still to come", BootSet.of(HostedSystem.IOS16).caption(10));
         assertEquals("The lock screen (SpringBoard) is starting", BootSet.of(HostedSystem.IOS16).caption(9));
@@ -141,14 +141,17 @@ public class BootBoxTest {
     }
 
     @Test
-    public void watchOsHomeScreenIsCarouselNotSpringBoard() {
+    public void watchOsStage9IsTheFirstSwapNotSpringBoardNorCarousel() {
         java.util.List<String> spring = java.util.Arrays.asList("guest SpringBoard[88]: up");
         java.util.List<String> carousel = java.util.Arrays.asList("guest Carousel [32]: up", "guest Carousel[33]: up");
+        java.util.List<String> swap1 = java.util.Arrays.asList("guest     oneios-display: swap 1 accepted (reason 0)");
+        java.util.List<String> swap17 = java.util.Arrays.asList("guest     oneios-display: swap 17 accepted (reason 0)");
         assertEquals(9, RootedBootStage.follow(spring, 8, false, false).stage);
         assertEquals(8, RootedBootStage.follow(spring, 8, false, true).stage);
-        assertEquals(9, RootedBootStage.follow(carousel.subList(0, 1), 8, false, true).stage);
-        assertEquals(9, RootedBootStage.follow(carousel.subList(1, 2), 8, false, true).stage);
-        assertEquals(8, RootedBootStage.follow(carousel, 8, false, false).stage);
+        assertEquals(8, RootedBootStage.follow(carousel, 8, false, true).stage);
+        assertEquals(9, RootedBootStage.follow(swap1, 8, false, true).stage);
+        assertEquals(8, RootedBootStage.follow(swap17, 8, false, true).stage);
+        assertEquals(8, RootedBootStage.follow(swap1, 8, false, false).stage);
     }
 
     @Test

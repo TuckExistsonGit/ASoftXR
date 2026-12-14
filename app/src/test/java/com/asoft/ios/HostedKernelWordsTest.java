@@ -29,7 +29,7 @@ public class HostedKernelWordsTest {
                 label = s[1];
             }
         }
-        assertEquals("Make iOS's kernel collection (helper VM)", label);
+        assertEquals("Make iOS's kernel collection", label);
         assertFalse(label.contains("PC"));
         // the order is the same
         assertEquals("kernel", PhoneSetupHosted.STEPS[PhoneSetupHosted.STEPS.length - 2][0]);

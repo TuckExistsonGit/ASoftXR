@@ -26,7 +26,7 @@ public class PauseAfterTest {
         assertEquals("Don't pause", PauseAfter.label(false, false, true));
         assertEquals(PauseAfter.Tap.DROP_REQUEST, PauseAfter.tap(false, false, true));
         assertEquals(PauseAfter.PENDING_TEXT, PauseAfter.status(false, true));
-        assertEquals("Pausing after this step…", PauseAfter.PENDING_TEXT);
+        assertEquals("It pauses when this step finishes", PauseAfter.PENDING_TEXT);
     }
 
     @Test
@@ -40,7 +40,7 @@ public class PauseAfterTest {
 
     @Test
     public void theNotificationAddsTheRequestAfterTheStepsText() {
-        assertEquals("Booting\nPausing after this step…", PauseAfter.noteText("Booting", true, false));
+        assertEquals("Booting\nIt pauses when this step finishes", PauseAfter.noteText("Booting", true, false));
         assertEquals("Booting", PauseAfter.noteText("Booting", false, false));
         assertEquals("Booting", PauseAfter.noteText("Booting", true, true));
     }
@@ -66,7 +66,10 @@ public class PauseAfterTest {
         assertFalse(SetupService.pausable("hosted27:verify"));
         assertFalse(SetupService.pausable("hosted27:kernel"));
         assertTrue(SetupService.pausable("hosted27:fetch"));
-        assertTrue(SetupService.pausable("hostedmac:decrypt"));
+        assertFalse(SetupService.pausable("hostedmac:decrypt"));
+        assertFalse(SetupService.pausable("hosted16:decrypt"));
+        assertFalse(SetupService.pausable("hostedwatch:seed"));
+        assertTrue(SetupService.pausable("hostedwatch:kit"));
         assertTrue(SetupService.pausable(""));
     }
 }

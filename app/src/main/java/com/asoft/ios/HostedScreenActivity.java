@@ -59,6 +59,8 @@ public class HostedScreenActivity extends Activity {
     /** The boot screen over the picture while iOS starts (null when none is up); the cover below is only for iOS's display being off. */
     private BootView boot;
     private FrameLayout frame;
+    /** The watch's drawn case around the picture and the cover (watchOS only; null for the others). */
+    private HostedWatchCase watchCase;
     private HostedBar bar;
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
@@ -89,6 +91,9 @@ public class HostedScreenActivity extends Activity {
             pollOtherScreen();
             pollGuest();
             pollPointer();
+            if (watchCase != null) {
+                watchCase.setFrame(screenView.frameWidth(), screenView.frameHeight());
+            }
             keepThumb(false);
             ui.postDelayed(this, POLL_MS);
         }
@@ -124,8 +129,40 @@ public class HostedScreenActivity extends Activity {
         screenView = new HostedScreenView(this, session, HostedService.system() == HostedSystem.MACOS);
         cover = makeCover();
         frame = new FrameLayout(this);
-        frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (HostedService.system().watch()) {
+            // the watch is shown in its case, with the crown and the side button; the picture and the cover are laid out at its screen
+            watchCase = new HostedWatchCase(this, new HostedWatchCase.Actions() {
+                @Override
+                public void crownTap() {
+                    homeAction();
+                }
+
+                @Override
+                public void crownHold(boolean down) {
+                    if (screenView != null) {
+                        screenView.sendKey(HostedInputLink.KEY_HOMEPAGE, down);
+                    }
+                }
+
+                @Override
+                public void sideTap() {
+                    sideAction();
+                }
+
+                @Override
+                public void sideHold(boolean down) {
+                    if (screenView != null) {
+                        screenView.sendKey(HostedInputLink.KEY_POWER, down);
+                    }
+                }
+            });
+            watchCase.addView(screenView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            watchCase.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            frame.addView(watchCase, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         if (HostedService.system() == HostedSystem.MACOS && engineTakesKeys()) {
             HostedScreenView v = screenView;
             keyboard = new HostedKeyboard(this, frame, v::sendKey);
@@ -168,6 +205,9 @@ public class HostedScreenActivity extends Activity {
         applySystemBars();
         pipHasIt = getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
         small = isInPictureInPictureMode();
+        if (watchCase != null) {
+            watchCase.setPlain(small);
+        }
         if (small) {
             bar.view().setVisibility(View.GONE);
         }
@@ -239,7 +279,7 @@ public class HostedScreenActivity extends Activity {
             if (boot != null) {
                 dropBoot();
             }
-            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), HostedService.system(), v -> {
+            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this, HostedService.system())), HostedRun.LOG), HostedService.system(), v -> {
                 if (boot == v) {
                     boot = null;
                 }
@@ -333,11 +373,11 @@ public class HostedScreenActivity extends Activity {
         }
         int w = screenView.getWidth(), h = screenView.getHeight();
         long key = w * 100000L + h;
-        if (key == otherScreenTold || !HostedDisplay.otherScreen(screenView.frameWidth(), screenView.frameHeight(), w, h)) {
+        if (key == otherScreenTold || !HostedDisplay.otherScreen(HostedService.system(), screenView.frameWidth(), screenView.frameHeight(), w, h)) {
             return;
         }
         otherScreenTold = key;
-        Toast.makeText(this, HostedPrefs.OTHER_SCREEN_HINT, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, HostedPrefs.otherScreenHint(HostedService.system()), Toast.LENGTH_LONG).show();
     }
 
     /**
@@ -389,6 +429,9 @@ public class HostedScreenActivity extends Activity {
         small = inSmallWindow;
         if (screenView == null) {
             return;
+        }
+        if (watchCase != null) {
+            watchCase.setPlain(inSmallWindow);      // the small window shows the picture alone
         }
         if (inSmallWindow && keyboard != null) {
             keyboard.hide();

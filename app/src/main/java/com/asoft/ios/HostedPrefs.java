@@ -340,8 +340,10 @@ final class HostedPrefs {
         e.apply();
     }
 
-    /** What iOS 27's screen says when its picture was started for another screen than the one it is shown on (HostedScreenActivity). */
-    static final String OTHER_SCREEN_HINT = "iOS 27 was started for another screen size. Turn it off and start it again to fill this one.";
+    /** What the running system's screen says when its picture was started for another screen than the one it is shown on (HostedScreenActivity). */
+    static String otherScreenHint(HostedSystem system) {
+        return system.name + " was started for another screen size. Turn it off and start it again to fill this one.";
+    }
 
     /** A dev build's measuring runs: more arguments for xnuhost, one a line, in this file of the mode's folder. */
     static final String DEV_ARGS = "dev-args.txt";

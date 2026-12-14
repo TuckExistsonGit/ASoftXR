@@ -11,7 +11,7 @@ final class PauseAfter {
     enum Tap { RESUME, PAUSE, PAUSE_AFTER, DROP_REQUEST }
 
     /** The status line while the request waits for the step to end. */
-    static final String PENDING_TEXT = "Pausing after this step…";
+    static final String PENDING_TEXT = "It pauses when this step finishes";
 
     private PauseAfter() {
     }
