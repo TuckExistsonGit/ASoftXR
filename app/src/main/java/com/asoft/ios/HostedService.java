@@ -524,8 +524,9 @@ public class HostedService extends Service {
             return update;
         }
         // this version's GPU plug-in beside the kernel (HostedAddon): after the update check, so that a set which still waits for
-        // its kernel keeps what it has (watchOS and iOS 16 carry their own add-on in the set: HostedRun.WATCH_ADDON)
-        if (!system.own()) {
+        // its kernel keeps what it has (watchOS and iOS 16 carry their own add-on in the set: HostedRun.WATCH_ADDON; macOS has
+        // none, and ensure() writes into iOS 27's folder whatever system starts)
+        if (system.ios27()) {
             try {
                 HostedAddon.ensure(this);
             } catch (IOException e) {
