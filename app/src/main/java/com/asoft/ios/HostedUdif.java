@@ -151,10 +151,11 @@ final class HostedUdif {
                 }
                 Chunk ch = new Chunk(kind, be64(mish, c + 8), be64(mish, c + 16), forkAt + dataAt + be64(mish, c + 24), be64(mish, c + 32));
                 if (ch.sector < 0 || ch.sectors < 0 || ch.sector + ch.sectors > sectors || ch.sectors * SECTOR > MAX_CHUNK
-                        && (kind != 0 && kind != 2)) {
+                        && (kind != 0 && kind != 1 && kind != 2)) {
                     throw new IOException(path + ": blkx \"" + name + "\": chunk " + i + " is outside the partition or too big");
                 }
-                if (kind != 0 && kind != 2 && (ch.at < 0 || ch.len < 0 || ch.len > MAX_CHUNK || ch.at + ch.len > end)) {
+                if (kind != 0 && kind != 2 && (ch.at < 0 || ch.len < 0 || ch.len > MAX_CHUNK && kind != 1 || ch.at + ch.len > end
+                        || kind == 1 && ch.len != ch.sectors * SECTOR)) {
                     throw new IOException(path + ": blkx \"" + name + "\": chunk " + i + "'s data is outside the file");
                 }
                 chunks.add(ch);
@@ -213,6 +214,18 @@ final class HostedUdif {
                                 crc.update(zeros, 0, k);
                                 left -= k;
                             }
+                        }
+                    } else if (c.kind == 1) {
+                        // stored: copied in pieces (Apple's 20H392 image has a 70 MB stored chunk, over MAX_CHUNK)
+                        dst.seek(c.sector * SECTOR);
+                        byte[] piece = new byte[1 << 20];
+                        in.seek(c.at);
+                        for (long left = want; left > 0; ) {
+                            int k = (int) Math.min(left, piece.length);
+                            in.readFully(piece, 0, k);
+                            crc.update(piece, 0, k);
+                            dst.write(piece, 0, k);
+                            left -= k;
                         }
                     } else {
                         byte[] plain = decode(in, c, want, srcBuf, dstBuf);
