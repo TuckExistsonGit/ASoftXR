@@ -324,4 +324,17 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             }, step * HostedGesture.STEP_MS);
         }
     }
+
+    /** A short tap where HostedGesture.wakeTap says (a sleeping iOS 16 display wakes on a touch), by the first finger slot that is free. */
+    void wakeTap() {
+        int free = 0;
+        while (free < HostedTouch.SLOTS - 1 && touch.isDown(free)) {
+            free++;
+        }
+        final int slot = free;
+        final int[] at = HostedGesture.wakeTap(screen.frameWidth() > 0 ? screen.frameWidth() : DEFAULT_W,
+                screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H);
+        touch.down(slot, at[0], at[1]);
+        postDelayed(() -> touch.up(slot), HostedGesture.WAKE_TAP_MS);
+    }
 }

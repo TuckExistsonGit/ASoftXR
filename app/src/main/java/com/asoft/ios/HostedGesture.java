@@ -34,4 +34,16 @@ final class HostedGesture {
         }
         return p;
     }
+
+    /** How long the wake tap's finger stays down, and how long the escalation waits before the next try (iOS 16's display). */
+    static final long WAKE_TAP_MS = 80, WAKE_RETRY_MS = 2000;
+
+    /**
+     * Where iOS 16's wake tap lands, {x, y} in frame pixels: the middle of the width, 8 % down from the top, the lock screen's clock
+     * and date, which take no touch (the bottom corners have the flashlight and camera, the middle the notifications). iOS 16 wakes
+     * its display on a touch; the first touch of a sleeping display is not seen by the apps (the PC runs i8, i9: it took two taps to open Settings).
+     */
+    static int[] wakeTap(int width, int height) {
+        return new int[] {Math.max(0, width / 2), Math.max(0, height * 8 / 100)};
+    }
 }

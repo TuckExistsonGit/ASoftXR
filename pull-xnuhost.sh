@@ -1,12 +1,12 @@
 #!/bin/bash
 # iOS 27's engine (xnuhost, with and without root) and its audio helper into app/src/oneios/jniLibs, which every build carries:
 #   bash pull-xnuhost.sh [path of libxnuhost.so] [path of liboneiosaudio.so]
-# The default is the build runtime.json describes (the one engine of iOS 27 and macOS, eda956b7); the audio helper is the one built with the RGBA engine
-# (asoft names in its environment, the ones this engine gives); the merged tree builds the same bytes.
+# The default is the build runtime.json describes (the one engine of all four hosted systems, iOS 27, macOS, watchOS and iOS 16: asoft/engine-020-all 3e255056);
+# the audio helper is the one built with the RGBA engine (3b265bb1, asoft names in its environment, the ones this engine gives).
 # The SHA-256 of each must be the one app/src/main/assets/hosted/runtime.json records (engine, audio_helper). The files are gitignored: no commit carries them, every APK does (app/build.gradle).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=${1:-/c/asoft-runs/MON2/engine-020/3-ram-sigsafe-eda956b7/libxnuhost.so}
+SRC=${1:-/c/asoft-runs/guests-020/libxnuhost.so}
 HELPER=${2:-/d/asoft-android/tmp-979/engine-rgba/liboneiosaudio.so}
 OUT=$HERE/app/src/oneios/jniLibs/arm64-v8a
 JSON=$HERE/app/src/main/assets/hosted/runtime.json

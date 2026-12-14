@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
     /** The More systems row and its rule: shown only while a system is on it. */
     private LinearLayout moreBox;
     private MacHomeSystem mac;
+    /** watchOS 27 and iOS 16 on the hosted engine: a page each, from the moment their folder is on the phone (HostedGuestPanel.shown). */
+    private HostedGuestPanel hostedWatch, hosted16;
     private RecordNotice recordNotice;
     private TextView footer;
     /** The home's one quiet line (QuietLine) and what it chooses from: the update, a record the user has not seen, the CPU's state. */
@@ -276,6 +278,10 @@ public class MainActivity extends Activity {
             hosted = new HostedPanel(this);
             mac = new MacHomeSystem(this);
         }
+        if (HostedDevice.carried(this)) {
+            hostedWatch = new HostedGuestPanel(this, HostedSystem.WATCHOS);
+            hosted16 = new HostedGuestPanel(this, HostedSystem.IOS16);
+        }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -408,9 +414,21 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    /** Every system a page of its own is for, in order: those not in front go on the More systems row (none now). */
+    /** Every system a page of its own is for, in order: those not in front go on the More systems row (watchOS and iOS 16, once their folder is on the phone). */
     private List<HomeSystem> moreSystems() {
-        return new ArrayList<>();
+        List<HomeSystem> l = new ArrayList<>();
+        if (hosted16 != null && HostedGuestPanel.shown(this, HostedSystem.IOS16)) {
+            l.add(hosted16);
+        }
+        if (hostedWatch != null && HostedGuestPanel.shown(this, HostedSystem.WATCHOS)) {
+            l.add(hostedWatch);
+        }
+        return l;
+    }
+
+    private static boolean up(HomeSystem s) {
+        SystemLine.Kind k = s.line().kind;
+        return k == SystemLine.Kind.RUNNING || k == SystemLine.Kind.STARTING;
     }
 
     private void updateFront() {
@@ -464,11 +482,6 @@ public class MainActivity extends Activity {
     }
 
     /** A system's own page: the home's stage with this one device, the same line, button, link and Details. */
-    private static boolean up(HomeSystem s) {
-        SystemLine.Kind k = s.line().kind;
-        return k == SystemLine.Kind.RUNNING || k == SystemLine.Kind.STARTING;
-    }
-
     private void openSystem(HomeSystem c) {
         openPage = c;
         List<HomeSystem> one = new ArrayList<>();
@@ -530,6 +543,10 @@ public class MainActivity extends Activity {
             hosted.resume();
             mac.resume();
         }
+        if (hostedWatch != null) {
+            hostedWatch.resume();
+            hosted16.resume();
+        }
     }
 
     @Override
@@ -538,6 +555,10 @@ public class MainActivity extends Activity {
         if (hosted != null) {
             hosted.pause();
             mac.pause();
+        }
+        if (hostedWatch != null) {
+            hostedWatch.pause();
+            hosted16.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);

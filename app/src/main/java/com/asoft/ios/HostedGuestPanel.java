@@ -1,0 +1,378 @@
+package com.asoft.ios;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
+ * (HomeSystem). Both are put on the phone from a PC (tools/watch/put-watch-set.sh, tools/ios16/put-ios16-set.sh) into their own
+ * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page shows the system once
+ * its folder is there and the build carries the engine (shown). Start checks the phone and Android's child process limit as iOS
+ * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
+ * It follows the service and the files between resume() and pause() (MainActivity's onResume and onPause).
+ */
+final class HostedGuestPanel implements HomeSystem {
+    private static final long POLL_MS = 1500;
+    /** iOS 16's device tint; the watch has the device's own. */
+    static final int[] TINT_16 = {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9};
+
+    private final HostedSystem sys;
+    private final Activity activity;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Runnable listener;
+    private HostedHomeState.State st = new HostedHomeState.State();
+    private HostedHomeState.Action action = HostedHomeState.Action.NONE;
+    private SystemLine.Kind kind = SystemLine.Kind.CHECKING;
+    private String lineText = "", primaryLabel = "Start", full = "";
+    private boolean stopVisible, devicePresent, ready, checking, polling, erasing;
+    private Bitmap shot;
+    private long shotTime;
+    private HostedImage.Check image;
+    private HostedGate.Verdict verdict;
+    private long dataBytes = -1, freeBytes = -1;
+    private boolean dataThere;
+    private static final HostedData.Sizer SIZER = FileTrees::allocated;
+    private final Runnable poll = new Runnable() {
+        @Override
+        public void run() {
+            if (!polling) {
+                return;
+            }
+            check();
+            ui.postDelayed(this, POLL_MS);
+        }
+    };
+
+    HostedGuestPanel(Activity a, HostedSystem system) {
+        if (!system.own()) {
+            throw new IllegalArgumentException(system.name + " is not a guest of this panel");
+        }
+        sys = system;
+        activity = a;
+        apply(HostedService.state(sys));
+    }
+
+    /** The page lists @s: this build carries the engine and the system's folder is on the phone. */
+    static boolean shown(Context c, HostedSystem s) {
+        return s.own() && HostedDevice.carried(c) && HostedRun.root(c, s).isDirectory();
+    }
+
+    // -- HomeSystem
+
+    @Override
+    public String name() {
+        return sys.name;
+    }
+
+    @Override
+    public Device device() {
+        return sys.watch() ? Device.WATCH : Device.IPHONE_HOME;
+    }
+
+    @Override
+    public int[] tint() {
+        return sys.ios16() ? TINT_16 : null;
+    }
+
+    @Override
+    public Bitmap thumbnail() {
+        return shot;
+    }
+
+    @Override
+    public boolean present() {
+        return devicePresent;
+    }
+
+    @Override
+    public SystemLine line() {
+        return SystemLine.of(kind, name(), lineText, primaryLabel, kind == SystemLine.Kind.RUNNING ? HostedService.runAgeMs() : 0, true,
+                stopVisible);
+    }
+
+    @Override
+    public void onButton() {
+        primaryAction();
+    }
+
+    @Override
+    public void onLink(SystemLine.Link link) {
+        if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
+            HostedService.stop(activity);
+        } else if (link == SystemLine.Link.WHAT_HAPPENED) {
+            SystemPage.showDetails(activity, this);
+        }
+    }
+
+    @Override
+    public boolean hasDetails() {
+        return true;
+    }
+
+    @Override
+    public String detailText() {
+        return full;
+    }
+
+    @Override
+    public List<Row> detailRows() {
+        List<Row> rows = new ArrayList<>();
+        rows.add(Row.of("Show the log", "", this::showLog));
+        if (dataThere && !erasing) {
+            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
+        }
+        return rows;
+    }
+
+    @Override
+    public void setListener(Runnable l) {
+        listener = l;
+    }
+
+    private void changed() {
+        Runnable l = listener;
+        if (l != null) {
+            ui.post(l);
+        }
+    }
+
+    private int dp(float v) {
+        return Ui.dp(activity, v);
+    }
+
+    // -- follows the service while the page shows
+
+    void resume() {
+        if (!polling) {
+            polling = true;
+            ui.post(poll);
+        }
+    }
+
+    void pause() {
+        polling = false;
+        ui.removeCallbacks(poll);
+    }
+
+    /** The set's check reads its manifest and the sizes of its files: off the UI thread. */
+    private void check() {
+        if (checking) {
+            return;
+        }
+        checking = true;
+        final File root = HostedRun.root(activity, sys);
+        final Bitmap hadShot = shot;
+        final long hadShotTime = shotTime;
+        new Thread(() -> {
+            HostedImage.Check img = HostedImage.check(HostedRun.image(root), sys);
+            HostedGate.Verdict gate = HostedDevice.check(activity, sys);
+            File dataDir = HostedRun.data(root);
+            long data = HostedData.bytes(dataDir, SIZER);
+            boolean there = HostedData.exists(dataDir);
+            long free = activity.getFilesDir().getUsableSpace();
+            String state = HostedService.state(sys);
+            File thumb = HostedThumb.file(root);
+            long thumbTime = thumb.lastModified();
+            Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
+            ui.post(() -> {
+                checking = false;
+                image = img;
+                verdict = gate;
+                dataBytes = data;
+                dataThere = there;
+                freeBytes = free;
+                shot = picture;
+                shotTime = picture == null ? 0 : thumbTime;
+                apply(state);
+            });
+        }, "guest-panel").start();
+    }
+
+    /** Works the state out (HostedHomeState, as macOS's entry does) from what the last check found and what the service says now. */
+    private void apply(String state) {
+        HostedHomeState.Facts f = new HostedHomeState.Facts();
+        f.system = sys;
+        f.up = !HostedService.IDLE.equals(state);
+        f.starting = HostedService.STARTING.equals(state);
+        f.stopping = HostedService.STOPPING.equals(state);
+        f.startError = HostedService.startError(sys);
+        String ended = HostedService.lastEnd(activity, sys);
+        f.lastRun = ended.isEmpty() ? "" : HostedData.lastRunLine(ended, HostedService.lastEndAt(activity, sys), System.currentTimeMillis(),
+                java.time.ZoneId.systemDefault());
+        f.checked = image != null;
+        f.hadPicture = shot != null;
+        f.gate = verdict == null ? null : verdict.problem();
+        f.setWhole = image != null && image.ok;
+        if (image != null) {
+            f.imageName = image.name;
+            f.imageBytes = image.bytes;
+            f.imageProblem = image.problem;
+        }
+        File imageDir = HostedRun.image(HostedRun.root(activity, sys));
+        f.imageFolder = imageDir.getPath();
+        f.engine = HostedRun.engineFile(activity).isFile();
+        f.dataBytes = dataBytes;
+        f.freeBytes = freeBytes;
+        f.extra = sys.ios16() ? sys.name + " draws on the CPU (2D)."
+                : new File(imageDir, HostedRun.WATCH_ADDON).isFile() ? "The Metal add-on is in the set: the watch gets the phone's GPU."
+                : "No Metal add-on in the set: the watch draws on the CPU.";
+        st = HostedHomeState.decide(f);
+        ready = st.ready;
+        stopVisible = st.turnOff;
+        full = st.full;
+        lineText = st.line;
+        primaryLabel = st.button;
+        kind = st.kind;
+        devicePresent = st.present;
+        action = st.action;
+        changed();
+    }
+
+    // -- the button
+
+    private void primaryAction() {
+        if (erasing) {
+            return;
+        }
+        if (action == HostedHomeState.Action.OPEN_SCREEN || HostedService.running(sys)) {
+            activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+            return;
+        }
+        if (action == HostedHomeState.Action.NONE) {
+            return;
+        }
+        if (action == HostedHomeState.Action.RECHECK || !ready) {
+            Toast.makeText(activity, "Checking this phone again…", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                HostedDevice.recheck(activity, sys);
+                ui.post(this::check);
+            }, "guest-recheck").start();
+            return;
+        }
+        if (HostedService.running() || SetupService.busy()) {
+            Toast.makeText(activity, HostedRules.onlyOne(sys, HostedService.running() ? HostedService.system() : null)
+                    + ": turn the other off first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        start();
+    }
+
+    /** Android's child process limit, the memory sheet, then the service and the screen. */
+    private void start() {
+        kind = SystemLine.Kind.STARTING;
+        lineText = "Checking Android's limit on child processes…";
+        full = "";
+        stopVisible = false;
+        changed();
+        new Thread(() -> {
+            HostedPhantom.State ls = HostedPhantomAccess.state(activity, true);
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing()) {
+                    return;
+                }
+                if (HostedPhantom.opensLimitScreen(ls)) {
+                    activity.startActivity(new Intent(activity, HostedLimitActivity.class).putExtra(HostedService.EXTRA_SYSTEM, sys.id));
+                    check();
+                    return;
+                }
+                LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
+                    try {
+                        HostedService.start(activity, sys, false);
+                        activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+                    } catch (RuntimeException e) {
+                        Toast.makeText(activity, sys.name + " could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                    check();
+                });
+            });
+        }, "guest-limit").start();
+    }
+
+    // -- the log of the boot
+
+    /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the dialog is open. */
+    private void showLog() {
+        final File f = new File(HostedRun.out(HostedRun.root(activity, sys)), HostedRun.LOG);
+        final TextView t = new TextView(activity);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextSize(10.5f);
+        t.setTextColor(Ui.TEXT);
+        t.setTextIsSelectable(true);
+        t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        final ScrollView sv = new ScrollView(activity);
+        sv.addView(t);
+        final AlertDialog d = new AlertDialog.Builder(activity).setTitle(sys.name + ": xnuhost's log").setView(sv)
+                .setPositiveButton("Close", null).create();
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!d.isShowing()) {
+                return;
+            }
+            new Thread(() -> {
+                String text = RunLogs.tail(f, 24_000, StandardCharsets.UTF_8);
+                ui.post(() -> {
+                    boolean atEnd = sv.getChildAt(0).getBottom() - (sv.getHeight() + sv.getScrollY()) < dp(40);
+                    t.setText(text.isEmpty() ? "(no log yet)" : text);
+                    if (atEnd) {
+                        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+                    }
+                });
+            }, "guest-log").start();
+            ui.postDelayed(tick[0], 2000);
+        };
+        d.setOnShowListener(x -> ui.post(tick[0]));
+        d.setOnDismissListener(x -> ui.removeCallbacks(tick[0]));
+        d.show();
+    }
+
+    // -- erase
+
+    /** Deletes the Data store (HostedData.erase): the next start makes it again from the set's seed; the image set stays. Not while it runs. */
+    private void askErase() {
+        if (erasing || HostedService.running(sys) || HostedService.guestAlive(activity, sys)) {
+            Toast.makeText(activity, "Turn " + sys.name + " off first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String thing = sys.watch() ? "The watch" : "iOS 16";
+        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : "iOS 16") + "?")
+                .setMessage(thing + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
+                        + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
+                .setPositiveButton("Erase", (d, w) -> {
+                    erasing = true;
+                    final File dataDir = HostedRun.data(HostedRun.root(activity, sys));
+                    new Thread(() -> {
+                        String said;
+                        try {
+                            said = "Erased: " + HostedData.size(HostedData.erase(dataDir, SIZER)) + " back";
+                        } catch (IOException e) {
+                            said = "Not erased: " + e.getMessage();
+                        }
+                        final String text = said;
+                        ui.post(() -> {
+                            erasing = false;
+                            Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+                            check();
+                        });
+                    }, "guest-erase").start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+}
