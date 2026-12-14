@@ -151,16 +151,26 @@ final class HostedPrefs {
     private static final String KEY_LAST_RUN_MS = "last-run-ms";
 
     /**
-     * How long the last run lived, spawn to end, in ms: 0 for a run whose end the app did not see (HostedService.settleUnseenEnd).
-     * HostedRun.keepExtraGeneration reads it at the next start.
+     * How long @s's last run lived, spawn to end, in ms: 0 for a run whose end the app did not see (HostedService.settleUnseenEnd).
+     * HostedRun.keepExtraGeneration reads it at @s's next start, for @s's own logs, so it lives in @s's own file
+     * ({@link #lastRunFile}): another system's run does not decide it.
      */
-    static void setLastRunMs(Context c, long ms) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_RUN_MS, Math.max(0, ms)).commit();
+    static void setLastRunMs(Context c, HostedSystem s, long ms) {
+        c.getSharedPreferences(lastRunFile(s), Context.MODE_PRIVATE).edit().putLong(KEY_LAST_RUN_MS, Math.max(0, ms)).commit();
     }
 
-    /** The last run's length in ms; -1 when none is known. */
-    static long lastRunMs(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_RUN_MS, -1);
+    /** @s's last run's length in ms; -1 when none is known. */
+    static long lastRunMs(Context c, HostedSystem s) {
+        return c.getSharedPreferences(lastRunFile(s), Context.MODE_PRIVATE).getLong(KEY_LAST_RUN_MS, -1);
+    }
+
+    /**
+     * The file @s's last run length is kept in: its own preference file. Every system wrote iOS 27's file ("hosted27") before; that
+     * is still iOS 27's own, so its value carries on, and another system starts from none known (one start without the extra log
+     * generation at most).
+     */
+    static String lastRunFile(HostedSystem s) {
+        return s.prefs;
     }
 
     private static final String KEY_LAST_READY_S = "last-ready-s";
