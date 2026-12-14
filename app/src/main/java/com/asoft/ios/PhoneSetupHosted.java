@@ -791,9 +791,9 @@ final class PhoneSetupHosted {
         return HostedImage.check(HostedRun.image(root)).ok;
     }
 
-    /** This build carries the system's plan (assets/setup/<id>.json). */
+    /** This build carries the system's plan (assets/setup/<HostedSystem.planFile>: hosted-watch.json for watchOS). */
     static boolean hasPlan(Context c, HostedSystem system) {
-        try (InputStream s = c.getAssets().open("setup/" + system.id + ".json")) {
+        try (InputStream s = c.getAssets().open("setup/" + system.planFile())) {
             return true;
         } catch (IOException e) {
             return false;
