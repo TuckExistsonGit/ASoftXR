@@ -194,11 +194,11 @@ public class HostedRunTest {
         File engine = write(HostedRun.ENGINE, "hello".getBytes(StandardCharsets.US_ASCII));
         // no helper in this build: iOS 27 runs without sound, the start is not refused
         assertNull(HostedRun.engineProblem(engine, RUNTIME_WITH_HELPER));
-        assertTrue(HostedRun.audioNote(engine, RUNTIME_WITH_HELPER).contains("no audio helper"));
+        assertTrue(HostedRun.audioNote(engine, RUNTIME_WITH_HELPER, HostedSystem.IOS27).contains("no audio helper"));
         // the recorded one: started by xnuhost from beside the engine
         File helper = write(HostedRun.AUDIO_HELPER, "world".getBytes(StandardCharsets.US_ASCII));
         assertNull(HostedRun.engineProblem(engine, RUNTIME_WITH_HELPER));
-        assertTrue(HostedRun.audioNote(engine, RUNTIME_WITH_HELPER).contains("486ea462"));
+        assertTrue(HostedRun.audioNote(engine, RUNTIME_WITH_HELPER, HostedSystem.IOS27).contains("486ea462"));
         assertEquals(helper.getAbsoluteFile(), HostedRun.audioHelperFile(engine));
         // another file under that name would be run with the app's rights: refused, like another engine
         write(HostedRun.AUDIO_HELPER, "wurld".getBytes(StandardCharsets.US_ASCII));
@@ -212,7 +212,7 @@ public class HostedRunTest {
         write(HostedRun.AUDIO_HELPER, "world".getBytes(StandardCharsets.US_ASCII));
         String unrecorded = HostedRun.engineProblem(engine, RUNTIME);
         assertTrue(unrecorded, unrecorded != null && unrecorded.contains("records none"));
-        assertTrue(HostedRun.audioNote(engine, RUNTIME).contains("runtime.json records none"));
+        assertTrue(HostedRun.audioNote(engine, RUNTIME, HostedSystem.IOS27).contains("runtime.json records none"));
         String noHash = HostedRun.engineProblem(engine, RUNTIME.substring(0, RUNTIME.length() - 1)
                 + ",\"audio_helper\":{\"file\":\"liboneiosaudio.so\",\"size\":5}}");
         assertTrue(noHash, noHash != null && noHash.contains("no SHA-256"));

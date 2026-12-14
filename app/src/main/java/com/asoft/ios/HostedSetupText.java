@@ -57,14 +57,30 @@ final class HostedSetupText {
         return NAMES.getOrDefault(role, fallback);
     }
 
+    /** The same in @system's words: macOS's OS image is "macOS itself". */
+    static String memberName(HostedSystem system, String role, String fallback) {
+        if (!system.ios27() && "os".equals(role)) {
+            return "OS image (" + system.name + " itself)";
+        }
+        return memberName(role, fallback);
+    }
+
     /** The finished run's banner on the setup page: @setOk is HostedImage.check(...).ok at that moment. */
     static String banner(boolean setOk) {
-        return setOk ? "iOS 27's image set is made. Start it from the home screen." : PARTIAL + ".";
+        return banner(HostedSystem.IOS27, setOk);
+    }
+
+    static String banner(HostedSystem system, boolean setOk) {
+        return setOk ? system.name + "'s image set is made. Start it from the home screen." : PARTIAL + ".";
     }
 
     /** The notification the finished run leaves. */
     static String notification(boolean setOk) {
-        return setOk ? "iOS 27's image set is made: open " + Brand.NAME + " and start iOS 27" : PARTIAL;
+        return notification(HostedSystem.IOS27, setOk);
+    }
+
+    static String notification(HostedSystem system, boolean setOk) {
+        return setOk ? system.name + "'s image set is made: open " + Brand.NAME + " and start " + system.name : PARTIAL;
     }
 
     /**
@@ -73,12 +89,17 @@ final class HostedSetupText {
      * found, and @path where the set goes.
      */
     static String panelDetail(boolean filesIn, String problem, String path) {
+        return panelDetail(HostedSystem.IOS27, filesIn, problem, path);
+    }
+
+    static String panelDetail(HostedSystem system, boolean filesIn, String problem, String path) {
         if (filesIn) {
             return notWhole(problem);
         }
         if (problem.startsWith(NOTHING)) {
             // nothing there at all: the way in, with no file path on the home screen
-            return "iOS 27 is not set up yet. Set up fetches it from Apple (about 11 GB) and makes the rest on this phone.";
+            return system.name + " is not set up yet. Set up fetches it from Apple (about " + (system.ios27() ? "11" : "14")
+                    + " GB) and makes the rest on this phone.";
         }
         return problem + "\nSet up fetches the set from Apple, or a set copied by hand goes in " + path;
     }
@@ -91,7 +112,15 @@ final class HostedSetupText {
      * not published. The screens show those words as information (they say what to do), not as a red error.
      */
     static boolean kernelAsk(String error) {
-        return error != null && (error.contains(HostedKernelImport.NEEDED) || error.contains(HostedKit.KERNEL_NOT_PUBLISHED));
+        if (error == null) {
+            return false;
+        }
+        for (HostedSystem s : HostedSystem.ALL) {
+            if (error.contains(HostedKit.kernelNotPublished(s))) {
+                return true;
+            }
+        }
+        return error.contains(HostedKernelImport.NEEDED);
     }
 
     /**
@@ -104,7 +133,7 @@ final class HostedSetupText {
             return HostedKernelImport.neededText(importDir);
         }
         String url = plan.kernelKit.kit.url;
-        return "Next the setup makes iOS 27's kernel on this phone, from Apple's kernelcache and a helper file (" + url.substring(url.lastIndexOf('/') + 1)
+        return "Next the setup makes " + plan.system.name + "'s kernel on this phone, from Apple's kernelcache and a helper file (" + url.substring(url.lastIndexOf('/') + 1)
                 + ", about " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB: downloaded, or taken from " + importDir.getPath()
                 + " when it is there). Tap Resume. To use a kernel.kc built on a PC instead, choose it below.";
     }

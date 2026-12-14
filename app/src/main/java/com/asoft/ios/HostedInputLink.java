@@ -21,7 +21,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 final class HostedInputLink implements HostedTouch.Sink {
     private static final String TAG = "hosted";
-    static final int EV_SYN = 0, EV_KEY = 1, EV_ABS = 3;
+    static final int EV_SYN = 0, EV_KEY = 1, EV_REL = 2, EV_ABS = 3;
+    // a mouse as a pointer (xnuhost's mouse=1)
+    static final int ABS_X = 0, ABS_Y = 1, REL_WHEEL = 8, BTN_LEFT = 0x110;
     static final int SYN_REPORT = 0;
     static final int ABS_MT_SLOT = 0x2f, ABS_MT_POSITION_X = 0x35, ABS_MT_POSITION_Y = 0x36, ABS_MT_TRACKING_ID = 0x39;
     static final int BTN_TOUCH = 0x14a, KEY_VOLUMEDOWN = 114, KEY_VOLUMEUP = 115;

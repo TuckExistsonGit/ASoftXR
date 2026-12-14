@@ -239,8 +239,13 @@ final class HostedStoreSeed {
 
     /** Why a start must not go on silently (the words for an adb-driven start and a stale screen); null when it may. */
     static String startRefusal(File root) {
+        return startRefusal(root, HostedSystem.IOS27);
+    }
+
+    /** As above for @s's store (iOS 27's is the one with a panel that asks; macOS's start is refused with the way out named). */
+    static String startRefusal(File root, HostedSystem s) {
         Finding f = check(root);
-        return f.passes() ? null : refusal(f);
+        return f.passes() ? null : refusal(f, s);
     }
 
     /**
@@ -305,10 +310,19 @@ final class HostedStoreSeed {
 
     /** Why a start that nobody asked first does not go on (an adb-driven start, a screen that was not up to date). */
     static String refusal(Finding f) {
-        return (f.verdict == Verdict.ERASES
-                ? "iOS 27 would start the iPhone over and erase its data: it was started from other files than the set has now. "
-                : "iOS 27 may start the iPhone over and erase its data: the app cannot tell which files it was started from. ")
-                + "Its panel on the home screen asks what to do.";
+        return refusal(f, HostedSystem.IOS27);
+    }
+
+    /**
+     * The same in @s's words: its name, and what its data belongs to ("iPhone" or "Mac"). iOS 27's panel asks what to do; macOS's
+     * start has no such question, so its refusal names the one way on: erase the Mac from its menu, then start.
+     */
+    static String refusal(Finding f, HostedSystem s) {
+        String head = f.verdict == Verdict.ERASES
+                ? s.name + " would start the " + s.device + " over and erase its data: it was started from other files than the set has now. "
+                : s.name + " may start the " + s.device + " over and erase its data: the app cannot tell which files it was started from. ";
+        return head + (s.ios27() ? "Its panel on the home screen asks what to do."
+                : "Nothing was started. To start it as new, erase the " + s.device + " (its menu on the home screen).");
     }
 
     /**

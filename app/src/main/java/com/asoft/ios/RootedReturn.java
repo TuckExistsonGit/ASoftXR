@@ -3,8 +3,10 @@ package com.asoft.ios;
 /**
  * How the last rooted session came back, in words: from the line of return.outcome (rooted-session-spec R-7.40) and the line
  * of return.cause (R-7.40a), as the root script's status passes them and as the return's broadcast carries them (R-7.42).
- * The cause says who or what asked for the return (the volume keys, iOS itself, the engine's end, a limit) and whether iOS
- * had drawn its first picture by then, which is what "iOS had started" means here. Pure; covered by RootedReturnTest.
+ * The cause says who or what asked for the return (the volume keys, the guest itself, the engine's end, a limit) and whether the
+ * guest had drawn its first picture by then, which is what "had started" means here. The lines do not say which system ran, so
+ * the words take it as an argument (RootedPrefs.sessionSystem, kept when the session was started). Pure; covered by
+ * RootedReturnTest.
  */
 final class RootedReturn {
     private RootedReturn() {
@@ -15,15 +17,28 @@ final class RootedReturn {
 
     static final String NEVER_STOPPED = "Android was never stopped";
 
+    /** The notice's channel for @s's sessions: iOS 27's keeps its id and its name, another system's has its own. */
+    static String channelId(HostedSystem s) {
+        return s.keyed("rooted");
+    }
+
+    static String channelName(HostedSystem s) {
+        return s.name + " with root";
+    }
+
     static final String RESTART_TITLE = "Back in Android after a restart";
-    static final String RESTART_TEXT = "The iOS 27 session ended with a restart of the phone. The rooted mode's page says how.";
+
+    /** The notice after a restart of the phone, for the session of @s. */
+    static String restartText(HostedSystem s) {
+        return "The " + s.name + " session ended with a restart of the phone. The rooted mode's page says how.";
+    }
 
     /** One line of return.cause. Immutable. */
     static final class Cause {
         final String word;
         /** Epoch seconds. */
         final long at;
-        /** iOS's first own picture was on the screen when the return began. */
+        /** The guest's first own picture was on the screen when the return began. */
         final boolean booted;
         /** What the line says after that; null when nothing. */
         final String detail;
@@ -134,8 +149,8 @@ final class RootedReturn {
         return true;
     }
 
-    /** Why the session came back, as a sentence; "" when nothing says. */
-    static String why(Cause c) {
+    /** Why the session of @s came back, as a sentence; "" when nothing says. */
+    static String why(Cause c, HostedSystem s) {
         if (c == null) {
             return "";
         }
@@ -143,56 +158,56 @@ final class RootedReturn {
             case "keys":
                 return "You held both volume keys.";
             case "guest":
-                return "iOS asked to go back to Android.";
+                return s.shortName + " asked to go back to Android.";
             case "asked":
                 return "A return was asked for.";
             case "app":
                 return "The return was asked from the app.";
             case "engine":
-                return c.booted ? "The engine ended by itself." : "The engine ended before iOS drew anything.";
+                return c.booted ? "The engine ended by itself." : "The engine ended before " + s.shortName + " drew anything.";
             case "noready":
-                return "iOS drew nothing within " + (c.detail != null && digits(c.detail) ? c.detail + " s" : "the time it gets")
+                return s.shortName + " drew nothing within " + (c.detail != null && digits(c.detail) ? c.detail + " s" : "the time it gets")
                         + ", so the session came back by itself.";
             case "nostart":
-                return "iOS could not be started within 120 s, so the session came back by itself.";
+                return s.shortName + " could not be started within 120 s, so the session came back by itself.";
             case "failed":
-                return "The switch to iOS failed, so the session came back by itself.";
+                return "The switch to " + s.shortName + " failed, so the session came back by itself.";
             default:
                 return "The return was run by hand.";
         }
     }
 
-    /** Whether iOS had started, as a sentence; "" when nothing says. */
-    static String booted(Cause c) {
-        return c == null ? "" : c.booted ? "iOS 27 had started." : "iOS 27 had not started yet.";
+    /** Whether @s had started, as a sentence; "" when nothing says. */
+    static String booted(Cause c, HostedSystem s) {
+        return c == null ? "" : c.booted ? s.name + " had started." : s.name + " had not started yet.";
     }
 
-    /** The sentence of why already says that iOS had not started. */
+    /** The sentence of why already says that the guest had not started. */
     private static boolean whySaysNotBooted(Cause c) {
         return c.word.equals("noready") || c.word.equals("nostart") || c.word.equals("failed") || c.word.equals("engine") && !c.booted;
     }
 
     /** The notice's first line, for a return that ended in place. */
-    static String title(Outcome o, Cause c) {
+    static String title(Outcome o, Cause c, HostedSystem s) {
         if (o != null && NEVER_STOPPED.equals(o.detail) || c != null && !c.booted) {
-            return "iOS 27 did not start";
+            return s.name + " did not start";
         }
-        return c == null ? "Back in Android" : "Back in Android from iOS 27";
+        return c == null ? "Back in Android" : "Back in Android from " + s.name;
     }
 
     /** The notice's text, for a return that ended in place. */
-    static String text(Outcome o, Cause c) {
+    static String text(Outcome o, Cause c, HostedSystem s) {
         StringBuilder b = new StringBuilder();
         if (o != null && NEVER_STOPPED.equals(o.detail)) {
             b.append("Android was not stopped: nothing was changed.");
         }
-        String why = why(c);
+        String why = why(c, s);
         if (!why.isEmpty()) {
             b.append(b.length() == 0 ? "" : " ").append(why);
         }
         if (c != null && !whySaysNotBooted(c) && !(o != null && NEVER_STOPPED.equals(o.detail))) {
-            b.append(' ').append(booted(c));
+            b.append(' ').append(booted(c, s));
         }
-        return b.length() == 0 ? "The iOS 27 session ended." : b.toString();
+        return b.length() == 0 ? "The " + s.name + " session ended." : b.toString();
     }
 }

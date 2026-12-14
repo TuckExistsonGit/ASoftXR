@@ -196,8 +196,13 @@ final class RootedJob {
      * the last session. Makes nothing and puts nothing on the phone ({@link #setUp} does).
      */
     static void check(Context ctx) {
+        check(ctx, HostedSystem.IOS27);
+    }
+
+    /** As above, for @sys's set: the stage's guest.set is compared as its scripts are (R-14.13), and Set up puts it. */
+    static void check(Context ctx, final HostedSystem sys) {
         start(ctx, Phase.CHECKING, "Asking the root script what is on this phone…", true, (app, root) -> {
-            Mine mine = mine(app);
+            Mine mine = mine(app, sys);
             read(app, root, status(root), mine);
             return null;
         });
@@ -210,8 +215,13 @@ final class RootedJob {
      * as {@link #check} does. Starts and stops nothing. Its message says what was done and what the preflight said.
      */
     static void setUp(Context ctx) {
+        setUp(ctx, HostedSystem.IOS27);
+    }
+
+    /** As above, for @sys: its guest.set goes in with the scripts, and its set is the one listed. */
+    static void setUp(Context ctx, final HostedSystem sys) {
         start(ctx, Phase.SETTING_UP, "Setting the mode up on this phone…", true, (app, root) -> {
-            Mine mine = mine(app);
+            Mine mine = mine(app, sys);
             must(root, RootedLauncher.Verb.SETUP, new ArrayList<String>(), null, 180_000);
             RootedStatus st = status(root);
             List<String> put = new ArrayList<>();
@@ -220,7 +230,7 @@ final class RootedJob {
                 st = status(root);
             }
             List<String> did = new ArrayList<>();
-            File hosted = HostedRun.root(app);
+            File hosted = HostedRun.root(app, sys);
             File data = HostedRun.data(hosted);
             if (!data.isDirectory()) {
                 if (!data.mkdirs()) {
@@ -259,19 +269,19 @@ final class RootedJob {
             RootedPrefs prefs = new RootedPrefs(app);
             File manifest = new File(HostedRun.image(hosted), HostedImage.MANIFEST);
             if (!manifest.isFile()) {
-                did.add("skipped the image list (" + RootedCheck.IMAGE_NOT_READY + ")");
+                did.add("skipped the image list (" + RootedCheck.imageNotReady(sys) + ")");
             } else {
                 String now = RootedRuntime.imageStamp(manifest.length(), manifest.lastModified(),
                         HostedAddon.stampPart(HostedRun.image(hosted)));
                 // (laid now: list again even when no stamp was ever kept, which listImage alone would not force)
-                if ((laid && st.imageListsSaid) || RootedRuntime.listImage(st.imageListsSaid, st.imageListsPresent, prefs.imageStamp(), now)) {
+                if ((laid && st.imageListsSaid) || RootedRuntime.listImage(st.imageListsSaid, st.imageListsPresent, prefs.imageStamp(sys), now)) {
                     step("Listing the image set for root (a few minutes)…");
                     RootedRoot.Result r = root.run(RootedLauncher.Verb.IMAGE_LIST, new ArrayList<String>(), null,
                             IMAGE_LIST_MS, name -> step("Listing the image set for root (a few minutes): " + name));
                     if (!r.ok()) {
                         throw new Failed(r.problem());
                     }
-                    prefs.setImageStamp(now);
+                    prefs.setImageStamp(sys, now);
                     did.add("root listed the image set");
                     st = status(root);
                 }
@@ -316,7 +326,8 @@ final class RootedJob {
      */
     static boolean fixStore(Context ctx) {
         return start(ctx, Phase.SETTING_UP, "Giving the Data store back to the app…", true, (app, root) -> {
-            Mine mine = mine(app);
+            // (no guest.set: the store is given back to the system the stage names, the one whose session left it)
+            Mine mine = mine(app, null);
             must(root, RootedLauncher.Verb.SETUP, new ArrayList<String>(), null, 180_000);
             RootedStatus st = status(root);
             List<String> put = new ArrayList<>();
@@ -356,12 +367,13 @@ final class RootedJob {
             RootedPrefs p = new RootedPrefs(app);
             p.setStageMade(false);
             p.setImageStamp("");
+            p.setImageStamp(HostedSystem.MACOS, "");
             p.setStartMode(RootedRemove.modeAfter(StartChoice.Mode.of(p.startMode())).word);
-            String said = RootedRemove.result(results);
+            String said = RootedRemove.result(results, HostedMacPanel.onPhone(app));
             AppLog.note(app, "rooted: " + said);
             // what the page shows is the stage as it is now (none): one more status, as the check reads it
             try {
-                read(app, root, status(root), mine(app));
+                read(app, root, status(root), mine(app, null));
             } catch (Failed e) {
                 AppLog.note(app, "rooted: the status after removing the copy could not be read: " + e.getMessage());
             }
@@ -372,6 +384,8 @@ final class RootedJob {
     /** This build's scripts, boot path, app path and the phone's port.conf: name to bytes, and why the optional boot path is not among them (null = it is). */
     private static final class Mine {
         final Map<String, byte[]> files = new LinkedHashMap<>();
+        /** The system of the scripts' guest.set; iOS 27 when none goes with them. */
+        HostedSystem sys = HostedSystem.IOS27;
         String noBoot;
         /** The runtime this build carries (read, nothing written); its problem is words for the screen. */
         RootedRuntime.Plan plan;
@@ -385,8 +399,12 @@ final class RootedJob {
         }
     }
 
-    private static Mine mine(Context app) throws Failed {
+    /** @sys: the system whose guest.set goes with the scripts (null: none, the stage's stays as it is). */
+    private static Mine mine(Context app, HostedSystem sys) throws Failed {
         Mine m = new Mine();
+        if (sys != null) {
+            m.sys = sys;
+        }
         for (String name : new String[] {RootedLauncher.SESSION_SCRIPT, RootedLauncher.RETURN_SCRIPT}) {
             byte[] b;
             try (java.io.InputStream in = app.getAssets().open("rooted/" + name)) {
@@ -417,6 +435,10 @@ final class RootedJob {
         PortFile port = RootedDevice.portOf(RootedDevice.here());
         if (port != null) {
             m.files.put(RootedLauncher.PORT_CONF, port.conf.bytes());
+        }
+        // Which system's set and store a session takes (R-14.13).
+        if (sys != null) {
+            m.files.put(RootedLauncher.GUEST_SET, RootedLauncher.guestSetBytes(sys));
         }
         m.plan = RootedRuntime.plan(app);
         return m;
@@ -460,7 +482,7 @@ final class RootedJob {
      * reads the logs when a session has been, and puts all of it into the state. A refusal of the preflight is a result.
      */
     private static RootedCheck read(Context app, RootedRoot root, RootedStatus st, Mine mine) throws Failed {
-        RootedCheck c = RootedCheck.of(st, mine.hashes(), mine.plan.problem == null ? mine.plan.listSha : null);
+        RootedCheck c = RootedCheck.of(st, mine.hashes(), mine.plan.problem == null ? mine.plan.listSha : null, mine.sys);
         if (mine.plan.problem != null) {
             c = c.withBuildProblem(mine.plan.problem);
         }
@@ -472,7 +494,7 @@ final class RootedJob {
         }
         if (c.setUp() && c.setProblem == null && !st.sessionOpen && c.runtime != null) {
             List<String> args = Arrays.asList(c.runtime.xnuhost, Integer.toString(c.runtime.sessionAbi),
-                    new RootedPrefs(app).render());
+                    new RootedPrefs(app).render(mine.sys));
             RootedRoot.Result r = root.run(RootedLauncher.Verb.PREFLIGHT, args, null, 600_000);
             if (r.end.stopped) {
                 throw new Failed("stopped");
@@ -518,12 +540,17 @@ final class RootedJob {
     }
 
     /**
-     * The same, with a limit for the guest's "ready" (@returnMax seconds): when iOS is not up by then the session comes
+     * The same, with a limit for the guest's "ready" (@returnMax seconds): when the guest is not up by then the session comes
      * back by itself. Only a dev build's value counts, when it is 30 to 600; any other start takes 600.
      */
     static void startIos(Context ctx, final int versionCode, final int returnMax) {
+        startIos(ctx, HostedSystem.IOS27, versionCode, returnMax);
+    }
+
+    /** The start of @sys (iOS 27 or macOS): its guest.set goes in with the scripts, so the session takes its set and store. */
+    static void startIos(Context ctx, final HostedSystem sys, final int versionCode, final int returnMax) {
         start(ctx, Phase.STARTING, "Checking before the start…", true, (app, root) -> {
-            String why = RootedDevice.whyNot(RootedDevice.here());
+            String why = RootedDevice.whyNot(RootedDevice.here(), sys);
             if (why != null) {
                 throw new Failed(why);
             }
@@ -532,7 +559,7 @@ final class RootedJob {
                 throw new Failed(held);
             }
             if (HostedService.running()) {
-                throw new Failed("iOS 27 is running in the app without root: turn it off first.");
+                throw new Failed(HostedService.system().name + " is running in the app without root: turn it off first.");
             }
             String busy = RootedBusy.now(app);
             if (busy != null) {
@@ -540,17 +567,18 @@ final class RootedJob {
             }
             // the image set is the app's, shared with the mode without root: one made with other pins than this build's
             // waits for its update (the iOS 27 panel offers it), here as there
-            String update = PhoneSetupHosted.startRefusal(app);
+            File hosted = HostedRun.root(app, sys);
+            String update = sys.ios27() ? PhoneSetupHosted.startRefusal(app) : HostedStoreSeed.startRefusal(hosted, sys);
             if (update != null) {
                 throw new Failed(update);
             }
             // Not laid here: laying would make root's lists stale in the same breath, and root's start preflight would refuse
             // the unlisted file with its own words. Set up lays it and has root list the folder again.
-            if (HostedAddon.waiting(app)) {
+            if (sys.ios27() && HostedAddon.waiting(app)) {
                 throw new Failed("This version brings a new GPU plug-in for iOS 27 that is not beside the kernel yet: press Set up first.");
             }
-            final String render = new RootedPrefs(app).render();
-            Mine mine = mine(app);
+            final String render = new RootedPrefs(app).render(sys);
+            Mine mine = mine(app, sys);
             must(root, RootedLauncher.Verb.SETUP, new ArrayList<String>(), null, 180_000);
             RootedStatus st = status(root);
             List<String> put = new ArrayList<>();
@@ -558,7 +586,7 @@ final class RootedJob {
             if (!put.isEmpty()) {
                 st = status(root);
             }
-            RootedCheck c = RootedCheck.of(st, mine.hashes());
+            RootedCheck c = RootedCheck.of(st, mine.hashes(), null, sys);
             if (c.setProblem != null) {
                 throw new Failed(c.setProblem);
             }
@@ -573,21 +601,23 @@ final class RootedJob {
             // a first start (or the one after Erase): the empty store of the size the user chose, made by the app while the
             // folder is its own; root's engine would make its 32 GiB one otherwise
             try {
-                HostedData.create(HostedRun.data(HostedRun.root(app)), HostedPrefs.dataGib(app));
+                HostedData.create(HostedRun.data(hosted), HostedPrefs.dataGib(app, sys));
             } catch (IOException e) {
-                throw new Failed("The new iPhone's storage could not be made: " + e.getMessage());
+                throw new Failed("The new " + sys.device + "'s storage could not be made: " + e.getMessage());
             }
             // from this start on the store's marker is the set's seed (kept or started over): the record says so (HostedStoreSeed)
-            AppLog.note(app, "hosted: data: " + HostedStoreSeed.started(HostedRun.root(app)));
+            AppLog.note(app, "hosted: data (" + sys.id + "): " + HostedStoreSeed.started(hosted));
             // the apps of .ipa files (Ipa27): what the session script reads beside them, while the folder is the app's
-            Ipa27.forRooted(Ipa27.dir(HostedRun.root(app)), () -> {
-                try (java.io.InputStream in = app.getAssets().open(Ipa27.ADDON_ASSET)) {
-                    return Io.readAll(in);
-                }
-            }, s -> AppLog.note(app, "hosted: " + s));
-            step("Starting iOS 27…");
+            if (sys.ios27()) {
+                Ipa27.forRooted(Ipa27.dir(hosted), () -> {
+                    try (java.io.InputStream in = app.getAssets().open(Ipa27.ADDON_ASSET)) {
+                        return Io.readAll(in);
+                    }
+                }, s -> AppLog.note(app, "hosted: " + s));
+            }
+            step("Starting " + sys.name + "…");
             // From here on a session may be open that this app cannot watch: how it ends is told afterwards.
-            RootedReturnNote.armed(app);
+            RootedReturnNote.armed(app, sys);
             try {
                 must(root, RootedLauncher.Verb.START, Arrays.asList(Integer.toString(versionCode), "1", c.runtime.xnuhost,
                         Integer.toString(c.runtime.sessionAbi), render, Integer.toString(limit)), null, 600_000);
@@ -595,8 +625,8 @@ final class RootedJob {
                 RootedReturnNote.said(app);
                 throw e;
             }
-            return "Starting iOS 27. The boot screen comes up, then iOS: a minute or more."
-                    + (limit < RootedLauncher.RETURN_MAX ? " It comes back by itself after " + limit + " s unless iOS is up by then." : "")
+            return "Starting " + sys.name + ". The boot screen comes up, then " + sys.shortName + ": a minute or more."
+                    + (limit < RootedLauncher.RETURN_MAX ? " It comes back by itself after " + limit + " s unless " + sys.shortName + " is up by then." : "")
                     + (noBoot == null ? "" : " (No boot screen: " + noBoot + ".)");
         });
     }
@@ -635,7 +665,7 @@ final class RootedJob {
     static void back(Context ctx) {
         start(ctx, Phase.RETURNING, "Returning to Android…", true, (app, root) -> {
             RootedRoot.Result r = must(root, RootedLauncher.Verb.RETURN, new ArrayList<String>(), null, 120_000);
-            return "return nothing".equals(r.reply.okText) ? "No iOS session is running."
+            return "return nothing".equals(r.reply.okText) ? "No " + new RootedPrefs(app).lastSessionSystem().shortName + " session is running."
                     : "Returning to Android. Where Android cannot come back in place, the phone restarts instead.";
         });
     }
@@ -653,7 +683,7 @@ final class RootedJob {
 
     /** One log's end, up to 256 KiB, whole lines. */
     static void openLog(Context ctx, final String id) {
-        start(ctx, Phase.LOG, "Reading " + RootedLogs.heading(id) + "…", true, (app, root) -> {
+        start(ctx, Phase.LOG, "Reading " + RootedLogs.heading(id, new RootedPrefs(ctx).lastSessionSystem()) + "…", true, (app, root) -> {
             RootedRoot.Result r = must(root, RootedLauncher.Verb.LOGFILE, Arrays.asList(id, "0", "262144"), null, 120_000);
             RootedLogs.Piece c = RootedLogs.piece(r.reply.results, r.reply.rows);
             State s = state.copy();

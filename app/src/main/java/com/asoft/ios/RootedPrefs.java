@@ -6,8 +6,9 @@ import android.content.SharedPreferences;
 /**
  * What the rooted mode keeps on the phone, in its own preferences file: that root was allowed once, iOS 27's start
  * mode, the app version whose warnings the user has read, what the next start takes (the render size, the frame rate,
- * the frame counter, the mobile network), the marker of the image set root last listed, a started session that nothing has accounted for
- * yet (RootedReturnNote), and when a session was last started and the how-did-it-go report last opened (PortStatusReport).
+ * the frame counter, the mobile network: one set for each system, see {@link #key}), the marker of the image set root last listed,
+ * a started session that nothing has accounted for yet, with the system it started (RootedReturnNote), and when a session was last
+ * started and the how-did-it-go report last opened (PortStatusReport).
  */
 final class RootedPrefs {
     private final SharedPreferences p;
@@ -39,14 +40,18 @@ final class RootedPrefs {
         return p.getLong("session_at", 0);
     }
 
-    /** Written at once: the app is ended seconds after a start. */
-    void sessionStarted(int bootCount, long epochSeconds) {
-        sessionStarted(bootCount, epochSeconds, false);
+    /**
+     * Written at once: the app is ended seconds after a start. @s is the system that was started: the notice after the session
+     * names it (the return's own lines say nothing about which guest ran, and the stage's guest.set is root's to read).
+     */
+    void sessionStarted(int bootCount, long epochSeconds, HostedSystem s) {
+        sessionStarted(bootCount, epochSeconds, s, false);
     }
 
     /** The same; @madeUp: the phone's port for this start was one the app made up (MadePort), which the app asks about by itself afterwards. */
-    void sessionStarted(int bootCount, long epochSeconds, boolean madeUp) {
+    void sessionStarted(int bootCount, long epochSeconds, HostedSystem s, boolean madeUp) {
         p.edit().putInt("session_boot", bootCount).putLong("session_at", epochSeconds).putLong("last_start_at", epochSeconds)
+                .putString("session_system", s.id).putString("last_session_system", s.id)
                 .putBoolean("last_start_madeup", madeUp).remove("session_inplace").commit();
     }
 
@@ -90,6 +95,24 @@ final class RootedPrefs {
         p.edit().putLong("reported_at", epochSeconds).apply();
     }
 
+    /** The system of the session that is unaccounted for; iOS 27 when the record has none (an older build's start was iOS 27's). */
+    HostedSystem sessionSystem() {
+        return systemOf("session_system");
+    }
+
+    /**
+     * The system of the last session this app started, kept after the notice has been said (the page's "Most recent session"
+     * names the system by it); iOS 27 when none is kept, as for a start an older build made.
+     */
+    HostedSystem lastSessionSystem() {
+        return systemOf("last_session_system");
+    }
+
+    private HostedSystem systemOf(String key) {
+        HostedSystem s = HostedSystem.of(p.getString(key, null));
+        return s == null ? HostedSystem.IOS27 : s;
+    }
+
     /** Android's framework came up again in the same boot: that session came back in place. */
     void sessionCameBackInPlace() {
         putBoolean("session_inplace", true);
@@ -100,7 +123,7 @@ final class RootedPrefs {
     }
 
     void sessionSaid() {
-        p.edit().remove("session_boot").remove("session_at").remove("session_inplace").apply();
+        p.edit().remove("session_boot").remove("session_at").remove("session_inplace").remove("session_system").apply();
     }
 
     /** Root was allowed at least once (the entry stays on home even where the su file is hidden again). */
@@ -136,9 +159,9 @@ final class RootedPrefs {
         putBoolean("stage_made", v);
     }
 
-    /** A rooted copy is recorded: seen by a status, or its image set was listed (an earlier version did not keep the first). */
+    /** A rooted copy is recorded: seen by a status, or an image set (iOS 27's or macOS's) was listed for it (an earlier version did not keep the first). */
     boolean stageKnown() {
-        return stageMade() || !imageStamp().isEmpty();
+        return stageMade() || !imageStamp().isEmpty() || !imageStamp(HostedSystem.MACOS).isEmpty();
     }
 
     /** The app version (versionCode) whose warnings were read to the end; 0 = never. */
@@ -150,59 +173,150 @@ final class RootedPrefs {
         p.edit().putInt("warnings", versionCode).apply();
     }
 
-    /** The word the next start takes (RootedLauncher.screen, one of RootedLauncher.RENDERS): the four below. */
-    String render() {
-        return RootedLauncher.screen(fast(), hz60(), fps(), cell());
+    /**
+     * The word the next start of @s takes (RootedLauncher.screen, one of RootedLauncher.RENDERS): the four below, @s's own.
+     * macOS's takes its input switches too (RootedLauncher.macInput).
+     */
+    String render(HostedSystem s) {
+        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s));
+        return s == HostedSystem.MACOS ? screen + RootedLauncher.macInput(macTrackpad(), macSpeed(), macKeyboard(), macKeyboardLook())
+                : screen;
+    }
+
+    /**
+     * The key of a setting that each system keeps for itself (the render size, the frame rate, the frame counter, the mobile
+     * network): iOS 27's keeps the name it always had, another system's has its id after it, as the image stamp's does.
+     */
+    static String key(String base, HostedSystem s) {
+        return s.keyed(base);
+    }
+
+    /**
+     * Before @s's first read of a per-system setting: a system other than iOS 27 starts with the value iOS 27's has then (these
+     * were one set for both), written as its own, so that a change on either side does not move the other. @dflt is what
+     * reading gave while nothing was kept.
+     */
+    private void own(String base, HostedSystem s, Object dflt) {
+        if (s.ios27()) {
+            return;
+        }
+        Object first = PrefsCarry.inherit(p.getAll(), key(base, s), p.getAll(), base, dflt);
+        if (first != null) {
+            SharedPreferences.Editor e = p.edit();
+            HostedShared.put(e, key(base, s), first);
+            e.apply();
+        }
+    }
+
+    /** The speed slider's ends and step, in percent. */
+    static final int MAC_SPEED_MIN = 40, MAC_SPEED_MAX = 300, MAC_SPEED_STEP = 10;
+
+    /** macOS starts with the panel as a trackpad; off (the default): you touch what you want to click. */
+    boolean macTrackpad() {
+        return getBoolean("mac_trackpad");
+    }
+
+    void setMacTrackpad(boolean v) {
+        putBoolean("mac_trackpad", v);
+    }
+
+    /** The trackpad's pointer speed in percent, within the slider's ends. */
+    int macSpeed() {
+        return speedWithin(p.getInt("mac_trackpad_speed", 100));
+    }
+
+    void setMacSpeed(int percent) {
+        p.edit().putInt("mac_trackpad_speed", speedWithin(percent)).apply();
+    }
+
+    static int speedWithin(int percent) {
+        return Math.max(MAC_SPEED_MIN, Math.min(MAC_SPEED_MAX, percent));
+    }
+
+    /** macOS has a keyboard on its screen, behind a round button. */
+    boolean macKeyboard() {
+        return p.getBoolean("mac_keyboard", true);
+    }
+
+    void setMacKeyboard(boolean v) {
+        putBoolean("mac_keyboard", v);
+    }
+
+    /** The screen keyboard's look: 'a' silver, 'b' black, 'c' glass (the default). */
+    char macKeyboardLook() {
+        String kept = p.getString("mac_keyboard_look", "c");
+        return "a".equals(kept) || "b".equals(kept) ? kept.charAt(0) : 'c';
+    }
+
+    void setMacKeyboardLook(char look) {
+        p.edit().putString("mac_keyboard_look", String.valueOf(look)).apply();
     }
 
     /**
      * The render size: fast (two thirds of each side, @2x) or full. Kept as the word "fast" or "full", as before. Fast until
      * the user chooses full: about half of the GPU's work for a frame, and a cooler phone.
      */
-    boolean fast() {
-        return !"full".equals(p.getString("render", null));
+    boolean fast(HostedSystem s) {
+        own("render", s, "fast");
+        return !"full".equals(p.getString(key("render", s), null));
     }
 
-    void setFast(boolean v) {
-        p.edit().putString("render", v ? "fast" : "full").apply();
+    void setFast(HostedSystem s, boolean v) {
+        p.edit().putString(key("render", s), v ? "fast" : "full").apply();
     }
 
-    /** iOS is told the panel runs at 60 Hz, so it draws at most 60 frames a second; false: the panel's own rate. */
-    boolean hz60() {
-        return getBoolean("hz60");
+    /** The guest is told the panel runs at 60 Hz, so it draws at most 60 frames a second; false: the panel's own rate. */
+    boolean hz60(HostedSystem s) {
+        own("hz60", s, Boolean.FALSE);
+        return p.getBoolean(key("hz60", s), false);
     }
 
-    void setHz60(boolean v) {
-        putBoolean("hz60", v);
+    void setHz60(HostedSystem s, boolean v) {
+        p.edit().putBoolean(key("hz60", s), v).apply();
     }
 
     /** The engine's frame counter: a line a second in its log of the session. */
-    boolean fps() {
-        return getBoolean("fps");
+    boolean fps(HostedSystem s) {
+        own("fps", s, Boolean.FALSE);
+        return p.getBoolean(key("fps", s), false);
     }
 
-    void setFps(boolean v) {
-        putBoolean("fps", v);
+    void setFps(HostedSystem s, boolean v) {
+        p.edit().putBoolean(key("fps", s), v).apply();
     }
 
     /**
-     * iOS gets the phone's modem and SIM (the engine's baseband=auto): signal, and what the port carries of calls, SMS and
+     * The guest gets the phone's modem and SIM (the engine's baseband=auto): signal, and what the port carries of calls, SMS and
      * mobile data. On until it is switched off; off is the engine's own default, with which iOS shows no signal at all.
      */
-    boolean cell() {
-        return p.getBoolean("cell", true);
+    boolean cell(HostedSystem s) {
+        own("cell", s, Boolean.TRUE);
+        return p.getBoolean(key("cell", s), true);
     }
 
-    void setCell(boolean v) {
-        putBoolean("cell", v);
+    void setCell(HostedSystem s, boolean v) {
+        p.edit().putBoolean(key("cell", s), v).apply();
     }
 
     /** The marker of the image set root last listed ({@link RootedRuntime#imageStamp}); "" = never kept. */
     String imageStamp() {
-        return p.getString("image_stamp", "");
+        return imageStamp(HostedSystem.IOS27);
     }
 
     void setImageStamp(String v) {
-        p.edit().putString("image_stamp", v == null ? "" : v).apply();
+        setImageStamp(HostedSystem.IOS27, v);
+    }
+
+    /** The same for @s's set: the stage keeps one pair of image lists a system (R-14.13). */
+    String imageStamp(HostedSystem s) {
+        return p.getString(stampKey(s), "");
+    }
+
+    void setImageStamp(HostedSystem s, String v) {
+        p.edit().putString(stampKey(s), v == null ? "" : v).apply();
+    }
+
+    private static String stampKey(HostedSystem s) {
+        return key("image_stamp", s);
     }
 }

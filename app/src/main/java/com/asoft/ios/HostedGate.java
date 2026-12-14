@@ -13,7 +13,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The phone gate of the hosted XNU mode (iOS 27 without root), as pure decisions: what a phone must have, one check at a
+ * The phone gate of the hosted XNU mode (iOS 27 or macOS, without root), as pure decisions: what a phone must have, one check at a
  * time, each with its own words for the screen. HostedDevice reads the facts off the phone (build values, the engine's
  * --selftest, /dev/kgsl-3d0, the kernel release, the memory) and hands them to {@link #decide}; no Android in here, so the
  * JVM tests run it (HostedGateTest).
@@ -108,16 +108,22 @@ final class HostedGate {
         }
     }
 
+    /** The verdict for @s: the same facts, in @s's words (iOS 27 or macOS needs what the engine needs). */
+    /** iOS 27's verdict. */
     static Verdict decide(Facts f) {
+        return decide(f, HostedSystem.IOS27);
+    }
+
+    static Verdict decide(Facts f, HostedSystem s) {
         Verdict v = new Verdict();
         if (!"arm64-v8a".equals(f.abi)) {
-            v.reasons.add("iOS 27 needs a 64-bit ARM phone; this one reports " + (f.abi.isEmpty() ? "no CPU type" : f.abi) + ".");
+            v.reasons.add(s.name + " needs a 64-bit ARM phone; this one reports " + (f.abi.isEmpty() ? "no CPU type" : f.abi) + ".");
         }
         if (f.sdk < MIN_SDK) {
-            v.reasons.add("iOS 27 needs Android 10 or newer; this phone has Android " + (f.release.isEmpty() ? "(" + f.sdk + ")" : f.release) + ".");
+            v.reasons.add(s.name + " needs Android 10 or newer; this phone has Android " + (f.release.isEmpty() ? "(" + f.sdk + ")" : f.release) + ".");
         }
         if (f.selftest != null) {
-            String why = f.selftest.problem();
+            String why = f.selftest.problem(s);
             if (why != null) {
                 v.reasons.add(why);
             } else if (f.selftest.runsWithoutPac() && f.depacMapProblem != null) {
@@ -127,10 +133,10 @@ final class HostedGate {
         } else if ("arm64-v8a".equals(f.abi) && f.sdk >= MIN_SDK) {
             // the checks above passed and the engine was not run: it is not in this build, and without its check nothing says the
             // CPU and the kernel can do what it needs (on a phone that failed the first checks it was left out on purpose)
-            v.reasons.add("iOS 27's engine (" + HostedRun.ENGINE + ") is not in this build, so this phone cannot be checked.");
+            v.reasons.add(s.name + "'s engine (" + HostedRun.ENGINE + ") is not in this build, so this phone cannot be checked.");
         }
         if (!f.skip.contains("gpu") && f.gpu != GPU_ADRENO) {
-            v.reasons.add("iOS 27 only runs on phones with a Qualcomm Adreno GPU for now; " + (f.gpu == GPU_MALI
+            v.reasons.add(s.name + " only runs on phones with a Qualcomm Adreno GPU for now; " + (f.gpu == GPU_MALI
                     ? "this phone has a Mali GPU." : "this phone's GPU is another kind (it has no /dev/kgsl-3d0)."));
         } else if (!f.skip.contains("kernel") && f.gpu == GPU_ADRENO) {
             String probe = f.selftest == null ? null : f.selftest.kgslImport;
@@ -146,18 +152,21 @@ final class HostedGate {
                 v.reasons.add("Could not tell this phone's Linux kernel version (\"" + f.kernelRelease + "\"), so its GPU driver cannot be judged.");
             } else if (k[0] < MIN_KERNEL_MAJOR || k[0] == MIN_KERNEL_MAJOR && k[1] < MIN_KERNEL_MINOR) {
                 // no probe line: the number stands in for it
-                v.reasons.add("This phone's GPU driver is too old for iOS 27 (Linux kernel " + k[0] + "." + k[1] + "; it needs "
+                v.reasons.add("This phone's GPU driver is too old for " + s.name + " (Linux kernel " + k[0] + "." + k[1] + "; it needs "
                         + MIN_KERNEL_MAJOR + "." + MIN_KERNEL_MINOR + " or newer; the engine's own test of the driver could not be read).");
             }
         }
         if (v.ok() && !modelOk(f.model)) {
-            v.note = "Not tested on this phone model yet: iOS 27 has only been run on the Galaxy S25 Ultra"
+            v.note = "Not tested on this phone model yet: " + s.name + " has only been run on the Galaxy S25 Ultra"
                     + (f.model.isEmpty() ? "." : " (this is a " + f.model + ").");
         }
         if (v.ok() && !f.skip.contains("ram") && f.totalRamBytes < ramFloorBytes()) {
-            String low = String.format(Locale.ROOT, "This phone has %.1f GB of memory; iOS 27 has only been run with %.1f GB or more."
+            // (the smaller memory is iOS 27's own setting; another system's note says the floor alone)
+            String low = s.ios27() ? String.format(Locale.ROOT, "This phone has %.1f GB of memory; iOS 27 has only been run with %.1f GB or more."
                             + " iOS gets %d GB here instead of %d, and Android may still close it.", f.totalRamBytes / 1e9,
-                    ramFloorBytes() / 1e9, HostedPrefs.RAM_CHOICES_MIB[0] / 1024, HostedPrefs.DEFAULT_RAM_MIB / 1024);
+                    ramFloorBytes() / 1e9, HostedPrefs.RAM_CHOICES_MIB[0] / 1024, HostedPrefs.DEFAULT_RAM_MIB / 1024)
+                    : String.format(Locale.ROOT, "This phone has %.1f GB of memory; %s has only been run with %.1f GB or more,"
+                            + " and Android may close it.", f.totalRamBytes / 1e9, s.name, ramFloorBytes() / 1e9);
             v.note = v.note == null ? low : v.note + "\n" + low;
         }
         return v;

@@ -1,5 +1,6 @@
 package com.asoft.ios;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -31,8 +32,16 @@ public class RootedStoreTest {
 
     @Test
     public void theDialogNamesRootAndTheRootedScreen() {
-        assertTrue(RootedStore.TEXT.contains("rooted mode"));
-        assertTrue(RootedStore.TEXT.contains("Root is needed once"));
+        assertTrue(RootedStore.text(HostedSystem.IOS27).contains("rooted mode"));
+        assertTrue(RootedStore.text(HostedSystem.IOS27).contains("Root is needed once"));
         assertTrue(RootedStore.OPEN.contains("rooted screen"));
+    }
+
+    @Test
+    public void theDialogNamesTheSystemWhoseDataIsWithRoot() {
+        assertEquals("iOS 27's data is with root", RootedStore.title(HostedSystem.IOS27));
+        assertEquals("macOS's data is with root", RootedStore.title(HostedSystem.MACOS));
+        assertTrue(RootedStore.text(HostedSystem.MACOS).startsWith("macOS's data was last used by the rooted mode"));
+        assertTrue(RootedStore.text(HostedSystem.IOS27).startsWith("iOS 27's data was last used by the rooted mode"));
     }
 }

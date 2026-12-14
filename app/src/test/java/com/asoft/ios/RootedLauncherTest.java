@@ -47,7 +47,7 @@ public class RootedLauncherTest {
     @Test
     public void constants() {
         assertEquals("/data/adb/asoft-ios", RootedLauncher.STAGE);
-        assertEquals(l("asoft_session.sh", "asoft_return.sh", "boot.path", "app.path", "port.conf"), RootedLauncher.PUT_NAMES);
+        assertEquals(l("asoft_session.sh", "asoft_return.sh", "boot.path", "app.path", "port.conf", "guest.set"), RootedLauncher.PUT_NAMES);
         assertEquals(l("full", "fast", "full,hz60", "fast,hz60", "full,fps", "fast,fps", "full,hz60,fps", "fast,hz60,fps",
                 "full,cell", "fast,cell", "full,hz60,cell", "fast,hz60,cell", "full,fps,cell", "fast,fps,cell", "full,hz60,fps,cell",
                 "fast,hz60,fps,cell"), RootedLauncher.RENDERS);
@@ -90,6 +90,12 @@ public class RootedLauncherTest {
         bad(RootedLauncher.Verb.PUT, "app.path", "65", HASH);
         bad(RootedLauncher.Verb.PUT, "app.path", "30", "ABC");
         bad(RootedLauncher.Verb.PUT, "other.path", "30", HASH);
+        // R-14.13: guest.set, one word and its line feed
+        ok(RootedLauncher.Verb.PUT, "guest.set", "1", HASH);
+        ok(RootedLauncher.Verb.PUT, "guest.set", "16", HASH);
+        bad(RootedLauncher.Verb.PUT, "guest.set", "17", HASH);
+        assertEquals("hostedmac\n", new String(RootedLauncher.guestSetBytes(HostedSystem.MACOS), java.nio.charset.StandardCharsets.US_ASCII));
+        assertEquals("hosted27\n", new String(RootedLauncher.guestSetBytes(HostedSystem.IOS27), java.nio.charset.StandardCharsets.US_ASCII));
         assertTrue(launch(RootedLauncher.Verb.PUT, l("app.path", "24", HASH)).contains("'put' 'app.path' '24' '" + HASH + "'"));
     }
 
@@ -133,6 +139,33 @@ public class RootedLauncherTest {
         assertEquals("fast,hz60,fps,cell", RootedLauncher.render("fast,hz60,fps,cell"));
         assertEquals("full", RootedLauncher.render("fast,cell,fps"));
         assertEquals("full", RootedLauncher.render("fast,fps,hz60"));
+    }
+
+    @Test
+    public void macsInputWords() {
+        assertEquals("", RootedLauncher.macInput(false, 100, false, 'c'));
+        assertEquals(",tp0-100,kbd-c", RootedLauncher.macInput(false, 100, true, 'c'));
+        assertEquals(",tp1-150", RootedLauncher.macInput(true, 150, false, 'c'));
+        assertEquals(",tp1-40,kbd-a", RootedLauncher.macInput(true, 40, true, 'a'));
+        for (String base : RootedLauncher.RENDERS) {
+            String word = base + RootedLauncher.macInput(true, 300, true, 'b');
+            assertTrue(word, RootedLauncher.validRender(word));
+            ok(RootedLauncher.Verb.PREFLIGHT, "bin/xnuhost", "1", word);
+            ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", word, "30");
+        }
+        assertFalse(RootedLauncher.validRender("full,tp2-100"));
+        assertFalse(RootedLauncher.validRender("full,tp1-5"));
+        assertFalse(RootedLauncher.validRender("full,tp1-1001"));
+        assertFalse(RootedLauncher.validRender("full,kbd-d"));
+        assertFalse(RootedLauncher.validRender("full,kbd-c,tp1-100"));
+        assertFalse(RootedLauncher.validRender(",tp1-100"));
+        assertFalse(RootedLauncher.validRender(null));
+        assertEquals(10, RootedLauncher.SPEED_MIN);
+        assertEquals(1000, RootedLauncher.SPEED_MAX);
+        assertTrue(RootedPrefs.MAC_SPEED_MIN >= RootedLauncher.SPEED_MIN && RootedPrefs.MAC_SPEED_MAX <= RootedLauncher.SPEED_MAX);
+        assertEquals(RootedPrefs.MAC_SPEED_MIN, RootedPrefs.speedWithin(1));
+        assertEquals(RootedPrefs.MAC_SPEED_MAX, RootedPrefs.speedWithin(5000));
+        assertEquals(100, RootedPrefs.speedWithin(100));
     }
 
     @Test

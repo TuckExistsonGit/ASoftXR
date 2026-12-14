@@ -98,32 +98,32 @@ public class StartChoiceTest {
                 continue;
             }
             RootedGrant.Reading r = reading(a, "x");
-            assertTrue(a.name(), StartChoice.noRootText(r, StartChoice.Origin.QUESTION).endsWith("without root now."));
-            assertTrue(a.name(), StartChoice.noRootText(r, StartChoice.Origin.KEPT).endsWith("without root this time."));
-            assertTrue(a.name(), StartChoice.noRootText(r, StartChoice.Origin.SWITCH).endsWith("stays in the mode without root."));
+            assertTrue(a.name(), StartChoice.noRootText(r, StartChoice.Origin.QUESTION, HostedSystem.IOS27).endsWith("without root now."));
+            assertTrue(a.name(), StartChoice.noRootText(r, StartChoice.Origin.KEPT, HostedSystem.IOS27).endsWith("without root this time."));
+            assertTrue(a.name(), StartChoice.noRootText(r, StartChoice.Origin.SWITCH, HostedSystem.IOS27).endsWith("stays in the mode without root."));
         }
-        assertTrue(StartChoice.noRootText(null, StartChoice.Origin.QUESTION).endsWith("without root now."));
+        assertTrue(StartChoice.noRootText(null, StartChoice.Origin.QUESTION, HostedSystem.IOS27).endsWith("without root now."));
     }
 
     @Test
     public void noRootTexts() {
         StartChoice.Origin q = StartChoice.Origin.QUESTION;
-        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.NO_SU, ""), q).contains("hidden from apps"));
-        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.NO_SU, ""), q).contains("temporary root"));
-        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.NO_ANSWER, ""), q).contains("30 seconds"));
-        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.FAULT, "boom"), q).contains("(boom)"));
-        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.FAULT, ""), q).contains("(no reason given)"));
-        assertTrue(StartChoice.noRootText(null, q).contains("(the rooted mode is busy)"));
+        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.NO_SU, ""), q, HostedSystem.IOS27).contains("hidden from apps"));
+        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.NO_SU, ""), q, HostedSystem.IOS27).contains("temporary root"));
+        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.NO_ANSWER, ""), q, HostedSystem.IOS27).contains("30 seconds"));
+        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.FAULT, "boom"), q, HostedSystem.IOS27).contains("(boom)"));
+        assertTrue(StartChoice.noRootText(reading(RootedGrant.Answer.FAULT, ""), q, HostedSystem.IOS27).contains("(no reason given)"));
+        assertTrue(StartChoice.noRootText(null, q, HostedSystem.IOS27).contains("(the rooted mode is busy)"));
     }
 
     @Test
     public void noPortTextSaysWhyAndWhatIsLeft() {
         String why = RootedDevice.whyNot(new RootedDevice.Phone("SM-A556B", "a55x", "s5e8845"));
-        String t = StartChoice.noPortText(why, StartChoice.Origin.QUESTION);
+        String t = StartChoice.noPortText(why, StartChoice.Origin.QUESTION, HostedSystem.IOS27);
         assertTrue(t, t.startsWith(why + " "));
         assertTrue(t, t.contains("SM-A556B"));
         assertTrue(t, t.endsWith("without root now."));
-        assertTrue(StartChoice.noPortText(why, StartChoice.Origin.SWITCH).endsWith("stays in the mode without root."));
+        assertTrue(StartChoice.noPortText(why, StartChoice.Origin.SWITCH, HostedSystem.IOS27).endsWith("stays in the mode without root."));
     }
 
     @Test
@@ -151,5 +151,15 @@ public class StartChoiceTest {
         assertTrue("before the first Start's question was answered", StartChoice.offersRam(StartChoice.Mode.UNSET));
         assertTrue("nothing read yet", StartChoice.offersRam(null));
         assertFalse("the rooted session sizes its guest itself", StartChoice.offersRam(StartChoice.Mode.ROOTED));
+    }
+
+    @Test
+    public void theTextAfterANoRootAnswerNamesTheSystemThatAsked() {
+        RootedGrant.Reading r = reading(RootedGrant.Answer.REFUSED, "");
+        assertTrue(StartChoice.noRootText(r, StartChoice.Origin.QUESTION, HostedSystem.MACOS).endsWith("You can start macOS without root now."));
+        assertTrue(StartChoice.noRootText(r, StartChoice.Origin.KEPT, HostedSystem.MACOS).endsWith("You can start macOS without root this time."));
+        assertTrue(StartChoice.noRootText(r, StartChoice.Origin.SWITCH, HostedSystem.MACOS).endsWith("macOS stays in the mode without root."));
+        assertTrue(StartChoice.noPortText("No port.", StartChoice.Origin.QUESTION, HostedSystem.MACOS).endsWith("You can start macOS without root now."));
+        assertTrue(StartChoice.noRootText(r, StartChoice.Origin.QUESTION, HostedSystem.IOS27).endsWith("You can start iOS 27 without root now."));
     }
 }

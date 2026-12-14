@@ -213,13 +213,13 @@ public class HostedDataTest {
     @Test
     public void lowStopAndEraseTexts() {
         assertEquals("The phone is low on room: 900 MB free. iOS 27 is turned off below 400 MB, so that its data stays whole.",
-                HostedData.lowText(900_000_000L));
+                HostedData.lowText(900_000_000L, HostedSystem.IOS27));
         assertEquals("turned off by the app: the phone had only 380 MB free, and iOS 27's data breaks when its disk cannot grow. "
-                + "Free some room on the phone, or erase the iPhone (its menu on the home screen).", HostedData.stopText(380_000_000L));
+                + "Free some room on the phone, or erase the iPhone (its menu on the home screen).", HostedData.stopText(380_000_000L, HostedSystem.IOS27));
         assertEquals("The phone had only 380 MB free, and iOS 27's data breaks when its disk cannot grow. "
-                + "Free some room on the phone, or erase the iPhone (its menu on the home screen).", HostedData.stopNotice(380_000_000L));
-        assertEquals("Low on room: 900 MB free. iOS 27 is turned off below 400 MB.", HostedData.lowToast(900_000_000L));
-        assertEquals("iOS 27 was turned off: the phone had only 380 MB free.", HostedData.stopToast(380_000_000L));
+                + "Free some room on the phone, or erase the iPhone (its menu on the home screen).", HostedData.stopNotice(380_000_000L, HostedSystem.IOS27));
+        assertEquals("Low on room: 900 MB free. iOS 27 is turned off below 400 MB.", HostedData.lowToast(900_000_000L, HostedSystem.IOS27));
+        assertEquals("iOS 27 was turned off: the phone had only 380 MB free.", HostedData.stopToast(380_000_000L, HostedSystem.IOS27));
         assertEquals("Its settings, accounts and everything downloaded inside iOS go; iOS 27 starts as new. iOS 27 itself stays. "
                 + "That frees about 4.8 GB on this phone.", HostedData.eraseMessage(4_800_000_000L));
     }
@@ -324,5 +324,19 @@ public class HostedDataTest {
         String later = HostedData.sizeChosen(64, 32);
         assertTrue(later, later.startsWith("The iPhone that is there keeps its 32 GB; 64 GB is for the next one (after Erase the iPhone)."));
         assertTrue(later, later.endsWith("never more than this phone has free."));
+    }
+
+    @Test
+    public void theRoomWatchSaysMacOsAndTheMacForAMacRun() {
+        HostedSystem mac = HostedSystem.MACOS;
+        assertEquals("The phone is low on room: 900 MB free. macOS is turned off below 400 MB, so that its data stays whole.",
+                HostedData.lowText(900_000_000L, mac));
+        assertEquals("Low on room: 900 MB free. macOS is turned off below 400 MB.", HostedData.lowToast(900_000_000L, mac));
+        assertEquals("macOS was turned off: the phone had only 380 MB free.", HostedData.stopToast(380_000_000L, mac));
+        assertEquals("The phone had only 380 MB free, and macOS's data breaks when its disk cannot grow. "
+                + "Free some room on the phone, or erase the Mac (its menu on the home screen).", HostedData.stopNotice(380_000_000L, mac));
+        assertTrue(HostedData.stopText(380_000_000L, mac).startsWith("turned off by the app: the phone had only 380 MB free, and macOS's data"));
+        // iOS 27's words are as they were
+        assertEquals("Low on room: 900 MB free. iOS 27 is turned off below 400 MB.", HostedData.lowToast(900_000_000L, HostedSystem.IOS27));
     }
 }

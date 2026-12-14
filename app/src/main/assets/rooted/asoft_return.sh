@@ -50,7 +50,7 @@ fi
 # whether there is one at all (a script that must judge things with awk refuses when not).
 # Other variables used by callers of this block: V_RUNTIME, V_IMAGE, V_DATA (the real paths the cover
 # emulation of a_mount links to where no bind made the entry; app_load sets them, R-14.1).
-# app_load (R-14.1) sets APP_L APP PKG APP_UID APP_GID IMG_L IMG DATA_L DATA from bin/app.path.
+# app_load (R-14.1) sets APP_L APP PKG APP_UID APP_GID IMG_L IMG DATA_L DATA from bin/app.path, and SET ILIST from bin/guest.set (R-14.13).
 # port_load (R-15.1) keeps the text of a port.conf (and sets PORT_ERR when it refuses one); port_has, port_get,
 # port_list, port_dump and port_node_ok work on that text.
 
@@ -625,7 +625,9 @@ apps_chain() {
 # APP_L (the folder as the phone names it), APP (with the test prefix), PKG, the places IMG_L IMG DATA_L DATA of the
 # image set and the Data store, V_RUNTIME V_IMAGE V_DATA (for the cover emulation) and APP_UID APP_GID (the owner and
 # group of the folder; empty when it cannot be read). Fails when there is no usable app.path. Test mode: the file
-# $TD/app_uid holds a uid that stands in for the folder's.
+# $TD/app_uid holds a uid that stands in for the folder's. R-14.13: SET is the system whose set and store those are
+# (bin/guest.set, hosted27 when there is none; a guest.set that is not root's or holds another word fails as a bad
+# app.path does) and ILIST the stem of that set's image lists in the stage.
 app_load() {
   APP_L=
   APP=
@@ -642,8 +644,21 @@ app_load() {
   APP_L=$RD
   APP=$TR$APP_L
   PKG=${APP_L##*/}
-  IMG_L=$APP_L/files/hosted27/image
-  DATA_L=$APP_L/files/hosted27/run/data
+  # R-14.13: which of the app's systems: bin/guest.set (root's, one word) names its folder; none = iOS 27's (hosted27)
+  SET=hosted27
+  _al3=$STAGE/bin/guest.set
+  if [ -e "$_al3" ] || [ -L "$_al3" ]; then
+    _al4=
+    if [ -f "$_al3" ] && [ ! -L "$_al3" ] && is_roots "$_al3" && rd1 "$_al3"; then _al4=$RD; fi
+    case $_al4 in
+      hosted27|hostedmac) SET=$_al4 ;;
+      *) APP_L=; APP=; PKG=; return 1 ;;
+    esac
+  fi
+  # the image lists of that set in the stage: image.sha256/image.ids for iOS 27 (as before R-14.13), image-<set>.* else
+  if [ "$SET" = hosted27 ]; then ILIST=image; else ILIST=image-$SET; fi
+  IMG_L=$APP_L/files/$SET/image
+  DATA_L=$APP_L/files/$SET/run/data
   IMG=$TR$IMG_L
   DATA=$TR$DATA_L
   V_RUNTIME=$STAGE/runtime
@@ -1228,12 +1243,13 @@ wait_service() {
 
 # ---- the session's processes (R-7.19) ----------------------------------------------------------
 
-# mount_hits: "<mountinfo file> <mount point>" for every process table that shows the stage, the old set or the app's
-# hosted27 folder (R-14.10): by mount point (/data/data/<package>/files/hosted27 or /data/user/0/<package>/...) or by
-# root inside the filesystem (/data/<package>/files/hosted27: the /data filesystem names /data/data/<package> so)
+# mount_hits: "<mountinfo file> <mount point>" for every process table that shows the stage, the old set or one of the
+# app's system folders, hosted27 or hostedmac (R-14.10, R-14.13): by mount point (/data/data/<package>/files/hosted27 or
+# /data/user/0/<package>/...) or by root inside the filesystem (/data/<package>/files/hosted27: the /data filesystem names
+# /data/data/<package> so)
 mount_hits() {
   mh_pat=
-  if [ -n "$PKG" ]; then mh_pat="-e /$PKG/files/hosted27"; fi
+  if [ -n "$PKG" ]; then mh_pat="-e /$PKG/files/hosted27 -e /$PKG/files/hostedmac"; fi
   # shellcheck disable=SC2086
   grep -l -F -e /adb/asoft-ios -e /local/tmp/oneios $mh_pat "$TR"/proc/[0-9]*/mountinfo 2>/dev/null | while read -r mh_f; do
     awk -v f="$mh_f" -v pk="$PKG" '
@@ -1244,11 +1260,14 @@ mount_hits() {
           a1 = "/data/data/" pk "/files/hosted27"
           a2 = "/data/user/0/" pk "/files/hosted27"
           a3 = "/data/" pk "/files/hosted27"
+          b1 = "/data/data/" pk "/files/hostedmac"
+          b2 = "/data/user/0/" pk "/files/hostedmac"
+          b3 = "/data/" pk "/files/hostedmac"
         }
       }
       under($5, "/data/adb/asoft-ios") || under($5, "/data/local/tmp/oneios") ||
       under($4, "/adb/asoft-ios") || under($4, "/local/tmp/oneios") ||
-      under($5, a1) || under($5, a2) || under($4, a3) { print f " " $5 }' "$mh_f" 2>/dev/null
+      under($5, a1) || under($5, a2) || under($4, a3) || under($5, b1) || under($5, b2) || under($4, b3) { print f " " $5 }' "$mh_f" 2>/dev/null
   done
 }
 

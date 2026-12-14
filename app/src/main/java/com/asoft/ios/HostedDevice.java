@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 
 /**
- * The phone gate of the hosted XNU mode (iOS 27 without root): what this phone can be asked to run. OneiOS's engine is
+ * The phone gate of the hosted XNU mode (iOS 27 or macOS, without root): what this phone can be asked to run. OneiOS's engine is
  * MIT (its LICENSE of 2026-11-29; the notice is in CREDITS.md). What decides is capabilities,
  * not a model name: 64-bit ARM, an Android the screen can draw on, the engine's own --selftest of the CPU and the kernel
  * (once per app version and engine, kept), an Adreno GPU whose driver takes the engine's memory (the engine's own probe, the kernel number when it is missing), and memory. The decisions
@@ -27,16 +27,21 @@ import java.util.HashSet;
 final class HostedDevice {
     private HostedDevice() {}
 
-    private static final String PREFS = "hosted27";
-    private static final String SELFTEST_KEY = "selftest-key", SELFTEST_OUT = "selftest-out", SELFTEST_STATUS = "selftest-status";
+    /** The kept answer's keys, in the shared file (HostedShared): it is the phone's, whichever system asks. */
+    static final String SELFTEST_KEY = "selftest-key", SELFTEST_OUT = "selftest-out", SELFTEST_STATUS = "selftest-status";
     private static final long SELFTEST_TIMEOUT_MS = 15_000;
     /** A selftest that did not settle (timed out, was killed ...) is not asked again for this long. */
     private static final long UNSETTLED_MS = 60_000;
-    /** A build without iOS 27's engine (one made without pull-xnuhost.sh's files: app/build.gradle). */
-    static final String NO_ENGINE = "This build does not carry iOS 27 (its engine, " + HostedRun.ENGINE + ", is not in it)";
+    /** A build without the engine (one made without pull-xnuhost.sh's files: app/build.gradle), as @s's screens say it. */
+    static String noEngine(HostedSystem s) {
+        return "This build does not carry " + s.name + " (its engine, " + HostedRun.ENGINE + ", is not in it)";
+    }
 
-    /** The last answer of {@link #check} in this process; null before the first. */
-    private static volatile HostedGate.Verdict last;
+    /**
+     * What the phone showed at the last {@link #check} in this process; null before the first. The facts are the phone's, so
+     * they are kept once and each system's verdict (its own words) is made from them.
+     */
+    private static volatile HostedGate.Facts last;
     private static HostedSelftest.Result memo;
     private static String memoKey = "";
     private static long memoAt;
@@ -53,7 +58,7 @@ final class HostedDevice {
         return (c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
-    /** The build carries iOS 27's engine (HostedRun.engineFile): every build made with pull-xnuhost.sh's files, debug or release. */
+    /** The build carries the hosted engine (HostedRun.engineFile): every build made with pull-xnuhost.sh's files, debug or release. */
     static boolean carried(Context c) {
         return HostedRun.engineFile(c).isFile();
     }
@@ -72,33 +77,46 @@ final class HostedDevice {
      * that asks on every poll cannot block.
      */
     static String problem(Context c) {
+        return problem(c, HostedSystem.IOS27);
+    }
+
+    /** As above, in the words of @s. */
+    static String problem(Context c, HostedSystem s) {
         if (!carried(c)) {
-            return NO_ENGINE;
+            return noEngine(s);
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            HostedGate.Verdict v = last;
-            return v == null ? "Checking this phone…" : v.problem();
+            HostedGate.Facts f = last;
+            return f == null ? "Checking this phone…" : HostedGate.decide(f, s).problem();
         }
-        return check(c).problem();
+        return check(c, s).problem();
     }
 
     /** The visible caution of the last check (a phone that passes but was not tried), or null. */
     static String note() {
-        HostedGate.Verdict v = last;
-        return v == null ? null : v.note;
+        return note(HostedSystem.IOS27);
+    }
+
+    static String note(HostedSystem s) {
+        HostedGate.Facts f = last;
+        return f == null ? null : HostedGate.decide(f, s).note;
     }
 
     /** Runs the checks (blocking) and remembers the answer. */
     static HostedGate.Verdict check(Context c) {
+        return check(c, HostedSystem.IOS27);
+    }
+
+    /** As above, with the verdict in the words of @s. */
+    static HostedGate.Verdict check(Context c, HostedSystem s) {
         if (!carried(c)) {
             HostedGate.Verdict v = new HostedGate.Verdict();
-            v.reasons.add(NO_ENGINE);
-            last = v;
+            v.reasons.add(noEngine(s));
             return v;
         }
-        HostedGate.Verdict v = HostedGate.decide(facts(c));
-        last = v;
-        return v;
+        HostedGate.Facts f = facts(c);
+        last = f;
+        return HostedGate.decide(f, s);
     }
 
     /** What the phone shows, for HostedGate. The engine's self-check runs only when the CPU and Android could pass. */
@@ -181,7 +199,7 @@ final class HostedDevice {
         // app version + engine + the OS build + the kernel: after an OS update (a new kernel, a changed seccomp policy) the answer
         // of the phone before it is no answer
         String key = HostedSelftest.cacheKey(appVersion(c), sha, Build.FINGERPRINT, kernelRelease());
-        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences p = HostedShared.prefs(c);
         if (!sha.isEmpty() && key.equals(p.getString(SELFTEST_KEY, ""))) {
             return HostedSelftest.parse(p.getString(SELFTEST_OUT, ""), p.getInt(SELFTEST_STATUS, -1), false);
         }
@@ -259,9 +277,13 @@ final class HostedDevice {
      * (after an update the key changes by itself; this is for the rest, a toggled setting, a flaky first run).
      */
     static synchronized HostedGate.Verdict recheck(Context c) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(SELFTEST_KEY).apply();
+        return recheck(c, HostedSystem.IOS27);
+    }
+
+    static synchronized HostedGate.Verdict recheck(Context c, HostedSystem s) {
+        HostedShared.prefs(c).edit().remove(SELFTEST_KEY).apply();
         memo = null;
         memoKey = "";
-        return check(c);
+        return check(c, s);
     }
 }

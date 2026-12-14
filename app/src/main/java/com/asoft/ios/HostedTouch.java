@@ -131,9 +131,49 @@ final class HostedTouch {
         endFrame();
     }
 
+    /**
+     * A mouse as a pointer (xnuhost's mouse=1): its position in the frame's pixels, the buttons that changed (@changed,
+     * 1 left, 2 right, 4 middle) with their state in @buttons, and the wheel's steps: one frame.
+     */
+    void pointer(int x, int y, int buttons, int changed, int wheel) {
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_X, x);
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_Y, y);
+        for (int b = 0; b < 3; b++) {
+            if ((changed & 1 << b) != 0) {
+                add(HostedInputLink.EV_KEY, HostedInputLink.BTN_LEFT + b, buttons >> b & 1);
+            }
+        }
+        if (wheel != 0) {
+            add(HostedInputLink.EV_REL, HostedInputLink.REL_WHEEL, wheel);
+        }
+        endFrame();
+    }
+
     /** A view coordinate in the frame's pixels, clamped to the frame (the view shows the whole frame). */
     static int map(float v, int frameSize, int viewSize) {
         int vs = Math.max(1, viewSize);
         return Math.max(0, Math.min(frameSize - 1, (int) (v * frameSize / vs)));
+    }
+
+    /**
+     * Where the frame stands in the view, {x, y, width, height}: the largest size that fits, centred, black bars beside or
+     * above it. The same numbers as the drawing's (xhd_fit in cpp/xhd.c), so a touch meets what is under the finger: a Mac's
+     * wide picture on an upright phone is a band in the middle of the view. Anything without a size: the whole view.
+     */
+    static int[] fit(int frameW, int frameH, int viewW, int viewH) {
+        if (frameW <= 0 || frameH <= 0 || viewW <= 0 || viewH <= 0) {
+            return new int[] {0, 0, viewW, viewH};
+        }
+        long w, h;
+        if ((long) frameW * viewH <= (long) frameH * viewW) {
+            h = viewH;
+            w = ((long) frameW * viewH + frameH / 2) / frameH;
+        } else {
+            w = viewW;
+            h = ((long) frameH * viewW + frameW / 2) / frameW;
+        }
+        w = Math.max(1, Math.min(viewW, w));
+        h = Math.max(1, Math.min(viewH, h));
+        return new int[] {(int) ((viewW - w) / 2), (int) ((viewH - h) / 2), (int) w, (int) h};
     }
 }

@@ -1,0 +1,261 @@
+{
+ "format": 1,
+ "name": "oneios-image",
+ "id": "macos-27.2.1-26B131-VirtualMac2-1",
+ "os": "macOS",
+ "version": "27.2.1",
+ "build": "26B131",
+ "device": "VirtualMac2,1",
+ "board": "vma2macosap",
+ "arch": "arm64e",
+ "chip_id": 65024,
+ "board_id": 32,
+ "profile": {
+  "name": "macos-27.2.1-26B131-VirtualMac2,1",
+  "file": "macos-27.2.1-VirtualMac2,1.toml",
+  "sha256": "991f0c775da4d36d68c1cfe54f8794cf2aa1fe09dad9d264070b3342116434bb"
+ },
+ "source": {
+  "ipsw_url": "file:///mnt/d/macos27/UniversalMac_27.2.1_26B131_Restore.ipsw",
+  "ipsw_size": 25595954706,
+  "ipsw_sha256": "233e85a09887579d47d0b195e7db72be7f204261059c6946f719acf6b300814f"
+ },
+ "stage": "/data/local/tmp/oneios/image",
+ "chunk": 1048576,
+ "data": {
+  "seed": "data.seed",
+  "volume_uuid": "5F556AE2-1874-4076-831F-7CC525F855FC",
+  "volume_name": "Data",
+  "case_sensitive": true,
+  "store_gib": 24
+ },
+ "kernel": null,
+ "tweaks": null,
+ "files": [
+  {
+   "path": "app.img",
+   "size": 54525952,
+   "sha256": "a20efe96a8f94370f95062c83fca934125e4e5f4c4b752c52034c8622f71bfea",
+   "role": "app",
+   "source": {
+    "component": "Cryptex1,AppOS",
+    "member": "141-12233-179.dmg",
+    "decrypted": false
+   },
+   "format": "apfs-raw",
+   "read_only": true,
+   "hashes": "app.img.hashes",
+   "apfs": {
+    "container_offset": 0,
+    "block_size": 4096,
+    "block_count": 13312,
+    "container_uuid": "FE14ADC8-CBDC-41D6-89C4-CC7B10B65C9D",
+    "volumes": [
+     {
+      "name": "AppCryptex",
+      "uuid": "01F8C0AD-E340-4E06-B815-C5B8031EBD0B",
+      "role": "none",
+      "case_sensitive": false,
+      "sealed": true
+     }
+    ]
+   }
+  },
+  {
+   "path": "app.img.hashes",
+   "size": 1696,
+   "sha256": "5e0bd7b3ea78fa595de8b29e7022a6d6d5cb4bcdea82b2d2ea4558193e6ba073",
+   "role": "hashes",
+   "format": "oneios-hash-list-1"
+  },
+  {
+   "path": "data.seed",
+   "size": 1138083840,
+   "sha256": "b9c7b6f53bf38820f27aab508c827b968080ee92992e85c102e702e07358758f",
+   "role": "data-seed",
+   "format": "tar",
+   "root": "/private/var",
+   "entries": 19298,
+   "added": 9,
+   "changed": 2
+  },
+  {
+   "path": "os.img",
+   "size": 14289993728,
+   "sha256": "6a7a7d1e4ddf03760b976527e9ede8585dc4c1357ce5127e9079445d274efbc1",
+   "role": "os",
+   "source": {
+    "component": "OS",
+    "member": "141-12228-174.dmg.aea",
+    "decrypted": true
+   },
+   "format": "apfs-raw",
+   "read_only": true,
+   "hashes": "os.img.hashes",
+   "apfs": {
+    "container_offset": 0,
+    "block_size": 4096,
+    "block_count": 3488768,
+    "container_uuid": "EF7B7313-46E3-4281-8839-27080CBAC173",
+    "volumes": [
+     {
+      "name": "Macintosh HD",
+      "uuid": "368C57E1-2C56-4EE3-8238-AA5CA2E8187D",
+      "role": "system",
+      "case_sensitive": false,
+      "sealed": false
+     }
+    ]
+   }
+  },
+  {
+   "path": "os.img.hashes",
+   "size": 436128,
+   "sha256": "08d062f1c13707afd79b6a032d7a869b27a77d03df46b311c98b1eec1b78c394",
+   "role": "hashes",
+   "format": "oneios-hash-list-1"
+  },
+  {
+   "path": "systemos.img",
+   "size": 2894069760,
+   "sha256": "51af8c0b45364da2c0156bf552645ebbb453672f75686263c087c337bee299f9",
+   "role": "systemos",
+   "source": {
+    "component": "Cryptex1,SystemOS",
+    "member": "141-12293-176.dmg.aea",
+    "decrypted": true
+   },
+   "format": "apfs-raw",
+   "read_only": true,
+   "hashes": "systemos.img.hashes",
+   "apfs": {
+    "container_offset": 0,
+    "block_size": 4096,
+    "block_count": 706560,
+    "container_uuid": "D41A7013-289F-4D5F-A138-AC85A9D3639B",
+    "volumes": [
+     {
+      "name": "FizzB26B131.arm64eSystemCryptex",
+      "uuid": "51F8109B-44E1-4A9F-A6F5-E39DD7F6229E",
+      "role": "none",
+      "case_sensitive": false,
+      "sealed": true
+     }
+    ]
+   }
+  },
+  {
+   "path": "systemos.img.hashes",
+   "size": 88352,
+   "sha256": "5d6e63560f9e12ff8a2f7eb60ec5459ad2a5bd14896181636dc5ce38ddd4cae6",
+   "role": "hashes",
+   "format": "oneios-hash-list-1"
+  },
+  {
+   "path": "trust/app.root_hash",
+   "size": 229,
+   "sha256": "799f5bd4cae2d9f0d855d30970dd01fe2bf98c4df9c4f969bffc9c45438bec7f",
+   "role": "roothash-app",
+   "source": {
+    "component": "Cryptex1,AppVolume",
+    "member": "Firmware/141-12233-179.dmg.root_hash",
+    "decrypted": false
+   },
+   "format": "root-hash"
+  },
+  {
+   "path": "trust/app.trustcache",
+   "size": 2159,
+   "sha256": "88d70b675caff2bc0184e344175ab9c11c3f16d0506fb4f4226143d4013709e2",
+   "role": "trust-app",
+   "source": {
+    "component": "Cryptex1,AppTrustCache",
+    "member": "Firmware/141-12233-179.dmg.trustcache",
+    "decrypted": false
+   },
+   "format": "img4-payload"
+  },
+  {
+   "path": "trust/os.root_hash",
+   "size": 229,
+   "sha256": "ce9eec0c461db121e849d65a3cf7229e9094eb49b97cb5ee2dc480c250686627",
+   "role": "roothash-os",
+   "source": {
+    "component": "SystemVolume",
+    "member": "Firmware/141-12228-174.dmg.aea.root_hash",
+    "decrypted": false
+   },
+   "format": "root-hash"
+  },
+  {
+   "path": "trust/static.trustcache",
+   "size": 443569,
+   "sha256": "5b2c9a60d3f6bbe986dd186d01eea7b8c11b5af8776d70a5ac65fb38b51725d2",
+   "role": "trust-static",
+   "source": {
+    "component": "StaticTrustCache",
+    "member": "Firmware/141-12228-174.dmg.aea.trustcache",
+    "decrypted": false
+   },
+   "format": "img4-payload"
+  },
+  {
+   "path": "trust/system.root_hash",
+   "size": 229,
+   "sha256": "de570d45a13472aa1ee634451601a23e1fa37625290ae06e1982905b679b26c2",
+   "role": "roothash-system",
+   "source": {
+    "component": "Cryptex1,SystemVolume",
+    "member": "Firmware/141-12293-176.dmg.aea.root_hash",
+    "decrypted": false
+   },
+   "format": "root-hash"
+  },
+  {
+   "path": "trust/system.trustcache",
+   "size": 3503,
+   "sha256": "f8a1d0bbd100d3ec8cbe1d8e26ceacba0e9f50d2632c5bb80613cb7c504f1b96",
+   "role": "trust-system",
+   "source": {
+    "component": "Cryptex1,SystemTrustCache",
+    "member": "Firmware/141-12293-176.dmg.aea.trustcache",
+    "decrypted": false
+   },
+   "format": "img4-payload"
+  },
+  {
+   "path": "kernel.kc",
+   "size": 100401152,
+   "sha256": "1244e68bf3745d0d6603eae37ce4d12f3caeca7ecd6a6fc9d29a5a2c61f817a8",
+   "role": "kernel",
+   "format": "kernel-collection"
+  },
+  {
+   "path": "kernel.kc.gpuaddon",
+   "size": 12405744,
+   "sha256": "975ee234b50aba3a5e617af44c62bd5ca8afb0fa0c24cf4143a5ae07bb06bbc5",
+   "role": "kernel-addon",
+   "format": "gpu-addon"
+  },
+  {
+   "path": "identity.adt",
+   "size": 61212,
+   "sha256": "c37e061292b2f9c21f5f30c735f0fa5702dd3dd8cd1606b3189e4dce50946903",
+   "role": "identity",
+   "format": "device-tree"
+  },
+  {
+   "path": "xnuhost.conf",
+   "size": 696,
+   "sha256": "5c1de347530db286f8589ec457f079c6883bbf9264861097dee8955f009bca3d",
+   "role": "config",
+   "format": "xnuhost-conf"
+  },
+  {
+   "path": "overlay/userland/owner-trust.json",
+   "size": 206,
+   "sha256": "b48c1dfb5f2a091ecd236039a062cbb1fbce29efa110bb7a34c9f6e42d8c41f6",
+   "role": "owner-trust"
+  }
+ ]
+}

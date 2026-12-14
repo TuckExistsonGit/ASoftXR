@@ -42,7 +42,12 @@ final class HostedRun {
     // -- where things are
 
     static File root(Context c) {
-        return new File(c.getFilesDir(), "hosted27");
+        return root(c, HostedSystem.IOS27);
+    }
+
+    /** The folder of @s's set, store, session and log (files/hosted27 for iOS 27, files/hostedmac for macOS). */
+    static File root(Context c, HostedSystem s) {
+        return new File(c.getFilesDir(), s.id);
     }
 
     static File image(File root) {
@@ -205,6 +210,16 @@ final class HostedRun {
     // -- the engine
 
     /**
+     * Whether runtime.json's engine says it has @feature: "keyboard" (keyboard=1, a keyboard device for a hardware
+     * keyboard's keys) or "mouse" (mouse=1, a pointer device).
+     */
+    static boolean engineHas(String runtimeJson, String feature) {
+        Object root = MiniJson.parse(runtimeJson);
+        Object e = root instanceof Map ? ((Map<?, ?>) root).get("engine") : null;
+        return e instanceof Map && MiniJson.bool((Map<?, ?>) e, feature);
+    }
+
+    /**
      * Why @engine is not the engine runtime.json records (null: it is): missing, another size, another SHA-256. The size
      * is told first (cheap); the hash reads 12 MB.
      */
@@ -267,7 +282,7 @@ final class HostedRun {
     }
 
     /**
-     * Why the audio helper beside @engine is not the one runtime.json records (null: it is, or this build has none: iOS 27
+     * Why the audio helper beside @engine is not the one runtime.json records (null: it is, or this build has none: the guest
      * then runs without sound, audioNote says so). Another file under that name would be started by xnuhost with the app's
      * rights, so a helper that is there must be the recorded one: runtime.json without an entry for it, or with no hash, is a
      * refusal too (a check that passes when there is nothing to check against checks nothing).
@@ -299,11 +314,11 @@ final class HostedRun {
         return null;
     }
 
-    /** One line for the log of a start: whether the sound helper is in this build (and which one). */
-    static String audioNote(File engine, String runtimeJson) {
+    /** One line for the log of a start of @s: whether the sound helper is in this build (and which one). */
+    static String audioNote(File engine, String runtimeJson, HostedSystem s) {
         File helper = audioHelperFile(engine);
         if (!helper.isFile()) {
-            return "no audio helper (" + AUDIO_HELPER + ") in this build: iOS 27 has no sound";
+            return "no audio helper (" + AUDIO_HELPER + ") in this build: " + s.name + " has no sound";
         }
         String got = sha256(helper);
         return "audio helper " + AUDIO_HELPER + " " + helper.length() + " bytes"
@@ -447,6 +462,11 @@ final class HostedRun {
      * the app)" after a SIGKILL that nobody here asked for.
      */
     static String exitText(int rawStatus, String killDetail) {
+        return exitText(rawStatus, killDetail, HostedSystem.IOS27.name);
+    }
+
+    /** As above, for the system called @name ("iOS 27", "macOS"). */
+    static String exitText(int rawStatus, String killDetail, String name) {
         if (rawStatus < 0) {
             return "xnuhost ended (how is not known)";
         }
@@ -460,13 +480,13 @@ final class HostedRun {
         int code = (rawStatus >> 8) & 0xff;
         switch (code) {
             case 0:
-                return "iOS 27 shut down";
+                return name + " shut down";
             case 2:
                 return "xnuhost did not start (exit 2: bad arguments, a failed setup, or the Data store is in use)";
             case 3:
-                return "iOS 27 asked for a restart and xnuhost could not give it (exit 3)";
+                return name + " asked for a restart and xnuhost could not give it (exit 3)";
             case 4:
-                return "the iOS 27 kernel panicked (exit 4)";
+                return "the " + name + " kernel panicked (exit 4)";
             case 5:
                 return "xnuhost itself faulted (exit 5)";
             default:

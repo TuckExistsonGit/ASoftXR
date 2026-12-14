@@ -274,4 +274,14 @@ public class RootedCheckTest {
         assertFalse(c.mayStart());
         assertEquals("This build lacks parts.", c.notReady());
     }
+
+    @Test
+    public void aMissingSetIsNamedForTheSystemAndNeverPointsAtIosSetup() {
+        assertEquals("The iOS 27 image set is not ready: run the setup on the iOS 27 panel first.", RootedCheck.imageNotReady(HostedSystem.IOS27));
+        String mac = RootedCheck.imageNotReady(HostedSystem.MACOS);
+        assertEquals("The macOS image set is not ready: look at the macOS panel on the home screen first.", mac);
+        RootedCheck c = RootedCheck.of(status("present", "none never", RUNTIME, "none"), mine(), null, HostedSystem.MACOS);
+        assertEquals(mac, c.setProblem);
+        assertEquals(RootedCheck.IMAGE_NOT_READY, RootedCheck.of(status("present", "none never", RUNTIME, "none"), mine()).setProblem);
+    }
 }

@@ -32,8 +32,9 @@ final class RootedLogs {
             this.lastLines = lastLines;
         }
 
-        String heading() {
-            return RootedLogs.heading(id);
+        /** The screen's name for this log, in the words of the system the session was. */
+        String heading(HostedSystem sys) {
+            return RootedLogs.heading(id, sys);
         }
     }
 
@@ -97,14 +98,14 @@ final class RootedLogs {
         return RootedStatus.parse(results, Collections.<String>emptyList()).sessionOpen;
     }
 
-    /** The screen's name for a log id. */
-    static String heading(String id) {
+    /** The screen's name for a log id; the session's own log is named for the system that ran (@sys). */
+    static String heading(String id, HostedSystem sys) {
         if (id == null) {
             return "";
         }
         switch (id) {
             case "session":
-                return "iOS session (xnuhost)";
+                return sys.shortName + " session (xnuhost)";
             case "start":
                 return "The start";
             case "return":
@@ -149,8 +150,8 @@ final class RootedLogs {
     }
 
     /** How a session ended, from the lines of its log; "" when nothing says. */
-    static String howEnded(List<String> lines) {
-        RootedBootStage.Reading r = RootedBootStage.follow(lines, 0);
+    static String howEnded(List<String> lines, HostedSystem sys) {
+        RootedBootStage.Reading r = RootedBootStage.follow(lines, 0, sys == HostedSystem.MACOS);
         String ended = r.howEnded();
         if (!ended.isEmpty()) {
             return ended;

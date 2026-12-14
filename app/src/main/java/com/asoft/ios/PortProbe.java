@@ -253,7 +253,7 @@ final class PortProbe {
             f.add(PortFacts.HOST, "seccomp=" + (r.seccomp == null ? "unknown" : r.seccomp));
             f.add(PortFacts.HOST, "kgsl_import=" + (r.kgslImport == null ? "unknown" : r.kgslImport
                     + " direct=" + (r.kgslDirect == null ? "?" : r.kgslDirect) + " thread=" + (r.kgslThread == null ? "?" : r.kgslThread)));
-            f.add(PortFacts.HOST, "engine_check=" + (r.ok() ? "passed" : r.problem() == null ? "unknown" : "failed"));
+            f.add(PortFacts.HOST, "engine_check=" + (r.ok() ? "passed" : r.problem(HostedSystem.IOS27) == null ? "unknown" : "failed"));
         }
         f.add(PortFacts.HOST, "selinux=" + (selinux.isEmpty() ? "unknown" : selinux.get(0).trim()));
     }

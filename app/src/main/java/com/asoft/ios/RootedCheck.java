@@ -15,7 +15,13 @@ import java.util.Map;
  * preflight itself and its refusal is shown).
  */
 final class RootedCheck {
-    static final String IMAGE_NOT_READY = "The iOS 27 image set is not ready: run the setup on the iOS 27 panel first.";
+    static final String IMAGE_NOT_READY = imageNotReady(HostedSystem.IOS27);
+
+    /** The words for a set that is not there, in @s's: iOS 27's is made by its setup, another system's panel says how it gets there. */
+    static String imageNotReady(HostedSystem s) {
+        return s.ios27() ? "The iOS 27 image set is not ready: run the setup on the iOS 27 panel first."
+                : "The " + s.name + " image set is not ready: look at the " + s.name + " panel on the home screen first.";
+    }
 
     final RootedStatus status;
     /** runtime.json as read; null when the stage is missing or the file is not usable (see {@link #setProblem}). */
@@ -62,6 +68,11 @@ final class RootedCheck {
      *     runtime is not compared)
      */
     static RootedCheck of(RootedStatus status, Map<String, String> mine, String runtimeListSha) {
+        return of(status, mine, runtimeListSha, HostedSystem.IOS27);
+    }
+
+    /** As above, with the set's problems in the words of @sys (iOS 27 or macOS). */
+    static RootedCheck of(RootedStatus status, Map<String, String> mine, String runtimeListSha, HostedSystem sys) {
         List<String> toPut = Collections.unmodifiableList(status.scriptsToPut(mine));
         RootedSet.Runtime runtime = null;
         RootedSet.Image image = null;
@@ -69,7 +80,7 @@ final class RootedCheck {
         if (status.stagePresent) {
             RootedStatus.Json rj = status.runtimeJson;
             RootedStatus.Json mj = status.manifestJson;
-            String why = jsonProblem(rj, "runtime.json", "runtime");
+            String why = jsonProblem(rj, "runtime.json", "runtime", sys);
             if (why == null) {
                 try {
                     runtime = RootedSet.runtime(rj.text);
@@ -77,7 +88,7 @@ final class RootedCheck {
                     why = p.getMessage();
                 }
             }
-            String whyImage = jsonProblem(mj, "manifest.json", "image");
+            String whyImage = jsonProblem(mj, "manifest.json", "image", sys);
             if (whyImage == null) {
                 try {
                     image = RootedSet.image(mj.text);
@@ -179,19 +190,19 @@ final class RootedCheck {
     }
 
     // null when the file's text is usable
-    private static String jsonProblem(RootedStatus.Json j, String file, String folder) {
+    private static String jsonProblem(RootedStatus.Json j, String file, String folder, HostedSystem sys) {
         boolean image = folder.equals("image");
         switch (j.state) {
             case "ok":
                 return null;
             case "none":
-                return image ? IMAGE_NOT_READY
+                return image ? imageNotReady(sys)
                         : "The stage holds no runtime yet (" + file + " is missing): Set up copies the one this app carries.";
             case "untrusted":
-                return image ? file + " of the app's iOS 27 image set is not the app's, so it is not used."
+                return image ? file + " of the app's " + sys.name + " image set is not the app's, so it is not used."
                         : file + " in the stage's runtime is not root's, so it is not used.";
             case "toolarge":
-                return file + " of the " + (image ? "iOS 27 image set" : "runtime") + " is too large (" + j.bytes + " bytes).";
+                return file + " of the " + (image ? sys.name + " image set" : "runtime") + " is too large (" + j.bytes + " bytes).";
             case "broken":
                 return file + " did not arrive whole from the phone.";
             default:

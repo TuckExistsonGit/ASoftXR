@@ -49,10 +49,12 @@ android {
         // the test services and the screen take adb's intents in a debug build only
         debug {
             manifestPlaceholders = [testExported: 'true']
-            // -PasoftDev: com.asoft.ios.dev, installed beside the release app and its iPhone
+            // -PasoftDev: com.asoft.ios.dev, installed beside the release app and its iPhone; -PasoftDev=mac: com.asoft.ios.mac,
+            // beside the dev app too (a test that must not replace it; the rooted mode takes the first two names only)
             if (project.hasProperty('asoftDev')) {
-                applicationIdSuffix '.dev'
-                versionNameSuffix '-dev'
+                def dev = project.property('asoftDev') ?: 'dev'
+                applicationIdSuffix '.' + dev
+                versionNameSuffix '-' + dev
             }
         }
         release {

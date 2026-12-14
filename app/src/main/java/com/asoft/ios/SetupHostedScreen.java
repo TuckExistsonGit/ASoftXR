@@ -29,6 +29,9 @@ import java.util.Map;
  * per member of Apple's IPSW, every step and the Wi-Fi switch. Reads SetupService.state twice a second, as SetupScreen
  * does for iOS 16. It makes the image set (PhoneSetupHosted); starting iOS 27 is the home panel's (HostedPanel).
  *
+ * The same section is macOS's, under iOS 27's (SetupHostedScreen(a, HostedSystem.MACOS)): its words come from HostedSetupWords, its
+ * Set up first asks what the Mac needs (the account form, HostedAccountDialog) through PhoneSetupHosted.prestart.
+ *
  * Everything it lists comes from tables: the steps from PhoneSetupHosted.STEPS, the members from the plan
  * (PhoneSetupHosted.plan), so a step or a member added later needs no change here.
  *
@@ -47,6 +50,7 @@ final class SetupHostedScreen {
     private static final long CHECK_EVERY_MS = 3000;
 
     private final Activity a;
+    private final HostedSystem system;
     private final SetupSection sec;
     private final Handler h = new Handler(Looper.getMainLooper());
     private TextView total, details, free;
@@ -59,11 +63,15 @@ final class SetupHostedScreen {
     /** "Choose kernel file…" and the optional hash list's link: shown while the kernel step is next and no kernel is in the image folder. */
     private TextView chooseKernel, chooseHashes;
     private volatile boolean copying;
+    /** macOS's questions before Set up run (off the UI thread): a second tap waits for them. */
+    private boolean checkingStart;
     private final Map<String, TextView[]> fileRows = new LinkedHashMap<>();
     private final Map<String, ProgressBar> fileBars = new LinkedHashMap<>();
     private final Map<String, TextView> stepRows = new LinkedHashMap<>();
     /** The plan's members (the download's rows), or null when this build cannot read its plan: the section then has no rows. */
     private HostedSetupPlan plan;
+    /** The steps and their words (HostedSetupWords.steps). */
+    private String[][] steps;
     /** What the last check of the image set found (off the UI thread), null before the first. */
     private volatile HostedImage.Check image;
     private boolean checking;
@@ -76,9 +84,11 @@ final class SetupHostedScreen {
     private String said = "";
     private long saidUntil;
 
-    SetupHostedScreen(Activity a) {
+    SetupHostedScreen(Activity a, HostedSystem system) {
         this.a = a;
-        sec = new SetupSection(a, HostedSetupText.SECTION_NAME, DeviceView.ISLAND, HostedPanel.TINT);
+        this.system = system;
+        sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.ios27() ? DeviceView.ISLAND : DeviceView.MAC,
+                system.ios27() ? HostedPanel.TINT : HostedMacPanel.TINT);
         build();
         tick();
     }
@@ -108,12 +118,12 @@ final class SetupHostedScreen {
 
     /** "Cancel the install?" for iOS 27's setup: its own Cancel and the setup notification's (SetupActivity). */
     void askCancel() {
-        if (SetupService.hostedUpdate()) {
-            // an update of a finished set: a Cancel drops what it made so far and leaves iOS 27 as it was
+        if (SetupService.hostedUpdate() && system.id.equals(SetupService.state.target)) {
+            // an update of a finished set: a Cancel drops what it made so far and leaves the system as it was
             new Ask(a)
                     .setTitle(HostedUpdate.CANCEL_TITLE)
-                    .setMessage(HostedUpdate.CANCEL_TEXT)
-                    .setPositiveButton(HostedUpdate.CANCEL_YES, (d, w) -> SetupService.cancel(a, SetupService.HOSTED27))
+                    .setMessage(HostedUpdate.cancelText(system))
+                    .setPositiveButton(HostedUpdate.CANCEL_YES, (d, w) -> SetupService.cancel(a, system.id))
                     .setNegativeButton("Keep going", null)
                     .show();
             return;
@@ -121,7 +131,7 @@ final class SetupHostedScreen {
         new Ask(a)
                 .setTitle("Cancel the install?")
                 .setMessage("What was downloaded and made so far is deleted.")
-                .setPositiveButton("Cancel install", (d, w) -> SetupService.cancel(a, SetupService.HOSTED27))
+                .setPositiveButton("Cancel install", (d, w) -> SetupService.cancel(a, system.id))
                 .setNegativeButton("Keep going", null)
                 .show();
     }
@@ -149,12 +159,16 @@ final class SetupHostedScreen {
         ((LinearLayout.LayoutParams) storeNote.getLayoutParams()).topMargin = Ui.dp(a, 10);
 
         // -- Details
-        text(sec.body, "iOS 27.0.1 for the hosted mode, from Apple's own servers: about 11.4 GB to download. The phone decrypts "
-                + "the OS images itself, makes their hash lists and checks every file against Apple's pins, then fetches OneiOS's helper "
-                + "files (37 MB) and makes iOS's Data seed in a helper VM; the set it makes is about 17 GB. The last piece is the kernel "
-                + "collection: the phone makes it from Apple's own kernelcache with another helper file (40 MB); or, if you prefer, "
-                + "choose a kernel built on a PC when the setup asks. Experimental: tried on the Galaxy S25 Ultra so far. "
-                + "Keep the phone on its charger; you can use it meanwhile.", 13.5f, GRAY)
+        try {
+            plan = PhoneSetupHosted.hasPlan(a, system) ? PhoneSetupHosted.plan(a, system) : null;
+            if (plan == null) {
+                AppLog.note(a, "setup-hosted: " + HostedSetupWords.noSetup(system));
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            plan = null;        // the rows stay out; the steps, the state and the actions still show
+            AppLog.note(a, "setup-hosted: no plan for the screen: " + e.getMessage());
+        }
+        text(sec.body, plan == null && !system.ios27() ? HostedSetupWords.noSetup(system) : HostedSetupWords.details(system, plan), 13.5f, GRAY)
                 .setLineSpacing(Ui.dp(a, 1.5f), 1f);
         free = text(sec.body, "", 12.5f, Ui.FAINT);
         free.setPadding(0, Ui.dp(a, 8), 0, 0);
@@ -167,18 +181,13 @@ final class SetupHostedScreen {
         files = new LinearLayout(a);
         files.setOrientation(LinearLayout.VERTICAL);
         sec.body.addView(files, Ui.top(Ui.dp(a, 6)));
-        try {
-            plan = PhoneSetupHosted.plan(a);
-        } catch (java.io.IOException | RuntimeException e) {
-            plan = null;        // the rows stay out; the steps, the state and the actions still show
-            AppLog.note(a, "setup-hosted: no plan for the screen: " + e.getMessage());
-        }
 
         sec.heading("Steps");
-        for (String[] s : PhoneSetupHosted.STEPS) {
+        steps = HostedSetupWords.steps(system, plan);
+        for (String[] s : steps) {
             TextView t = text(sec.body, "○  " + s[1], 14.5f, GRAY);
             t.setPadding(0, Ui.dp(a, 5), 0, Ui.dp(a, 5));
-            stepRows.put(PhoneSetupHosted.GROUP + ":" + s[0], t);
+            stepRows.put(system.id + ":" + s[0], t);
         }
 
         Switch wifi = new Switch(a);
@@ -204,10 +213,11 @@ final class SetupHostedScreen {
     /** Why Set up is refused now (the same words as the other screens use), or null. */
     private String refusal() {
         if (HostedService.running()) {
-            return "Turn iOS 27 off first: the setup needs its memory and its files.";
+            return "Turn " + HostedService.system().name + " off first: the setup needs its memory and its files.";
         }
         if (Guest.running()) {
-            return "Close iOS first (side bar > Saves > Save and close): the setup needs its memory.";
+            return system.ios27() ? "Close iOS first (side bar > Saves > Save and close): the setup needs its memory."
+                    : "Close the other system first (side bar > Saves > Save and close): the setup needs its memory.";
         }
         if (SetupService.state.running) {
             return "Another install is running: let it finish first.";
@@ -223,15 +233,15 @@ final class SetupHostedScreen {
     private void onPrimary() {
         SetupService.State s = SetupService.state;
         said = "";
-        boolean mine = SetupService.HOSTED27.equals(s.target);
+        boolean mine = system.id.equals(s.target);
         if (s.running && mine) {
             switch (PauseAfter.tap(s.paused, SetupService.pausable(s.step), s.pauseAfter)) {
                 case RESUME:
                     // (the service goes on with what it was running: the setup, or an update of the finished set)
                     if (SetupService.hostedUpdate()) {
-                        SetupService.startHostedUpdate(a);
+                        SetupService.startHostedUpdate(a, system);
                     } else {
-                        SetupService.startHosted(a);
+                        SetupService.startHosted(a, system);
                     }
                     break;
                 case PAUSE: SetupService.pause(a); break;
@@ -245,38 +255,85 @@ final class SetupHostedScreen {
             tell(no);
             return;
         }
-        Battery.askOnce(a, "The setup takes about an hour", true, () -> SetupService.startHosted(a));
+        if (system.ios27()) {
+            Battery.askOnce(a, "The setup takes about an hour", true, () -> SetupService.startHosted(a, system));
+            return;
+        }
+        startAfterChecks();
     }
+
+    /**
+     * macOS's Set up: the phone's gate, the account decision, the kits and the room are asked first, off the UI thread, and none of them
+     * changes anything (PhoneSetupHosted.prestart). A stop is said in a dialog with its words; an account to ask opens the form; a kept
+     * or the reference account goes straight on to the service. The battery question comes between: a setup that cannot begin does not
+     * ask it, and the form that writes the account comes last.
+     */
+    private void startAfterChecks() {
+        if (checkingStart) {
+            return;
+        }
+        checkingStart = true;
+        tell("Checking before anything is fetched…");
+        Context c = a.getApplicationContext();
+        new Thread(() -> {
+            HostedSetupStart.Outcome o = PhoneSetupHosted.prestart(c, system);
+            a.runOnUiThread(() -> {
+                checkingStart = false;
+                said = "";
+                if (a.isFinishing() || a.isDestroyed()) {
+                    return;
+                }
+                if (o.kind == HostedSetupStart.Kind.STOP) {
+                    new android.app.AlertDialog.Builder(a).setTitle("Set up cannot begin").setMessage(o.words)
+                            .setPositiveButton("OK", null).show();
+                    return;
+                }
+                Battery.askOnce(a, "The setup takes about an hour", true, () -> {
+                    if (o.kind == HostedSetupStart.Kind.ASK) {
+                        HostedAccountDialog.ask(a, PhoneSetupHosted.root(c, system), () -> SetupService.startHosted(a, system));
+                    } else {
+                        SetupService.startHosted(a, system);
+                    }
+                });
+            });
+        }, "setup-hosted-prestart").start();
+    }
+
+
 
     private void onRemove() {
         said = "";
-        String no = removeRefusal();
+        String no = removeRefusal(system);
         if (no != null) {
             tell(no);
             return;
         }
-        askRemove(a, setBytes, "", this::removeNow);
-    }
-
-    /** Why Remove cannot run now (iOS 27 or another install uses the files); null when it can. Also asked by iOS 27's panel. */
-    static String removeRefusal() {
-        return HostedService.running() ? "Turn iOS 27 off first: its files are in use."
-                : Guest.running() || SetupService.state.running ? "Another iOS or install is running: let it finish first." : null;
+        askRemove(a, system, setBytes, "", this::removeNow);
     }
 
     /**
-     * "Remove iOS 27's files?": @bytes is what the set takes (0 or less: not known), @extra a paragraph after the text (or ""),
-     * @go what Remove does when confirmed. The setup screen's link and iOS 27's panel ask the same.
+     * Why Remove of @system's set cannot run now (a system or another install uses the files); null when it can. Also asked by the
+     * home cards.
      */
-    static void askRemove(Activity a, long bytes, String extra, Runnable go) {
-        String size = bytes > 0 ? SetupState.size(bytes) : "about 17 GB";
+    static String removeRefusal(HostedSystem system) {
+        return HostedService.running() ? "Turn " + HostedService.system().name + " off first: "
+                + (HostedService.system() == system ? "its files are in use." : "the phone runs one system at a time.")
+                : Guest.running() || SetupService.state.running ? "Another system or install is running: let it finish first." : null;
+    }
+
+    /**
+     * "Remove <system>'s files?": @bytes is what the set takes (0 or less: not known), @extra a paragraph after the text (or ""),
+     * @go what Remove does when confirmed. The setup screen's link and the home cards ask the same.
+     */
+    static void askRemove(Activity a, HostedSystem system, long bytes, String extra, Runnable go) {
+        String size = bytes > 0 ? SetupState.size(bytes) : system.ios27() ? "about 17 GB" : "about 20 GB";
         // what the user is told about the iPhone's data: it stays, but the files it was started from go with the set, and a set made
         // with other files makes iOS 27 start the iPhone over (HostedStoreSeed)
-        File data = HostedRun.data(HostedRun.root(a));
+        File data = HostedRun.data(HostedRun.root(a, system));
         boolean store = HostedData.store(data).isFile();
         new Ask(a)
-                .setTitle("Remove iOS 27's files?")
-                .setMessage(HostedStoreSeed.removeText(size, store, store ? HostedData.bytes(data, STORE_SIZER) : 0)
+                .setTitle("Remove " + system.name + "'s files?")
+                .setMessage(HostedSetupWords.removeText(system, size, store, store ? HostedData.bytes(data, STORE_SIZER) : 0)
                         + (extra.isEmpty() ? "" : "\n\n" + extra))
                 .setPositiveButton("Remove", (d, w) -> go.run())
                 .setNegativeButton("Keep", null)
@@ -284,9 +341,9 @@ final class SetupHostedScreen {
     }
 
     /** What PhoneSetupHosted.remove deletes, for the size the dialog names and the state line (as the folders it takes). */
-    static List<File> removable(Context c) {
-        File root = PhoneSetupHosted.root(c);
-        return Arrays.asList(PhoneSetupHosted.work(c), HostedSetupCore.inputs(root), HostedRun.image(root), HostedKernelImport.importDir(root));
+    static List<File> removable(Context c, HostedSystem system) {
+        File root = PhoneSetupHosted.root(c, system);
+        return Arrays.asList(PhoneSetupHosted.work(c, system), HostedSetupCore.inputs(root), HostedRun.image(root), HostedKernelImport.importDir(root));
     }
 
     // -- the kernel file
@@ -296,7 +353,8 @@ final class SetupHostedScreen {
             return;
         }
         a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
-                hashes ? SetupActivity.PICK_KERNEL_HASHES : SetupActivity.PICK_KERNEL);
+                system.ios27() ? hashes ? SetupActivity.PICK_KERNEL_HASHES : SetupActivity.PICK_KERNEL
+                        : hashes ? SetupActivity.PICK_KERNEL_HASHES_MAC : SetupActivity.PICK_KERNEL_MAC);
     }
 
     /**
@@ -312,7 +370,7 @@ final class SetupHostedScreen {
         Context c = a.getApplicationContext();
         new Thread(() -> {
             String say = null;
-            File dir = HostedKernelImport.importDir(PhoneSetupHosted.root(c));
+            File dir = HostedKernelImport.importDir(PhoneSetupHosted.root(c, system));
             File to = new File(dir, hashes ? HostedKernelImport.HASHES : HostedKernelImport.KERNEL), part = new File(to.getPath() + ".part");
             try {
                 dir.mkdirs();
@@ -328,7 +386,7 @@ final class SetupHostedScreen {
                         throw new IOException(to.getName() + " is " + part.length() + " bytes: that is not the kernel's hash list (about 3 KB)");
                     }
                 } else {
-                    String why = HostedKernelImport.problem(part, PhoneSetupHosted.plan(c).build, () -> false);
+                    String why = HostedKernelImport.problem(part, PhoneSetupHosted.plan(c, system).build, () -> false);
                     if (why != null) {
                         throw new IOException(why.replace(part.getName(), "The file you chose"));
                     }
@@ -353,7 +411,7 @@ final class SetupHostedScreen {
 
     private void removeNow() {
         removing = true;
-        removeFiles(a.getApplicationContext(), () -> {
+        removeFiles(a.getApplicationContext(), system, () -> {
             image = null;
             setBytes = -1;
             checkedAt = 0;
@@ -361,12 +419,12 @@ final class SetupHostedScreen {
         });
     }
 
-    /** Deletes the set off the UI thread (PhoneSetupHosted.remove) and forgets its setup; @finished runs on that thread at the end, whatever happened. */
-    static void removeFiles(Context c, Runnable finished) {
+    /** Deletes @system's set off the UI thread (PhoneSetupHosted.remove) and forgets its setup; @finished runs on that thread at the end, whatever happened. */
+    static void removeFiles(Context c, HostedSystem system, Runnable finished) {
         new Thread(() -> {
             try {
-                PhoneSetupHosted.remove(c);
-                SetupService.forget(c, SetupService.HOSTED27);
+                PhoneSetupHosted.remove(c, system);
+                SetupService.forget(c, system.id);
                 AppLog.note(c, "setup-hosted: the image set was removed");
             } catch (RuntimeException e) {
                 AppLog.note(c, "setup-hosted: remove stopped: " + e);
@@ -396,7 +454,7 @@ final class SetupHostedScreen {
         checkedAt = now;
         Context c = a.getApplicationContext();
         new Thread(() -> {
-            HostedImage.Check r = HostedImage.check(HostedRun.image(HostedRun.root(c)));
+            HostedImage.Check r = HostedImage.check(HostedRun.image(HostedRun.root(c, system)));
             a.runOnUiThread(() -> {
                 checking = false;
                 if (!removing) {
@@ -408,15 +466,16 @@ final class SetupHostedScreen {
 
     private void update() {
         SetupService.State s = SetupService.state;
-        boolean mine = SetupService.HOSTED27.equals(s.target);
+        boolean mine = system.id.equals(s.target);
         boolean running = s.running && mine;
-        boolean other = s.running && !mine;        // iOS 16 or iOS 26 / watchOS is being set up: one install at a time
+        boolean other = s.running && !mine;        // another system is being set up: one install at a time
+        boolean noPlan = plan == null && !system.ios27();
         boolean serviceRuns = HostedService.running();
         checkLater();
         HostedImage.Check img = image;
         boolean setOk = img != null && img.ok;
-        boolean filesIn = PhoneSetupHosted.installed(a);
-        boolean started = PhoneSetupHosted.started(a);
+        boolean filesIn = PhoneSetupHosted.installed(a, system);
+        boolean started = PhoneSetupHosted.started(a, system);
         // there: the set is whole (made here or copied in by hand), or the steps are all done
         boolean there = !running && !removing && (setOk || filesIn);
         if (there && !wasThere) {
@@ -427,17 +486,20 @@ final class SetupHostedScreen {
             measuring = true;
             Context c = a.getApplicationContext();
             new Thread(() -> {
-                setBytes = Installer.freedBytes(removable(c));
+                setBytes = Installer.freedBytes(removable(c, system));
                 measuring = false;
             }, "setup-hosted-size").start();
         }
 
         // the state line
-        String progress = running ? SetupState.runningHosted(a)
-                : started && !there ? SetupState.progress(SetupState.planHosted(a, true), -1) : null;
+        String progress = running ? SetupState.runningHosted(a, system)
+                : started && !there ? SetupState.progress(SetupState.planHosted(a, system, true), -1) : null;
         String stateLine;
         if (removing) {
             stateLine = "Removing…";
+        } else if (noPlan && !there && !running && !started) {
+            // a build that does not carry the system's plan: it says so, plainly (a set copied in by hand still shows as there)
+            stateLine = HostedSetupWords.noSetup(system);
         } else if (running && SetupService.hostedUpdate()) {
             // an update of the finished set (the home panel starts it): no step count, the set's steps are all done
             stateLine = s.paused ? "Paused" : HostedUpdate.RUNNING;
@@ -447,7 +509,7 @@ final class SetupHostedScreen {
         } else if (!running && !there && img == null && !started) {
             stateLine = "Checking…";
         } else {
-            long when = setOk ? new File(HostedRun.image(HostedRun.root(a)), HostedImage.MANIFEST).lastModified() : 0;
+            long when = setOk ? new File(HostedRun.image(HostedRun.root(a, system)), HostedImage.MANIFEST).lastModified() : 0;
             stateLine = SetupState.line(there, running, s.paused, progress, setBytes > 0 && setOk ? SetupState.size(setBytes) : "",
                     SetupState.day(when));
         }
@@ -456,16 +518,17 @@ final class SetupHostedScreen {
 
         // a line under it: what to know now
         long freeBytes = a.getFilesDir().getUsableSpace();
-        long need = PhoneSetupHosted.needBytes(a);
-        String freeLine = need > 0 ? String.format(Locale.ROOT, "%s free on this phone; the next step needs about %s free.",
-                SetupScreen.gb(freeBytes), SetupScreen.gb(need)) : SetupScreen.gb(freeBytes) + " free on this phone.";
+        long need = PhoneSetupHosted.needBytes(a, system);
+        String freeLine = need > 0 ? String.format(Locale.ROOT, "%s free on this phone; %s needs about %s free.",
+                SetupScreen.gb(freeBytes), system.ios27() ? "the next step" : "the setup", SetupScreen.gb(need))
+                : SetupScreen.gb(freeBytes) + " free on this phone.";
         free.setText(freeLine);
         free.setTextColor(freeBytes < need ? ORANGE : Ui.FAINT);
         free.setVisibility(there ? View.GONE : View.VISIBLE);
         // the kernel: asked for while its step is next and none is in the image folder (the setup stops there until it is chosen)
-        boolean askKernel = !there && !running && !other && !removing && "kernel".equals(PhoneSetupHosted.next(a))
-                && !new File(HostedRun.image(HostedRun.root(a)), HostedKernelImport.KERNEL).exists();
-        File brought = new File(HostedKernelImport.importDir(PhoneSetupHosted.root(a)), HostedKernelImport.KERNEL);
+        boolean askKernel = !there && !running && !other && !removing && "kernel".equals(PhoneSetupHosted.next(a, system))
+                && !new File(HostedRun.image(HostedRun.root(a, system)), HostedKernelImport.KERNEL).exists();
+        File brought = new File(HostedKernelImport.importDir(PhoneSetupHosted.root(a, system)), HostedKernelImport.KERNEL);
         String info;
         if (there) {
             info = setOk ? "Start it from the home screen." : "";
@@ -477,25 +540,27 @@ final class SetupHostedScreen {
             // the setup stopped for want of the kernel: that is its own answer, the words say how to bring one
             info = s.error;
         } else if (askKernel) {
-            info = HostedSetupText.kernelNext(HostedKernelImport.importDir(PhoneSetupHosted.root(a)), plan);
+            info = HostedSetupText.kernelNext(HostedKernelImport.importDir(PhoneSetupHosted.root(a, system)), plan);
         } else if (other) {
-            info = ("a26".equals(s.target) ? "iOS 26 or watchOS" : "iOS 16") + " is being set up: one install at a time.";
+            info = HostedSetupWords.installName(s.target) + " is being set up: one install at a time.";
         } else if (running && s.held && s.holdNote != null) {
             info = s.holdNote;      // a hot or flat phone holds the decrypt: say so (HoldRule)
         } else if (running) {
             info = s.text;
         } else if (serviceRuns) {
-            info = "iOS 27 is on: turn it off before the setup.";
+            info = HostedSetupWords.isOn(HostedService.system());
+        } else if (noPlan) {
+            info = HostedSetupWords.noSetup(system);
         } else {
-            info = "11.4 GB from Apple, about an hour. Keep the phone on its charger.";
+            info = HostedSetupWords.idleInfo(system, plan);
         }
         SetupSection.say(sec.info, info, Ui.DIM);
         // short on room is said outside the details: it stops the install
-        SetupSection.say(sec.extra, !there && !running && need > 0 && freeBytes < need ? freeLine : "", ORANGE);
+        SetupSection.say(sec.extra, !there && !running && !noPlan && need > 0 && freeBytes < need ? freeLine : "", ORANGE);
         // the iPhone's data is still here while the set is not: what a set made now may do to it (the store is one stat)
-        File dataDir = HostedRun.data(HostedRun.root(a));
+        File dataDir = HostedRun.data(HostedRun.root(a, system));
         boolean storeThere = !there && !removing && HostedData.store(dataDir).isFile();
-        SetupSection.say(storeNote, storeThere ? HostedStoreSeed.setupNote(HostedData.bytes(dataDir, STORE_SIZER)) : "", Ui.DIM);
+        SetupSection.say(storeNote, storeThere ? HostedSetupWords.storeNote(system, HostedData.bytes(dataDir, STORE_SIZER)) : "", Ui.DIM);
         String err = mine && s.error != null ? s.error : android.os.SystemClock.elapsedRealtime() < saidUntil ? said : "";
         // (the kernel's words are the info line's above, not a red error)
         SetupSection.say(sec.error, askKernel && HostedSetupText.kernelAsk(err) ? "" : err, RED);
@@ -508,8 +573,8 @@ final class SetupHostedScreen {
         // there the button asks for a pause after the step)
         primary.setText(running ? PauseAfter.label(s.paused, SetupService.pausable(s.step), s.pauseAfter) : started ? "Resume" : "Set up");
         primary.setVisibility(there || removing ? View.GONE : View.VISIBLE);
-        primary.setEnabled(!other);
-        primary.setAlpha(other ? 0.4f : 1f);
+        primary.setEnabled(!other && !noPlan);
+        primary.setAlpha(other || noPlan ? 0.4f : 1f);
         cancel.setVisibility(!there && !other && (running || started) ? View.VISIBLE : View.GONE);
         remove.setVisibility(there && !running && !removing ? View.VISIBLE : View.GONE);
         sec.follow(running);
@@ -523,8 +588,8 @@ final class SetupHostedScreen {
             got += it.done.get();
             size += it.total;
         }
-        boolean fetchDone = PhoneSetupHosted.done(a, "fetch");
-        boolean fetching = running && (PhoneSetupHosted.GROUP + ":fetch").equals(s.step);
+        boolean fetchDone = PhoneSetupHosted.done(a, system, "fetch");
+        boolean fetching = running && (system.id + ":fetch").equals(s.step);
         long planned = 0;
         if (plan != null) {
             for (HostedSetupPlan.Member m : plan.members) {
@@ -565,13 +630,13 @@ final class SetupHostedScreen {
         } else {
             details.setText(fetching ? "Finding Apple's fastest servers…" : "");
         }
-        for (String[] st : PhoneSetupHosted.STEPS) {
-            String key = PhoneSetupHosted.GROUP + ":" + st[0];
+        for (String[] st : steps) {
+            String key = system.id + ":" + st[0];
             TextView t = stepRows.get(key);
             boolean fetchStep = "fetch".equals(st[0]);
             // (an update runs steps that are done: the one it is at shows as running)
             boolean again = running && key.equals(s.step) && SetupService.hostedUpdate();
-            if (PhoneSetupHosted.done(a, st[0]) && !again) {
+            if (PhoneSetupHosted.done(a, system, st[0]) && !again) {
                 t.setText("✓  " + st[1]);
                 t.setTextColor(GREEN);
             } else if (running && key.equals(s.step)) {
@@ -590,7 +655,7 @@ final class SetupHostedScreen {
         TextView[] r = fileRows.get(m.name);
         ProgressBar b = fileBars.get(m.name);
         if (r == null) {
-            r = sec.fileRow(files, HostedSetupText.memberName(m.role, m.leaf()), fileRows.isEmpty());
+            r = sec.fileRow(files, HostedSetupText.memberName(system, m.role, m.leaf()), fileRows.isEmpty());
             b = sec.bar(files, 3);
             fileRows.put(m.name, r);
             fileBars.put(m.name, b);

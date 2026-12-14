@@ -37,6 +37,9 @@ final class HostedBar {
 
         /** Touches on the picture go to iOS (false) or nowhere (true). */
         void touchLock(boolean locked);
+
+        /** Shows or hides the on-screen keyboard (there is a button for it only where the guest takes one: macOS). */
+        void keyboard();
     }
 
     private static final String PREFS = "guest";
@@ -46,14 +49,22 @@ final class HostedBar {
     private final LinearLayout bar, items;
     private final ImageButton handle, touchLockButton, pinButton;
     private boolean touchLocked;
+    /** The running system's name (iOS 27 or macOS) for the buttons' words. */
+    private final String name;
     private float downY;
     private int from;
     private long downAt;
     private boolean moved;
 
-    HostedBar(Activity a, Actions actions) {
+    /** iOS 27's words come from the resources; another system's are said with its own name. */
+    private String word(int ios27, String other) {
+        return HostedService.system().ios27() ? activity.getString(ios27) : other;
+    }
+
+    HostedBar(Activity a, Actions actions, boolean withKeyboard) {
         this.activity = a;
         this.actions = actions;
+        this.name = HostedService.system().name;
         bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -68,12 +79,17 @@ final class HostedBar {
         items = new LinearLayout(a);
         items.setOrientation(LinearLayout.VERTICAL);
         items.addView(button(R.drawable.ic_bar_home, activity.getString(R.string.hosted_bar_home_desc), actions::home));
-        items.addView(button(R.drawable.ic_bar_power, activity.getString(R.string.hosted_bar_side_desc), actions::sideButton));
-        touchLockButton = button(R.drawable.ic_bar_touch, activity.getString(R.string.hosted_bar_touch_desc), this::toggleTouchLock);
+        items.addView(button(R.drawable.ic_bar_power, word(R.string.hosted_bar_side_desc, "Side button: lock or wake " + name), actions::sideButton));
+        touchLockButton = button(R.drawable.ic_bar_touch, word(R.string.hosted_bar_touch_desc, "Touch lock: touches do not reach " + name),
+                this::toggleTouchLock);
         items.addView(touchLockButton);
-        pinButton = button(R.drawable.ic_bar_pin, activity.getString(R.string.hosted_bar_pin_desc), this::togglePin);
+        if (withKeyboard) {
+            items.addView(button(R.drawable.ic_bar_keyboard, "Keyboard: Android's own, with the Mac keys", actions::keyboard));
+        }
+        pinButton = button(R.drawable.ic_bar_pin, word(R.string.hosted_bar_pin_desc, "Pin the app: Android's edge swipes stay away from " + name),
+                this::togglePin);
         items.addView(pinButton);
-        items.addView(button(R.drawable.ic_bar_off, activity.getString(R.string.hosted_bar_off_desc), this::askTurnOff));
+        items.addView(button(R.drawable.ic_bar_off, word(R.string.hosted_bar_off_desc, "Turn " + name + " off"), this::askTurnOff));
         bar.addView(items);
         items.setVisibility(prefs().getBoolean("bar-open", false) ? View.VISIBLE : View.GONE);
         showToggles();
@@ -222,7 +238,8 @@ final class HostedBar {
         actions.touchLock(touchLocked);
         touchLockButton.setImageResource(touchLocked ? R.drawable.ic_bar_touch_off : R.drawable.ic_bar_touch);
         showToggles();
-        toast(activity.getString(touchLocked ? R.string.hosted_bar_touch_on_toast : R.string.hosted_bar_touch_off_toast));
+        toast(touchLocked ? word(R.string.hosted_bar_touch_on_toast, "Touch lock on: touches do not reach " + name)
+                : activity.getString(R.string.hosted_bar_touch_off_toast));
     }
 
     boolean pinned() {
@@ -251,8 +268,9 @@ final class HostedBar {
     /** iOS 27 ends the way a TERM ends it (its tasks end, the Data store is synced): behind a question. */
     private void askTurnOff() {
         new Ask(activity)
-                .setTitle(R.string.hosted_bar_off_title)
-                .setMessage(R.string.hosted_bar_off_message)
+                .setTitle(word(R.string.hosted_bar_off_title, "Turn " + name + " off?"))
+                .setMessage(word(R.string.hosted_bar_off_message, name + " is ended the way a power-off ends it: its apps close and its storage"
+                        + " is synced. What is open in it is lost; the next start boots."))
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.hosted_bar_off_confirm_button, (d, w) -> HostedService.stop(activity))
                 .show();

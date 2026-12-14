@@ -63,7 +63,8 @@ final class HostedSeedAsk {
         new Thread(() -> {
             String told = null;
             if (HostedService.running() || HostedService.guestAlive(a)) {
-                told = "iOS 27 is running: turn it off first";
+                // (the app's one hosted system may be macOS)
+                told = (HostedService.running() ? HostedService.system().name : HostedSystem.IOS27.name) + " is running: turn it off first";
             } else {
                 try {
                     long freed = HostedData.erase(HostedRun.data(HostedRun.root(a)), SIZER);

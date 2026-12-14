@@ -216,31 +216,34 @@ final class HostedData {
         return "Low on room: iOS 27 is turned off below " + size(STOP_FREE_BYTES) + " free, so that its data stays whole.";
     }
 
-    /** The toast when a run gets low: a toast shows two lines, so the short of it. */
-    static String lowToast(long freeBytes) {
-        return "Low on room: " + size(freeBytes) + " free. iOS 27 is turned off below " + size(STOP_FREE_BYTES) + ".";
+    /** The toast when a run of @s gets low: a toast shows two lines, so the short of it. */
+    static String lowToast(long freeBytes, HostedSystem s) {
+        return "Low on room: " + size(freeBytes) + " free. " + s.name + " is turned off below " + size(STOP_FREE_BYTES) + ".";
     }
 
-    /** The notification's text when a run gets low. */
-    static String lowText(long freeBytes) {
-        return "The phone is low on room: " + size(freeBytes) + " free. iOS 27 is turned off below " + size(STOP_FREE_BYTES)
+    /** The notification's text when a run of @s gets low. */
+    static String lowText(long freeBytes, HostedSystem s) {
+        return "The phone is low on room: " + size(freeBytes) + " free. " + s.name + " is turned off below " + size(STOP_FREE_BYTES)
                 + ", so that its data stays whole.";
     }
 
-    /** Why the watch turned a run off and what helps: the text of the notification that stays after it. */
-    static String stopNotice(long freeBytes) {
-        return "The phone had only " + size(freeBytes) + " free, and iOS 27's data breaks when its disk cannot grow. "
-                + "Free some room on the phone, or erase the iPhone (its menu on the home screen).";
+    /**
+     * Why the watch turned a run of @s off and what helps: the text of the notification that stays after it. The erase it
+     * points at is the home screen's menu of that system ("erase the iPhone", "erase the Mac").
+     */
+    static String stopNotice(long freeBytes, HostedSystem s) {
+        return "The phone had only " + size(freeBytes) + " free, and " + s.name + "'s data breaks when its disk cannot grow. "
+                + "Free some room on the phone, or erase the " + s.device + " (its menu on the home screen).";
     }
 
     /** The toast at that moment: two lines again. */
-    static String stopToast(long freeBytes) {
-        return "iOS 27 was turned off: the phone had only " + size(freeBytes) + " free.";
+    static String stopToast(long freeBytes, HostedSystem s) {
+        return s.name + " was turned off: the phone had only " + size(freeBytes) + " free.";
     }
 
-    /** How a run ended that the watch turned off (the panel's "Last run" line). */
-    static String stopText(long freeBytes) {
-        String n = stopNotice(freeBytes);
+    /** How a run of @s ended that the watch turned off (the panel's "Last run" line). */
+    static String stopText(long freeBytes, HostedSystem s) {
+        String n = stopNotice(freeBytes, s);
         return "turned off by the app: " + Character.toLowerCase(n.charAt(0)) + n.substring(1);
     }
 
@@ -267,12 +270,12 @@ final class HostedData {
      * How a run ended that nobody saw end (HostedService.settleUnseenEnd), for the line after "Last run, <when>: " (the time is when
      * the run started). @limitState is the name of the child process limit's state the run started with.
      */
-    static String unseenEndText(String limitState) {
+    static String unseenEndText(String limitState, HostedSystem s) {
         return "started then; the app was ended and started again during that run, so how it ended was not seen"
                 + " (Android ended the app with it, or the phone restarted)"
                 + (HostedPhantom.State.SKIPPED.name().equals(limitState) ? "; the child process limit was not checked for that run"
                 : HostedPhantom.State.CANNOT_LIFT.name().equals(limitState)
-                ? "; the child process limit cannot be lifted on this phone, and under it Android ends iOS 27 when the app leaves the screen" : "");
+                ? "; the child process limit cannot be lifted on this phone, and under it Android ends " + s.name + " when the app leaves the screen" : "");
     }
 
     /** The panel's "Last run" line; without a time (atMs <= 0) just the text. */

@@ -25,11 +25,14 @@ import android.widget.TextView;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.io.InputStream;
 import java.io.FileReader;
 import java.io.IOException;
 
 /**
- * iOS 27's screen (the hosted XNU mode): a full-screen view of xnuhost's frames that sends the touches and the volume
+ * The screen of the hosted system that runs (the hosted XNU mode: iOS 27 or macOS, HostedService.system): a full-screen view of
+ * xnuhost's frames that sends the touches and the volume
  * keys back, over the session's sockets (HostedScreenView). Only a viewer: the guest belongs to HostedService, so
  * closing this and opening it again (or the system recreating it) reconnects, and a start is never made from here.
  *
@@ -57,6 +60,8 @@ public class HostedScreenActivity extends Activity {
     private BootView boot;
     private FrameLayout frame;
     private HostedBar bar;
+    /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
+    private HostedKeyboard keyboard;
     private int coverState = COVER_NONE;
     private File session;
     /** In the small window (picture-in-picture) now. */
@@ -83,10 +88,16 @@ public class HostedScreenActivity extends Activity {
             pollSmallWindow();
             pollOtherScreen();
             pollGuest();
+            pollPointer();
             keepThumb(false);
             ui.postDelayed(this, POLL_MS);
         }
     };
+
+    // session/mouse: the guest drives xnuhost's pointer device (mouse=1), so a mouse goes as a pointer
+    private void pollPointer() {
+        screenView.setPointerReady(session != null && new File(session, "mouse").exists());
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -98,16 +109,22 @@ public class HostedScreenActivity extends Activity {
         setShowWhenLocked(true);
         if (!HostedService.running()) {
             // a restore from Recents after the guest ended: nothing to show, and nothing to start from here
-            Toast.makeText(this, BootText.TITLE + " is not running", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, HostedService.system().name + " is not running", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
-        session = HostedRun.session(HostedRun.root(this));
-        screenView = new HostedScreenView(this, session);
+        // the system that runs (one hosted system at a time): iOS 27's folder or macOS's
+        session = HostedRun.session(HostedRun.root(this, HostedService.system()));
+        screenView = new HostedScreenView(this, session, HostedService.system() == HostedSystem.MACOS);
         cover = makeCover();
         frame = new FrameLayout(this);
         frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (HostedService.system() == HostedSystem.MACOS && engineTakesKeys()) {
+            HostedScreenView v = screenView;
+            keyboard = new HostedKeyboard(this, frame, v::sendKey);
+            v.onLift(keyboard::clicked);
+        }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
             @Override
@@ -126,7 +143,14 @@ public class HostedScreenActivity extends Activity {
                     screenView.setTouchLocked(locked);
                 }
             }
-        });
+
+            @Override
+            public void keyboard() {
+                if (keyboard != null) {
+                    keyboard.toggle();
+                }
+            }
+        }, keyboard != null);
         frame.addView(bar.view(), bar.layoutParams());
         frame.addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> {
             if (b2 - t != ob - ot) {
@@ -147,6 +171,19 @@ public class HostedScreenActivity extends Activity {
         Log.i(TAG, "screen: showing " + session.getPath());
     }
 
+    private boolean engineTakesKeys() {
+        try (InputStream in = getAssets().open("hosted/runtime.json")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] part = new byte[4096];
+            for (int n; (n = in.read(part)) > 0; ) {
+                out.write(part, 0, n);
+            }
+            return HostedRun.engineHas(new String(out.toByteArray(), StandardCharsets.UTF_8), "keyboard");
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
     // Black, so the panel shows nothing while there is no picture; it takes every touch (none reaches the guest).
     private TextView makeCover() {
         TextView c = new TextView(this);
@@ -154,7 +191,7 @@ public class HostedScreenActivity extends Activity {
         c.setTextColor(Color.rgb(110, 110, 110));
         c.setTextSize(SmallWindow.textSize(false, 16));
         c.setGravity(Gravity.CENTER);
-        c.setText(SmallWindow.coverText(COVER_OFF, false));
+        c.setText(SmallWindow.coverText(COVER_OFF, false, HostedService.system()));
         c.setVisibility(View.GONE);
         c.setClickable(true);                 // it swallows the touches while it is up, whatever it says
         c.setOnClickListener(v -> {
@@ -183,7 +220,7 @@ public class HostedScreenActivity extends Activity {
         showCover();
         showBoot(before);
         keepDisplay();
-        Log.i(TAG, "screen: cover " + (want == COVER_NONE ? "hidden" : want == COVER_OFF ? "shown: iOS's display is off" : "shown: starting"));
+        Log.i(TAG, "screen: cover " + (want == COVER_NONE ? "hidden" : want == COVER_OFF ? "shown: " + HostedService.system().shortName + "'s display is off" : "shown: starting"));
     }
 
     /**
@@ -225,7 +262,7 @@ public class HostedScreenActivity extends Activity {
         }
         if (coverState == COVER_OFF) {
             cover.setTextSize(SmallWindow.textSize(small, 16));
-            cover.setText(SmallWindow.coverText(coverState, small));
+            cover.setText(SmallWindow.coverText(coverState, small, HostedService.system()));
         }
         cover.setVisibility(coverState == COVER_OFF ? View.VISIBLE : View.GONE);
     }
@@ -347,6 +384,9 @@ public class HostedScreenActivity extends Activity {
         if (screenView == null) {
             return;
         }
+        if (inSmallWindow && keyboard != null) {
+            keyboard.hide();
+        }
         // the bar's buttons could not be touched in the small window, and would cover a third of it
         bar.view().setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
         if (!inSmallWindow) {
@@ -359,7 +399,7 @@ public class HostedScreenActivity extends Activity {
         keepDisplay();
         pollBrightness();
         if (inSmallWindow && HostedPrefs.smallWindowFirstTime(this)) {
-            Toast.makeText(this, SmallWindow.firstTimeToast(BootText.TITLE), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, SmallWindow.firstTimeToast(HostedService.system().name), Toast.LENGTH_LONG).show();
         }
         Log.i(TAG, "screen: " + (inSmallWindow ? "in the small window" : "back from the small window"));
     }
@@ -398,7 +438,7 @@ public class HostedScreenActivity extends Activity {
         boolean off = coverState == COVER_OFF;
         pressKey(HostedInputLink.KEY_POWER);
         if (off) {
-            cover.setText("waking iOS…");
+            cover.setText(SmallWindow.wakingText(HostedService.system()));
         }
         Log.i(TAG, "screen: bar side button: sent with iOS's display " + (off ? "off" : "on"));
     }
@@ -408,7 +448,7 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         pressKey(HostedInputLink.KEY_HOMEPAGE);
-        cover.setText("waking iOS…");
+        cover.setText(SmallWindow.wakingText(HostedService.system()));
         Log.i(TAG, "screen: cover tapped: Home sent");
     }
 
@@ -444,6 +484,9 @@ public class HostedScreenActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && screenView != null) {
+            screenView.releaseKeys();       // a key let go while another window has the keyboard is never seen here
+        }
         if (hasFocus && screenView != null) {
             applySystemBars();
             if (bar != null) {
@@ -457,6 +500,20 @@ public class HostedScreenActivity extends Activity {
     private static int guestKey(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_VOLUME_UP ? HostedInputLink.KEY_VOLUMEUP
                 : keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? HostedInputLink.KEY_VOLUMEDOWN : 0;
+    }
+
+    // A hardware keyboard (USB, or Bluetooth paired in Android): its keys are the guest's, by their Linux key codes,
+    // before Android gives them a meaning of its own (Escape as Back, and the like; some Meta shortcuts the system
+    // takes first). The phone's own keys are no alphabetic keyboard and go the way below.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int action = event.getAction();
+        if (screenView != null && !small && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP)
+                && HostedKeyboards.isKeyboard(event.getDevice())
+                && screenView.hardwareKey(event.getScanCode(), action == KeyEvent.ACTION_DOWN, event.getRepeatCount())) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     @Override
@@ -513,12 +570,15 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         thumbTryAt = up;
-        HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this)), () -> thumbAt = SystemClock.uptimeMillis());
+        HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
     }
 
     @Override
     protected void onPause() {
         keepThumb(true);
+        if (keyboard != null) {
+            keyboard.hide();
+        }
         super.onPause();
     }
 

@@ -69,4 +69,23 @@ public class RootedRemoveTest {
         assertTrue(t.contains("without root"));
         assertTrue(RootedRemove.MENU_ITEM.endsWith("…"));
     }
+
+    @Test
+    public void theQuestionNamesBothSystemsWhenMacIsOnThePhone() {
+        assertEquals(RootedRemove.TEXT, RootedRemove.text(false));
+        String t = RootedRemove.text(true);
+        assertTrue(t.contains("iOS 27"));
+        assertTrue(t.contains("macOS"));
+        assertTrue(t.contains("the Mac's"));
+        assertTrue(t.contains(RootedLauncher.STAGE));
+        assertTrue(t.contains("one copy serves both"));
+    }
+
+    @Test
+    public void theResultNamesMacOSWhenItIsOnThePhone() {
+        for (String row : new String[] {"stage none", "stage removed 5000000", "stage removed unknown"}) {
+            assertTrue(RootedRemove.result(Arrays.asList(row), true).endsWith("iOS 27 and macOS start without root from now on."));
+            assertEquals(RootedRemove.result(Arrays.asList(row)), RootedRemove.result(Arrays.asList(row), false));
+        }
+    }
 }

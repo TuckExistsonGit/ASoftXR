@@ -39,7 +39,7 @@ export LC_ALL
 # whether there is one at all (a script that must judge things with awk refuses when not).
 # Other variables used by callers of this block: V_RUNTIME, V_IMAGE, V_DATA (the real paths the cover
 # emulation of a_mount links to where no bind made the entry; app_load sets them, R-14.1).
-# app_load (R-14.1) sets APP_L APP PKG APP_UID APP_GID IMG_L IMG DATA_L DATA from bin/app.path.
+# app_load (R-14.1) sets APP_L APP PKG APP_UID APP_GID IMG_L IMG DATA_L DATA from bin/app.path, and SET ILIST from bin/guest.set (R-14.13).
 # port_load (R-15.1) keeps the text of a port.conf (and sets PORT_ERR when it refuses one); port_has, port_get,
 # port_list, port_dump and port_node_ok work on that text.
 
@@ -614,7 +614,9 @@ apps_chain() {
 # APP_L (the folder as the phone names it), APP (with the test prefix), PKG, the places IMG_L IMG DATA_L DATA of the
 # image set and the Data store, V_RUNTIME V_IMAGE V_DATA (for the cover emulation) and APP_UID APP_GID (the owner and
 # group of the folder; empty when it cannot be read). Fails when there is no usable app.path. Test mode: the file
-# $TD/app_uid holds a uid that stands in for the folder's.
+# $TD/app_uid holds a uid that stands in for the folder's. R-14.13: SET is the system whose set and store those are
+# (bin/guest.set, hosted27 when there is none; a guest.set that is not root's or holds another word fails as a bad
+# app.path does) and ILIST the stem of that set's image lists in the stage.
 app_load() {
   APP_L=
   APP=
@@ -631,8 +633,21 @@ app_load() {
   APP_L=$RD
   APP=$TR$APP_L
   PKG=${APP_L##*/}
-  IMG_L=$APP_L/files/hosted27/image
-  DATA_L=$APP_L/files/hosted27/run/data
+  # R-14.13: which of the app's systems: bin/guest.set (root's, one word) names its folder; none = iOS 27's (hosted27)
+  SET=hosted27
+  _al3=$STAGE/bin/guest.set
+  if [ -e "$_al3" ] || [ -L "$_al3" ]; then
+    _al4=
+    if [ -f "$_al3" ] && [ ! -L "$_al3" ] && is_roots "$_al3" && rd1 "$_al3"; then _al4=$RD; fi
+    case $_al4 in
+      hosted27|hostedmac) SET=$_al4 ;;
+      *) APP_L=; APP=; PKG=; return 1 ;;
+    esac
+  fi
+  # the image lists of that set in the stage: image.sha256/image.ids for iOS 27 (as before R-14.13), image-<set>.* else
+  if [ "$SET" = hosted27 ]; then ILIST=image; else ILIST=image-$SET; fi
+  IMG_L=$APP_L/files/$SET/image
+  DATA_L=$APP_L/files/$SET/run/data
   IMG=$TR$IMG_L
   DATA=$TR$DATA_L
   V_RUNTIME=$STAGE/runtime
@@ -885,6 +900,16 @@ port_node_ok() {
   [ "$_pk_c" = "$3" ]
 }
 # LAYER-END
+
+# guest_name: what the messages call the guest that bin/guest.set names (R-14.13), after app_load: G_NAME is iOS or macOS,
+# G_IMG its image set ("iOS image set"); when the stage does not say, neutral words ("the guest system", "image set").
+guest_name() {
+  case ${SET:-} in
+    hosted27) G_NAME=iOS; G_IMG='iOS image set' ;;
+    hostedmac) G_NAME=macOS; G_IMG='macOS image set' ;;
+    *) G_NAME='the guest system'; G_IMG='image set' ;;
+  esac
+}
 
 # R-14.1 says where runtime, image and Data store are; app_load (the layer) sets those paths.
 VERBS='status|setup|put|preflight|start|return|logs|logfile|runtime|image-list|store-fix|remove'
@@ -1184,16 +1209,19 @@ verb_status() {
     finish_ok status
   fi
   result "stage present"
-  for _n in asoft_session.sh asoft_return.sh boot.path app.path port.conf; do
+  for _n in asoft_session.sh asoft_return.sh boot.path app.path port.conf guest.set; do
     result "script $_n $(file_sha "$STAGE/bin/$_n")"
   done
   result "tools busybox $(tool_path "$BUSYBOX") resetprop $(tool_path "$RESETPROP")"
   result "device $(word "$(getprop ro.product.model)") $(word "$(getprop ro.product.device)") $(word "$(getprop ro.soc.model)")"
   app_load || true
+  # R-14.13: the system whose set the rows below are about
+  if [ -n "$APP" ]; then result "set $SET"; else result "set none"; fi
+  _sl=$STAGE/${ILIST:-image}
   if plain_file "$STAGE/runtime/runtime.json"; then result "runtime present"; else result "runtime none"; fi
   result "runtime-list $(file_sha "$STAGE/runtime.sha256")"
   if [ -n "$APP" ] && plain_file "$IMG/manifest.json"; then result "image present"; else result "image none"; fi
-  if plain_file "$STAGE/image.sha256" && is_roots "$STAGE/image.sha256" && plain_file "$STAGE/image.ids" && is_roots "$STAGE/image.ids"; then
+  if plain_file "$_sl.sha256" && is_roots "$_sl.sha256" && plain_file "$_sl.ids" && is_roots "$_sl.ids"; then
     result "image-lists present"
   else
     result "image-lists none"
@@ -1281,6 +1309,7 @@ verb_put() {
     boot.path) _pm=512 ;;
     app.path) _pm=64 ;;
     port.conf) _pm=8192 ;;
+    guest.set) _pm=16 ;;
     *) usage "put <name> <bytes> <sha256>" ;;
   esac
   match '^[1-9][0-9]{0,6}$' "$_pb" && num_ge "$_pm" "$_pb" || usage "put <name> <bytes> <sha256>"
@@ -1312,6 +1341,20 @@ verb_put() {
     # the whole file is checked before it can reach the stage (R-15.2): a bad file is never half used
     port_load "$_pw" || put_refuse "$_pw" "port.conf is refused: $PORT_ERR"
     _pmode=0600
+  elif [ "$_pn" = guest.set ]; then
+    # R-14.13: one word and its line feed, a system the scripts know
+    case "$(cat "$_pw")" in
+      hosted27|hostedmac) ;;
+      *) put_refuse "$_pw" "guest.set must be hosted27 or hostedmac and a line feed" ;;
+    esac
+    [ "$(tail_hex "$_pw")" = 0a ] && [ "$(tr -cd '\n' < "$_pw" | awk 'END { print NR }')" = 1 ] || put_refuse "$_pw" "guest.set must be one line"
+    # a Data store a session left with root's owner is given back to the system it belongs to first (R-14.8)
+    _pg=hosted27
+    if [ -f "$STAGE/bin/guest.set" ] && [ ! -L "$STAGE/bin/guest.set" ]; then _pg=$(cat "$STAGE/bin/guest.set" 2>/dev/null); fi
+    if [ "$(cat "$_pw")" != "$_pg" ] && plain_file "$STAGE/control/store.owner" && [ ! -e "$STAGE/control/store.given" ]; then
+      put_refuse "$_pw" "the Data store of the last session ($_pg) is still root's: give it back first (store-fix)"
+    fi
+    _pmode=0600
   else
     [ "$(head -n 1 "$_pw")" = '#!/system/bin/sh' ] || put_refuse "$_pw" "the script does not start with #!/system/bin/sh"
     if grep -q "$(printf '\r')" "$_pw"; then put_refuse "$_pw" "the script contains a CR byte"; fi
@@ -1329,10 +1372,18 @@ verb_put() {
 # ---- preflight and start -----------------------------------------------------------------------
 
 # valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,hz60 (iOS told the panel runs
-# at 60 Hz), ,fps (the engine's frame counter) and ,cell (iOS gets the modem) when wanted, in that order. The parts
+# at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem) and macOS's input words when wanted, in that order. The parts
 # are taken off from the end, so each is there once at most and only in its place.
 valid_render() {
   _vr=$1
+  # macOS's input words come last: ,tp0-N or ,tp1-N (N 10..1000), then ,kbd-a, ,kbd-b or ,kbd-c
+  case $_vr in *,kbd-[abc]) _vr=${_vr%,kbd-?} ;; esac
+  case $_vr in
+    *,tp[01]-*)
+      _vr_n=${_vr##*,tp?-}
+      case $_vr_n in [1-9][0-9]|[1-9][0-9][0-9]|1000) _vr=${_vr%,tp?-"$_vr_n"} ;; esac
+      ;;
+  esac
   case $_vr in *,cell) _vr=${_vr%,cell} ;; esac
   case $_vr in *,fps) _vr=${_vr%,fps} ;; esac
   case $_vr in *,hz60) _vr=${_vr%,hz60} ;; esac
@@ -1400,7 +1451,7 @@ verb_return() {
   [ $# -eq 0 ] || usage "return"
   session_status
   [ $S_OPEN = 1 ] || finish_ok "return nothing"
-  scripts_ok asoft_return.sh || refuse "the return script is missing or not root's; restart the phone to leave iOS"
+  scripts_ok asoft_return.sh || { app_load || true; guest_name; refuse "the return script is missing or not root's; restart the phone to leave $G_NAME"; }
   need_init_ns return
   SD_APP=0
   _rl=$STAGE/return.log
@@ -1679,7 +1730,7 @@ verb_image_list() {
   [ $# -eq 0 ] || usage "image-list"
   no_session "the image lists are never made under a running session"
   app_load || refuse "bin/app.path is missing or not root's; put it again"
-  apps_chain "$IMG" || refuse "no image folder of the app's at files/hosted27/image (absent, or another owner)"
+  apps_chain "$IMG" || refuse "no image folder of the app's at files/$SET/image (absent, or another owner)"
   _ix=$(foreign_below "$IMG")
   [ -z "$_ix" ] || refuse "a folder of the image set is not the app's: ${_ix#$IMG/}"
   _ix=$(find "$IMG" ! -type d ! -type f 2>/dev/null | head -n 1)
@@ -1696,8 +1747,8 @@ verb_image_list() {
     }')
   [ -z "$_ix" ] || refuse "a name in the image set breaks the name rule: $_ix"
   printf '%s\n' "$_inames" | grep -qx 'manifest.json' || refuse "the image set has no manifest.json"
-  _iw=$STAGE/image.sha256.new
-  _ii=$STAGE/image.ids.new
+  _iw=$STAGE/$ILIST.sha256.new
+  _ii=$STAGE/$ILIST.ids.new
   rm -f "$_iw" "$_ii"
   ( set -C; true > "$_iw"; true > "$_ii" ) 2>/dev/null || { rm -f "$_iw" "$_ii"; fail "could not make the new image lists"; }
   own_root "$_iw" 0600 && own_root "$_ii" 0600 || { rm -f "$_iw" "$_ii"; fail "could not set the new image lists up"; }
@@ -1726,7 +1777,7 @@ verb_image_list() {
     _icount=$((_icount + 1))
   done
   set +f
-  mv "$_iw" "$STAGE/image.sha256" 2>/dev/null && mv "$_ii" "$STAGE/image.ids" 2>/dev/null || { rm -f "$_iw" "$_ii"; fail "could not put the new image lists in place"; }
+  mv "$_iw" "$STAGE/$ILIST.sha256" 2>/dev/null && mv "$_ii" "$STAGE/$ILIST.ids" 2>/dev/null || { rm -f "$_iw" "$_ii"; fail "could not put the new image lists in place"; }
   result "image-list $_icount $_ibytes"
   finish_ok image-list
 }
@@ -1755,7 +1806,7 @@ verb_store_fix() {
     finish_ok store-fix
   fi
   app_load || refuse "bin/app.path is missing or not root's; put it again"
-  plain_dir "$DATA" || refuse "no Data store folder at files/hosted27/run/data, or it is a link or a file"
+  plain_dir "$DATA" || refuse "no Data store folder at files/$SET/run/data, or it is a link or a file"
   give_store || fail "the Data store could not be given back to the app"
   _gn=$(find "$DATA" 2>/dev/null | awk 'END { print NR }')
   printf '@@STEP %s\n' "the Data store was given back to the app ($_gn entries)"

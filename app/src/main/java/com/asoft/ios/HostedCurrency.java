@@ -22,6 +22,10 @@ import java.util.Map;
  * be replaced: the kernel step records its SHA-256 when it takes one in (HostedSetupCore.ownKernel), and a set whose
  * kernel is that one is OWN, not OLD. A set from before that record cannot say so: its kernel reads as OLD.
  *
+ * macOS turns that around: its set may come whole from a PC (a kernel nobody here recorded), and its kernel can be replaced by hand. So
+ * a kernel that is not the pinned one is OLD only when it is the one this phone made (HostedSetupCore.madeKernel, kept when the
+ * kernel step or an update makes one) and a later kit pins another; any other kernel is OWN, and no update touches it.
+ *
  * The seed is not pinned that way: the plan holds the result of a PC build (seed.expect) and the phone's seed is compared
  * with it for the log only. So a seed is this build's when the set's data.seed and overlay are that reference, or when the
  * seed job that made it ran from the same inputs as this build's would (its recipe, HostedSeedJob.recipe, kept beside the
@@ -226,6 +230,11 @@ final class HostedCurrency {
      * the manifest has no usable entry for either, or the plan pins no kernel.
      */
     static Part kernel(SetFacts set, HostedSetupPlan plan, String ownKernelSha256) {
+        return kernel(set, plan, ownKernelSha256, null);
+    }
+
+    /** As above with the SHA-256 of the kernel this phone made (@madeKernelSha256, or null), which tells macOS's old kernel from a brought one. */
+    static Part kernel(SetFacts set, HostedSetupPlan plan, String ownKernelSha256, String madeKernelSha256) {
         if (set == null || set.problem != null) {
             return new Part(State.NOT_KNOWN, set == null ? "the set was not read" : set.problem);
         }
@@ -238,15 +247,19 @@ final class HostedCurrency {
         if (plan == null || plan.kernelKit == null) {
             return new Part(State.NOT_KNOWN, "this version of the app pins no kernel to compare with (the set's: " + told(set.kernel) + ")");
         }
-        if (set.kernelList == null) {
+        boolean list = plan.manifest == null || plan.manifest.kernelList();
+        if (list && set.kernelList == null) {
             return new Part(State.NOT_KNOWN, "the set's manifest has no usable entry for the kernel's hash list");
         }
         HostedSetupPlan.KernelKit kk = plan.kernelKit;
         if (!same(set.kernel, kk.kernel)) {
+            if (!plan.system.ios27() && !set.kernel.sha256.equalsIgnoreCase(String.valueOf(madeKernelSha256))) {
+                return new Part(State.OWN, "a kernel this phone did not make, " + told(set.kernel));
+            }
             return new Part(State.OLD, "the set's kernel is " + told(set.kernel) + "; this version makes " + kk.kernel.size + " bytes, SHA-256 "
                     + shortHash(kk.kernel.sha256));
         }
-        if (!same(set.kernelList, kk.hashes)) {
+        if (kk.hashes != null && list && !same(set.kernelList, kk.hashes)) {
             return new Part(State.OLD, "the set's kernel hash list is " + told(set.kernelList) + "; this version makes " + kk.hashes.size
                     + " bytes, SHA-256 " + shortHash(kk.hashes.sha256));
         }
@@ -314,6 +327,12 @@ final class HostedCurrency {
 
     /** Both parts for a finished set. */
     static Result check(SetFacts set, HostedSetupPlan plan, String ownKernelSha256, String madeRecipe, String recipeNow) {
-        return new Result(kernel(set, plan, ownKernelSha256), seed(set, plan, madeRecipe, recipeNow));
+        return check(set, plan, ownKernelSha256, null, madeRecipe, recipeNow);
+    }
+
+    /** As above with the SHA-256 of the kernel this phone made (macOS: HostedSetupCore.madeKernel). */
+    static Result check(SetFacts set, HostedSetupPlan plan, String ownKernelSha256, String madeKernelSha256, String madeRecipe,
+            String recipeNow) {
+        return new Result(kernel(set, plan, ownKernelSha256, madeKernelSha256), seed(set, plan, madeRecipe, recipeNow));
     }
 }

@@ -153,27 +153,36 @@ final class SetupState {
      * and stopped is left). Its keys are "hosted27:" and a step of PhoneSetupHosted.STEPS, the ids the service reports.
      */
     static Plan planHosted(Context c, boolean stopped) {
+        return planHosted(c, HostedSystem.IOS27, stopped);
+    }
+
+    /** The same for @system's setup (macOS's keys are "hostedmac:" and the same steps). */
+    static Plan planHosted(Context c, HostedSystem system, boolean stopped) {
         SetupService.State s = SetupService.state;
-        boolean running = s.running && SetupService.HOSTED27.equals(s.target);
-        if (!running && !(stopped && PhoneSetupHosted.started(c))) {
+        boolean running = s.running && system.id.equals(s.target);
+        if (!running && !(stopped && PhoneSetupHosted.started(c, system))) {
             return null;
         }
         Plan p = new Plan();
         for (String[] st : PhoneSetupHosted.STEPS) {
-            p.keys.add(PhoneSetupHosted.GROUP + ":" + st[0]);
+            p.keys.add(system.id + ":" + st[0]);
         }
-        p.done = k -> PhoneSetupHosted.done(c, k.substring(k.indexOf(':') + 1));
+        p.done = k -> PhoneSetupHosted.done(c, system, k.substring(k.indexOf(':') + 1));
         p.current = running ? s.step : "";
         return p;
     }
 
     /** The home panel's and the setup page's progress text of iOS 27's running setup: "step 2 of 4, 42%", else null. */
     static String runningHosted(Context c) {
+        return runningHosted(c, HostedSystem.IOS27);
+    }
+
+    static String runningHosted(Context c, HostedSystem system) {
         if (SetupService.hostedUpdate()) {
             // an update of a finished set makes two or three of its steps again: there is no "step n of 8" to say
             return null;
         }
-        return progress(planHosted(c, false), SetupService.state.pct);
+        return progress(planHosted(c, system, false), SetupService.state.pct);
     }
 
     /** The home screen's and the setup page's progress text of @os while its setup runs: "step 3 of 12, 42%", else null. */

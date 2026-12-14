@@ -55,34 +55,34 @@ public class RootedReturnTest {
 
     @Test
     public void everyCauseHasItsSentence() {
-        assertEquals("You held both volume keys.", RootedReturn.why(RootedReturn.cause("keys 1 booted")));
-        assertEquals("iOS asked to go back to Android.", RootedReturn.why(RootedReturn.cause("guest 1 booted")));
-        assertEquals("A return was asked for.", RootedReturn.why(RootedReturn.cause("asked 1 booted by hand")));
-        assertEquals("The return was asked from the app.", RootedReturn.why(RootedReturn.cause("app 1 notbooted")));
-        assertEquals("The engine ended by itself.", RootedReturn.why(RootedReturn.cause("engine 1 booted")));
-        assertEquals("The engine ended before iOS drew anything.", RootedReturn.why(RootedReturn.cause("engine 1 notbooted")));
+        assertEquals("You held both volume keys.", RootedReturn.why(RootedReturn.cause("keys 1 booted"), HostedSystem.IOS27));
+        assertEquals("iOS asked to go back to Android.", RootedReturn.why(RootedReturn.cause("guest 1 booted"), HostedSystem.IOS27));
+        assertEquals("A return was asked for.", RootedReturn.why(RootedReturn.cause("asked 1 booted by hand"), HostedSystem.IOS27));
+        assertEquals("The return was asked from the app.", RootedReturn.why(RootedReturn.cause("app 1 notbooted"), HostedSystem.IOS27));
+        assertEquals("The engine ended by itself.", RootedReturn.why(RootedReturn.cause("engine 1 booted"), HostedSystem.IOS27));
+        assertEquals("The engine ended before iOS drew anything.", RootedReturn.why(RootedReturn.cause("engine 1 notbooted"), HostedSystem.IOS27));
         assertEquals("iOS drew nothing within 600 s, so the session came back by itself.",
-                RootedReturn.why(RootedReturn.cause("noready 1 notbooted 600")));
+                RootedReturn.why(RootedReturn.cause("noready 1 notbooted 600"), HostedSystem.IOS27));
         assertEquals("iOS drew nothing within the time it gets, so the session came back by itself.",
-                RootedReturn.why(RootedReturn.cause("noready 1 notbooted soon")));
+                RootedReturn.why(RootedReturn.cause("noready 1 notbooted soon"), HostedSystem.IOS27));
         assertEquals("iOS could not be started within 120 s, so the session came back by itself.",
-                RootedReturn.why(RootedReturn.cause("nostart 1 notbooted")));
+                RootedReturn.why(RootedReturn.cause("nostart 1 notbooted"), HostedSystem.IOS27));
         assertEquals("The switch to iOS failed, so the session came back by itself.",
-                RootedReturn.why(RootedReturn.cause("failed 1 notbooted switch-failed")));
-        assertEquals("The return was run by hand.", RootedReturn.why(RootedReturn.cause("manual 1 booted")));
-        assertEquals("", RootedReturn.why(null));
+                RootedReturn.why(RootedReturn.cause("failed 1 notbooted switch-failed"), HostedSystem.IOS27));
+        assertEquals("The return was run by hand.", RootedReturn.why(RootedReturn.cause("manual 1 booted"), HostedSystem.IOS27));
+        assertEquals("", RootedReturn.why(null, HostedSystem.IOS27));
         for (String w : RootedReturn.CAUSES) {
-            assertFalse(w, RootedReturn.why(RootedReturn.cause(w + " 1 booted")).isEmpty());
+            assertFalse(w, RootedReturn.why(RootedReturn.cause(w + " 1 booted"), HostedSystem.IOS27).isEmpty());
         }
-        assertEquals("iOS 27 had started.", RootedReturn.booted(RootedReturn.cause("keys 1 booted")));
-        assertEquals("iOS 27 had not started yet.", RootedReturn.booted(RootedReturn.cause("keys 1 notbooted")));
-        assertEquals("", RootedReturn.booted(null));
+        assertEquals("iOS 27 had started.", RootedReturn.booted(RootedReturn.cause("keys 1 booted"), HostedSystem.IOS27));
+        assertEquals("iOS 27 had not started yet.", RootedReturn.booted(RootedReturn.cause("keys 1 notbooted"), HostedSystem.IOS27));
+        assertEquals("", RootedReturn.booted(null, HostedSystem.IOS27));
     }
 
     private static String note(String outcome, String cause) {
         RootedReturn.Outcome o = RootedReturn.outcome(outcome);
         RootedReturn.Cause c = RootedReturn.cause(cause);
-        return RootedReturn.title(o, c) + " | " + RootedReturn.text(o, c);
+        return RootedReturn.title(o, c, HostedSystem.IOS27) + " | " + RootedReturn.text(o, c, HostedSystem.IOS27);
     }
 
     @Test
@@ -109,7 +109,42 @@ public class RootedReturnTest {
         assertEquals("Back in Android | The iOS 27 session ended.", note(null, "garbage"));
         assertEquals("iOS 27 did not start | Android was not stopped: nothing was changed.", note("inplace 9 Android was never stopped", ""));
         assertFalse(RootedReturn.RESTART_TITLE.isEmpty());
-        assertTrue(RootedReturn.RESTART_TEXT.contains("restart of the phone"));
+        assertTrue(RootedReturn.restartText(HostedSystem.IOS27).contains("restart of the phone"));
+    }
+
+    private static String noteFor(String outcome, String cause, HostedSystem s) {
+        RootedReturn.Outcome o = RootedReturn.outcome(outcome);
+        RootedReturn.Cause c = RootedReturn.cause(cause);
+        return RootedReturn.title(o, c, s) + " | " + RootedReturn.text(o, c, s);
+    }
+
+    @Test
+    public void theNoticeAfterAMacOsSessionNamesMacOs() {
+        HostedSystem mac = HostedSystem.MACOS;
+        assertEquals("Back in Android from macOS | You held both volume keys. macOS had started.",
+                noteFor("inplace 9 boot-id", "keys 8 booted", mac));
+        assertEquals("macOS did not start | You held both volume keys. macOS had not started yet.",
+                noteFor("inplace 9 boot-id", "keys 8 notbooted", mac));
+        assertEquals("Back in Android from macOS | macOS asked to go back to Android. macOS had started.",
+                noteFor("inplace 9 boot-id", "guest 8 booted", mac));
+        assertEquals("macOS did not start | The engine ended before macOS drew anything.", noteFor("inplace 9 boot-id", "engine 8 notbooted", mac));
+        assertEquals("macOS did not start | macOS drew nothing within 600 s, so the session came back by itself.",
+                noteFor("inplace 9 boot-id", "noready 8 notbooted 600", mac));
+        assertEquals("macOS did not start | macOS could not be started within 120 s, so the session came back by itself.",
+                noteFor("inplace 9 boot-id", "nostart 8 notbooted", mac));
+        assertEquals("macOS did not start | Android was not stopped: nothing was changed. The switch to macOS failed, so the session "
+                + "came back by itself.", noteFor("inplace 9 Android was never stopped", "failed 8 notbooted switch-not-armed", mac));
+        assertEquals("Back in Android | The macOS session ended.", noteFor("inplace 9 boot-id", null, mac));
+        assertEquals("The macOS session ended with a restart of the phone. The rooted mode's page says how.", RootedReturn.restartText(mac));
+        assertEquals("The iOS 27 session ended with a restart of the phone. The rooted mode's page says how.",
+                RootedReturn.restartText(HostedSystem.IOS27));
+        // no sentence of a macOS notice says iOS
+        for (String w : RootedReturn.CAUSES) {
+            for (String booted : new String[] {"booted", "notbooted"}) {
+                RootedReturn.Cause c = RootedReturn.cause(w + " 1 " + booted + " 600");
+                assertFalse(w, RootedReturn.why(c, mac).contains("iOS") || RootedReturn.booted(c, mac).contains("iOS"));
+            }
+        }
     }
 
     @Test

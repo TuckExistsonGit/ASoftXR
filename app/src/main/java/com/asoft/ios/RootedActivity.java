@@ -15,6 +15,7 @@ import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.SeekBar;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -23,7 +24,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The rooted mode: iOS 27 on this phone's own kernel (OneiOS's xnuhost), reached from its entry on home. One page at
+ * The rooted mode: iOS 27 or macOS (EXTRA_SYSTEM) on this phone's own kernel (OneiOS's xnuhost), reached from its entry on home. One page at
  * a time, in the home screen's look: the warnings first (nothing has touched root yet), then the root grant (the
  * one moment the root manager asks), then what the root script says is on the phone and a Start that asks once
  * more, and, once a session has ended, how it ended and its logs. Phones the mode is not offered on get one page that says so.
@@ -32,8 +33,10 @@ public class RootedActivity extends Activity {
     /** The device drawing's colours on home and here: iOS 27's own. */
     static final int[] TINT = {0xffff9a5c, 0xffe84a8a, 0xff7a4ad8};
 
-    /** Set by HostedPanel's "With root": run a fresh check and, when the state page offers Start iOS 27, ask it once. */
+    /** Set by HostedPanel's "With root": run a fresh check and, when the state page offers Start, ask it once. */
     static final String EXTRA_START = "com.asoft.ios.extra.ROOTED_START";
+    /** The system this screen checks, sets up and starts (HostedSystem.id; none: iOS 27). The macOS panel sets it. */
+    static final String EXTRA_SYSTEM = "com.asoft.ios.extra.ROOTED_SYSTEM";
     /**
      * Debug builds only, from adb (the activity is exported there): open "Request a port for this phone" on a phone that has
      * a port, so that the request can be tried on it. A release build ignores it.
@@ -42,6 +45,8 @@ public class RootedActivity extends Activity {
 
     private LinearLayout box;
     private RootedPrefs prefs;
+    /** From EXTRA_SYSTEM: whose set the checks list and the start takes (R-14.13). */
+    private HostedSystem sys = HostedSystem.IOS27;
     /** From EXTRA_START; survives the warnings page and a turn of the screen, cleared when the one fresh check has been answered. */
     private boolean startWanted;
     /** The fresh check for startWanted is posted or running. */
@@ -69,6 +74,8 @@ public class RootedActivity extends Activity {
         prefs = new RootedPrefs(this);
         // a made-up port the person accepted earlier is made again from the phone's facts (no real port wins over it)
         MadeUpFlow.restore(this);
+        HostedSystem asked = HostedSystem.of(getIntent().getStringExtra(EXTRA_SYSTEM));
+        sys = asked == null ? HostedSystem.IOS27 : asked;
         if (saved == null) {
             startWanted = getIntent().getBooleanExtra(EXTRA_START, false);
         } else {
@@ -111,7 +118,7 @@ public class RootedActivity extends Activity {
         if (RootedDevice.fits(RootedDevice.here()) && RootedDevice.whyHeld(RootedDevice.here()) == null
                 && prefs.warningsRead() >= versionCode && prefs.grantedBefore()
                 && s.status == null && !s.busy() && s.message == null) {
-            RootedJob.check(this);
+            RootedJob.check(this, sys);
         }
     }
 
@@ -321,7 +328,7 @@ public class RootedActivity extends Activity {
         }
         new Ask(this)
                 .setTitle(RootedRemove.TITLE)
-                .setMessage(RootedRemove.TEXT)
+                .setMessage(RootedRemove.text(HostedMacPanel.onPhone(this)))
                 .setPositiveButton(RootedRemove.YES, (d, w) -> RootedJob.removeStage(this))
                 .setNegativeButton(RootedRemove.KEEP, null)
                 .show();
@@ -342,7 +349,7 @@ public class RootedActivity extends Activity {
         barText = null;
         box.removeAllViews();
         more.clear();
-        String unsupported = RootedDevice.whyNot(RootedDevice.here());
+        String unsupported = RootedDevice.whyNot(RootedDevice.here(), sys);
         PortFlags flags = RootedDevice.flagsHere();
         // the state page has the report and the removal in its Details; every other page keeps them in the corner menu
         boolean statePage = unsupported == null && !flags.blocked() && s.openLog == null
@@ -372,7 +379,7 @@ public class RootedActivity extends Activity {
      * once by itself and the question follows it. Otherwise the page stays and says what is missing.
      */
     private void startStep(RootedJob.State s) {
-        if (!startWanted || RootedDevice.whyNot(RootedDevice.here()) != null || RootedDevice.whyHeld(RootedDevice.here()) != null
+        if (!startWanted || RootedDevice.whyNot(RootedDevice.here(), sys) != null || RootedDevice.whyHeld(RootedDevice.here()) != null
                 || s.openLog != null || warningsAgain
                 || prefs.warningsRead() < versionCode) {
             return;
@@ -393,7 +400,7 @@ public class RootedActivity extends Activity {
                     startChecking = now.phase == RootedJob.Phase.CHECKING;
                     return;
                 }
-                RootedJob.check(this);
+                RootedJob.check(this, sys);
             });
             return;
         }
@@ -435,7 +442,7 @@ public class RootedActivity extends Activity {
                     startWanted = false;
                     return;
                 }
-                RootedJob.setUp(this);
+                RootedJob.setUp(this, sys);
             });
             return;
         }
@@ -597,33 +604,38 @@ public class RootedActivity extends Activity {
         linkRow(detailsLink("iOS 27"));
     }
 
-    /** {title, the line the page shows, the full text (Details)}. */
-    private static final String[][] WARNINGS = {
-        {"Experimental", "It can crash, freeze, or end in a restart of the phone.",
-            "It can crash, freeze, or end in a restart of the phone."},
-        {"Needs root", "Root is asked for when you continue, never before.",
-            "Root is asked for when you continue, never before. Your root manager shows its own question."},
-        {"Android stops while iOS runs", "No calls, SMS, alarms or notifications from Android, emergency calls included.",
-            "No calls, SMS, alarms or notifications from Android, emergency calls included. "
-                + "Android's apps are closed without saving."},
-        {"The way back", "Press both volume keys together for 3 seconds.",
-            "Press both volume keys together for 3 seconds. It works whatever iOS does. "
-                + "If Android cannot be brought back in place, the phone restarts."},
-        {"A minute or more before iOS", "The display shows ASoftware's boot screen until iOS draws its first picture.",
-            "From the switch until iOS draws its first picture the display shows ASoftware's boot "
-                + "screen and how far the boot has got (it is dark if that cannot be drawn). Longer the first time: iOS makes its data then."},
-        {"Heat", "The phone gets hot and slows itself down while iOS runs.",
-            "The phone gets hot and slows itself down while iOS runs, and iOS may show its own cool-down screen. "
-                + "The start is refused on a battery under 30% off the charger, or a warm one."},
-        {"Tested phones", "Most tested on the Galaxy S25 Ultra.",
-            "Most tested on the Galaxy S25 Ultra. What owners of other phones reported is in the list of tested phones."},
-    };
+    /** {title, the line the page shows, the full text (Details)}, in @s's words ("iOS" or "macOS" where the guest is meant). */
+    static String[][] warnings(HostedSystem s) {
+        String g = s.shortName;
+        return new String[][] {
+            {"Experimental", "It can crash, freeze, or end in a restart of the phone.",
+                "It can crash, freeze, or end in a restart of the phone."},
+            {"Needs root", "Root is asked for when you continue, never before.",
+                "Root is asked for when you continue, never before. Your root manager shows its own question."},
+            {"Android stops while " + g + " runs", "No calls, SMS, alarms or notifications from Android, emergency calls included.",
+                "No calls, SMS, alarms or notifications from Android, emergency calls included. "
+                    + "Android's apps are closed without saving."},
+            {"The way back", "Press both volume keys together for 3 seconds.",
+                "Press both volume keys together for 3 seconds. It works whatever " + g + " does. "
+                    + "If Android cannot be brought back in place, the phone restarts."},
+            {"A minute or more before " + g, "The display shows ASoftware's boot screen until " + g + " draws its first picture.",
+                "From the switch until " + g + " draws its first picture the display shows ASoftware's boot "
+                    + "screen and how far the boot has got (it is dark if that cannot be drawn). Longer the first time: " + g
+                    + " makes its data then."},
+            {"Heat", "The phone gets hot and slows itself down while " + g + " runs.",
+                "The phone gets hot and slows itself down while " + g + " runs"
+                    + (s.ios27() ? ", and iOS may show its own cool-down screen. " : ". ")
+                    + "The start is refused on a battery under 30% off the charger, or a warm one."},
+            {"Tested phones", "Most tested on the Galaxy S25 Ultra.",
+                "Most tested on the Galaxy S25 Ultra. What owners of other phones reported is in the list of tested phones."},
+        };
+    }
 
     private void warningsPage() {
         title("Read this first", 26);
-        body("iOS 27 here is not an app of Android's: it takes the phone over.", Ui.DIM, 10);
+        body(sys.name + " here is not an app of Android's: it takes the phone over.", Ui.DIM, 10);
         LinearLayout g = column(14);
-        for (String[] w : WARNINGS) {
+        for (String[] w : warnings(sys)) {
             factRow(g, w[0], w[1], 13.5f);
         }
         primary("I understand, continue", () -> {
@@ -633,14 +645,14 @@ public class RootedActivity extends Activity {
             render(RootedJob.state());
             RootedJob.State s = RootedJob.state();
             if (prefs.grantedBefore() && s.status == null && !s.busy()) {
-                RootedJob.check(this);
+                RootedJob.check(this, sys);
             }
         });
         // each warning in full, one tap down (the page keeps to its first sentence)
         View full = quiet("Details", Ui.FAINT, () -> {
             LinearLayout list = new LinearLayout(this);
             list.setOrientation(LinearLayout.VERTICAL);
-            for (String[] w : WARNINGS) {
+            for (String[] w : warnings(sys)) {
                 factRow(list, w[0], w[2], 13.5f);
             }
             Sheet.with(this).title("Read this first").view(list).show();
@@ -678,13 +690,13 @@ public class RootedActivity extends Activity {
             primaryText = "Back to Android";
             primaryGo = this::askBack;
         } else if (ready || !ck.preflightAsked && ck.mayStart() && ck.setUp()) {
-            primaryText = "Start iOS 27";
+            primaryText = "Start " + sys.name;
             primaryGo = this::askStart;
         } else if (!ck.setUp()) {
             primaryText = "Set up";
-            primaryGo = () -> RootedJob.setUp(this);
+            primaryGo = () -> RootedJob.setUp(this, sys);
         }
-        final Runnable check = () -> RootedJob.check(this);
+        final Runnable check = () -> RootedJob.check(this, sys);
         if (primaryGo == null) {
             // nothing else to do: Checking again is the one button
             primaryText = "Check again";
@@ -696,22 +708,22 @@ public class RootedActivity extends Activity {
         // the stage, as the home draws it: the device (a tap on it is the button), then the name
         StageView stage = new StageView(this);
         List<HomeSystem> one = new ArrayList<>();
-        one.add(new StageFace(ck.image != null));
+        one.add(new StageFace(ck.image != null, sys));
         stage.build(one, 0);
         // what iOS 27 last showed (the home's picture), read once: a small JPEG
         if (lastShot == null && !lastShotRead) {
             lastShotRead = true;
-            java.io.File thumb = HostedThumb.file(HostedRun.root(this));
+            java.io.File thumb = HostedThumb.file(HostedRun.root(this, sys));
             lastShot = thumb.isFile() ? android.graphics.BitmapFactory.decodeFile(thumb.getPath()) : null;
         }
         stage.setShot(0, lastShot, ck.image != null, ck.image != null);
-        stage.setDescription(0, "iOS 27");
+        stage.setDescription(0, sys.name);
         if (!s.busy()) {
             stage.setTap(i -> tapGo.run());
         }
         // (a height, not a margin: Ui.top would leave the stage empty)
         box.addView(stage, new LinearLayout.LayoutParams(-1, dp(290)));
-        TextView name = title("iOS 27", 6);
+        TextView name = title(sys.name, 6);
         name.setTextSize(26);
 
         // ONE state line, from what the page said in its paragraph and beside its dot
@@ -725,7 +737,7 @@ public class RootedActivity extends Activity {
             int color = 0;
             if (st.sessionOpen) {
                 word = "A session is open";
-                rest = " \u00b7 iOS runs now, or a session did not return";
+                rest = " \u00b7 " + sys.shortName + " runs now, or a session did not return";
                 sentence = "Press both volume keys together for 3 seconds, or go back from here.";
             } else if (ready) {
                 word = "Ready";
@@ -781,21 +793,23 @@ public class RootedActivity extends Activity {
 
     private static final class StageFace implements HomeSystem {
         private final boolean present;
+        private final HostedSystem sys;
 
-        StageFace(boolean present) {
+        StageFace(boolean present, HostedSystem sys) {
             this.present = present;
+            this.sys = sys;
         }
 
         @Override public String name() {
-            return "iOS 27";
+            return sys.name;
         }
 
         @Override public int[] tint() {
-            return TINT;
+            return sys.ios27() ? TINT : HostedMacPanel.TINT;
         }
 
         @Override public Device device() {
-            return Device.IPHONE;
+            return sys.ios27() ? Device.IPHONE : Device.MAC;
         }
 
         @Override public android.graphics.Bitmap thumbnail() {
@@ -845,9 +859,9 @@ public class RootedActivity extends Activity {
         }
         final RootedStatus st = s.status;
         final RootedCheck ck = s.check;
-        String sentence = stateSentence.isEmpty() ? "Rooted mode, experimental: iOS runs on this phone's own kernel, not in an emulator."
+        String sentence = stateSentence.isEmpty() ? "Rooted mode, experimental: " + sys.shortName + " runs on this phone's own kernel, not in an emulator."
                 : stateSentence;
-        final Sheet sh = Sheet.with(this).title("iOS 27 \u00b7 Details").text(sentence);
+        final Sheet sh = Sheet.with(this).title(sys.name + " \u00b7 Details").text(sentence);
         for (String t : stateMore) {
             if (!t.equals(sentence)) {
                 sh.text(t);
@@ -885,6 +899,11 @@ public class RootedActivity extends Activity {
         }
         sh.view(list);
         sh.show();
+    }
+
+    /** "iOS" or "macOS": the first word of the system's name, as its image set is called. */
+    private String os() {
+        return sys.name.replaceAll(" .*", "");
     }
 
     private void section(LinearLayout list, String label) {
@@ -957,21 +976,113 @@ public class RootedActivity extends Activity {
      * one line what it does (the longer explanation of each was on the page; the lines are cut from it).
      */
     private void startSettings(LinearLayout list, boolean sessionOpen) {
-        section(list, "When iOS 27 starts");
+        final String os = sys.shortName;
+        section(list, "When " + sys.name + " starts");
         toggleRow(list, "Screen", "2x draws smaller: about half the GPU work, a cooler phone", sessionOpen,
-                () -> prefs.fast() ? "2x (faster)" : "Full", () -> prefs.setFast(!prefs.fast()));
+                () -> prefs.fast(sys) ? "2x (faster)" : "Full", () -> prefs.setFast(sys, !prefs.fast(sys)));
         toggleRow(list, "Frame rate", "60 Hz: at most 60 frames a second, less heat and battery", sessionOpen,
-                () -> prefs.hz60() ? "60 Hz" : "The panel's", () -> prefs.setHz60(!prefs.hz60()));
+                () -> prefs.hz60(sys) ? "60 Hz" : "The panel's", () -> prefs.setHz60(sys, !prefs.hz60(sys)));
         toggleRow(list, "Frame counter", "A line a second in the session log, with the slowest frame", sessionOpen,
-                () -> prefs.fps() ? "On" : "Off", () -> prefs.setFps(!prefs.fps()));
-        toggleRow(list, "Mobile network", "Gives iOS the phone's modem and SIM; Wi-Fi is not affected", sessionOpen,
-                () -> prefs.cell() ? "On" : "Off", () -> prefs.setCell(!prefs.cell()));
+                () -> prefs.fps(sys) ? "On" : "Off", () -> prefs.setFps(sys, !prefs.fps(sys)));
+        toggleRow(list, "Mobile network", "Gives " + os + " the phone's modem and SIM; Wi-Fi is not affected", sessionOpen,
+                () -> prefs.cell(sys) ? "On" : "Off", () -> prefs.setCell(sys, !prefs.cell(sys)));
+        if (sys == HostedSystem.MACOS) {
+            macInputRows(list, sessionOpen);
+        }
         TextView n = new TextView(this);
-        n.setText(sessionOpen ? "Used from the next start on: iOS runs now." : "Used from the next start on.");
+        n.setText(sessionOpen ? "Used from the next start on: " + os + " runs now." : "Used from the next start on.");
         n.setTextSize(12.5f);
         n.setTextColor(Ui.FAINT);
         n.setPadding(0, dp(8), 0, 0);
         list.addView(n, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /**
+     * macOS's rows of the same section, in the order of the screen's use: the keyboard on the screen and its look, then the
+     * trackpad and its pointer speed. The sheet is not built again at a tap, so every row is always there.
+     */
+    private void macInputRows(LinearLayout list, boolean sessionOpen) {
+        toggleRow(list, "Keyboard on the screen", "A round button at the right edge opens a Mac keyboard", sessionOpen,
+                () -> prefs.macKeyboard() ? "On" : "Off", () -> prefs.setMacKeyboard(!prefs.macKeyboard()));
+        lookRow(list, sessionOpen);
+        toggleRow(list, "Trackpad", "The screen is a trackpad: a tap clicks, two fingers scroll", sessionOpen,
+                () -> prefs.macTrackpad() ? "On" : "Off", () -> prefs.setMacTrackpad(!prefs.macTrackpad()));
+        speedRow(list, sessionOpen);
+    }
+
+    /** The keyboard's look: its name on the right, and under the title the three looks drawn small; a tap on one chooses it. */
+    private void lookRow(LinearLayout list, boolean sessionOpen) {
+        final LinearLayout r = sheetRow(list, "Keyboard look", "", MacKeyboardLook.name(prefs.macKeyboardLook()), false, Ui.TEXT, (Runnable) null);
+        r.setPadding(0, dp(10), 0, dp(2));
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        final char[] looks = {MacKeyboardLook.SILVER, MacKeyboardLook.BLACK, MacKeyboardLook.GLASS};
+        final MacKeyboardPreview[] pics = new MacKeyboardPreview[looks.length];
+        final TextView[] names = new TextView[looks.length];
+        for (int i = 0; i < looks.length; i++) {
+            final char l = looks[i];
+            boolean chosen = l == prefs.macKeyboardLook();
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            pics[i] = new MacKeyboardPreview(this, l);
+            pics[i].choose(chosen);
+            item.addView(pics[i], new LinearLayout.LayoutParams(-1, dp(64)));
+            names[i] = Ui.text(this, item, MacKeyboardLook.name(l), 12.5f, chosen ? Ui.TEXT : Ui.DIM);
+            names[i].setPadding(0, dp(6), 0, 0);
+            item.setContentDescription(MacKeyboardLook.name(l) + " keyboard");
+            if (!sessionOpen) {
+                item.setOnClickListener(v -> {
+                    prefs.setMacKeyboardLook(l);
+                    for (int k = 0; k < looks.length; k++) {
+                        pics[k].choose(looks[k] == l);
+                        names[k].setTextColor(looks[k] == l ? Ui.TEXT : Ui.DIM);
+                    }
+                    ((TextView) r.getChildAt(1)).setText(MacKeyboardLook.name(l));
+                });
+            } else {
+                item.setAlpha(0.6f);
+            }
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, -2, 1f);
+            ilp.leftMargin = i == 0 ? 0 : dp(10);
+            strip.addView(item, ilp);
+        }
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.bottomMargin = dp(12);
+        list.addView(strip, slp);
+    }
+
+    /** A row with a slider under it: the trackpad's pointer speed, kept as the finger moves it. */
+    private void speedRow(LinearLayout list, boolean sessionOpen) {
+        final LinearLayout r = sheetRow(list, "Pointer speed", "", prefs.macSpeed() + "%", false, Ui.TEXT, (Runnable) null);
+        r.setPadding(0, dp(10), 0, dp(2));
+        SeekBar bar = new SeekBar(this);
+        bar.setMax((RootedPrefs.MAC_SPEED_MAX - RootedPrefs.MAC_SPEED_MIN) / RootedPrefs.MAC_SPEED_STEP);
+        bar.setProgress((prefs.macSpeed() - RootedPrefs.MAC_SPEED_MIN) / RootedPrefs.MAC_SPEED_STEP);
+        bar.setProgressTintList(ColorStateList.valueOf(Ui.TEXT));
+        bar.setThumbTintList(ColorStateList.valueOf(Ui.TEXT));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Ui.FAINT));
+        bar.setEnabled(!sessionOpen);
+        bar.setContentDescription("Trackpad pointer speed");
+        bar.setPadding(dp(8), dp(8), dp(8), dp(12));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                if (fromUser) {
+                    prefs.setMacSpeed(RootedPrefs.MAC_SPEED_MIN + progress * RootedPrefs.MAC_SPEED_STEP);
+                    ((TextView) r.getChildAt(1)).setText(prefs.macSpeed() + "%");
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        list.addView(bar, new LinearLayout.LayoutParams(-1, -2));
     }
 
     /** What the phone, the port and the staged image set and runtime are: facts, no taps. */
@@ -992,11 +1103,9 @@ public class RootedActivity extends Activity {
                         + ", revision " + portFlags.port.revision : "This app", false, Ui.TEXT, (Runnable) null);
             }
         }
-        // the longer sentence of the two rows below was: "The image set is the one the iOS 27 panel's setup made. Not ready: run that
-        // setup first." and "The runtime comes with this app; root copies it when setting up."
-        sheetRow(list, "iOS image set", ck.image == null ? "Made by the iOS 27 panel's setup: run that first" : "",
+        sheetRow(list, os() + " image set", ck.image == null ? "Made by the " + sys.name + " panel's setup: run that first" : "",
                 ck.image == null ? "Not ready"
-                : "iOS " + ck.image.version + " (" + ck.image.build + ")" + (ck.image.bytes > 0 ? ", " + bytes(ck.image.bytes) : ""),
+                : os() + " " + ck.image.version + " (" + ck.image.build + ")" + (ck.image.bytes > 0 ? ", " + bytes(ck.image.bytes) : ""),
                 false, Ui.TEXT, (Runnable) null);
         sheetRow(list, "Runtime (xnuhost)", ck.runtime == null ? "Comes with this app; root copies it when setting up" : "",
                 ck.runtime == null ? "Not copied yet" : ck.runtime.version, false, Ui.TEXT, (Runnable) null);
@@ -1017,6 +1126,8 @@ public class RootedActivity extends Activity {
     /** The page says how the session that was started ended: no notice is owed for it any more. */
     private void noteSessionSaid(RootedJob.State s, RootedStatus st) {
         RootedPrefs kept = new RootedPrefs(this);
+        // the system that session was (kept with the record of the start): its name in the words below
+        final HostedSystem ran = kept.lastSessionSystem();
         if (kept.sessionPending() && st.answered && !st.sessionOpen && st.lastReturn != null && st.lastReturnAt >= kept.sessionAt()) {
             RootedReturnNote.said(this);
         }
@@ -1032,21 +1143,23 @@ public class RootedActivity extends Activity {
         if (st.lastReturn == null && (s.logs == null || s.logs.isEmpty())) {
             return;
         }
+        // the system that session was (kept with the record of the start): its name in the words below
+        final HostedSystem ran = prefs.lastSessionSystem();
         section(list, "Most recent session");
         if (st.lastReturn != null) {
             sheetRow(list, RootedLogs.returnLine(st.lastReturn),
                     st.lastReturn.equals("failsafe") && st.lastReturnDetail != null ? st.lastReturnDetail : "",
                     st.lastReturnAt > 0 ? when(st.lastReturnAt) : "", false, Ui.TEXT, (Runnable) null);
-            // why it came back and whether iOS had started (return.cause is that session's; a session that is open has none)
+            // why it came back and whether the guest had started, in the words of the system that session was
             if (st.lastCause != null && !st.sessionOpen) {
-                sheetRow(list, RootedReturn.why(st.lastCause), RootedReturn.booted(st.lastCause), "", false, Ui.TEXT, (Runnable) null);
+                sheetRow(list, RootedReturn.why(st.lastCause, ran), RootedReturn.booted(st.lastCause, ran), "", false, Ui.TEXT, (Runnable) null);
             }
         }
         String ending = "";
         if (s.logs != null) {
             for (RootedLogs.Log e : s.logs) {
                 if (e.id.equals("session") || ending.isEmpty() && e.id.startsWith("xnuhost-")) {
-                    ending = RootedLogs.howEnded(e.lastLines);
+                    ending = RootedLogs.howEnded(e.lastLines, ran);
                     if (e.id.equals("session")) {
                         break;
                     }
@@ -1058,7 +1171,7 @@ public class RootedActivity extends Activity {
         }
         if (s.logs != null) {
             for (final RootedLogs.Log e : s.logs) {
-                sheetRow(list, e.heading(), "", bytes(e.length) + (e.changedSec > 0 ? "  \u00b7  " + when(e.changedSec) : ""), true,
+                sheetRow(list, e.heading(ran), "", bytes(e.length) + (e.changedSec > 0 ? "  \u00b7  " + when(e.changedSec) : ""), true,
                         Ui.TEXT, () -> RootedJob.openLog(this, e.id));
             }
         } else {
@@ -1067,11 +1180,12 @@ public class RootedActivity extends Activity {
     }
 
     private void logPage(RootedJob.State s) {
-        title(RootedLogs.heading(s.openLog), 22).setTextSize(25);
+        final String heading = RootedLogs.heading(s.openLog, prefs.lastSessionSystem());
+        title(heading, 22).setTextSize(25);
         final List<String> lines = s.openLines == null ? new ArrayList<String>() : s.openLines;
         final String all = String.join("\n", lines);
         // a file to share, and the way back to the page: quiet, the text is what this page is for
-        linkRow(quiet("Share as a file", Ui.DIM, () -> CrashReport.shareFile(this, RootedLogs.heading(s.openLog), all)),
+        linkRow(quiet("Share as a file", Ui.DIM, () -> CrashReport.shareFile(this, heading, all)),
                 quiet("Close", Ui.DIM, RootedJob::closeLog));
         if (s.busy()) {
             busyLine(s, 14);
@@ -1096,10 +1210,10 @@ public class RootedActivity extends Activity {
                 .setTitle("Put this build's scripts in the stage?")
                 .setMessage("The stage " + RootedLauncher.STAGE + " is created when it does not exist. Where the session scripts or the "
                         + "path to the boot screen differ from the ones this app carries, they are overwritten. Root also copies the "
-                        + "runtime this app carries into the stage and lists the iOS 27 image set (a few minutes). The image set and "
+                        + "runtime this app carries into the stage and lists the " + sys.name + " image set (a few minutes). The image set and "
                         + "the Data store stay where the app keeps them.\n\n"
                         + "Then the preflight runs: it only reads. Android keeps running.")
-                .setPositiveButton("Set up and check", (d, w) -> RootedJob.setUp(this))
+                .setPositiveButton("Set up and check", (d, w) -> RootedJob.setUp(this, sys))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
@@ -1124,15 +1238,20 @@ public class RootedActivity extends Activity {
                     .show();
             return;
         }
-        // a start that would erase the iPhone is asked first (HostedStoreSeed); the start asks the same rule again
-        HostedSeedAsk.before(this, this::askStartNow);
+        // a start that would erase the store is asked first (HostedStoreSeed); the start asks the same rule again. Another
+        // system's store: the start's own rule (RootedJob.startIos) refuses one that would be erased
+        if (sys.ios27()) {
+            HostedSeedAsk.before(this, this::askStartNow);
+        } else {
+            askStartNow();
+        }
     }
 
     private void askStartNow() {
         PortFlags flags = RootedDevice.flagsHere();
         String portNote = flags == null ? "" : StartChoice.portNote(flags);
         Ask start = new Ask(this)
-                .setTitle("Start iOS 27?")
+                .setTitle("Start " + sys.name + "?")
                 .setMessage("Android's framework stops now. Calls, SMS, alarms and notifications stop with it, emergency calls "
                         + "included, and Android's apps close without saving.\n\n"
                         + "The display shows the boot screen for a minute or more (dark if it cannot be drawn). The way back: press "
@@ -1151,16 +1270,16 @@ public class RootedActivity extends Activity {
         if (RootedDev.on(this)) {
             // a first switch test: unchecked every time, so that it never sticks to a later start
             final CheckBox back = new CheckBox(this);
-            back.setText("Return on its own " + RootedDev.RETURN_FIRST + " s after the start unless iOS is up (first switch test)");
+            back.setText("Return on its own " + RootedDev.RETURN_FIRST + " s after the start unless " + sys.name + " is up (first switch test)");
             back.setTextColor(Ui.TEXT);
             LinearLayout pad = new LinearLayout(this);
             pad.setPadding(dp(20), dp(6), dp(20), 0);
             pad.addView(back);
             start.setView(pad);
-            start.setPositiveButton("Start iOS 27",
-                    (d, w) -> RootedJob.startIos(this, versionCode, back.isChecked() ? RootedDev.RETURN_FIRST : 0));
+            start.setPositiveButton("Start " + sys.name,
+                    (d, w) -> RootedJob.startIos(this, sys, versionCode, back.isChecked() ? RootedDev.RETURN_FIRST : 0));
         } else {
-            start.setPositiveButton("Start iOS 27", (d, w) -> RootedJob.startIos(this, versionCode));
+            start.setPositiveButton("Start " + sys.name, (d, w) -> RootedJob.startIos(this, sys, versionCode, 0));
         }
         start.show();
     }

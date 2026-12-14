@@ -1,12 +1,11 @@
 #!/bin/bash
 # iOS 27's engine (xnuhost, with and without root) and its audio helper into app/src/oneios/jniLibs, which every build carries:
 #   bash pull-xnuhost.sh [path of libxnuhost.so]
-# The default is the K2 build (D:\asoft-android\tmp-k2, made by D:\asoft-android\k2\build-k2.sh from the k2-overlay branch of my copy of the
-# OneiOS sources): libxnuhost.so and liboneiosaudio.so beside it. The SHA-256 of each must be the one app/src/main/assets/hosted/runtime.json
-# records (engine, audio_helper). The files are gitignored: no commit carries them, every APK does (app/build.gradle).
+# The default is the build runtime.json describes (the macOS bring-up's engine-tp, 4c6fdbc): libxnuhost.so and liboneiosaudio.so beside it.
+# The SHA-256 of each must be the one app/src/main/assets/hosted/runtime.json records (engine, audio_helper). The files are gitignored: no commit carries them, every APK does (app/build.gradle).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=${1:-/d/asoft-android/tmp-k2/jniLibs/arm64-v8a/libxnuhost.so}
+SRC=${1:-/d/asoft-android/tmp-macos-setup/engine-tp-4c6fdbc/jniLibs/arm64-v8a/libxnuhost.so}
 HELPER=$(dirname "$SRC")/liboneiosaudio.so
 OUT=$HERE/app/src/oneios/jniLibs/arm64-v8a
 JSON=$HERE/app/src/main/assets/hosted/runtime.json

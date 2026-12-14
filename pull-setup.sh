@@ -10,10 +10,12 @@
 #   setup/asoft-setup.json              the member and step list the installers share (installer/ there,
 #                                       else setup/ here)
 #   setup/hosted27.json                 iOS 27's pins for the hosted XNU mode (setup/ here, always)
+#   setup/hostedmac.json                macOS's pins for the hosted XNU mode (setup/ here, always)
 #   setup/steps/{ios26,watchos}         the PC installers' Linux step bodies (ios26/steps, watchos/steps)
 #   setup/scripts/{ios26,watchos}       the scripts those bodies and the phone's jobs run (ios26/scripts,
 #                                       watchos/scripts): iOS 26 and watchOS from Apple (PhoneSetup26)
 #   setup/phone                         the phone's own helper prelude, jobs and tools (setup/phone here)
+#   setup/phone/mac                     macOS's seed script (setup_seed.py), which the hostedmac kit carries too
 # ONLY=setup copies just the setup/ part (the helper VM and the kernel stay as they are).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -50,6 +52,8 @@ grep -q skip_system_app_migrator "$a/setup/scripts/ios26/root26-staged.py" \
 mkdir -p "$a/setup/phone/jobs"
 cp "$here"/setup/phone/*.sh "$here"/setup/phone/*.py "$a/setup/phone/"
 cp "$here"/setup/phone/jobs/*.sh "$a/setup/phone/jobs/"
+mkdir -p "$a/setup/phone/mac"
+cp "$here"/setup/phone/mac/*.py "$a/setup/phone/mac/"
 for t in ipsw-devicetree.py lzfse.py mkadt.py adt.py mkpayload.py; do
     cp "$src/tools/$t" "$a/setup/tools/"
 done
@@ -61,6 +65,8 @@ fi
 # iOS 27 for the hosted XNU mode (PhoneSetupHosted): no PC installer reads it, so it is this repository's own file and is
 # copied whichever asoft-setup.json was taken above (an asoft-ios copy would not have it)
 cp "$here/setup/hosted27.json" "$a/setup/"
+# macOS the same way (PhoneSetupHosted, system hostedmac): its pins are this repository's own file too
+cp "$here/setup/hostedmac.json" "$a/setup/"
 [ "${ONLY:-}" = setup ] || sha256sum "$a"/helper/* "$a"/xnu/*
 sha256sum "$a"/setup/asoft-setup.json
 echo "steps: $(ls "$a"/setup/steps/*/ | grep -c '\.sh$'), scripts: $(ls "$a"/setup/scripts/*/ | grep -vc '^$\|:$'), phone jobs: $(ls "$a"/setup/phone/jobs | wc -l)"

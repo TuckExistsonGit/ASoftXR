@@ -21,7 +21,9 @@ public final class RootedReturnReceiver extends BroadcastReceiver {
         RootedReturn.Cause why = RootedReturn.cause(i.getStringExtra("cause"));
         // the session's numbers for the works report; a failure there costs the report only, never the notice
         Quiet.run(c, "rooted works report", () -> WorksReport.keepRooted(c, RootedReturn.run(i.getStringExtra("run"))));
-        RootedReturnNote.post(c, RootedReturn.title(o, why), RootedReturn.text(o, why));
+        // which system it was: kept with the record of the start (the lines of the return do not say)
+        HostedSystem s = new RootedPrefs(c).lastSessionSystem();
+        RootedReturnNote.post(c, RootedReturn.title(o, why, s), RootedReturn.text(o, why, s), s);
         RootedReturnNote.said(c);
     }
 }

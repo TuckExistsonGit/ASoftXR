@@ -6,8 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The hosted XNU mode's few settings (iOS 27 without root: HostedService, HostedRun). Pure numbers apart from the
- * preference file, so they are unit-tested (HostedRunTest).
+ * The hosted XNU mode's few settings (iOS 27 or macOS without root: HostedService, HostedRun). Pure numbers apart from the
+ * preference files, so they are unit-tested (HostedRunTest). Where a setting lives: a system's own lines (its last end, run
+ * marker, screen quality) in its file ({@link HostedSystem#prefs}); the RAM choice, and the size a new store gets, in iOS 27's
+ * (macOS fixes its RAM, and its store size comes from its manifest); the small window's switches in the shared file (HostedShared).
  */
 final class HostedPrefs {
     private HostedPrefs() {}
@@ -67,6 +69,16 @@ final class HostedPrefs {
         return size + (mib > defaultMiB ? " (Android may close iOS)" : " (leaves Android more)");
     }
 
+    /** @s's guest RAM: the one it fixes (HostedSystem.ramMiB), else the user's choice. */
+    static int ramMiB(Context c, HostedSystem s) {
+        return s.ramMiB > 0 ? s.ramMiB : ramMiB(c);
+    }
+
+    /** The run lines and the store size of @s live in its own preference file (iOS 27's is "hosted27"). */
+    private static android.content.SharedPreferences p(Context c, HostedSystem s) {
+        return c.getSharedPreferences(s.prefs, Context.MODE_PRIVATE);
+    }
+
     static void setRamMiB(Context c, int mib) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_RAM, clampRam(mib)).apply();
     }
@@ -75,7 +87,11 @@ final class HostedPrefs {
 
     /** The disk size a new Data store gets (HostedData.SIZES_GIB), in GiB; a store that is there keeps its own. */
     static int dataGib(Context c) {
-        return HostedData.sizeGib(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_DATA_GIB, HostedData.DEFAULT_GIB));
+        return dataGib(c, HostedSystem.IOS27);
+    }
+
+    static int dataGib(Context c, HostedSystem s) {
+        return HostedData.sizeGib(p(c, s).getInt(KEY_DATA_GIB, HostedData.DEFAULT_GIB));
     }
 
     static void setDataGib(Context c, int gib) {
@@ -85,13 +101,17 @@ final class HostedPrefs {
     private static final String KEY_LAST_END = "last-end", KEY_LAST_END_AT = "last-end-at";
 
     /**
-     * How the last run ended and when (epoch ms), kept because Android often ends the app's own process right after iOS 27
+     * How the last run ended and when (epoch ms), kept because Android often ends the app's own process right after the guest
      * ended in the background, and the panel's line went with it.
      */
     static void setLastEnd(Context c, String text, long atMs) {
+        setLastEnd(c, HostedSystem.IOS27, text, atMs);
+    }
+
+    static void setLastEnd(Context c, HostedSystem s, String text, long atMs) {
         // commit, not apply: the run thread calls this and Android often ends the process right after, which would lose an apply;
         // the run marker goes in the same edit, so a line and a marker are never both there for one run
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST_END, text).putLong(KEY_LAST_END_AT, atMs)
+        p(c, s).edit().putString(KEY_LAST_END, text).putLong(KEY_LAST_END_AT, atMs)
                 .remove(KEY_RUN_AT).remove(KEY_RUN_LIMIT).commit();
     }
 
@@ -103,17 +123,29 @@ final class HostedPrefs {
      * seeing it (HostedService.settleUnseenEnd).
      */
     static void setRunStarted(Context c, long atMs, String limitState) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_RUN_AT, atMs).putString(KEY_RUN_LIMIT, limitState).commit();
+        setRunStarted(c, HostedSystem.IOS27, atMs, limitState);
+    }
+
+    static void setRunStarted(Context c, HostedSystem s, long atMs, String limitState) {
+        p(c, s).edit().putLong(KEY_RUN_AT, atMs).putString(KEY_RUN_LIMIT, limitState).commit();
     }
 
     /** When the marked run started (epoch ms); 0 when there is no marker. */
     static long runStartedAt(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_RUN_AT, 0);
+        return runStartedAt(c, HostedSystem.IOS27);
+    }
+
+    static long runStartedAt(Context c, HostedSystem s) {
+        return p(c, s).getLong(KEY_RUN_AT, 0);
     }
 
     /** The limit state's name the marked run started with; "" when there is none. */
     static String runLimit(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_RUN_LIMIT, "");
+        return runLimit(c, HostedSystem.IOS27);
+    }
+
+    static String runLimit(Context c, HostedSystem s) {
+        return p(c, s).getString(KEY_RUN_LIMIT, "");
     }
 
     private static final String KEY_LAST_RUN_MS = "last-run-ms";
@@ -133,40 +165,78 @@ final class HostedPrefs {
 
     private static final String KEY_LAST_READY_S = "last-ready-s";
 
-    /** How long the last start in the app took to iOS's first picture, in seconds (HostedService), for the home card's line. */
+    /** How long the last start in the app took to the guest's first picture, in seconds (HostedService), for the home card's line. */
     static void setLastReadyS(Context c, int seconds) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LAST_READY_S, seconds).apply();
+        setLastReadyS(c, HostedSystem.IOS27, seconds);
+    }
+
+    static void setLastReadyS(Context c, HostedSystem s, int seconds) {
+        p(c, s).edit().putInt(KEY_LAST_READY_S, seconds).apply();
     }
 
     /** 0 when no start of this app reached its first picture yet. */
     static int lastReadyS(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LAST_READY_S, 0);
+        return lastReadyS(c, HostedSystem.IOS27);
+    }
+
+    static int lastReadyS(Context c, HostedSystem s) {
+        return p(c, s).getInt(KEY_LAST_READY_S, 0);
     }
 
     /** "" when there is none. */
     static String lastEnd(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_END, "");
+        return lastEnd(c, HostedSystem.IOS27);
+    }
+
+    static String lastEnd(Context c, HostedSystem s) {
+        return p(c, s).getString(KEY_LAST_END, "");
     }
 
     /** 0 when there is none. */
     static long lastEndAt(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_END_AT, 0);
+        return lastEndAt(c, HostedSystem.IOS27);
+    }
+
+    static long lastEndAt(Context c, HostedSystem s) {
+        return p(c, s).getLong(KEY_LAST_END_AT, 0);
     }
 
     private static final String KEY_RENDER_FAST = "render-fast";
 
     /**
-     * The screen quality: fast (the default) has xnuhost draw iOS at two thirds of the panel (960 x 2080 at @2x on the S25
+     * The screen quality: fast (the default) has xnuhost draw the guest at two thirds of the panel (960 x 2080 at @2x on the S25
      * Ultra, where full is 1440 x 3120 at @3x): less for the GPU and the CPU to do, so the phone stays cooler and Android,
      * which keeps running beside the guest here, keeps more room. It is xnuhost's own render=fast (HostedDisplay.Plan.sets
      * adds it); the screen takes the frame's size from the engine's hello, so nothing else changes. Read when a run starts.
      */
     static boolean renderFast(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_RENDER_FAST, true);
+        return renderFast(c, HostedSystem.IOS27);
+    }
+
+    /**
+     * @s's own choice, in its own file. macOS had no choice of its own while the setting was iOS 27's alone: the first time it is
+     * read, it takes iOS 27's value as it is then (the default when iOS 27 never chose) and keeps it as its own, so that a later
+     * change on either side does not move the other.
+     */
+    static boolean renderFast(Context c, HostedSystem s) {
+        android.content.SharedPreferences own = p(c, s);
+        if (!s.ios27()) {
+            Object first = PrefsCarry.inherit(own.getAll(), KEY_RENDER_FAST, p(c, HostedSystem.IOS27).getAll(), KEY_RENDER_FAST, Boolean.TRUE);
+            if (first != null) {
+                android.content.SharedPreferences.Editor e = own.edit();
+                HostedShared.put(e, KEY_RENDER_FAST, first);
+                e.apply();
+            }
+        }
+        return own.getBoolean(KEY_RENDER_FAST, true);
     }
 
     static void setRenderFast(Context c, boolean fast) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
+        setRenderFast(c, HostedSystem.IOS27, fast);
+    }
+
+    static void setRenderFast(Context c, HostedSystem s, boolean fast) {
+        p(c, s).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
     }
 
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
@@ -189,20 +259,24 @@ final class HostedPrefs {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_VSYNC_LOCK, on).apply();
     }
 
-    private static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
 
-    /** The small window (SmallWindow): leaving iOS 27's screen keeps it on the display in picture-in-picture. On unless switched off. */
+    static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
+
+    /**
+     * The small window (SmallWindow): leaving the guest's screen keeps it on the display in picture-in-picture, for either system.
+     * On unless switched off. Kept in the shared file (HostedShared).
+     */
     static boolean smallWindow(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_SMALL_WINDOW, true);
+        return HostedShared.prefs(c).getBoolean(KEY_SMALL_WINDOW, true);
     }
 
     static void setSmallWindow(Context c, boolean on) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SMALL_WINDOW, on).apply();
+        HostedShared.prefs(c).edit().putBoolean(KEY_SMALL_WINDOW, on).apply();
     }
 
     /** True the first time only: the small window's one explaining toast has not been shown yet (and now counts as shown). */
     static boolean smallWindowFirstTime(Context c) {
-        android.content.SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences p = HostedShared.prefs(c);
         if (p.getBoolean(KEY_SMALL_WINDOW_TOLD, false)) {
             return false;
         }

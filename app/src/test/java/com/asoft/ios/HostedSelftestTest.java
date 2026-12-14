@@ -48,7 +48,7 @@ public class HostedSelftestTest {
     public void theS25sRealOutputPasses() {
         HostedSelftest.Result r = HostedSelftest.parse(S25_APP, exit(0), false);
         assertTrue(r.ok());
-        assertNull(r.problem());
+        assertNull(r.problem(HostedSystem.IOS27));
         assertTrue(r.settled());
         assertTrue(r.started);
         assertEquals(4096, r.pageSize);
@@ -69,8 +69,8 @@ public class HostedSelftestTest {
         HostedSelftest.Result r = HostedSelftest.parse(S25_APP, KILLED, false);
         assertFalse(r.ok());
         assertFalse(r.settled());
-        assertNotNull(r.problem());
-        assertTrue(r.problem(), r.problem().contains("signal 9"));
+        assertNotNull(r.problem(HostedSystem.IOS27));
+        assertTrue(r.problem(HostedSystem.IOS27), r.problem(HostedSystem.IOS27).contains("signal 9"));
     }
 
     @Test
@@ -80,7 +80,7 @@ public class HostedSelftestTest {
         HostedSelftest.Result r = HostedSelftest.parse(out, exit(1), false);
         assertFalse(r.ok());
         assertTrue(r.settled());     // the phone's own answer: it stays
-        assertEquals("This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.", r.problem());
+        assertEquals("This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.", r.problem(HostedSystem.IOS27));
         assertEquals(65530, r.mapCount);
     }
 
@@ -88,49 +88,49 @@ public class HostedSelftestTest {
     public void keysThatDifferAreNotTheSameAsNoPac() {
         String fork = output("host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC present but keys differ after fork", "yes", "yes", LACKS);
         assertEquals("This phone's pointer authentication keys change when an app starts a process; iOS 27 needs one set of keys.",
-                HostedSelftest.parse(fork, exit(1), false).problem());
+                HostedSelftest.parse(fork, exit(1), false).problem(HostedSystem.IOS27));
         String thread = output("host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC present but keys differ between threads", "yes", "yes", LACKS);
         assertEquals("This phone's pointer authentication keys differ between threads; iOS 27 needs one set of keys.",
-                HostedSelftest.parse(thread, exit(1), false).problem());
+                HostedSelftest.parse(thread, exit(1), false).problem(HostedSystem.IOS27));
     }
 
     @Test
     public void aSmallAddressSpaceOrBigPagesAreNamed() {
         HostedSelftest.Result va = HostedSelftest.parse(output("host: page 4096, user VA 36 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads",
                 "yes", "yes", LACKS), exit(1), false);
-        assertEquals("This phone's kernel gives apps a 36-bit address space; iOS 27 needs 39 bits or more.", va.problem());
+        assertEquals("This phone's kernel gives apps a 36-bit address space; iOS 27 needs 39 bits or more.", va.problem(HostedSystem.IOS27));
         HostedSelftest.Result pages = HostedSelftest.parse(output("host: page 65536, user VA 48 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads",
                 "yes", "yes", LACKS), exit(1), false);
-        assertEquals("This phone's memory pages are 64 KB; iOS 27 needs 16 KB or smaller.", pages.problem());
+        assertEquals("This phone's memory pages are 64 KB; iOS 27 needs 16 KB or smaller.", pages.problem(HostedSystem.IOS27));
         // 16 KB pages are what the engine accepts
         assertNull(HostedSelftest.parse(output("host: page 16384, user VA 39 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads",
-                "yes", "yes", HostedSelftest.VERDICT_OK), exit(0), false).problem());
+                "yes", "yes", HostedSelftest.VERDICT_OK), exit(0), false).problem(HostedSystem.IOS27));
     }
 
     @Test
     public void executableSharedMemoryRefusedIsSaidWithTheReason() {
         HostedSelftest.Result r = HostedSelftest.parse(output(GOOD_HOST, "Permission denied", "yes", LACKS), exit(1), false);
-        assertEquals("This phone does not let an app run code from shared memory (Permission denied); iOS 27 needs that.", r.problem());
+        assertEquals("This phone does not let an app run code from shared memory (Permission denied); iOS 27 needs that.", r.problem(HostedSystem.IOS27));
     }
 
     @Test
     public void seccompTrappingMissingIsNamed() {
         HostedSelftest.Result r = HostedSelftest.parse(output(GOOD_HOST, "yes", "NO", LACKS), exit(1), false);
-        assertEquals("This phone's kernel does not let an app trap system calls (seccomp); iOS 27 needs that.", r.problem());
+        assertEquals("This phone's kernel does not let an app trap system calls (seccomp); iOS 27 needs that.", r.problem(HostedSystem.IOS27));
     }
 
     @Test
     public void aTaskFactoryThatDidNotStartIsNamed() {
         // xh_mem_create or xh_tasks_init failed: no "task factory" line at all, the engine says it lacks something
         HostedSelftest.Result r = HostedSelftest.parse(output(GOOD_HOST, "yes", null, LACKS), exit(1), false);
-        assertEquals("iOS 27's engine could not start its helper process on this phone.", r.problem());
+        assertEquals("iOS 27's engine could not start its helper process on this phone.", r.problem(HostedSystem.IOS27));
         assertTrue(r.settled());
     }
 
     @Test
     public void aVerdictOfLackingWithNothingElseWrongIsStillARefusal() {
         HostedSelftest.Result r = HostedSelftest.parse(output(GOOD_HOST, "yes", "yes", LACKS), exit(1), false);
-        assertEquals("iOS 27's engine checked this phone and says it lacks something it needs.", r.problem());
+        assertEquals("iOS 27's engine checked this phone and says it lacks something it needs.", r.problem(HostedSystem.IOS27));
     }
 
     // ---- a phone with no pointer authentication: the engine makes iOS 27's code plain (depac) when LSE and the crypto extension are there ----
@@ -219,7 +219,7 @@ public class HostedSelftestTest {
         HostedSelftest.Result r = HostedSelftest.parse("[ 1.0] xnuhost I xnuhost: session ABI 1, mode takeover, pid 5\n"
                 + "[ 1.0] xnuhost I host: not AArch64 Linux: the kernel cannot be entered here\n"
                 + "[ 1.0] xnuhost I selftest: " + LACKS + "\n", exit(1), false);
-        assertEquals("iOS 27 needs a 64-bit ARM phone; the engine says this is not one.", r.problem());
+        assertEquals("iOS 27 needs a 64-bit ARM phone; the engine says this is not one.", r.problem(HostedSystem.IOS27));
     }
 
     @Test
@@ -227,10 +227,10 @@ public class HostedSelftestTest {
         HostedSelftest.Result none = HostedSelftest.parse("", -1, false);
         assertFalse(none.started);
         assertFalse(none.settled());
-        assertEquals("iOS 27's engine could not be run on this phone.", none.problem());
+        assertEquals("iOS 27's engine could not be run on this phone.", none.problem(HostedSystem.IOS27));
         // exec failed in the child: exit 127 with the loader's words, no xnuhost line
         HostedSelftest.Result noexec = HostedSelftest.parse("CANNOT LINK EXECUTABLE: library \"libx.so\" not found\n", exit(127), false);
-        assertEquals("iOS 27's engine could not be run on this phone (exit 127).", noexec.problem());
+        assertEquals("iOS 27's engine could not be run on this phone (exit 127).", noexec.problem(HostedSystem.IOS27));
         assertFalse(noexec.settled());
     }
 
@@ -241,7 +241,7 @@ public class HostedSelftestTest {
         HostedSelftest.Result r = HostedSelftest.parse(partial, SEGV, false);
         assertFalse(r.ok());
         assertFalse(r.settled());
-        assertEquals("iOS 27's engine ended its check of this phone without an answer (ended by signal 11).", r.problem());
+        assertEquals("iOS 27's engine ended its check of this phone without an answer (ended by signal 11).", r.problem(HostedSystem.IOS27));
     }
 
     @Test
@@ -249,7 +249,7 @@ public class HostedSelftestTest {
         HostedSelftest.Result r = HostedSelftest.parse("[ 1.0] xnuhost I xnuhost: session ABI 1, mode takeover, pid 5\n", KILLED, true);
         assertFalse(r.ok());
         assertFalse(r.settled());
-        assertEquals("iOS 27's engine did not finish its check of this phone in time: try again.", r.problem());
+        assertEquals("iOS 27's engine did not finish its check of this phone in time: try again.", r.problem(HostedSystem.IOS27));
         // a passing text that was cut off by the timeout is no pass either
         assertFalse(HostedSelftest.parse(S25_APP, exit(0), true).ok());
     }
@@ -373,5 +373,23 @@ public class HostedSelftestTest {
         assertEquals(whole.kgslImport, kept.kgslImport);
         assertEquals(whole.kgslDirect, kept.kgslDirect);
         assertEquals(whole.summary(), kept.summary());
+    }
+
+    @Test
+    public void everyReasonCanBeSaidForMacOsWithoutIosInIt() {
+        String[] outs = {output(GOOD_HOST, "yes", null, LACKS), output(GOOD_HOST, "yes", "yes", LACKS),
+                output("host: page 65536, user VA 39 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads", "yes", "yes", LACKS),
+                output("host: page 4096, user VA 36 bits, counter 19200000 Hz, PAC yes, keys shared across fork and threads", "yes", "yes", LACKS),
+                output("host: page 4096, user VA 39 bits, counter 19200000 Hz, PAC no", "yes", "yes", LACKS)};
+        for (String out : outs) {
+            String mac = HostedSelftest.parse(out, exit(1), false).problem(HostedSystem.MACOS);
+            String ios = HostedSelftest.parse(out, exit(1), false).problem(HostedSystem.IOS27);
+            assertTrue(mac, mac.contains("macOS") && !mac.contains("iOS"));
+            assertEquals(ios.replace("iOS 27", "macOS"), mac);
+        }
+        assertEquals("macOS's engine did not finish its check of this phone in time: try again.",
+                HostedSelftest.parse("", -1, true).problem(HostedSystem.MACOS));
+        assertEquals("macOS's engine could not be run on this phone (exit 127).",
+                HostedSelftest.parse("", exit(127), false).problem(HostedSystem.MACOS));
     }
 }

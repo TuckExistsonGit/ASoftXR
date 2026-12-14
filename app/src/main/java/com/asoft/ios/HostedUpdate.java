@@ -33,6 +33,11 @@ import java.util.function.BooleanSupplier;
  * erasing the iPhone), and a manifest with another seed hash is never written over a seed that stays
  * (HostedSetupCore.updateManifest). A seed is made again only when there is no store to lose.
  *
+ * The same for macOS's set (Action.system): its kernel's update replaces the files that go with the kernel (the GPU add-on, xnuhost.conf,
+ * the owner trust list: HostedSetupCore.placeFiles) in the same journal, so that a set never has a kernel and another kernel's files; the
+ * journal also names the kernel that was made ("made SHA-256"), which is what tells a made kernel from a brought one afterwards
+ * (HostedSetupCore.madeKernel). The words say the system's name and what its data belongs to.
+ *
  * No Android classes: the two jobs are the shell's (Env.kernelJob, Env.seedJob), and HostedUpdateTest runs the rest on a
  * PC JVM with stand-ins for them.
  */
@@ -48,12 +53,19 @@ final class HostedUpdate {
         /** The seed is not this build's and stays: a Data store was made from it. */
         final boolean seedHeld;
         final HostedCurrency.Result found;
+        /** The system the set is of: its words and its journal. */
+        final HostedSystem system;
 
         Action(boolean kernel, boolean seed, boolean seedHeld, HostedCurrency.Result found) {
+            this(kernel, seed, seedHeld, found, HostedSystem.IOS27);
+        }
+
+        Action(boolean kernel, boolean seed, boolean seedHeld, HostedCurrency.Result found, HostedSystem system) {
             this.kernel = kernel;
             this.seed = seed;
             this.seedHeld = seedHeld;
             this.found = found;
+            this.system = system;
         }
 
         /** There is something to make again. */
@@ -92,7 +104,7 @@ final class HostedUpdate {
         boolean can = plan != null && plan.manifest != null;
         boolean kernel = can && plan.kernelKit != null && found.kernel.stale();
         boolean seedStale = can && plan.seed != null && plan.kit != null && found.seed.stale();
-        return new Action(kernel, seedStale && !storeThere, seedStale && storeThere, found);
+        return new Action(kernel, seedStale && !storeThere, seedStale && storeThere, found, plan == null ? HostedSystem.IOS27 : plan.system);
     }
 
     // -- where the new files wait --------------------------------------------------------------------------------
@@ -121,9 +133,9 @@ final class HostedUpdate {
 
     // -- the update ---------------------------------------------------------------------------------------------
 
-    private static IOException held() {
-        return new IOException("iOS 27's iPhone has data now, made from the seed the set has: that seed stays (iOS 27 would start the "
-                + "iPhone over with another one). Nothing was changed.");
+    private static IOException heldError(HostedSystem s) {
+        return new IOException(s.name + "'s " + s.device + " has data now, made from the seed the set has: that seed stays (" + s.name
+                + " would start the " + s.device + " over with another one). Nothing was changed.");
     }
 
     /**
@@ -151,10 +163,10 @@ final class HostedUpdate {
                 }
                 if (a.seed) {
                     if (e.seedJob == null) {
-                        throw new IOException("This build cannot make iOS 27's Data seed here");
+                        throw new IOException("This build cannot make " + a.system.name + "'s Data seed here");
                     }
                     if (storeThere.getAsBoolean()) {
-                        throw held();
+                        throw heldError(a.system);
                     }
                     // the helper files of this build first: the seed job reads them, and an older set has an older kit
                     HostedKit.run(e);
@@ -166,7 +178,7 @@ final class HostedUpdate {
                 }
                 if (a.kernel) {
                     if (e.kernelJob == null) {
-                        throw new IOException("This build cannot make iOS 27's kernel here");
+                        throw new IOException("This build cannot make " + a.system.name + "'s kernel here");
                     }
                     HostedSetupCore.stopCheck(e);
                     HostedSetupCore.kernelFromKit(e, si, false);
@@ -180,15 +192,15 @@ final class HostedUpdate {
                 // the last moment a stop is taken, and the last look at the Data store
                 HostedSetupCore.stopCheck(e);
                 if (a.seed && storeThere.getAsBoolean()) {
-                    throw held();
+                    throw heldError(a.system);
                 }
-                e.progress.step(HostedSetupCore.MANIFEST, 98, "Putting the new files in place");
+                e.progress.step(HostedSetupCore.step(e.plan, "manifest"), 98, "Putting the new files in place");
                 begin(root, a);
                 began = true;
                 apply(root);
             } catch (HostedSetupCore.Refetch r) {
                 // (a step found a file of the set or of Apple's gone; in a setup it would go back and fetch, here nothing is cleared)
-                throw new IOException("iOS 27's files are not all on this phone any more (" + r.getMessage()
+                throw new IOException(a.system.name + "'s files are not all on this phone any more (" + r.getMessage()
                         + "). The update changed nothing; Remove and Set up make the set again.");
             } finally {
                 if (!began) {
@@ -204,7 +216,7 @@ final class HostedUpdate {
                 throw new IOException("The image set is not whole after the update: " + now.problem);
             }
             e.progress.log("updated: " + String.join(", ", a.steps()) + "; " + now.files + " files, " + HostedImage.gb(now.bytes));
-            e.progress.step(HostedSetupCore.MANIFEST, 100, DONE);
+            e.progress.step(HostedSetupCore.step(e.plan, "manifest"), 100, done(a.system));
         } finally {
             BUSY.unlock();
         }
@@ -215,8 +227,17 @@ final class HostedUpdate {
      * or settle after a kill). It names what was made again, for what apply does besides moving files.
      */
     static void begin(File root, Action a) throws IOException {
+        // (a made kernel of a system that cannot tell it from a brought one otherwise: its SHA-256, from the manifest staged for it)
+        String made = "";
+        if (a.kernel && !a.system.ios27()) {
+            HostedCurrency.SetFacts f = HostedCurrency.read(stageImage(root));
+            if (f.kernel != null) {
+                made = "made " + f.kernel.sha256 + "\n";
+            }
+        }
         try (FileOutputStream o = new FileOutputStream(journal(root))) {
-            o.write(("asoft hosted27 update 1\n" + (a.kernel ? "kernel\n" : "") + (a.seed ? "seed\n" : "")).getBytes(StandardCharsets.US_ASCII));
+            o.write(("asoft " + a.system.id + " update 1\n" + (a.kernel ? "kernel\n" : "") + (a.seed ? "seed\n" : "") + made)
+                    .getBytes(StandardCharsets.US_ASCII));
             o.getFD().sync();
         }
     }
@@ -263,6 +284,11 @@ final class HostedUpdate {
         if (what.contains("\nkernel\n")) {
             // the set's kernel is the phone's own make now, whatever was brought before
             HostedSetupCore.ownKernelFile(root).delete();
+            for (String line : what.split("\n")) {
+                if (line.startsWith("made ") && line.length() == 5 + 64) {
+                    HostedSetupCore.recordMadeKernel(root, line.substring(5));
+                }
+            }
         }
     }
 
@@ -310,7 +336,11 @@ final class HostedUpdate {
     /** The panel's state for a set that waits for its update, and the button that runs it. */
     static final String STATUS = "Update needed", BUTTON = "Update";
     /** The panel's state while it runs, and the step line's last word. */
-    static final String RUNNING = "Updating", DONE = "iOS 27 is up to date";
+    static final String RUNNING = "Updating", DONE = done(HostedSystem.IOS27);
+
+    static String done(HostedSystem s) {
+        return s.name + " is up to date";
+    }
 
     private static String kernelWhy(Action a) {
         return a.found.kernel.state == HostedCurrency.State.NOT_KNOWN
@@ -320,8 +350,8 @@ final class HostedUpdate {
 
     private static String seedWhy(Action a) {
         return a.found.seed.state == HostedCurrency.State.NOT_KNOWN
-                ? "the files a new iPhone starts from could not be compared with this version's"
-                : "this version of the app makes the files a new iPhone starts from differently";
+                ? "the files a new " + a.system.device + " starts from could not be compared with this version's"
+                : "this version of the app makes the files a new " + a.system.device + " starts from differently";
     }
 
     private static String download(HostedSetupPlan plan) {
@@ -329,8 +359,13 @@ final class HostedUpdate {
     }
 
     /** Why the seed stays, for the panel (with a Data store there and a seed that is not this build's). */
-    static final String HELD = "Your iPhone keeps the files it was started from: iOS 27 would start it over with new ones. "
-            + "They are replaced after \"Erase the iPhone…\" in ⋯.";
+    static final String HELD = held(HostedSystem.IOS27);
+
+    /** Why the seed stays, in @s's words. */
+    static String held(HostedSystem s) {
+        return "Your " + s.device + " keeps the files it was started from: " + s.name + " would start it over with new ones. "
+                + "They are replaced after \"Erase the " + s.device + "…\" in ⋯.";
+    }
 
     /**
      * The home panel's text for a set that needs its update (@a.needed()): what is not this build's, in plain words, how long
@@ -339,17 +374,19 @@ final class HostedUpdate {
      */
     static String panelText(Action a, HostedSetupPlan plan, String unfinished) {
         StringBuilder b = new StringBuilder();
+        String name = a.system.name, device = a.system.device;
         if (a.kernel && a.seed) {
-            b.append("iOS 27 needs an update before it starts: ").append(kernelWhy(a)).append(", and ").append(seedWhy(a))
-                    .append(". A few minutes").append(download(plan)).append(". There is no iPhone data on this phone yet, so nothing is lost.");
+            b.append(name).append(" needs an update before it starts: ").append(kernelWhy(a)).append(", and ").append(seedWhy(a))
+                    .append(". A few minutes").append(download(plan)).append(". There is no ").append(device)
+                    .append(" data on this phone yet, so nothing is lost.");
         } else if (a.seed) {
-            b.append("iOS 27 needs an update before it starts: ").append(seedWhy(a))
-                    .append(". A few minutes. There is no iPhone data on this phone yet, so nothing is lost.");
+            b.append(name).append(" needs an update before it starts: ").append(seedWhy(a))
+                    .append(". A few minutes. There is no ").append(device).append(" data on this phone yet, so nothing is lost.");
         } else {
-            b.append("iOS 27 needs a short update before it starts: ").append(kernelWhy(a)).append(". About a minute")
-                    .append(download(plan)).append(". Your iPhone's apps and data stay as they are.");
+            b.append(name).append(" needs a short update before it starts: ").append(kernelWhy(a)).append(". About a minute")
+                    .append(download(plan)).append(". Your ").append(device).append("'s apps and data stay as they are.");
             if (a.seedHeld) {
-                b.append("\nThis version also makes the files a new iPhone starts from differently. ").append(HELD);
+                b.append("\nThis version also makes the files a new ").append(device).append(" starts from differently. ").append(held(a.system));
             }
         }
         if (unfinished != null && !unfinished.isEmpty()) {
@@ -364,17 +401,25 @@ final class HostedUpdate {
      */
     static String cardLine(Action a, HostedSetupPlan plan) {
         if (a.seed) {
-            return "A few minutes" + (a.kernel ? download(plan) : "") + ". There is no iPhone data yet.";
+            return "A few minutes" + (a.kernel ? download(plan) : "") + ". There is no " + a.system.device + " data yet.";
         }
-        return "About a minute" + download(plan) + ". Your iPhone's data stays.";
+        return "About a minute" + download(plan) + ". Your " + a.system.device + "'s data stays.";
     }
 
     /** The panel's line for a set that is ready and whose seed is held (nothing to update). */
-    static final String HELD_LINE = "This version of the app makes the files a new iPhone starts from differently. " + HELD;
+    static final String HELD_LINE = heldLine(HostedSystem.IOS27);
+
+    static String heldLine(HostedSystem s) {
+        return "This version of the app makes the files a new " + s.device + " starts from differently. " + held(s);
+    }
 
     /** What "Erase the iPhone…" adds to its question while the seed is held: the erase is what lets the new one in. */
-    static final String ERASE_NOTE = "After it, iOS 27 needs an update before it starts (a few minutes): this version of the app makes the "
-            + "files a new iPhone starts from differently.";
+    static final String ERASE_NOTE = eraseNote(HostedSystem.IOS27);
+
+    static String eraseNote(HostedSystem s) {
+        return "After it, " + s.name + " needs an update before it starts (a few minutes): this version of the app makes the "
+                + "files a new " + s.device + " starts from differently.";
+    }
 
     /** The panel's line for a set that runs on a kernel the user brought. */
     static final String OWN_KERNEL_LINE = "Runs on the kernel you brought: it is not compared with this version's.";
@@ -400,7 +445,7 @@ final class HostedUpdate {
             return waived ? WAIVED_LINE : null;
         }
         if (a.seedHeld) {
-            return HELD_LINE;
+            return heldLine(a.system);
         }
         HostedCurrency.Part k = a.found.kernel, s = a.found.seed;
         if (k.stale() || s.stale()) {
@@ -417,32 +462,54 @@ final class HostedUpdate {
         if (a == null || !a.needed() || waived) {
             return null;
         }
-        return "iOS 27 needs " + (a.seed ? "an" : "a short") + " update first: its panel on the home screen has Update.";
+        return a.system.name + " needs " + (a.seed ? "an" : "a short") + " update first: its panel on the home screen has Update.";
     }
 
     /** The menu's way past a failed update, and its question. */
-    static final String WAIVE_ITEM = "Start without the update…", WAIVE_TITLE = "Start iOS 27 without the update?",
-            WAIVE_TEXT = "iOS 27 then starts from the files it has. This version of the app was not made for that kernel and was not "
-                    + "tried with it: iOS 27 may not start, or may misbehave. The update stays on offer in ⋯.",
-            WAIVE_YES = "Start without it";
+    static final String WAIVE_ITEM = "Start without the update…", WAIVE_TITLE = waiveTitle(HostedSystem.IOS27),
+            WAIVE_TEXT = waiveText(HostedSystem.IOS27), WAIVE_YES = "Start without it";
+
+    static String waiveTitle(HostedSystem s) {
+        return "Start " + s.name + " without the update?";
+    }
+
+    static String waiveText(HostedSystem s) {
+        return s.name + " then starts from the files it has. This version of the app was not made for that kernel and was not "
+                + "tried with it: " + s.name + " may not start, or may misbehave. The update stays on offer in ⋯.";
+    }
 
     /** The menu's item for the update once the user has chosen to start without it. */
-    static final String MENU_UPDATE = "Update iOS 27…";
+    static final String MENU_UPDATE = menuUpdate(HostedSystem.IOS27);
+
+    static String menuUpdate(HostedSystem s) {
+        return "Update " + s.name + "…";
+    }
 
     /** "Cancel the update?": the setup page's and the notification's question while one runs. */
-    static final String CANCEL_TITLE = "Cancel the update?", CANCEL_TEXT = "iOS 27 stays as it was; what the update made so far is dropped.",
-            CANCEL_YES = "Cancel update";
+    static final String CANCEL_TITLE = "Cancel the update?", CANCEL_TEXT = cancelText(HostedSystem.IOS27), CANCEL_YES = "Cancel update";
+
+    static String cancelText(HostedSystem s) {
+        return s.name + " stays as it was; what the update made so far is dropped.";
+    }
 
     /** Why the last try did not finish, when it was cancelled. */
     static final String CANCELLED = "it was cancelled";
 
     /** The notification's titles for an update run. */
     static String title(boolean done) {
-        return done ? DONE : "Updating iOS 27";
+        return title(HostedSystem.IOS27, done);
+    }
+
+    static String title(HostedSystem s, boolean done) {
+        return done ? done(s) : "Updating " + s.name;
     }
 
     /** The finished update's line (the notification, the setup page's banner); @rooted: the rooted mode is in use on this phone. */
     static String doneText(boolean rooted) {
-        return DONE + "." + (rooted ? " The rooted mode's Set up lists the set for root again before its next start (a few minutes)." : "");
+        return doneText(HostedSystem.IOS27, rooted);
+    }
+
+    static String doneText(HostedSystem s, boolean rooted) {
+        return done(s) + "." + (rooted ? " The rooted mode's Set up lists the set for root again before its next start (a few minutes)." : "");
     }
 }

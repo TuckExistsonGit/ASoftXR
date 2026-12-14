@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * Removing the rooted copy: the stage root keeps in /data/adb/asoft-ios (the root script's {@code remove}). The texts and
  * the decisions are here, free of Android, so that a JVM test can check them (RootedRemoveTest); the job is RootedJob's,
- * the question is RootedActivity's. The stage holds the runtime root runs iOS 27 from, this build's scripts, root's lists
+ * the question is RootedActivity's. One stage serves both iOS 27 and macOS (bin/guest.set names the one it is set up for).
+ * The stage holds the runtime root runs iOS 27 from, this build's scripts, root's lists
  * of the image set and the logs of rooted sessions. It holds no iOS 27 files and no iPhone data: the image set and the
  * Data store are in the app's own folder (files/hosted27, as HostedRun names it), which the mode without root uses too,
  * and root only binds them while a session runs. So they stay.
@@ -27,6 +28,20 @@ final class RootedRemove {
             + "uses too, not in the rooted copy.\n\n"
             + "From now on Start runs iOS 27 without root. To use the rooted mode again, switch to it and press Set up: that "
             + "makes the copy again and lists the image set for root again, which takes a few minutes.";
+
+    /** The question when macOS is on the phone too: the one copy serves both systems. */
+    private static final String TEXT_MAC = "This deletes what root keeps for the rooted mode in /data/adb/asoft-ios: the runtime it runs "
+            + "iOS 27 and macOS from (one copy serves both), its scripts and lists, and the logs of rooted sessions. It asks for "
+            + "root now, and it will not run while a rooted session is open.\n\n"
+            + "It stays: the files of iOS 27 and macOS and their data, the iPhone's and the Mac's. They are in this app's own "
+            + "folders, which the mode without root uses too, not in the rooted copy.\n\n"
+            + "From now on iOS 27 and macOS start without root. To use the rooted mode again, open it and press Set up: that "
+            + "makes the copy again and lists the image set for root again, which takes a few minutes.";
+
+    /** The question's text: @macToo is true when macOS is on this phone (HostedMacPanel.onPhone). */
+    static String text(boolean macToo) {
+        return macToo ? TEXT_MAC : TEXT;
+    }
 
     /** Said on iOS 27's panel when the rooted copy is known to be there: it is not what Remove from this phone deletes. */
     static final String PANEL_NOTE = "The rooted copy is separate and stays: it is removed from the rooted screen's ⋯ menu.";
@@ -75,5 +90,11 @@ final class RootedRemove {
         long freed = freedBytes(results);
         return "The rooted copy was removed" + (freed >= 0 ? " (" + HostedData.size(freed) + " freed)" : "")
                 + ". iOS 27 starts without root from now on.";
+    }
+
+    /** As {@link #result(List)}; with @macToo the line says macOS starts without root too. */
+    static String result(List<String> results, boolean macToo) {
+        String said = result(results);
+        return macToo ? said.replace("iOS 27 starts without root from now on.", "iOS 27 and macOS start without root from now on.") : said;
     }
 }

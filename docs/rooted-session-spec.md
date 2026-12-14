@@ -995,7 +995,28 @@ R-14.10 The return's searches. Proof 1 (and R-5.12's "a mount under the stage") 
 inside its filesystem (field 4) is under `/data/<package>/files/hosted27` (`/data/user/0` is a bind of the `/data`
 filesystem's `/data` folder, so `/data/data/<package>/...` is `/data/<package>/...` in field 4; read on the S25).
 `/data/local/tmp/oneios` stays in the searches. The package is the last part of the path in `bin/app.path`; with no
-usable `app.path` only the stage and the old set are searched.
+usable `app.path` only the stage and the old set are searched. With R-14.13 the searches cover both systems' folders,
+`files/hosted27` and `files/hostedmac`, whichever system `bin/guest.set` names now (a session of the other one may be the
+one that never returned).
+
+R-14.13 The system (macOS beside iOS 27). The app runs a second system in the hosted mode, macOS, whose set and store are
+`<app>/files/hostedmac/image` and `<app>/files/hostedmac/run/data` (the same layout as iOS 27's under `files/hosted27`;
+the set carries its own kernel collection, device tree and `xnuhost.conf`, so the engine's command line is the same).
+Which one a session takes is the stage file `bin/guest.set`:
+- `put guest.set <bytes> <sha256>` (R-4.6 with one more name, 1 to 16 bytes, mode 0600): exactly one line, `hosted27` or
+  `hostedmac` and its LF; anything else is a refusal that leaves the old file. Refused also when the word differs from
+  the stage's (no file: `hosted27`) while the Data store is owed (R-14.8: `control/store.owner` without
+  `control/store.given`): a store is given back to the system whose session left it, before another is chosen.
+- `app_load` (the layer) reads it after `app.path`: no file is `hosted27` (a stage from before this rule); a file that is
+  a link, not root's, unreadable or holds another word makes `app_load` fail as a bad `app.path` does (no app folder at
+  all). `<set>` is the word; IMG and DATA are `<app>/files/<set>/image` and `<app>/files/<set>/run/data`.
+- The image lists of R-14.6 are per system: `<stage>/image.sha256` and `<stage>/image.ids` for `hosted27` (as before),
+  `<stage>/image-<set>.sha256` and `<stage>/image-<set>.ids` for another. `image-list`, the preflight (R-5.8) and
+  `status` use the chosen system's pair, so switching systems does not list a set again.
+- `status` adds `@@RESULT script guest.set <sha256|none>` after `port.conf`, and `@@RESULT set <word|none>` (none: no
+  usable app folder) before the `runtime` rows; the `image` and `image-lists` rows are the chosen system's.
+- The app puts `guest.set` with the scripts (the start and Set up of a system put its word), except for `store-fix`,
+  which keeps the stage's.
 
 R-14.12 Details the scripts decide (where the sections above leave them open).
 - Verbs: `runtime <word>`, `image-list` and `store-fix` find the tools and the stage's parent like every verb (R-4.3.4);
@@ -1036,6 +1057,13 @@ R-14.11 Tests (added to section 10).
   `store.given`; a failing chown is logged and the return goes on; Proof 1 refuses on a mount under the app's image folder
   (by mount point and by root-in-filesystem).
 - T-B7 `store-fix` (owed, given, none, session open) and the `status` rows of R-14.4 to R-14.8.
+- T-B8 `put guest.set` (R-14.13): accepts `hostedmac` and `hosted27`, refuses another word, no LF, two lines, an empty
+  line, 17 bytes (usage); the `status` rows `script guest.set` and `set`, and the chosen system's `image` rows.
+- T-B9 `put guest.set` refused while the store is owed and the word changes (allowed for the same word and once given);
+  a `guest.set` that is a link or holds an unknown word leaves no app folder (`set none`, `image-list` refuses).
+- T-B10 with `hostedmac`: `image-list` writes `image-hostedmac.*` and leaves iOS 27's lists; the preflight checks macOS's
+  set against them (a changed file refuses); the inner binds name `files/hostedmac`.
+- T-B11 the preflight's mount search (R-14.10) counts a mount of either system's folder.
 - T-S1 The return's screen (R-7.14a): started once at step 1 with the word `back`, before the session's processes are ended; asked to leave and killed before the composer restart; the session's boot screen is ended as before.
 - T-S2 Not started, one line each, the return still in place: no runtime variables, `ASOFT_BOOTSCREEN=0`, no `boot.path`, another apk, `..`, no apk, no `app_process`.
 - T-S3 A failsafe restart ends it in step 1 of the reboot procedure.

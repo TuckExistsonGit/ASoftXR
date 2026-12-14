@@ -38,6 +38,7 @@ final class HostedScreen {
     private boolean stopped;
     private long handle;                       // the open connection, 0 while waiting; guarded by lock
     private volatile int frameWidth = 1440, frameHeight = 3120;
+    private volatile boolean fitted = true;    // the own-buffers path draws: ring_place fits the frame into the view
     private SurfaceControl surfaceControl;     // the view's layer, valid while the surface is; guarded by lock
     private int viewWidth, viewHeight;         // the view's size in pixels (0 until the first surfaceChanged); guarded by lock
     private Surface blackOn;                   // the surface whose own layer holds the black frame while the own-buffers path runs, else null; guarded by lock
@@ -53,6 +54,11 @@ final class HostedScreen {
 
     int frameHeight() {
         return frameHeight;
+    }
+
+    /** Whether the frame is fitted into the view with its own shape (the own-buffers path), not stretched over it (the copy path). */
+    boolean fitted() {
+        return fitted;
     }
 
     /**
@@ -192,6 +198,7 @@ final class HostedScreen {
                     paintBlack(surface);
                     blackOn = surface;
                 }
+                fitted = true;
                 r = nRunRing(h, surface, control);
                 synchronized (lock) {
                     blackOn = null;      // the copy path below draws on the surface itself
@@ -200,6 +207,7 @@ final class HostedScreen {
                 Log.i(TAG, "display: display path: copy from the memfd (display-copy marker in the session folder)");
             }
             if (r == RING_UNSUPPORTED) {
+                fitted = false;
                 r = nRun(h, surface);
             }
             Log.i(TAG, "display: the run returned " + r);

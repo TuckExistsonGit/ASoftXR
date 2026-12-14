@@ -1,6 +1,10 @@
 #!/bin/bash
 # The hosted XNU setup's two kits into a debug build's assets (app/src/debug/assets/hosted):
 #   bash pull-hosted-kit.sh [path of hosted27-kit-24A446.tar] [path of hosted27-kernel-kit-24A446.tar]
+#   bash pull-hosted-kit.sh mac [path of hostedmac-kit-26B131.tar] [path of hostedmac-kernel-kit-26B131.tar]
+# The second form is macOS's two kits (setup/hostedmac.json, made by tmp-macos-setup/kits/mk-mac-kits.py): the helper kit is
+# OneiOS's imagetool.py and our setup_seed.py, the kernel kit is the prelink tool and data, the kernel and the files that go into
+# the set beside kernel.kc. The first form is unchanged. A test kit (-TESTONLY in its name) is taken only when the pins name it.
 # The helper kit (OneiOS's hook scripts and the iOS binaries built from its tree, one tar) and the kernel kit (the hosted
 # layer the phone builds the kernel collection with). The kit steps then take each tar from the APK instead of a download
 # (PhoneSetupHosted.kitAsset, kernelKitAsset), checked against the same pins: their size and SHA-256 must be the ones
@@ -8,7 +12,14 @@
 # never set iOS 27 up), its setup downloads them from the urls setup/hosted27.json pins.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-JSON=$HERE/setup/hosted27.json
+if [ "${1:-}" = mac ]; then
+    shift
+    JSON=$HERE/setup/hostedmac.json
+    DIR=/d/asoft-android/tmp-macos-setup/kits/out
+else
+    JSON=$HERE/setup/hosted27.json
+    DIR=
+fi
 OUT=$HERE/app/src/debug/assets/hosted
 pin() {
     python -I -c 'import json,sys; k=json.load(open(sys.argv[1]))[sys.argv[2]]; k=k.get("kit", k); print(k[sys.argv[3]])' "$JSON" "$1" "$2"
@@ -18,7 +29,7 @@ take() {
     want=$(pin "$key" sha256)
     got=$(sha256sum "$src" | cut -d' ' -f1)
     if [ "$want" != "$got" ]; then
-        echo "pull-hosted-kit: $src is $got, hosted27.json pins $want for $key" >&2
+        echo "pull-hosted-kit: $src is $got, $(basename "$JSON") pins $want for $key" >&2
         exit 1
     fi
     mkdir -p "$OUT"
@@ -28,5 +39,5 @@ take() {
 }
 NAME=$(pin kit url | sed 's#.*/##')
 KNAME=$(pin kernelKit url | sed 's#.*/##')
-take kit "${1:-/d/asoft-android/tmp-hosted-setup/kit/$NAME}" "$NAME"
-take kernelKit "${2:-/d/asoft-android/tmp-hosted-kernel/discard/$KNAME}" "$KNAME"
+take kit "${1:-${DIR:-/d/asoft-android/tmp-hosted-setup/kit}/$NAME}" "$NAME"
+take kernelKit "${2:-${DIR:-/d/asoft-android/tmp-hosted-kernel/discard}/$KNAME}" "$KNAME"

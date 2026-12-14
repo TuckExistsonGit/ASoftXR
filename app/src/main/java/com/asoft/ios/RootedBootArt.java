@@ -27,7 +27,7 @@ final class RootedBootArt {
     private static final long MAX_PACK_BYTES = 64L << 20;
     /** The most bitmaps held at once: the frames wanted, the one before and one to spare; a software canvas has read a bitmap when it is posted. */
     private static final int SLOTS = 5;
-    private static final String GUEST_MAC = "hostedmac";
+    static final String GUEST_MAC = "hostedmac";
 
     private final AtomicInteger state = new AtomicInteger(LOADING);
     private final boolean back;

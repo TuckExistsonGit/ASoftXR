@@ -32,8 +32,7 @@ final class OwnAnswer {
         return message != null && (message.startsWith(NO_ROOM) || message.contains(FILE_ENDS_EARLY) || message.contains(NOT_A_BUNDLE)
                 // the hosted setup's stops that wait for something outside the app: the kernel file the user brings, the
                 // helper files and the kernel kit that their owner has not put online yet
-                || message.contains(HostedKernelImport.NEEDED) || message.contains(HostedKit.NOT_PUBLISHED)
-                || message.contains(HostedKit.KERNEL_NOT_PUBLISHED));
+                || message.contains(HostedKernelImport.NEEDED) || HostedKit.isNotPublished(message) || HostedSetupWords.isOwn(message));
     }
 
     /** The import's status line for a failure with @message: the empty or short file gets its own words, the rest "Not set up: " + message. */
