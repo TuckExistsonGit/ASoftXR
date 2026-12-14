@@ -1,0 +1,232 @@
+package com.asoft.ios;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+/**
+ * iOS 16.7.16 (20H392), the hosted mode's fourth system (HostedSystem.IOS16): its own folder, preferences, arguments and set, on
+ * the one engine. The other three are pinned by HostedBeforeGuestsTest and HostedWatchTest.
+ */
+public class HostedIos16Test {
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private static final File DATA = new File("/f/run/data"), SESSION = new File("/f/run/session");
+
+    // -- the system
+
+    @Test
+    public void ownFolderPrefsAndRam() {
+        HostedSystem s = HostedSystem.IOS16;
+        assertSame(s, HostedSystem.of("hosted16"));
+        assertEquals("hosted16", s.id);
+        assertEquals("hosted16", s.prefs);
+        assertEquals("iOS 16", s.name);
+        assertEquals(3072, s.ramMiB);
+        assertEquals(3072, HostedPrefs.clampRam(s.ramMiB));
+        assertEquals("hosted_hosted16", s.channelId());
+        assertEquals("image_stamp_hosted16", s.keyed("image_stamp"));
+        assertTrue(s.ios16());
+        assertTrue(s.own());
+        assertFalse(s.ios27());
+        assertFalse(s.watch());
+        for (HostedSystem o : new HostedSystem[] {HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS}) {
+            assertNotEquals(o.id, s.id);
+            assertNotEquals(o.prefs, s.prefs);
+            assertFalse(o.ios16());
+        }
+        // ALL is what it was (the setup and kit loops); iOS 16 is in EVERY, which of() reads
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS), Arrays.asList(HostedSystem.ALL));
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16),
+                Arrays.asList(HostedSystem.EVERY));
+        assertNull(HostedSystem.of("hosted160"));
+        assertTrue(HostedSystem.WATCHOS.own());
+        assertFalse(HostedSystem.IOS27.own());
+        assertFalse(HostedSystem.MACOS.own());
+        // no setup names it
+        assertNull(SetupService.hostedTarget(s.id));
+    }
+
+    // -- the arguments
+
+    @Test
+    public void ios16Arguments() throws IOException {
+        File image = tmp.newFolder("image");
+        List<String> sets = HostedRun.ios16BootArgsAdd("Europe/Istanbul");
+        List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.IOS16.ramMiB, sets);
+        assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
+                "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "boot-args-add=asoft-timezone=Europe/Istanbul", "--set", "boot-args-add=asoft-exec-log=1",
+                "--set", "boot-args-add=asoft-exit-log=1", "--set", "boot-args-add=asoft-display-ppi=458"), cmd);
+        // the engine keeps the last of a repeated key: the service joins them into the one setting
+        assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
+                "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458"),
+                HostedRun.joinBootArgsAdd(cmd));
+        // no Wi-Fi, no keyboard, no pointer, no Actuator argument, no render=fast
+        for (String x : cmd) {
+            assertFalse(x, x.startsWith("wifi") || x.contains("actuator") || x.startsWith("render") || x.startsWith("keyboard") || x.startsWith("mouse"));
+        }
+    }
+
+    @Test
+    public void aDevArgsBootArgsAddJoinsToo() throws IOException {
+        List<String> cmd = new ArrayList<>(HostedRun.command(HostedSystem.IOS16, "/e", tmp.newFolder("i"), DATA, SESSION, 3072,
+                HostedRun.ios16BootArgsAdd("UTC")));
+        cmd.addAll(Arrays.asList("--set", "boot-args-add=oneios-ubt=x", "--set", "frames=1"));
+        List<String> joined = HostedRun.joinBootArgsAdd(cmd);
+        assertEquals(1, joined.stream().filter(x -> x.startsWith("boot-args-add=")).count());
+        assertTrue(joined.contains("boot-args-add=asoft-timezone=UTC asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458 oneios-ubt=x"));
+        assertTrue(joined.contains("frames=1"));
+    }
+
+    @Test
+    public void withoutAPlainZoneTheOtherWordsStay() {
+        for (String bad : new String[] {null, "", "GMT+03:00"}) {
+            assertEquals(Arrays.asList("boot-args-add=asoft-exec-log=1", "boot-args-add=asoft-exit-log=1", "boot-args-add=asoft-display-ppi=458"),
+                    HostedRun.ios16BootArgsAdd(bad));
+        }
+    }
+
+    @Test
+    public void ownCommandLineOfTheEngine() {
+        // the one engine: iOS 16 starts the same file as the others
+        assertTrue(HostedRun.ownCmdline(String.join("\0", "/lib/arm64/libxnuhost.so", "--session-abi", "1", "--mode", "overlay")));
+        assertFalse(HostedRun.ownCmdline(String.join("\0", "/lib/arm64/libxnuhost16.so", "--session-abi", "1", "--mode", "overlay")));
+    }
+
+    @Test
+    public void iosAndMacAndWatchArgumentsAreTheOnesBefore() throws IOException {
+        File image = tmp.newFolder("w");
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS27, HostedSystem.MACOS}) {
+            assertEquals(HostedRun.command("/e", image, DATA, SESSION, 4096, null), HostedRun.command(s, "/e", image, DATA, SESSION, 4096, null));
+        }
+        assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
+                "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1", "--set", "cpus=4",
+                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
+                HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null));
+    }
+
+    // -- the set
+
+    @Test
+    public void anIos16SetHasAllFiveRoles() throws IOException {
+        File dir = tmp.newFolder("set");
+        String[] roles = {"os", "systemos", "app", "kernel", "data-seed"};
+        StringBuilder b = new StringBuilder("{\"format\":1,\"os\":\"iOS\",\"version\":\"16.7.16\",\"build\":\"20H392\",\"device\":\"iPhone10,3\",\"files\":[");
+        for (int i = 0; i < roles.length; i++) {
+            Files.write(new File(dir, "f" + i).toPath(), new byte[10 + i]);
+            b.append(i > 0 ? "," : "").append("{\"path\":\"f").append(i).append("\",\"size\":").append(10 + i).append(",\"role\":\"").append(roles[i]).append("\"}");
+        }
+        b.append("]}");
+        Files.write(new File(dir, "manifest.json").toPath(), b.toString().getBytes(StandardCharsets.UTF_8));
+        HostedImage.Check c = HostedImage.check(dir, HostedSystem.IOS16);
+        assertTrue(c.problem, c.ok);
+        assertEquals(Arrays.asList(HostedImage.REQUIRED_ROLES), Arrays.asList(HostedImage.requiredRoles(HostedSystem.IOS16)));
+    }
+
+    // -- the gesture of the wake
+
+    @Test
+    public void theWakeTapIsOnTheLockScreensClock() {
+        assertArrayEquals(new int[] {562, 194}, HostedGesture.wakeTap(1125, 2436));
+        // the home swipe starts inside the bottom edge of this frame, in the middle (the PC runs' autopilot swiped from y 2420)
+        int[][] p = HostedGesture.homeSwipe(1125, 2436);
+        assertEquals(562, p[0][0]);
+        assertEquals(2418, p[0][1]);
+        assertEquals(1096, p[p.length - 1][1]);
+    }
+
+    @Test
+    public void theFrameIsFittedAndTheTouchMapsToItsEdges() {
+        // 1125 x 2436 in a 1440 x 3120 view: the same shape to a hair, so the bars beside it are 0 or 1 pixel, and the edges map to the edges
+        int[] at = HostedTouch.fit(1125, 2436, 1440, 3120);
+        assertEquals(1440, at[2]);
+        assertTrue(Math.abs(at[3] - 3120) <= 2);
+        assertEquals(0, HostedTouch.map(0 - at[0], 1125, at[2]));
+        assertEquals(2435, HostedTouch.map(3119 - at[1], 2436, at[3]));
+        assertEquals(2435, HostedTouch.map(3200, 2436, 3120));      // below the picture: clamped to the last row, which the home swipe starts near
+        // on a wider phone (1080 x 2340) the picture is a column in the middle, and a touch in the bar is clamped to its edge
+        int[] w = HostedTouch.fit(1125, 2436, 1080, 2340);
+        assertTrue(Math.abs(w[3] - 2340) <= 2);
+        assertEquals(0, HostedTouch.map(0 - w[0], 1125, w[2]));
+        assertTrue(HostedTouch.map(1079 - w[0], 1125, w[2]) >= 1122);
+        // a very wide view: a band with bars at the sides
+        int[] n = HostedTouch.fit(1125, 2436, 1200, 2000);
+        assertEquals(2000, n[3]);
+        assertEquals((1200 - n[2]) / 2, n[0]);
+        assertEquals(1124, HostedTouch.map(1200 - n[0], 1125, n[2]));      // past the right edge of the picture: the last column
+    }
+
+    // -- the files of the repository
+
+    private static File repo(String path) {
+        File f = new File("..", path);
+        return f.isFile() ? f : new File(path);
+    }
+
+    private static String read(File f) throws IOException {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    public void runtimeJsonHasNoEngineOfIos16sOwn() throws IOException {
+        Map<?, ?> root = (Map<?, ?>) MiniJson.parse(read(repo("app/src/main/assets/hosted/runtime.json")));
+        assertNull(root.get("engine_16"));
+        assertNull(root.get("engine_watch"));
+        assertEquals("libxnuhost.so", MiniJson.str((Map<?, ?>) root.get("engine"), "file"));
+    }
+
+    private static String[] confKeys = {"width", "height", "hz", "scale", "map-trim", "boot-args"};
+
+    /** The PC run i10's boot arguments, before the engine's and the app's own words (boot16g.sh, IOS16_BOOT_ARGS). */
+    static final String I10_BASE = "debug=0x14e serial=3 -v kt_fixed_zones=120 -no_slto_panic ml-timeout-lock-panic-scale=40 tlto_us=0 "
+            + "armcpu-self-ipi=1 armcpu-spi-ipi=1 use_contiguous_hint=0 interrupt-masked-debug-mode=0 sched_preemption_disable_debug_mode=0 "
+            + "wdt=-1 sheng-smp=1 oneios-data-wait=3000";
+
+    @Test
+    public void theSetsConfIsTheBootArgumentsOfRunI10AndOnlyKeysTheEngineKnows() throws IOException {
+        java.util.Map<String, String> kv = new java.util.HashMap<>();
+        for (String line : read(repo("tools/ios16/xnuhost.conf")).split("\n")) {
+            line = line.replace("\r", "");
+            if (line.trim().isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            int eq = line.indexOf('=');
+            assertTrue(line, eq > 0);
+            assertTrue(line, Arrays.asList(confKeys).contains(line.substring(0, eq)));
+            kv.put(line.substring(0, eq), line.substring(eq + 1));
+        }
+        assertEquals("1125", kv.get("width"));
+        assertEquals("2436", kv.get("height"));
+        assertEquals("60", kv.get("hz"));
+        assertEquals("3", kv.get("scale"));
+        assertEquals("0", kv.get("map-trim"));      // the one engine's 60 s default is iOS 27's; iOS 16 keeps its earlier behaviour
+        assertEquals(I10_BASE, kv.get("boot-args"));
+        // what the app adds is what i10 had after the base, in its order, and nothing else of its own
+        String add = String.join(" ", HostedRun.ios16BootArgsAdd("Europe/Istanbul")).replace("boot-args-add=", "");
+        assertEquals("asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458", add);
+    }
+}

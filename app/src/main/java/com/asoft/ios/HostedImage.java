@@ -22,6 +22,13 @@ final class HostedImage {
     static final String MANIFEST = "manifest.json";
     /** The files without which xnuhost has nothing to boot: the manifest must list one of each of these roles. */
     static final String[] REQUIRED_ROLES = {"os", "systemos", "app", "kernel", "data-seed"};
+    /** watchOS's set has one OS volume (no SystemOS, no AppOS): the roles it must list. */
+    static final String[] WATCH_REQUIRED_ROLES = {"os", "kernel", "data-seed"};
+
+    /** The roles @s's manifest must list. */
+    static String[] requiredRoles(HostedSystem s) {
+        return s != null && s.watch() ? WATCH_REQUIRED_ROLES : REQUIRED_ROLES;
+    }
 
     /** What the check found. */
     static final class Check {
@@ -55,6 +62,15 @@ final class HostedImage {
 
     /** Checks the set in @dir (files/hosted27/image). */
     static Check check(File dir) {
+        return check(dir, REQUIRED_ROLES);
+    }
+
+    /** As above for @s's set (watchOS lists no SystemOS and no AppOS). */
+    static Check check(File dir, HostedSystem s) {
+        return check(dir, requiredRoles(s));
+    }
+
+    private static Check check(File dir, String[] required) {
         List<String> problems = new ArrayList<>();
         if (!dir.isDirectory()) {
             problems.add("No image set: " + dir.getPath() + " is not there");
@@ -73,7 +89,7 @@ final class HostedImage {
             problems.add(MANIFEST + " could not be read: " + e.getMessage());
             return new Check(problems, "", 0, 0);
         }
-        return parse(dir, text);
+        return parse(dir, null, text, required);
     }
 
     /** The manifest's text against the files in @dir. */
@@ -86,6 +102,10 @@ final class HostedImage {
      * out as the set is) counts in place of the one in @dir. @over null: the files in @dir alone.
      */
     static Check parse(File dir, File over, String text) {
+        return parse(dir, over, text, REQUIRED_ROLES);
+    }
+
+    static Check parse(File dir, File over, String text, String[] required) {
         List<String> problems = new ArrayList<>();
         Object root = MiniJson.parse(text);
         if (!(root instanceof Map)) {
@@ -131,7 +151,7 @@ final class HostedImage {
                 add(problems, path + " is " + file.length() + " bytes, the manifest says " + (long) size);
             }
         }
-        for (String r : REQUIRED_ROLES) {
+        for (String r : required) {
             if (!roles.contains(r)) {
                 add(problems, MANIFEST + " lists no " + r + " file");
             }

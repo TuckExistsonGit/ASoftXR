@@ -201,6 +201,141 @@ final class HostedRun {
         return a;
     }
 
+    /** watchOS's guest: 4 vCPUs in the layout of the PC runs that boot it (clusters EEPPPP, the first four count). */
+    static final String WATCH_CPUS = "cpus=4", WATCH_CLUSTERS = "clusters=EEPPPP", WATCH_BASEBAND = "baseband=off";
+    /** The Metal add-on next to the kernel: its presence in the set is what turns the guest's 3D path on (watchSets). */
+    static final String WATCH_ADDON = "kernel.kc.gpuaddon";
+
+    /**
+     * The "key=value" settings watchOS's start adds, which the set's xnuhost.conf cannot carry (the engine reads clusters, baseband
+     * and cpus from the command line only): the PC runs' cpus, clusters and baseband, and gpu=2d while the set has no Metal add-on,
+     * so that the first run is a 2D baseline whatever the phone's GPU offers; with the add-on there (put-watch-set.sh addon-in)
+     * gpu stays at auto: xnuhost opens the phone's KGSL (drm2kgsl) and the guest is offered 3D.
+     */
+    static List<String> watchSets(File image) {
+        List<String> sets = new ArrayList<>();
+        sets.add(WATCH_CPUS);
+        sets.add(WATCH_CLUSTERS);
+        sets.add(WATCH_BASEBAND);
+        if (!new File(image, WATCH_ADDON).isFile()) {
+            sets.add("gpu=2d");
+        }
+        return sets;
+    }
+
+    /**
+     * @cmd with its "--set boot-args-add=..." settings joined into one (watchOS only: its start adds asoft-timezone, a dev-args.txt
+     * line may add more, and the engine keeps just the last of a repeated key). The values are joined with a space, in the order
+     * they came; the one setting stands where the first was. Nothing else in the list moves; a list with none or one is as it was.
+     */
+    static List<String> joinBootArgsAdd(List<String> cmd) {
+        final String key = "boot-args-add=";
+        int first = -1;
+        StringBuilder joined = new StringBuilder();
+        int count = 0;
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < cmd.size(); i++) {
+            if (cmd.get(i).equals("--set") && i + 1 < cmd.size() && cmd.get(i + 1).startsWith(key)) {
+                if (first < 0) {
+                    first = out.size();
+                }
+                joined.append(count++ > 0 ? " " : "").append(cmd.get(i + 1).substring(key.length()));
+                i++;
+                continue;
+            }
+            out.add(cmd.get(i));
+        }
+        if (count < 2) {
+            return cmd;
+        }
+        out.add(first, "--set");
+        out.add(first + 1, key + joined);
+        return out;
+    }
+
+    /** A zone id the kernel's asoft-timezone boot argument takes: parts of letters, digits and _ + -, joined by single slashes. */
+    private static final Pattern ZONE_ID = Pattern.compile("[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*");
+
+    /**
+     * The watch's time zone at a start: the phone's (TimeZone.getDefault().getID(), "Europe/Istanbul") as the setting that puts
+     * the kernel's boot argument asoft-timezone=ID on its command line (engine key boot-args-add: the watch's set has no other
+     * use for it; a dev-args.txt line of the same key replaces this one). The kernel then links the Data volume's localtime to
+     * that zone at every boot (kernel patch 0092; a kernel without it ignores the argument). Null when @zoneId is not a plain
+     * zone id ("GMT+03:00" is a custom id with a colon, null or empty is none): the watch then keeps the zone its seed has.
+     */
+    static String watchZoneSet(String zoneId) {
+        if (zoneId == null || zoneId.length() > 60 || zoneId.contains("..") || !ZONE_ID.matcher(zoneId).matches()) {
+            return null;
+        }
+        return "boot-args-add=asoft-timezone=" + zoneId;
+    }
+
+    /**
+     * The boot arguments iOS 16's start adds to the set's own (xnuhost.conf boot-args=: the PC runs' list; a conf cannot carry
+     * boot-args-add, so they come here), one "boot-args-add=WORD" setting each (a setting's value has no space: joinBootArgsAdd makes
+     * the one setting the engine keeps, in this order): the phone's zone (watchZoneSet, when it is a plain zone id), the diagnostic
+     * switches of the test set (asoft-exec-log: every exec; asoft-exit-log: how a crashing process died; asoft-brk-text is the
+     * engine's own for build 20H392) and the panel's density, in the order of the PC run i10 (q-i10.sh's ADD, then run-pc-b.sh's
+     * asoft-display-ppi=458: the engine has no ppi= key).
+     */
+    static List<String> ios16BootArgsAdd(String zoneId) {
+        List<String> a = new ArrayList<>();
+        String zone = watchZoneSet(zoneId);
+        if (zone != null) {
+            a.add(zone);
+        }
+        a.add("boot-args-add=asoft-exec-log=1");
+        a.add("boot-args-add=asoft-exit-log=1");
+        a.add("boot-args-add=asoft-display-ppi=458");
+        return a;
+    }
+
+    /**
+     * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS and iOS 16: the same start
+     * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) without
+     * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image) and
+     * @extraSets.
+     */
+    static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
+        if (!s.own()) {
+            return command(engine, image, data, session, ramMiB, extraSets);
+        }
+        if (engine == null || engine.isEmpty()) {
+            throw new IllegalArgumentException("no engine");
+        }
+        List<String> a = new ArrayList<>();
+        a.add(engine);
+        a.add("--session-abi");
+        a.add("1");
+        a.add("--mode");
+        a.add(MODE);
+        a.add("--image");
+        a.add(image.getPath());
+        a.add("--data");
+        a.add(data.getPath());
+        a.add("--session");
+        a.add(session.getPath());
+        a.add("--ram");
+        a.add(HostedPrefs.clampRam(ramMiB) + "M");
+        a.add("--display");
+        a.add("shm");
+        a.add("--no-input");
+        a.add("--set");
+        a.add("input-socket=1");
+        List<String> sets = new ArrayList<>(watchSets(image));
+        if (extraSets != null) {
+            sets.addAll(extraSets);
+        }
+        for (String x : sets) {
+            if (!SET.matcher(x).matches() || x.startsWith("runtime=")) {
+                throw new IllegalArgumentException("bad setting: " + x);
+            }
+            a.add("--set");
+            a.add(x);
+        }
+        return a;
+    }
+
     /**
      * The environment of xnuhost: the app's own (what the test app's ProcessBuilder passed, and what ran), without the
      * ONEIOS_* names xnuhost reads as options (ONEIOS_RUNTIME would pull in a runtime folder's conf), and without

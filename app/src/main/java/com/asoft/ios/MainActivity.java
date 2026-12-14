@@ -213,6 +213,8 @@ public class MainActivity extends Activity {
     private SystemPage homePage, sysPage;
     private HostedPanel hosted;
     private MacHomeSystem mac;
+    /** watchOS 27 and iOS 16 on the hosted engine: a page each once their folder is on the phone (HostedGuestPanel.shown), in place of the QEMU page of the same name. */
+    private HostedGuestPanel hostedWatch, hosted16;
     private final Panel p26 = new Panel(Guest.IOS26, new int[] {0xff5a9bff, 0xff4a5df0, 0xff5b36cf}),
             p16 = new Panel(Guest.IOS16, new int[] {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9}), pWatch = new Panel(Guest.WATCH, null);
     private RecordNotice recordNotice;
@@ -227,7 +229,7 @@ public class MainActivity extends Activity {
     /** The names of the systems the home page and the More systems row show now: they are rebuilt only when these change. */
     private String frontKey = "", moreKey = "";
     /** A system's own page is open (Back returns to the home page). */
-    private Panel openPage;
+    private HomeSystem openPage;
     /**
      * The clock check again every 10 s while this screen shows: at onResume the phone has just
      * lifted its CPU cap for the app's launch (A71: 2.21 GHz then, 1.56 a few seconds later).
@@ -280,7 +282,7 @@ public class MainActivity extends Activity {
             // (a crash record comes a moment after QEMU's end, from its own thread: its notice counts as a change)
             String now = Guest.running() + " " + Guest.state + " " + Guest.os(MainActivity.this) + " " + Guest.saving() + " "
                     + SetupService.busy() + " " + SetupService.state.step + SetupService.state.pct + SetupService.state.paused + " "
-                    + Guest.startError + " " + CrashReport.pendingKey(MainActivity.this);
+                    + Guest.startError + " " + CrashReport.pendingKey(MainActivity.this) + " " + HostedService.state();
             if (!now.equals(shown)) {
                 shown = now;
                 refresh();
@@ -456,6 +458,10 @@ public class MainActivity extends Activity {
             hosted = new HostedPanel(this);
             mac = new MacHomeSystem(this);
         }
+        if (HostedDevice.carried(this)) {
+            hostedWatch = new HostedGuestPanel(this, HostedSystem.WATCHOS);
+            hosted16 = new HostedGuestPanel(this, HostedSystem.IOS16);
+        }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -618,14 +624,27 @@ public class MainActivity extends Activity {
     }
 
     /** Every system a page of its own is for, in order: those not in front go on the More systems row. */
-    private List<Panel> moreSystems() {
-        List<Panel> l = new ArrayList<>();
-        for (Panel c : new Panel[] {p26, p16, pWatch}) {
-            if (c.visible && frontSystems().get(0) != c) {
-                l.add(c);
-            }
+    private List<HomeSystem> moreSystems() {
+        List<HomeSystem> l = new ArrayList<>();
+        HomeSystem front = frontSystems().get(0);
+        if (p26.visible && front != p26) {
+            l.add(p26);
+        }
+        // iOS 16 and watchOS: the hosted system once its folder is on the phone, else the QEMU one (while it is visible)
+        HomeSystem sixteen = hosted16 != null && HostedGuestPanel.shown(this, HostedSystem.IOS16) ? hosted16 : p16.visible ? p16 : null;
+        HomeSystem watch = hostedWatch != null && HostedGuestPanel.shown(this, HostedSystem.WATCHOS) ? hostedWatch : pWatch.visible ? pWatch : null;
+        if (sixteen != null) {
+            l.add(sixteen);
+        }
+        if (watch != null) {
+            l.add(watch);
         }
         return l;
+    }
+
+    private static boolean up(HomeSystem s) {
+        SystemLine.Kind k = s.line().kind;
+        return k == SystemLine.Kind.RUNNING || k == SystemLine.Kind.STARTING;
     }
 
     private void updateFront() {
@@ -647,17 +666,17 @@ public class MainActivity extends Activity {
         if (moreItems == null) {
             return;
         }
-        List<Panel> list = moreSystems();
+        List<HomeSystem> list = moreSystems();
         StringBuilder k = new StringBuilder();
-        for (Panel c : list) {
-            k.append(c.os).append(c.kind == SystemLine.Kind.RUNNING || c.kind == SystemLine.Kind.STARTING ? "+" : "-").append('|');
+        for (HomeSystem c : list) {
+            k.append(c.name()).append(c instanceof HostedGuestPanel ? "h" : "").append(up(c) ? "+" : "-").append('|');
         }
         if (k.toString().equals(moreKey)) {
             return;
         }
         moreKey = k.toString();
         moreItems.removeAllViews();
-        for (Panel c : list) {
+        for (HomeSystem c : list) {
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
@@ -666,7 +685,7 @@ public class MainActivity extends Activity {
             item.setContentDescription(c.name());
             int[] sz = MiniDevice.sizeDp(c.device());
             MiniDevice icon = new MiniDevice(this, c.device());
-            icon.setOn(c.kind == SystemLine.Kind.RUNNING || c.kind == SystemLine.Kind.STARTING);
+            icon.setOn(up(c));
             item.addView(icon, new LinearLayout.LayoutParams(dp(sz[0]), dp(sz[1])));
             TextView t = text(item, c.name(), 13, DIM);
             t.setPadding(dp(8), 0, 0, 0);
@@ -676,7 +695,7 @@ public class MainActivity extends Activity {
     }
 
     /** A system's own page: the home's stage with this one device, the same line, button, link and Details. */
-    private void openSystem(Panel c) {
+    private void openSystem(HomeSystem c) {
         openPage = c;
         List<HomeSystem> one = new ArrayList<>();
         one.add(c);
@@ -736,6 +755,10 @@ public class MainActivity extends Activity {
             hosted.resume();
             mac.resume();
         }
+        if (hostedWatch != null) {
+            hostedWatch.resume();
+            hosted16.resume();
+        }
     }
 
     @Override
@@ -744,6 +767,10 @@ public class MainActivity extends Activity {
         if (hosted != null) {
             hosted.pause();
             mac.pause();
+        }
+        if (hostedWatch != null) {
+            hostedWatch.pause();
+            hosted16.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);

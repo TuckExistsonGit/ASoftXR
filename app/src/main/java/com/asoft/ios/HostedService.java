@@ -512,7 +512,7 @@ public class HostedService extends Service {
             // (an update a kill cut short is finished before the set is read)
             PhoneSetupHosted.settle(this);
         }
-        HostedImage.Check image = HostedImage.check(HostedRun.image(root));
+        HostedImage.Check image = HostedImage.check(HostedRun.image(root), system);
         if (!image.ok) {
             return image.problem;
         }
@@ -524,11 +524,13 @@ public class HostedService extends Service {
             return update;
         }
         // this version's GPU plug-in beside the kernel (HostedAddon): after the update check, so that a set which still waits for
-        // its kernel keeps what it has
-        try {
-            HostedAddon.ensure(this);
-        } catch (IOException e) {
-            return "The GPU plug-in of this version could not be put beside the kernel: " + e.getMessage();
+        // its kernel keeps what it has (watchOS and iOS 16 carry their own add-on in the set: HostedRun.WATCH_ADDON)
+        if (!system.own()) {
+            try {
+                HostedAddon.ensure(this);
+            } catch (IOException e) {
+                return "The GPU plug-in of this version could not be put beside the kernel: " + e.getMessage();
+            }
         }
         String engine = HostedRun.engineProblem(HostedRun.engineFile(this), HostedRun.runtimeJson(this));
         if (engine != null) {
@@ -615,57 +617,89 @@ public class HostedService extends Service {
                 finishRun();
                 return;
             }
-            if (display != null) {
-                note(display.note());
-            }
-            List<String> sets = new java.util.ArrayList<>(display != null ? display.sets()
-                    : HostedPrefs.renderFast(this, sys) ? java.util.Collections.singletonList("render=fast")
-                    : java.util.Collections.<String>emptyList());
-            // the overlay mode's network: the host's nameservers for xnuhost's wifi=user (HostedNet)
-            sets.addAll(HostedNet.sets(this));
-            // a hardware keyboard and mouse (HostedHardware): the guest's keyboard and pointer devices
-            String facts = HostedRun.runtimeJson(this);
-            sets.addAll(HostedHardware.sets(HostedRun.engineHas(facts, "keyboard"), HostedRun.engineHas(facts, "mouse"),
-                    sys == HostedSystem.MACOS, HostedKeyboards.attached()));
-            note(HostedNet.startNote(sets));
-            // the apps of .ipa files (Ipa27): the kernel's side files with the installer, the inbox while an app waits
-            sets.addAll(!sys.ios27() ? java.util.Collections.<String>emptyList() : Ipa27.startSets(root, () -> {
-                try (java.io.InputStream in = getAssets().open(Ipa27.ADDON_ASSET)) {
-                    return Io.readAll(in);
+            List<String> cmd;
+            if (sys.own()) {
+                List<String> sets;
+                if (sys.watch()) {
+                    // watchOS: the set's own settings (xnuhost.conf, HostedRun.watchSets); no Wi-Fi, no keyboard, no pointer, no render=fast
+                    sets = new java.util.ArrayList<>();
+                    // the phone's time zone, at every start (a seed's own is US Pacific)
+                    String zone = HostedRun.watchZoneSet(java.util.TimeZone.getDefault().getID());
+                    if (zone != null) {
+                        sets.add(zone);
+                    }
+                    note("watch: time zone " + java.util.TimeZone.getDefault().getID() + (zone == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
+                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + (new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile()
+                            ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
+                } else {
+                    // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
+                    // no pointer, no render=fast, 2D (HostedRun.watchSets: gpu=2d while the set has no Metal add-on). What the conf cannot
+                    // carry goes as boot-args-add: the phone's zone, the test set's diagnostic switches, the panel's density
+                    String zoneId = java.util.TimeZone.getDefault().getID();
+                    sets = new java.util.ArrayList<>(HostedRun.ios16BootArgsAdd(zoneId));
+                    note("ios16: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
+                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + " | 2D only");
                 }
-            }, this::note));
-            // a CPU without PAC: depac on and the pinned code map (HostedDepac; the start was refused above when none fits); a CPU
-            // with PAC gets neither (the engine's default, depac off)
-            HostedSelftest.Result self = HostedDevice.selftest(this);
-            if (sys.ios27() && self != null && self.runsWithoutPac()) {
-                sets.addAll(HostedDepac.prepare(this));
-                note("depac: this CPU has no pointer authentication: depac=on with the code map " + HostedDepac.mapFile(root).getPath());
+                cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
+                        HostedRun.session(root), ramMiB, sets);
+            } else {
+                if (display != null) {
+                    note(display.note());
+                }
+                List<String> sets = new java.util.ArrayList<>(display != null ? display.sets()
+                        : HostedPrefs.renderFast(this, sys) ? java.util.Collections.singletonList("render=fast")
+                        : java.util.Collections.<String>emptyList());
+                // the overlay mode's network: the host's nameservers for xnuhost's wifi=user (HostedNet)
+                sets.addAll(HostedNet.sets(this));
+                // a hardware keyboard and mouse (HostedHardware): the guest's keyboard and pointer devices
+                String facts = HostedRun.runtimeJson(this);
+                sets.addAll(HostedHardware.sets(HostedRun.engineHas(facts, "keyboard"), HostedRun.engineHas(facts, "mouse"),
+                        sys == HostedSystem.MACOS, HostedKeyboards.attached()));
+                note(HostedNet.startNote(sets));
+                // the apps of .ipa files (Ipa27): the kernel's side files with the installer, the inbox while an app waits
+                sets.addAll(!sys.ios27() ? java.util.Collections.<String>emptyList() : Ipa27.startSets(root, () -> {
+                    try (java.io.InputStream in = getAssets().open(Ipa27.ADDON_ASSET)) {
+                        return Io.readAll(in);
+                    }
+                }, this::note));
+                // a CPU without PAC: depac on and the pinned code map (HostedDepac; the start was refused above when none fits); a CPU
+                // with PAC gets neither (the engine's default, depac off)
+                HostedSelftest.Result self = HostedDevice.selftest(this);
+                if (sys.ios27() && self != null && self.runsWithoutPac()) {
+                    sets.addAll(HostedDepac.prepare(this));
+                    note("depac: this CPU has no pointer authentication: depac=on with the code map " + HostedDepac.mapFile(root).getPath());
+                }
+                // frame pacing and the lock to the panel's refresh: the user's two switches, both off unless turned on
+                String runtime = HostedRun.runtimeJson(this);
+                boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
+                        knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
+                sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+                // CPU drawing (a phone without Adreno, HostedGate): the engine makes no 3D half and no GPU pool
+                boolean cpuDraw = sys.ios27() && HostedDevice.cpuDraw();
+                sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
+                if (cpuDraw) {
+                    note("CPU drawing: this phone has no GPU path in the app (or dev-gate.txt asks for it): iOS 27 is drawn by the CPU only"
+                            + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
+                }
+                note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+                // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
+                String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
+                        android.text.format.DateFormat.is24HourFormat(this));
+                note("boot words: " + words);
+                cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
+                        HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
+                        : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
+                        HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }
-            // frame pacing and the lock to the panel's refresh: the user's two switches, both off unless turned on
-            String runtime = HostedRun.runtimeJson(this);
-            boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
-                    knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
-            sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
-            // CPU drawing (a phone without Adreno, HostedGate): the engine makes no 3D half and no GPU pool
-            boolean cpuDraw = sys.ios27() && HostedDevice.cpuDraw();
-            sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
-            if (cpuDraw) {
-                note("CPU drawing: this phone has no GPU path in the app (or dev-gate.txt asks for it): iOS 27 is drawn by the CPU only"
-                        + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
-            }
-            note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
-            // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
-            String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
-                    android.text.format.DateFormat.is24HourFormat(this));
-            note("boot words: " + words);
-            List<String> cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
-                    HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
-                    : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
-                    HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             note(HostedRun.audioNote(HostedRun.engineFile(this), HostedRun.runtimeJson(this), sys));
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 // a measuring run of a dev build: an input script, the frame counter (HostedPrefs.devArgs)
                 cmd.addAll(HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS)));
+            }
+            if (sys.own()) {
+                // the engine keeps the last of a repeated key: the zone, (iOS 16: the switches and the density) and a dev-args
+                // boot-args-add are one
+                cmd = HostedRun.joinBootArgsAdd(cmd);
             }
             String[] env = HostedRun.environment(System.getenv());
             // (the app's clock is the one xnuhost stamps its log with: the two logs line up by it)
