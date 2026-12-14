@@ -21,6 +21,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -821,6 +822,19 @@ public class HostedService extends Service {
         }
         int status = Render.endStatus(pid);
         boolean asked = STOPPING.equals(state);
+        // the guest's own Shut Down or Restart: it halted on a request of its launchd and then its kernel panicked (exit 4); that
+        // is a normal end, not a crash (GuestHalt). A panic with no systemHalt before it stays a crash.
+        GuestHalt.Kind halt = GuestHalt.Kind.NONE;
+        if (!asked && HostedRun.exitCodeOf(status) == 4) {
+            halt = GuestHalt.scan(Arrays.asList(RunLogs.tail(new File(HostedRun.out(root), HostedRun.LOG), 64 * 1024,
+                    StandardCharsets.UTF_8).split("\r?\n")));
+            if (halt != GuestHalt.Kind.NONE) {
+                note("guest halt: " + sys.name + " " + (halt == GuestHalt.Kind.SHUTDOWN ? "shut down" : "restarted")
+                        + " on its own request, then its kernel panicked (exit 4): a normal end, no crash record");
+                status = 0;
+            }
+        }
+        final boolean guestHalted = halt != GuestHalt.Kind.NONE;
         followIpa(root, ipaLog);
         if (Ipa27.LIVE.busy) {
             // cut in the middle: what did not end waits for the next start (the guest marks only what ended)
@@ -840,7 +854,8 @@ public class HostedService extends Service {
         // the engine met a live xnuhost although the app looked first (exit 2): not a crash, and said as that
         boolean inUse = HostedRun.inUseByAnother(status, HostedRun.lastLine(
                 RunLogs.tail(new File(HostedRun.out(root), HostedRun.LOG), 600, StandardCharsets.UTF_8)));
-        String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom, sys) : inUse ? HostedLeftover.IN_USE : exit;
+        String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom, sys) : inUse ? HostedLeftover.IN_USE
+                : guestHalted ? GuestHalt.endText(halt, sys.name) : exit;
         setLastEnd(how);
         HostedPrefs.setLastRunMs(this, SystemClock.elapsedRealtime() - t0);
         note("xnuhost " + pid + " ended after " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s: " + how
@@ -884,7 +899,7 @@ public class HostedService extends Service {
         end.limitAtStart = atStart.name();
         end.limitAtEnd = atKill.name();
         end.lowestAvailKb = lowestAvailKb;
-        if (!inUse) {
+        if (!inUse && !guestHalted) {
             Quiet.run(this, "hosted crash record", () -> CrashReport.captureHosted(this, end, new File(HostedRun.out(root), HostedRun.LOG),
                     HostedRun.engineFile(this).getPath(), appLogAt));
         }

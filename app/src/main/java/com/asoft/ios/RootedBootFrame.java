@@ -627,6 +627,14 @@ final class RootedBootFrame {
                 kept.cause = "";
                 kept.exitCode = "";
                 kept.lastFault = "";
+                kept.rebootFlags = -1;
+                kept.systemHalt = false;
+            }
+            if (r.rebootFlags >= 0) {
+                kept.rebootFlags = r.rebootFlags;
+                kept.systemHalt = r.systemHalt;
+            } else if (r.systemHalt) {
+                kept.systemHalt = true;
             }
             if (kept.panic.isEmpty()) {
                 kept.panic = r.panic;

@@ -54,9 +54,18 @@ final class RootedBootStage {
         String lastFault = "";
         /** The system's name in the texts below. */
         String guest = "iOS";
+        /** The flags of the last "Will be calling reboot(2)" line of the guest's launchd; -1 = none (GuestHalt). */
+        int rebootFlags = -1;
+        /** IOServicePH::systemHalt came after a reboot(2) line. */
+        boolean systemHalt;
 
         /** One line for the screen; "" while nothing ended. */
         String howEnded() {
+            // a panic after a requested shutdown or restart reached the kernel's halt is the guest's own end, not a crash
+            GuestHalt.Kind halt = GuestHalt.kind(rebootFlags, systemHalt);
+            if (halt != GuestHalt.Kind.NONE && (!panic.isEmpty() || "4".equals(exitCode))) {
+                return GuestHalt.endText(halt, guest);
+            }
             if (!panic.isEmpty()) {
                 return "The " + guest + " kernel panicked: " + panic;
             }
@@ -202,6 +211,13 @@ final class RootedBootStage {
     }
 
     private static void readConsole(Reading r, String text, boolean mac) {
+        int flags = GuestHalt.rebootFlags(text);
+        if (flags >= 0) {
+            r.rebootFlags = flags;
+            r.systemHalt = false;
+        } else if (GuestHalt.isSystemHalt(text)) {
+            r.systemHalt = true;
+        }
         int marked = markerStage(text);
         if (marked > 0) {
             raise(r, marked);
@@ -246,6 +262,8 @@ final class RootedBootStage {
             r.cause = "";
             r.exitCode = "";
             r.lastFault = "";
+            r.rebootFlags = -1;
+            r.systemHalt = false;
         } else if (text.startsWith(ENTERING)) {
             raise(r, 2);
         } else if (text.startsWith(FIRST_FRAME)) {

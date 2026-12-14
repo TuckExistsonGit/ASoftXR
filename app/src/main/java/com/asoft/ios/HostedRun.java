@@ -610,6 +610,11 @@ final class HostedRun {
         return exitText(rawStatus, null);
     }
 
+    /** The exit code of a wait status of a process that exited; -1 when it was signalled or the status is not known. */
+    static int exitCodeOf(int rawStatus) {
+        return rawStatus < 0 || (rawStatus & 0x7f) != 0 ? -1 : (rawStatus >> 8) & 0xff;
+    }
+
     /** The signal of a wait status (0: it exited). */
     static int signalOf(int rawStatus) {
         return rawStatus < 0 ? 0 : rawStatus & 0x7f;
