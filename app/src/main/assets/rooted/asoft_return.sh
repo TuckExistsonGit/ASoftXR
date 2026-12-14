@@ -10,6 +10,8 @@
 #   asoft_return.sh [who]          the return itself; who only goes into the log
 #   asoft_return.sh reboot         a straight restart of the phone
 #   asoft_return.sh --guard <tok>  the return's own guard: restarts the phone when the return hangs
+#   asoft_return.sh --radio-base   the switch's record of Android's mobile network (control/base/radio)
+#   asoft_return.sh --radio-watch <tok>  after a return: watches the mobile network, restarts the RIL services once
 #
 # Every exit is one of: finished in place, the reboot procedure (exit 1), or a named early exit.
 umask 077
@@ -928,6 +930,8 @@ WHO=manual
 GTOKEN=
 case ${1:-} in
   --guard) MODE=guard; GTOKEN=${2:-} ;;
+  --radio-base) MODE=radio-base ;;
+  --radio-watch) MODE=radio-watch; GTOKEN=${2:-} ;;
   'reboot') MODE=reboot; WHO=reboot ;;
   '') ;;
   *) WHO=$1 ;;
@@ -2545,6 +2549,158 @@ proof_3() {
   say "system_server $SS has stayed up for 20 s after the unlock"
 }
 
+# ---- the mobile network ----------------------------------------------------------------------------------
+# A session with the guest's modem (start word ",cell") can leave Android without mobile network after the return
+# (Galaxy S22 Ultra), while nothing of the return touches the modem or the RIL daemons. The switch records what
+# Android's radio said (control/base/radio: the view, then the RIL services that ran); after the return a detached
+# watch logs what it says now and, only when the network does not come back, restarts those services once.
+
+RIL_NAMES='vendor.ril-daemon vendor.ril-daemon2 vendor.ril-daemon3 ril-daemon ril-daemon2 vendor.qcrild vendor.qcrild2 vendor.qcrild3'
+
+# radio_list <text>: digits and commas (a network mode setting), else "-"
+radio_list() {
+  case $1 in ''|*[!0-9,]*) printf '%s' - ;; *) printf '%s' "$1" ;; esac
+}
+
+# radio_read: RADIO = the view as one line of fixed words and numbers; fails when the telephony registry did not
+# answer. The registry's dump holds cell ids, operator names and phone numbers: nothing of it is copied, every word
+# comes from the list in the awk below.
+radio_read() {
+  RADIO=
+  rr_a=$(timeout 5 settings get global airplane_mode_on 2>/dev/null)
+  case $rr_a in 0|1) ;; *) rr_a='?' ;; esac
+  rr_m=$(radio_list "$(timeout 5 settings get global preferred_network_mode 2>/dev/null)")
+  rr_n=$(radio_list "$(timeout 5 settings get global preferred_network_mode1 2>/dev/null)")
+  rr_t=$(timeout 5 getprop gsm.network.type 2>/dev/null)
+  case $rr_t in ''|*[!A-Za-z0-9_+,-]*) rr_t=- ;; esac
+  if [ ${#rr_t} -gt 60 ]; then rr_t=-; fi
+  rr_p=$(timeout 8 dumpsys telephony.registry 2>/dev/null | awk '
+    function reg(key,   v) {
+      if (!match($0, key "=[0-3]")) return "?"
+      v = substr($0, RSTART + RLENGTH - 1, 1)
+      return v == "0" ? "IN_SERVICE" : v == "1" ? "OUT_OF_SERVICE" : v == "2" ? "EMERGENCY_ONLY" : "POWER_OFF"
+    }
+    /^[ \t]*Phone Id=[0-9]/ { id = $0; sub(/^[^=]*=/, "", id); id = substr(id, 1, 1) }
+    /^[ \t]*mServiceState=/ {
+      k = (id == "" ? n + 0 : id)
+      if (k in seen || n >= 4) next
+      seen[k] = 1; n++
+      man = "?"
+      if (match($0, /[Mm]anualNetworkSelection=(true|false)/)) man = (substr($0, RSTART, RLENGTH) ~ /true$/) ? "true" : "false"
+      out = out " phone" k "=voice:" reg("mVoiceRegState") ",data:" reg("mDataRegState") ",manual:" man
+    }
+    /^[ \t]*mRadioPowerState=[0-2]/ {
+      v = $0; sub(/^[^=]*=/, "", v); v = substr(v, 1, 1)
+      w = v == "1" ? "ON" : v == "0" ? "OFF" : "UNAVAILABLE"
+      if (!(w in pw)) { pw[w] = 1; power = power (power == "" ? "" : ",") w }
+    }
+    END { if (n) print "power=" (power == "" ? "?" : power) out }')
+  RADIO="airplane=$rr_a pref=$rr_m pref1=$rr_n type=$rr_t${rr_p:+ $rr_p}"
+  [ -n "$rr_p" ]
+}
+
+# radio_in_service <view>: a phone is registered, for voice or data
+radio_in_service() {
+  case $1 in *voice:IN_SERVICE*|*data:IN_SERVICE*) return 0 ;; esac
+  return 1
+}
+
+# radio_base: at the switch, while Android is whole. Never a reason to stop the switch.
+radio_base() {
+  rb_note=
+  radio_read || rb_note=' (the telephony registry did not answer)'
+  rb_ril=
+  for rb_s in $RIL_NAMES; do
+    if [ "$(baseline_prop "init.svc.$rb_s")" = running ]; then rb_ril="$rb_ril${rb_ril:+,}$rb_s"; fi
+  done
+  { printf '%s\nril=%s\n' "$RADIO" "${rb_ril:--}" > "$CTL/base/radio"; } 2>/dev/null || return 1
+  say "radio: at the switch: $RADIO ril=${rb_ril:--}$rb_note"
+}
+
+# radio_start: after a return in place: the watch, detached, when the switch recorded a view
+radio_start() {
+  [ -f "$CTL/base/radio" ] && [ ! -L "$CTL/base/radio" ] || return 0
+  rs_tok="$$.$(now)"
+  put1 "$CTL/radio.watch" "$rs_tok" || return 0
+  if [ -n "$BB" ]; then
+    a_spawn radio -o "$LOG" -- "$BB" setsid "$SH" "$STAGE/bin/asoft_return.sh" --radio-watch "$rs_tok"
+  else
+    a_spawn radio -o "$LOG" -- "$SH" "$STAGE/bin/asoft_return.sh" --radio-watch "$rs_tok"
+  fi
+}
+
+# radio_mine: this watch's session is still the last one: a new start removes control/state, then all of control/
+radio_mine() {
+  rd1 "$CTL/radio.watch" && [ "$RD" = "$GTOKEN" ] && rd1 "$CTL/state" && [ "$RD" = returned ]
+}
+
+# run_radio: every 10 s for 150 s. Once, 60 s after the registry first answered: when a phone was in service at the
+# switch, airplane mode was off then and is off now, and no phone is in service, the recorded RIL services are
+# restarted and the watch goes on for up to 90 s more. It never restarts the phone. At most about 5 minutes.
+run_radio() {
+  [ -f "$CTL/base/radio" ] && [ ! -L "$CTL/base/radio" ] || return 0
+  ra_base=
+  ra_ril=
+  { IFS= read -r ra_base; IFS= read -r ra_ril; } 2>/dev/null < "$CTL/base/radio"
+  ra_ril=$(printf '%s' "${ra_ril#ril=}" | tr ',' ' ')
+  if [ "$ra_ril" = - ]; then ra_ril=; fi
+  ra_t0=$(now)
+  ra_end=150
+  ra_first=
+  ra_decided=0
+  ra_did='nothing was restarted'
+  ra_last=
+  while :; do
+    radio_mine || return 0
+    ra_ok=0
+    radio_read && ra_ok=1
+    ra_t=$(( $(now) - ra_t0 ))
+    if [ $ra_ok = 1 ]; then
+      if [ -z "$ra_first" ]; then
+        ra_first=$ra_t
+        say "radio: after the return (+$ra_t s): $RADIO"
+        if [ $((ra_first + 60)) -gt $ra_end ]; then ra_end=$((ra_first + 60)); fi
+      elif [ "$RADIO" != "$ra_last" ]; then
+        say "radio: changed (+$ra_t s): $RADIO"
+      fi
+      ra_last=$RADIO
+      if [ $ra_decided = 0 ] && [ $ra_t -ge $((ra_first + 60)) ]; then
+        ra_decided=1
+        if ! radio_in_service "$RADIO"; then
+          ra_why=
+          case $RADIO in 'airplane=0 '*) ;; *) ra_why='airplane mode is not off now' ;; esac
+          case $ra_base in 'airplane=0 '*) ;; *) ra_why='airplane mode was not off at the switch' ;; esac
+          radio_in_service "$ra_base" || ra_why='no phone was in service at the switch'
+          if [ -z "$ra_ril" ]; then ra_why=${ra_why:-no RIL service ran at the switch}; fi
+          if [ -n "$ra_why" ]; then
+            say "radio: no phone is in service (+$ra_t s); nothing is restarted: $ra_why"
+          else
+            radio_mine || return 0
+            say "radio: no phone is in service (+$ra_t s) although one was at the switch and airplane mode is off; restarting once: $ra_ril"
+            ra_sent=
+            for ra_s in $ra_ril; do
+              case " $RIL_NAMES " in *" $ra_s "*) a_setprop ctl.restart "$ra_s"; ra_sent="$ra_sent $ra_s" ;; esac
+            done
+            say "radio: restart asked for:${ra_sent:- none}"
+            ra_did='the RIL services were restarted once'
+            ra_end=$((ra_t + 90))
+            if [ $ra_end -gt 290 ]; then ra_end=290; fi
+          fi
+        fi
+      fi
+    fi
+    [ $ra_t -lt $ra_end ] || break
+    nap 10
+  done
+  if [ -z "$ra_first" ]; then
+    say "radio: verdict: the telephony registry did not answer in $ra_t s; $ra_did"
+  elif radio_in_service "$ra_last"; then
+    say "radio: verdict: a phone is in service (+$ra_t s); $ra_did"
+  else
+    say "radio: verdict: no phone is in service (+$ra_t s); $ra_did"
+  fi
+}
+
 # ---- the locks and the guard of the return (R-7.7 to R-7.10) ---------------------------------------
 
 # tools_work: the two tools the proofs' searches rest on do what they must (R-7.3): grep -l -F names the file it found
@@ -2626,6 +2782,15 @@ arm_guard() {
 # the guard's first act is its own pid file (R-7.35)
 if [ "$MODE" = guard ]; then put1 "$CTL/guard.pid" "$$"; fi
 find_tools
+# the radio modes are no return: they take no lock and change no state
+if [ "$MODE" = radio-base ]; then
+  radio_base
+  exit $?
+fi
+if [ "$MODE" = radio-watch ]; then
+  run_radio
+  exit 0
+fi
 app_load || true
 a_write /sys/fs/cgroup/cgroup.procs "$$"
 a_write "/proc/$$/oom_score_adj" -1000
@@ -2702,5 +2867,6 @@ outcome inplace "$BOOTID"
 finished
 say "Android was restored in place (SELinux $(getenforce))"
 put1 "$CTL/state" returned
+radio_start
 tell_app
 exit 0

@@ -1748,6 +1748,14 @@ write_baseline() {
   printf '%s\n' "$BOOT_ID" > "$wb_b/boot_id"
   getenforce > "$wb_b/selinux" 2> /dev/null
   getprop > "$wb_b/props" 2> /dev/null
+  # with the guest's modem (",cell"): Android's mobile network as it is now, for the return's watch over it. The
+  # return script reads it (one reader for both sides); never a reason to stop.
+  case $RENDER in
+    *,cell|*,cell,*)
+      timeout 40 "$SH" "$STAGE/bin/asoft_return.sh" --radio-base < /dev/null \
+        || say "radio: the view at the switch was not recorded"
+      ;;
+  esac
   for wb_n in vold keystore2 surfaceflinger servicemanager; do
     wb_p=$(pidof "$wb_n" 2> /dev/null | tr ' ' ',')
     printf '%s %s\n' "$wb_n" "${wb_p:--}"
