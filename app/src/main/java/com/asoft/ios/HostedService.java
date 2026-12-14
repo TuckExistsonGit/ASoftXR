@@ -218,12 +218,17 @@ public class HostedService extends Service {
 
     static String lastEnd(Context c, HostedSystem s) {
         settleUnseenEnd(c, s);
-        return lastEnd.isEmpty() || system != s ? HostedPrefs.lastEnd(c, s) : lastEnd;
+        return ownEnd(c, s) ? lastEnd : HostedPrefs.lastEnd(c, s);
     }
 
     static long lastEndAt(Context c, HostedSystem s) {
         settleUnseenEnd(c, s);
-        return lastEnd.isEmpty() || system != s ? HostedPrefs.lastEndAt(c, s) : lastEndAt;
+        return ownEnd(c, s) ? lastEndAt : HostedPrefs.lastEndAt(c, s);
+    }
+
+    /** This process's own last end is the one to say: it is @s's and no later line was kept (a rooted session's end, RootedReturnReceiver). */
+    private static boolean ownEnd(Context c, HostedSystem s) {
+        return !lastEnd.isEmpty() && system == s && lastEndAt >= HostedPrefs.lastEndAt(c, s);
     }
 
     /**

@@ -187,6 +187,52 @@ final class RootedReturn {
         return c.word.equals("noready") || c.word.equals("nostart") || c.word.equals("failed") || c.word.equals("engine") && !c.booted;
     }
 
+    /**
+     * When a rooted session ended, epoch ms: the cause line's time (when the return began), else the outcome's; 0 when neither is
+     * known. The home page's "Last run, <when>" line takes it.
+     */
+    static long endAtMs(Outcome o, Cause c) {
+        return c != null ? c.at * 1000 : o != null ? o.at * 1000 : 0;
+    }
+
+    /**
+     * How a rooted session of @s ended, for the home page's line after "Last run, <when>: " (HostedData.lastRunLine): from what the
+     * return recorded. An engine that ended by itself is said as that and no more: the cause line does not tell a crash from the
+     * kernel's low-memory killer (the engine's own log, in the rooted page's session logs, does), so the words name both.
+     * "" when neither line is known.
+     */
+    static String endText(Outcome o, Cause c, HostedSystem s) {
+        if (c == null) {
+            if (o == null) {
+                return "";
+            }
+            return o.kind.equals("reboot") ? "the phone restarted during the rooted session, so how it ended was not seen"
+                    : "the rooted session ended and Android came back through the fail-safe return";
+        }
+        String logs = "; the rooted page's session logs say which";
+        switch (c.word) {
+            case "keys":
+                return "ended by holding both volume keys; Android came back";
+            case "guest":
+                return s.name + " shut down; Android came back";
+            case "asked":
+                return "a return to Android was asked for; Android came back";
+            case "app":
+                return "the return to Android was asked from the app";
+            case "engine":
+                return c.booted ? "the engine ended unexpectedly while " + s.name + " ran (it crashed, or Android ran out of memory" + logs + ")"
+                        : "the engine ended before " + s.name + " drew anything (it crashed, or Android ran out of memory" + logs + ")";
+            case "noready":
+                return s.name + " drew nothing in time; Android came back by itself";
+            case "nostart":
+                return s.name + " could not be started in time; Android came back by itself";
+            case "failed":
+                return "the switch to " + s.name + " failed; Android came back by itself";
+            default:
+                return "the return to Android was run by hand";
+        }
+    }
+
     /** The notice's first line, for a return that ended in place. */
     static String title(Outcome o, Cause c, HostedSystem s) {
         if (o != null && NEVER_STOPPED.equals(o.detail) || c != null && !c.booted) {
