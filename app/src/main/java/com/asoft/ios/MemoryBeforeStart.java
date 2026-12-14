@@ -81,7 +81,7 @@ final class MemoryBeforeStart {
 
     /** Shows the sheet; @go runs when Start is pressed (Battery.askOnce and the service's start follow it). */
     static void show(Activity a, String what, long need, Runnable go) {
-        long total = Helper.phoneRam(a), avail = Helper.available(a), swap = swapUsed();
+        long total = PhoneMemory.phoneRam(a), avail = PhoneMemory.available(a), swap = swapUsed();
         AppLog.note(a, String.format(Locale.ROOT, "memory before %s: %.1f GB free of %.1f GB, takes about %.1f GB; %.1f GB in swap",
                 what, avail / 1e9, total / 1e9, need / 1e9, swap / 1e9));
         LinearLayout box = new LinearLayout(a);
@@ -141,7 +141,7 @@ final class MemoryBeforeStart {
         new Thread(() -> {
             try {
                 long[] r = MemoryCleaner.freeNow(a, 30_000);
-                long now = Helper.available(a);
+                long now = PhoneMemory.available(a);
                 MemoryCleaner.Info i = MemoryCleaner.info(a, 6, 30_000);
                 a.runOnUiThread(() -> {
                     if (a.isDestroyed()) {

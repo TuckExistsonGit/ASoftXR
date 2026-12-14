@@ -704,7 +704,7 @@ public class HostedService extends Service {
             }
             String[] env = HostedRun.environment(System.getenv());
             // (the app's clock is the one xnuhost stamps its log with: the two logs line up by it)
-            note("start (" + sys.name + "): " + String.join(" ", cmd.subList(1, cmd.size())) + " | MemAvailable " + Helper.available(this) / 1_000_000
+            note("start (" + sys.name + "): " + String.join(" ", cmd.subList(1, cmd.size())) + " | MemAvailable " + PhoneMemory.available(this) / 1_000_000
                     + " MB, free " + getFilesDir().getUsableSpace() / 1_000_000 + " MB, app clock "
                     + String.format(Locale.ROOT, "%.1f", SystemClock.uptimeMillis() / 1000.0) + " s");
             // the run in flight is marked, so that an app process cut with it is told at the next start (AppExit, HostedExitLine)
@@ -775,7 +775,7 @@ public class HostedService extends Service {
                 foreground(sys.name + " is running");
             }
             if (now >= nextSample) {
-                long kb = Helper.available(this) / 1024;
+                long kb = PhoneMemory.available(this) / 1024;
                 if (kb > 0 && (lowestAvailKb < 0 || kb < lowestAvailKb)) {
                     lowestAvailKb = kb;
                 }

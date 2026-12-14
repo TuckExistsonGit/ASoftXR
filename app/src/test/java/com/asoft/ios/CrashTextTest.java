@@ -790,53 +790,6 @@ public class CrashTextTest {
     // -- the helper VM's RAM (Helper)
 
     @Test
-    public void helperRamFollowsThePhone() {
-        long gb = 1_000_000_000L;
-        // what phones report as MemTotal: a little under their label
-        assertEquals(4096, Helper.sizeFor(11_200_000_000L, Helper.FLOOR_WORK_IN_RAM));     // 12 GB (the S25 Ultra)
-        assertEquals(4096, Helper.sizeFor(15 * gb, Helper.FLOOR_IOS16));                    // 16 GB: never above 4 GiB
-        assertEquals(3072, Helper.sizeFor(7_400_000_000L, Helper.FLOOR_IOS16));            // 8 GB
-        assertEquals(2048, Helper.sizeFor(5_600_000_000L, Helper.FLOOR_IOS16));            // 6 GB
-        assertEquals(1536, Helper.sizeFor(3_700_000_000L, Helper.FLOOR_IOS16));            // 4 GB
-        // the jobs that keep their work in RAM never get less than 2 GiB
-        assertEquals(2048, Helper.sizeFor(3_700_000_000L, Helper.FLOOR_WORK_IN_RAM));
-    }
-
-    @Test
-    public void helperRetryStepsDownAfterTheMemoryKiller() {
-        assertEquals(3072, Helper.smaller(4096, Helper.FLOOR_IOS16));
-        assertEquals(1536, Helper.smaller(2048, Helper.FLOOR_IOS16));
-        assertEquals(1536, Helper.smaller(1536, Helper.FLOOR_IOS16));
-        assertEquals(2048, Helper.smaller(2048, Helper.FLOOR_WORK_IN_RAM));
-        Helper.Result r = new Helper.Result();
-        r.ramMiB = 3072;
-        r.status = 9;
-        assertTrue(r.killedForMemory());
-        assertTrue(Helper.worthRetry(r, Helper.FLOOR_WORK_IN_RAM));
-        assertEquals(2048, Helper.retryRam(r, Helper.FLOOR_WORK_IN_RAM));
-        // at the floor already: no retry under TCG (it would end the same way), unless it ran native
-        r.ramMiB = 2048;
-        assertFalse(Helper.worthRetry(r, Helper.FLOOR_WORK_IN_RAM));
-        r.nat = true;
-        assertTrue(Helper.worthRetry(r, Helper.FLOOR_WORK_IN_RAM));
-        assertEquals(2048, Helper.retryRam(r, Helper.FLOOR_WORK_IN_RAM));
-        // a job's own failure under native: the retry keeps the size
-        Helper.Result j = new Helper.Result();
-        j.nat = true;
-        j.rc = 1;
-        j.status = 0;
-        j.ramMiB = 4096;
-        assertFalse(j.killedForMemory());
-        assertTrue(Helper.worthRetry(j, Helper.FLOOR_IOS16));
-        assertEquals(4096, Helper.retryRam(j, Helper.FLOOR_IOS16));
-        // done (rc 0): nothing to retry
-        j.rc = 0;
-        assertFalse(Helper.worthRetry(j, Helper.FLOOR_IOS16));
-    }
-
-    // -- reports from a log (title, nothing to report, the same report twice, the GPU family)
-
-    @Test
     public void logTitleComesFromTheLastStopOrHoldLine() {
         List<String> log = Arrays.asList(
                 "11-13 17:13:22 setup: payload 0%: The kernel",

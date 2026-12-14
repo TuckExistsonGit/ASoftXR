@@ -177,7 +177,7 @@ public class HostedKernelJobTest {
     @Test
     public void aKitFileTheVmFoundDamagedIsNotBlamedOnApplesFiles() {
         String text = HostedKernelJob.failureText(3, "hosted27-fail inputs: a kit file is not what kit.sums says", "x");
-        assertTrue(text, text.startsWith("a helper file was damaged on its way into the helper VM; tap Resume to try again ("));
+        assertTrue(text, text.startsWith("a helper file is not what it should be (it was damaged in the phone's storage); tap Resume to try again ("));
         assertFalse(text, text.contains("not what this build expects"));
         assertEquals(text.replace("kernel job", "seed job"), text);
         // the seed job says the same thing for the same line

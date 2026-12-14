@@ -109,39 +109,15 @@ public class HostedGuestSetupTest {
         assertEquals(p.manifest.commit, v.get("COMMIT"));
         String script = HostedSeedJob.fill(text("../setup/phone/jobs/hostedwatch-seed.sh"), v);
         assertFalse(script, script.contains("{BUILD}") || script.contains("{ENTRIES}") || script.contains("{DIRTY}"));
-        File dt = new File("build/test-devicetree.bin");
-        dt.getParentFile().mkdirs();
-        Files.write(dt.toPath(), new byte[] {1});
-        Map<String, Object> files = HostedSeedJob.inFiles("# prelude", text("../setup/phone/jobs/hostedwatch-seed.sh"), p, new File("."), null, dt);
-        assertEquals("d0 os.img\n", files.get(".job/disks"));
-        assertTrue(files.containsKey("inputs/devicetree.bin"));
-        assertTrue(((String) files.get(".job/out")).contains("seedwork/identity.adt"));
-        assertTrue(((String) files.get(".job/out")).contains("seedwork/overlay"));
-        assertEquals("seedwork\n", files.get(".job/scratch"));
     }
 
     @Test
-    public void theIos16SeedJobAlsoGetsTheSystemOsDisk() throws IOException {
+    public void theIos16SeedJobHasItsOwnPlaceholders() throws IOException {
         HostedSetupPlan p = ios16();
         Map<String, String> v = HostedSeedJob.vars(p);
         assertEquals("16.7.16", v.get("VERSION"));
         assertEquals("3", v.get("SCALE"));
         assertEquals("false", v.get("DIRTY"));
-        File dt = new File("build/test-devicetree.bin");
-        dt.getParentFile().mkdirs();
-        Files.write(dt.toPath(), new byte[] {1});
-        Map<String, Object> files = HostedSeedJob.inFiles("# prelude", text("../setup/phone/jobs/hosted16-seed.sh"), p, new File("."), null, dt);
-        assertEquals("d0 os.img\nd1 systemos.img\n", files.get(".job/disks"));
-    }
-
-    @Test
-    public void aSeedJobWithoutTheDeviceTreeIsRefused() throws IOException {
-        try {
-            HostedSeedJob.inFiles("#", "#", watch(), new File("."), null, null);
-            fail("no device tree");
-        } catch (IOException e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("device tree"));
-        }
     }
 
     @Test

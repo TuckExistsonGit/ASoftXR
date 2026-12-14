@@ -118,7 +118,7 @@ final class MemoryCleaner {
      */
     static long[] freeNow(Context c, int timeoutMs) throws java.io.IOException {
         ActivityManager am = c.getSystemService(ActivityManager.class);
-        long before = Helper.available(c) >> 20;
+        long before = PhoneMemory.available(c) >> 20;
         if (WirelessAdb.paired(c)) {
             WirelessAdb.shell(c, "am kill-all", timeoutMs);
         } else {
@@ -132,7 +132,7 @@ final class MemoryCleaner {
         }
         sleep(1500);
         // the same source as the sheet's "Free X of Y" (MemAvailable): ActivityManager's number can differ
-        return new long[] {before, Helper.available(c) >> 20};
+        return new long[] {before, PhoneMemory.available(c) >> 20};
     }
 
     /** A process line of "dumpsys meminfo": "  1,228,800K: com.foo (pid 12 / activities)". */
