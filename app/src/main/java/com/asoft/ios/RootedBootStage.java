@@ -133,6 +133,14 @@ final class RootedBootStage {
         }
     }
 
+    /**
+     * {@link #caption(int)} as another system that boots the iOS way says it: {@code guest} for "iOS" (watchOS, iOS 16),
+     * {@code screen} for "home screen" (the clock face, the lock screen).
+     */
+    static String caption(int stage, String guest, String screen) {
+        return caption(stage, false).replace("iOS", guest).replace("home screen", screen);
+    }
+
     private static String macCaption(int stage) {
         switch (stage) {
             case 1:

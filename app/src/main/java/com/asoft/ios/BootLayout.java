@@ -1,0 +1,143 @@
+package com.asoft.ios;
+
+/**
+ * Where the boot screen puts its parts for the stories of the box packs (BootPack version 2): the ring (one or two), the
+ * picture's anchor, the texts and the opening's start, as numbers in pixels for a panel of {@code width} x {@code height}. No
+ * Android classes, so a test covers it. iOS 27's screen has no layout of its own: BootPainter keeps its own numbers for it.
+ *
+ * <p>Two kinds. {@link #story} is the portrait picture of watchOS and iOS 16: the ring as iOS 27's, the texts under it; the
+ * watch's arm reaches below the ring, so the texts go down by a share of the ring's radius that the pack says per frame.
+ * {@link #mac} is the notebook: wide, the draft's own composition of 1920 x 1080 units scaled into the panel, the round ring
+ * round the robot until the display widens, then a small ring in the column of texts at the right; not wide, the same
+ * picture scaled to the width with the small ring and the texts under it.
+ */
+final class BootLayout {
+    /** The drafts' frame is 1920 x 1080 (wide) and the ring round the robot has a radius of 450 of its pixels. */
+    private static final float COMP_W = 1920f, COMP_H = 1080f, COMP_R = 450f;
+    /** The drafts' ring at the text column: its middle, its radius (58 units of 3 pixels), the column's middle. */
+    private static final float RING2_X = 1510f, RING2_Y = 300f, RING2_R = 174f, TEXT_X = 1510f, TITLE_Y = 588f;
+    /** The watch's texts go down by this many ring radii when its arm is up (the draft: 115 of its 150 units). */
+    static final float DROP_RADII = 0.765f;
+
+    float unit;
+    /** The picture's measure: where the round ring round the robot is, whether it is drawn or not, and its radius. */
+    float anchorX, anchorY, anchorR;
+    float ringAlpha = 1f;
+    boolean ring2;
+    float ring2X, ring2Y, ring2R, ring2Alpha;
+    boolean texts = true;
+    /** The texts' scale (the macOS column has smaller ones), the unit they are made of, their centre and baselines. */
+    float textK = 1f, textUnit;
+    float textX, titleBase, lineStart, foldWidth;
+    float hintX, hintBase, hintWidth;
+    /** The opening starts from this rectangle (left, top, right, bottom) of the panel and corner, or from a disc at the anchor. */
+    float[] hole;
+    float holeCorner;
+
+    private BootLayout() {}
+
+    static float smooth(float x) {
+        float q = Math.max(0f, Math.min(1f, x));
+        return q * q * (3f - 2f * q);
+    }
+
+    /** watchOS and iOS 16: iOS 27's ring and texts, the picture over the ring, the texts {@code drop} (0 to 1) down. */
+    static BootLayout story(int width, int height, boolean small, float drop) {
+        BootLayout l = new BootLayout();
+        l.unit = RootedBootFrame.unit(width, height);
+        l.textUnit = l.unit;
+        l.anchorX = width / 2f;
+        if (small) {
+            l.anchorR = BootPainter.ringRadius(width, height, true);
+            l.anchorY = BootPainter.ringCentreShare(true) * height;
+            l.texts = false;
+        } else {
+            l.anchorR = BootPainter.sceneRingRadius(width, height);
+            l.anchorY = BootPainter.ringCentreShare(false) * height;
+        }
+        l.titleBase = l.anchorY + l.anchorR + 56f * l.unit + Math.max(0f, Math.min(1f, drop)) * DROP_RADII * l.anchorR;
+        l.lineStart = l.titleBase + 34f * l.unit;
+        l.textX = width / 2f;
+        l.foldWidth = width - 48f * l.unit;
+        l.hintX = width / 2f;
+        l.hintBase = height - 56f * l.unit;
+        l.hintWidth = width - 56f * l.unit;
+        return l;
+    }
+
+    /**
+     * macOS. {@code change} (0 to 1) is the pack's layout value: how far the picture has gone from the round robot to the
+     * notebook. {@code box} and {@code holeBox} are the pack's (1/1000 of the ring's radius from the anchor; the hole may be null).
+     */
+    static BootLayout mac(int width, int height, boolean small, float change, int[] box, int[] holeBox) {
+        BootLayout l = new BootLayout();
+        float c = Math.max(0f, Math.min(1f, change));
+        l.ring2 = true;
+        l.ringAlpha = 1f - smooth(c / 0.35f);
+        l.ring2Alpha = smooth((c - 0.55f) / 0.45f);
+        l.textK = 0.8f;
+        if (width > height) {
+            float s = Math.min(width / COMP_W, height / COMP_H);
+            float ox = (width - COMP_W * s) / 2f, oy = (height - COMP_H * s) / 2f;
+            l.unit = 3f * s;
+            l.textUnit = l.unit;
+            l.anchorX = ox + 620f * s;
+            l.anchorY = oy + 540f * s;
+            l.anchorR = COMP_R * s;
+            l.ring2X = ox + RING2_X * s;
+            l.ring2Y = oy + RING2_Y * s;
+            l.ring2R = RING2_R * s;
+            l.textX = ox + TEXT_X * s;
+            l.titleBase = oy + TITLE_Y * s;
+            l.lineStart = l.titleBase + 34f * l.textK * l.unit;
+            l.foldWidth = 700f * s;
+            l.hintX = l.textX;
+            l.hintBase = oy + 1020f * s;
+            l.hintWidth = 640f * s;
+        } else {
+            l.unit = RootedBootFrame.unit(width, height);
+            l.textUnit = l.unit;
+            float half = 1.3f;
+            float top = -1.1f, bottom = 1.5f;
+            if (box != null) {
+                half = Math.max(1f, Math.max(Math.abs(box[0]), Math.abs(box[2])) / 1000f);
+                top = box[1] / 1000f;
+                bottom = box[3] / 1000f;
+            }
+            l.anchorR = Math.min(0.4f * width, 0.47f * width / half);
+            l.anchorX = width / 2f;
+            l.anchorY = 0.30f * height - (top + bottom) / 2f * l.anchorR;
+            l.ring2R = 0.387f * l.anchorR;
+            l.ring2X = width / 2f;
+            l.ring2Y = l.anchorY + bottom * l.anchorR + 18f * l.unit + l.ring2R;
+            l.textK = 1f;
+            l.textX = width / 2f;
+            l.titleBase = l.ring2Y + l.ring2R + 44f * l.unit;
+            l.lineStart = l.titleBase + 34f * l.unit;
+            l.foldWidth = width - 48f * l.unit;
+            l.hintX = width / 2f;
+            l.hintBase = height - 56f * l.unit;
+            l.hintWidth = width - 56f * l.unit;
+        }
+        if (small) {
+            l.texts = false;
+        }
+        if (holeBox != null) {
+            float r = l.anchorR / 1000f;
+            l.hole = new float[] {l.anchorX + holeBox[0] * r, l.anchorY + holeBox[1] * r, l.anchorX + holeBox[2] * r,
+                    l.anchorY + holeBox[3] * r};
+            l.holeCorner = 0.05f * (l.hole[3] - l.hole[1]);
+        }
+        return l;
+    }
+
+    /** The ring's stroke in pixels (iOS 27's: 4 units, never under 2). */
+    float stroke() {
+        return Math.max(2f, 4f * unit);
+    }
+
+    /** The small ring's stroke (the draft's line is two thirds of the round ring's). */
+    float stroke2() {
+        return Math.max(2f, 2.6f * unit);
+    }
+}

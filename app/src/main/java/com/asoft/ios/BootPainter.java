@@ -59,6 +59,11 @@ final class BootPainter {
          * afterwards: for a view that is drawn over a surface, which must show through, without a layer of its own.
          */
         boolean holeByClip;
+        /**
+         * Where the box stories (watchOS, iOS 16, macOS) put the ring, the texts and the opening's start (BootLayout); null for
+         * iOS 27, whose numbers are this painter's own.
+         */
+        BootLayout layout;
     }
 
     /**
@@ -67,6 +72,11 @@ final class BootPainter {
      */
     interface Scene {
         void draw(Canvas canvas, float centreX, float centreY, float side, float share);
+
+        /** True for a picture with alpha that is drawn over the ring (the box packs); iOS 27's is under it. */
+        default boolean overRing() {
+            return false;
+        }
     }
 
     /** The scene's square is this many ring radii across. */
@@ -103,6 +113,8 @@ final class BootPainter {
     private final RectF circle = new RectF();
     private final RectF frame = new RectF();
     private final RectF square = new RectF();
+    private final RectF holeBox = new RectF();
+    private final RectF panelBox = new RectF();
     private final Matrix matrix = new Matrix();
     private final Path holePath = new Path();
     private final float[][] edgeLayers = {{14f, 0.10f}, {8f, 0.18f}, {3f, 0.9f}};
@@ -185,20 +197,36 @@ final class BootPainter {
      */
     void paint(Canvas canvas, int width, int height, Bitmap logo, Scene scene, RootedBootFrame.Picture picture,
             Motion m) {
+        BootLayout lay = m.layout;
         float u = RootedBootFrame.unit(width, height);
-        float middle = width / 2f;
-        float centreY = ringCentreShare(m.small) * height;
+        float middle = lay != null ? lay.anchorX : width / 2f;
+        float centreY = lay != null ? lay.anchorY : ringCentreShare(m.small) * height;
         float opening = m.opening;
-        float radius = scene != null && !m.small ? sceneRingRadius(width, height) : ringRadius(width, height, m.small);
-        float stroke = Math.max(2f, 4f * u);
+        float radius = lay != null ? lay.anchorR
+                : scene != null && !m.small ? sceneRingRadius(width, height) : ringRadius(width, height, m.small);
+        float stroke = lay != null ? lay.stroke() : Math.max(2f, 4f * u);
         float far = (float) Math.hypot(Math.max(middle, width - middle), Math.max(centreY, height - centreY));
         float open = Math.max(opening, m.closing);
+        boolean boxHole = lay != null && lay.hole != null;
         float hole = open * (far + stroke);
+        if (boxHole) {
+            // the opening is the display's rectangle growing into the whole panel
+            panelBox.set(0f, 0f, width, height);
+            holeBox.set(lay.hole[0], lay.hole[1], lay.hole[2], lay.hole[3]);
+            holeBox.set(holeBox.left + (panelBox.left - holeBox.left) * open, holeBox.top + (panelBox.top - holeBox.top) * open,
+                    holeBox.right + (panelBox.right - holeBox.right) * open,
+                    holeBox.bottom + (panelBox.bottom - holeBox.bottom) * open);
+            hole = lay.holeCorner + (m.corner - lay.holeCorner) * open;
+        }
         boolean clipped = m.holeByClip && open > 0f;
         if (clipped) {
             // Everything below leaves the disc alone, so what lies under this view shows in it
             holePath.rewind();
-            holePath.addCircle(middle, centreY, hole, Path.Direction.CW);
+            if (boxHole) {
+                holePath.addRoundRect(holeBox, hole, hole, Path.Direction.CW);
+            } else {
+                holePath.addCircle(middle, centreY, hole, Path.Direction.CW);
+            }
             canvas.save();
             canvas.clipOutPath(holePath);
         }
@@ -226,30 +254,24 @@ final class BootPainter {
         }
 
         float sceneShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
-        if (scene != null && sceneShare > 0f) {
+        // iOS 27's picture is under the ring; the box stories' (alpha, the watch's arm crosses the ring) is over it
+        boolean over = scene != null && scene.overRing();
+        if (scene != null && sceneShare > 0f && !over) {
             scene.draw(canvas, middle, centreY, SCENE_SIDE * radius, Math.min(1f, sceneShare));
         }
 
         if (staying > 0f) {
-            circle.set(middle - radius, centreY - radius, middle + radius, centreY + radius);
-            track.setStrokeWidth(stroke);
-            track.setColor(faded(0xFF2A2A2A, staying));
-            lit.set(track);
-            lit.setColor(0xFFFFFFFF);
-            lit.setShader(brandRound(middle, centreY, staying));
-            int parts = RootedBootStage.TOP;
-            float part = 360f / parts;
-            float gap = 3f;
-            float filled = picture.emptying ? parts - m.ring : m.ring;
-            for (int i = 0; i < parts; i++) {
-                float from = -90f + i * part + gap;
-                float sweep = part - 2f * gap;
-                canvas.drawArc(circle, from, sweep, false, track);
-                float share = Math.max(0f, Math.min(1f, filled - i));
-                if (share > 0f) {
-                    canvas.drawArc(circle, from, sweep * share, false, lit);
-                }
+            float filled = picture.emptying ? RootedBootStage.TOP - m.ring : m.ring;
+            float own = lay != null ? lay.ringAlpha : 1f;
+            if (own > 0f) {
+                ring(canvas, middle, centreY, radius, stroke, filled, staying * own);
             }
+            if (lay != null && lay.ring2 && lay.ring2Alpha > 0f) {
+                ring(canvas, lay.ring2X, lay.ring2Y, lay.ring2R, lay.stroke2(), filled, staying * lay.ring2Alpha);
+            }
+        }
+        if (scene != null && sceneShare > 0f && over) {
+            scene.draw(canvas, middle, centreY, SCENE_SIDE * radius, Math.min(1f, sceneShare));
         }
 
         float logoShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
@@ -260,33 +282,39 @@ final class BootPainter {
             canvas.drawBitmap(logo, null, square, filtered);
         }
 
-        if (staying > 0f && !m.small) {
+        if (staying > 0f && !m.small && (lay == null || lay.texts)) {
             // The texts keep their places whether there is a logo or not.
-            float titleBase = centreY + radius + 56f * u;
-            canvas.drawText(picture.title, middle, titleBase, textPaint(titlePaint, faded(0xFFFFFFFF, staying), 22f * u));
+            float tu = lay != null ? lay.textUnit : u;
+            float k = lay != null ? lay.textK : 1f;
+            float textX = lay != null ? lay.textX : middle;
+            float titleBase = lay != null ? lay.titleBase : centreY + radius + 56f * u;
+            canvas.drawText(picture.title, textX, titleBase, textPaint(titlePaint, faded(0xFFFFFFFF, staying), 22f * tu * k));
 
-            float lineStart = titleBase + 34f * u;
+            float lineStart = lay != null ? lay.lineStart : titleBase + 34f * u;
             float lastBase = lineStart;
             if (!picture.line.isEmpty()) {
-                final Paint p = textPaint(linePaint, faded(picture.warn ? 0xFFFFB454 : 0xFFB8BCC4, staying), 16.5f * u);
-                List<String> lines = fold(picture.line, width - 48f * u, 3, p);
+                final Paint p = textPaint(linePaint, faded(picture.warn ? 0xFFFFB454 : 0xFFB8BCC4, staying), 16.5f * tu * k);
+                List<String> lines = fold(picture.line, lay != null ? lay.foldWidth : width - 48f * u, 3, p);
                 for (int i = 0; i < lines.size(); i++) {
-                    lastBase = lineStart + 23f * u * i;
-                    canvas.drawText(lines.get(i), middle, lastBase, p);
+                    lastBase = lineStart + 23f * tu * k * i;
+                    canvas.drawText(lines.get(i), textX, lastBase, p);
                 }
             }
 
             if (picture.bar > 0 && picture.seconds > 0) {
-                canvas.drawText(picture.seconds + " s", middle, lastBase + 22f * u,
-                        textPaint(secondsPaint, faded(0xFF666B73, staying), 12f * u));
+                canvas.drawText(picture.seconds + " s", textX, lastBase + 22f * tu * k,
+                        textPaint(secondsPaint, faded(0xFF666B73, staying), 12f * tu * k));
             }
 
             if (picture.hint) {
-                Paint hint = textPaint(hintPaint, faded(0xFF8A8F98, staying), 14f * u);
-                List<String> hintLines = RootedBootFrame.fold(RootedBootFrame.HINT, width - 56f * u, 2, ruler(hint));
+                Paint hint = textPaint(hintPaint, faded(0xFF8A8F98, staying), 14f * tu * k);
+                float hintWidth = lay != null ? lay.hintWidth : width - 56f * u;
+                List<String> hintLines = RootedBootFrame.fold(RootedBootFrame.HINT, hintWidth, 2, ruler(hint));
+                float hintBase = lay != null ? lay.hintBase : height - 56f * u;
+                float hintX = lay != null ? lay.hintX : middle;
                 for (int i = 0; i < hintLines.size(); i++) {
-                    float base = height - 56f * u - 21f * u * (hintLines.size() - 1 - i);
-                    canvas.drawText(hintLines.get(i), middle, base, hint);
+                    float base = hintBase - 21f * tu * k * (hintLines.size() - 1 - i);
+                    canvas.drawText(hintLines.get(i), hintX, base, hint);
                 }
             }
         }
@@ -296,7 +324,18 @@ final class BootPainter {
         if (clipped) {
             canvas.restore();
         }
-        if (open > 0f) {
+        if (open > 0f && boxHole) {
+            if (!m.holeByClip) {
+                canvas.drawRoundRect(holeBox, hole, hole, clear);
+            }
+            float rimShare = m.closing > 0f ? 1f - m.closing : 1f - Math.min(1f, opening / 0.6f);
+            if (rimShare > 0f && holeBox.width() > 6f * stroke) {
+                rim.setStrokeWidth(Math.max(2f, 5f * u));
+                rim.setColor(0xFFFFFFFF);
+                rim.setShader(brandRound(holeBox.centerX(), holeBox.centerY(), rimShare));
+                canvas.drawRoundRect(holeBox, hole, hole, rim);
+            }
+        } else if (open > 0f) {
             if (!m.holeByClip) {
                 canvas.drawCircle(middle, centreY, hole, clear);
             }
@@ -307,6 +346,28 @@ final class BootPainter {
                 rim.setColor(0xFFFFFFFF);
                 rim.setShader(brandRound(middle, centreY, rimShare));
                 canvas.drawCircle(middle, centreY, hole, rim);
+            }
+        }
+    }
+
+    /** The ring: ten parts, each a track with the brand's colours over it as far as {@code filled} (in parts); {@code share} is its opacity. */
+    private void ring(Canvas canvas, float x, float y, float radius, float stroke, float filled, float share) {
+        circle.set(x - radius, y - radius, x + radius, y + radius);
+        track.setStrokeWidth(stroke);
+        track.setColor(faded(0xFF2A2A2A, share));
+        lit.set(track);
+        lit.setColor(0xFFFFFFFF);
+        lit.setShader(brandRound(x, y, share));
+        int parts = RootedBootStage.TOP;
+        float part = 360f / parts;
+        float gap = 3f;
+        for (int i = 0; i < parts; i++) {
+            float from = -90f + i * part + gap;
+            float sweep = part - 2f * gap;
+            canvas.drawArc(circle, from, sweep, false, track);
+            float done = Math.max(0f, Math.min(1f, filled - i));
+            if (done > 0f) {
+                canvas.drawArc(circle, from, sweep * done, false, lit);
             }
         }
     }
