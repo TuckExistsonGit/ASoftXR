@@ -36,7 +36,7 @@ def add(path, **kw):
     d.update(kw)
     files.append(d)
 add('kernel.kc', role='kernel', format='kernel-collection', read_only=True, hashes='kernel.kc.hashes',
-    source={'note': 'asoft/ios16-hosted k5 kernel collection (89d416a: 0140-0154, 0160 asoft-timezone; PC runs i7-i10)'})
+    source={'note': 'asoft/ios16-metal-kernel d6bd8bf, k9: 0140-0154, 0160 asoft-timezone, 0161 asoft-memlimit, 0162 10-bit display frames, 0164 asoft-display-ready (kernel 3daabd59; 8a676434 before it)'})
 add('kernel.kc.hashes', role='hashes', format='oneios-hash-list-1')
 add('identity.adt', role='identity', format='adt')
 add('xnuhost.conf', role='conf')

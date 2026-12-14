@@ -18,7 +18,7 @@ OUT=${OUT:-/d/watchos-hosted/image/20H392-phone}
 KERNEL=${KERNEL:-$OUT/kernel.kc}
 IDENT=${IDENT:-$OUT/identity.adt}
 ADDON=${ADDON:-$OUT/addon/kernel.kc.gpuaddon}
-KERNEL_SHA=${KERNEL_SHA:-fe396cf7|8a676434}
+KERNEL_SHA=${KERNEL_SHA:-fe396cf7|8a676434|3daabd59}
 HERE=$(cd "$(dirname "$0")" && pwd)
 die() { echo "make-ios16-set: $*" >&2; exit 1; }
 for f in "$SRC/manifest.json" "$SRC/os.img" "$SRC/systemos.img" "$SRC/app.img" "$SRC/os.img.hashes" "$SRC/systemos.img.hashes" \

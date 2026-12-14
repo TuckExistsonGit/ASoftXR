@@ -36,6 +36,8 @@ sleep 1; kill -TERM $PID 2>/dev/null; sleep 3; kill -0 $PID 2>/dev/null && kill 
 wait $PID 2>/dev/null
 got=$(grep -a 'xnuhost I placed:' $RUN/xnuhost.log | head -1 | sed 's/.*boot-args "//; s/"$//')
 want=$(grep -a 'xnuhost I placed:' "$I10" | head -1 | sed 's/.*boot-args "//; s/"$//')
+# the set's conf (kernel k9, 0164) carries asoft-display-ready=1 after the PC runs' own words; i10 predates it
+want=$(printf '%s' "$want" | sed 's/ oneios-data-wait=3000 / oneios-data-wait=3000 asoft-display-ready=1 /')
 if [ "$METAL" = 1 ]; then
   want=$(printf '%s' "$want" | sed 's/ oneios-gpu-metal=0//; s/ allow_legacy_mach_msg=1/ allow_legacy_mach_msg=1 native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1 droidvm-gpu-clients=backboardd asoft-memlimit=backboardd:900 oneios-iouc=backboardd,SpringBoard/')
   grep -a -E "ios16: Metal add-on|gpuaddon|gpu:" $RUN/xnuhost.log | head -6 | cut -c1-240
