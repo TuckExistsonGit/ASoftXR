@@ -208,7 +208,7 @@ public class HostedLimitActivity extends Activity {
             Toast.makeText(this, HostedRules.onlyOne(sys, null) + ": turn the other off first", Toast.LENGTH_LONG).show();
             return;
         }
-        HostedCpuDraw.askThen(this, () -> LowMemory.askBeforeStart(this, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(this, sys)), () -> {
+        HostedCpuDraw.askThen(this, sys, () -> LowMemory.askBeforeStart(this, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(this, sys)), () -> {
             try {
                 HostedService.start(this, sys, true);
                 startActivity(new Intent(this, HostedScreenActivity.class));

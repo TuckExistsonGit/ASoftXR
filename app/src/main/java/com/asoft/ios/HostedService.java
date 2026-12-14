@@ -538,16 +538,13 @@ public class HostedService extends Service {
             } catch (IOException e) {
                 return "The GPU plug-in of this version could not be put beside the kernel: " + e.getMessage();
             }
-        } else if (system.ios16() && HostedPrefs.ios16Metal(this)) {
-            // iOS 16's graphics choice is Metal. First the kernel: the Metal path needs this version's kernel (patch 0164 lifts the cover),
-            // so a set that waits for its kernel update is refused here, in words, instead of booting 2D under a choice that says Metal
-            // (the user would measure the wrong path); CPU drawing is never refused for it. Then its add-on beside the kernel
-            // (HostedAddon16): when that is not there afterwards (no network, not published) the run line keeps gpu=2d and says so
-            String older = PhoneSetupHosted.metalNeedsKernel(this, system);
-            if (older != null) {
-                return older;
+        } else if (system.ios16() && HostedPrefs.ios16Metal(this) && !HostedDevice.cpuDraw(system)) {
+            // iOS 16 on the phone's GPU (the default): its add-on beside the kernel (HostedAddon16). A set that waits for its kernel
+            // update gets nothing laid and starts on the CPU with the warning (runGuest says why, in words: this version's Metal path
+            // needs the kernel's patch 0164). It never refuses a start for it
+            if (PhoneSetupHosted.metalNeedsKernel(this, system) == null) {
+                HostedAddon16.prepare(this);
             }
-            HostedAddon16.prepare(this);
         }
         String engine = HostedRun.engineProblem(HostedRun.engineFile(this), HostedRun.runtimeJson(this));
         if (engine != null) {
@@ -649,8 +646,10 @@ public class HostedService extends Service {
             }
             List<String> cmd;
             if (sys.own()) {
+                // CPU drawing (HostedGate): gpu=2d wins over a Metal add-on in the set
+                final boolean ownCpuDraw = HostedDevice.cpuDraw(sys);
                 List<String> sets;
-                boolean metal = true;
+                boolean ios16Cpu = ownCpuDraw;
                 if (sys.watch()) {
                     // watchOS: the set's own settings (xnuhost.conf, HostedRun.watchSets); no Wi-Fi, no keyboard, no pointer, no render=fast
                     sets = new java.util.ArrayList<>();
@@ -660,8 +659,10 @@ public class HostedService extends Service {
                         sets.add(zone);
                     }
                     note("watch: time zone " + java.util.TimeZone.getDefault().getID() + (zone == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
-                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + (new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile()
-                            ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
+                    boolean addon = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
+                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ownCpuDraw)) + (ownCpuDraw
+                            ? (addon ? " | the Metal add-on is in the set, but CPU drawing wins: 2D only" : " | CPU drawing: 2D only")
+                            : addon ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot
@@ -669,15 +670,23 @@ public class HostedService extends Service {
                     String zoneId = java.util.TimeZone.getDefault().getID();
                     sets = new java.util.ArrayList<>(HostedRun.ios16BootArgsAdd(zoneId));
                     note("ios16: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
+                    // The phone's GPU is the default (HostedPrefs.ios16Metal). CPU drawing for the user's choice, for a phone whose GPU cannot be
+                    // used (ownCpuDraw, HostedGate), or, with its own warning and words, for a kernel older than the Metal path needs or an
+                    // add-on that could not be had: never a silent fallback (HostedAddon16.draw, fallbackWarning)
                     boolean wantMetal = HostedPrefs.ios16Metal(this);
-                    metal = wantMetal && HostedAddon16.usable(HostedRun.image(root), HostedAddon16.pins(HostedRun.runtimeJson(this)));
-                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), metal))
-                            + (metal ? " | graphics: Metal (the user's choice), the pinned add-on is in the set: the guest is offered 3D (engine log: \"ios16: Metal add-on in the set\", gpuaddon lines)"
-                            : wantMetal ? " | graphics: Metal was chosen but the pinned add-on is not in the set: 2D only"
-                            : " | graphics: CPU drawing (the default): 2D only"));
+                    String kernelWaits = wantMetal && !ownCpuDraw ? PhoneSetupHosted.metalNeedsKernel(this, sys) : null;
+                    boolean addonThere = HostedAddon16.usable(HostedRun.image(root), HostedAddon16.pins(HostedRun.runtimeJson(this)));
+                    HostedAddon16.Draw draw = HostedAddon16.draw(ownCpuDraw, wantMetal, kernelWaits != null, addonThere);
+                    ios16Cpu = draw != HostedAddon16.Draw.METAL;
+                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ios16Cpu)) + " | graphics: " + draw.line);
+                    String warning = HostedAddon16.fallbackWarning(draw, kernelWaits);
+                    if (warning != null) {
+                        note(warning);
+                        ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
+                    }
                 }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
-                        HostedRun.session(root), ramMiB, sets, sys.ios16() ? metal : true);
+                        HostedRun.session(root), ramMiB, sets, sys.ios16() ? ios16Cpu : ownCpuDraw);
             } else {
                 if (display != null) {
                     note(display.note());
@@ -710,11 +719,11 @@ public class HostedService extends Service {
                 boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                         knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
                 sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
-                // CPU drawing (a phone without Adreno, HostedGate): the engine makes no 3D half and no GPU pool
-                boolean cpuDraw = sys.ios27() && HostedDevice.cpuDraw();
+                // CPU drawing (a phone whose GPU cannot be used, HostedGate): the engine makes no 3D half and no GPU pool
+                boolean cpuDraw = HostedDevice.cpuDraw(sys);
                 sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
                 if (cpuDraw) {
-                    note("CPU drawing: this phone has no GPU path in the app (or dev-gate.txt asks for it): iOS 27 is drawn by the CPU only"
+                    note("CPU drawing: this phone's GPU cannot be used by the app (or dev-gate.txt asks for it): " + sys.name + " is drawn by the CPU only"
                             + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
                 }
                 note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));

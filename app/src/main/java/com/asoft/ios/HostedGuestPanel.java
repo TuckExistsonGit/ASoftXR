@@ -252,12 +252,10 @@ final class HostedGuestPanel implements HomeSystem {
             f.updateText = HostedUpdate.panelText(us.action, us.plan,
                     us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches);
         }
-        f.extra = sys.ios16()
-                ? (HostedPrefs.ios16Metal(activity) ? activity.getString(kernelWaits ? R.string.ios16_graphics_line_metal_kernel
-                                : R.string.ios16_graphics_line_metal, sys.name)
-                        : activity.getString(R.string.ios16_graphics_line_cpu, sys.name))
-                : new File(imageDir, HostedRun.WATCH_ADDON).isFile() ? "The Metal add-on is in the set: the watch gets the phone's GPU."
-                : "No Metal add-on in the set: the watch draws on the CPU.";
+        boolean gateCpu = verdict != null && verdict.cpuDraw;
+        f.extra = sys.ios16() && HostedPrefs.ios16Metal(activity) && !gateCpu
+                ? activity.getString(kernelWaits ? R.string.ios16_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal, sys.name)
+                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16());
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -317,7 +315,7 @@ final class HostedGuestPanel implements HomeSystem {
                     check();
                     return;
                 }
-                LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
+                final Runnable next = () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
                     try {
                         HostedService.start(activity, sys, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -325,9 +323,26 @@ final class HostedGuestPanel implements HomeSystem {
                         Toast.makeText(activity, sys.name + " could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
                     check();
-                });
+                }));
+                // iOS 16 on the phone's GPU with a kernel older than that needs: it would start on the CPU, so the warning of CPU drawing
+                // (HostedGate.cpuDrawWarning) comes first, with the way out; asked at every start until the kernel is updated
+                String older = kernelWarning();
+                if (older == null) {
+                    next.run();
+                } else {
+                    HostedCpuDraw.askWarned(activity, sys, older, next);
+                }
             });
         }, "guest-limit").start();
+    }
+
+    /** The warning of a start that falls to CPU drawing for the kernel (the choice is the phone's GPU, the GPU is usable, the kernel waits), or null. */
+    private String kernelWarning() {
+        PhoneSetupHosted.UpdateState us = update;
+        if (!sys.ios16() || !HostedPrefs.ios16Metal(activity) || HostedDevice.cpuDraw(sys) || us == null || !us.needed()) {
+            return null;
+        }
+        return HostedGate.cpuDrawWarning(sys, activity.getString(R.string.ios16_metal_needs_kernel, sys.name, HostedUpdate.menuUpdate(sys)));
     }
 
     // -- the log of the boot

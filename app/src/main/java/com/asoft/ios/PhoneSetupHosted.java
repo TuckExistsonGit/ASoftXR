@@ -461,9 +461,9 @@ final class PhoneSetupHosted {
     }
 
     /**
-     * Why iOS 16 must not start with the phone's GPU (Graphics: Phone GPU) from the set as it is, null when it may: the set waits for
-     * the kernel update (or a kernel update is waived: then it is the user's word that the old kernel is to run, but the Metal path needs
-     * the kernel's display-ready patch, so the refusal stands). A start with CPU drawing is never refused for it (HostedService.refusal).
+     * Why iOS 16 cannot use the phone's GPU from the set as it is, in words (the "update the kernel" line), or null: the set waits for
+     * its kernel update. The Metal path needs this version's kernel (patch 0164 lifts the app's cover), so the start draws on the CPU
+     * with the warning of CPU drawing until it is updated (HostedAddon16.draw); a waived update does not change that.
      */
     static String metalNeedsKernel(Context c, HostedSystem system) {
         UpdateState u = updateState(c, system);

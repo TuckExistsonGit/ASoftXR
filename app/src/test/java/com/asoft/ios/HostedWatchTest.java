@@ -135,6 +135,25 @@ public class HostedWatchTest {
     }
 
     @Test
+    public void cpuDrawingPassesGpu2dOnceEvenWhenTheSetHasTheMetalAddon() throws IOException {
+        File with = tmp.newFolder("addon");
+        Files.write(new File(with, HostedRun.WATCH_ADDON).toPath(), new byte[4]);
+        File without = tmp.newFolder("noaddon");
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.WATCHOS, HostedSystem.IOS16}) {
+            // the add-on keeps the guest's 3D unless the gate says CPU drawing
+            assertFalse(HostedRun.command(s, "/e", with, DATA, SESSION, 3072, null).contains("gpu=2d"));
+            assertFalse(HostedRun.command(s, "/e", with, DATA, SESSION, 3072, null, false).contains("gpu=2d"));
+            for (File image : new File[] {with, without}) {
+                List<String> cmd = HostedRun.command(s, "/e", image, DATA, SESSION, 3072, null, true);
+                assertEquals(1, Collections.frequency(cmd, "gpu=2d"));
+            }
+            assertEquals(1, Collections.frequency(HostedRun.command(s, "/e", without, DATA, SESSION, 3072, null), "gpu=2d"));
+        }
+        assertTrue(HostedRun.watchSets(with, true).contains("gpu=2d"));
+        assertFalse(HostedRun.watchSets(with).contains("gpu=2d"));
+    }
+
+    @Test
     public void ownCommandLineOfTheEngine() {
         // the one engine runs the watch too: its command line is the same file, the lean arguments after it
         assertTrue(HostedRun.ownCmdline(String.join("\0", "/lib/arm64/libxnuhost.so", "--session-abi", "1", "--mode", "overlay")));

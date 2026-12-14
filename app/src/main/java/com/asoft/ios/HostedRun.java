@@ -149,52 +149,12 @@ final class HostedRun {
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, "");
-    }
-
-    /** A boot word of the kernel kit (HostedBootWords): name=value, as setup/hosted27.json's plan checks it. */
-    private static final Pattern KIT_WORD = Pattern.compile("[a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}");
-
-    /**
-     * iOS 27's command with @kitWords too (HostedBootWords.forSet: the words of the kernel kit and Metal add-on the set has; "" or
-     * null: none). They go after WARM_OFF and before the locale words, in the same boot-args-add. The guest-word whitelist does
-     * not take them, they are the plan's and are checked on their own.
-     */
-    static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
-            String guestWords, String kitWords) {
-        String kit = kitWords == null ? "" : kitWords.trim();
-        if (!kit.isEmpty()) {
-            for (String w : kit.split(" ")) {
-                if (!KIT_WORD.matcher(w).matches()) {
-                    throw new IllegalArgumentException("bad kit boot word: " + w);
-                }
-            }
-        }
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit);
-    }
-
-    /**
-     * macOS's command: command() with @guestWords (localeWords) in the one boot-args-add, as iOS 27's, but without WARM_OFF
-     * (macOS's Metal plug-in is another one). The macOS kernel (OneiOS 0103, kit cmb15 and later) sets /etc/localtime from
-     * asoft_tz before launchd starts; asoft_region and asoft_clock it does not read. Without them a rootless Mac kept the
-     * seed's US/Pacific (2026-12-14: 11 hours off in Istanbul).
-     */
-    static List<String> macCommand(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
-            String guestWords) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, false);
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true);
     }
 
     private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, boolean ios27) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, ios27, "");
-    }
-
-    private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
-            String guestWords, boolean ios27, String kitWords) {
         String add = ios27 ? ACTUATOR_OFF + " " + WARM_OFF : ACTUATOR_OFF;
-        if (ios27 && !kitWords.isEmpty()) {
-            add = add + " " + kitWords;
-        }
         if (guestWords != null && !guestWords.trim().isEmpty()) {
             for (String w : guestWords.trim().split(" ")) {
                 if (!GUEST_WORD.matcher(w).matches()) {
@@ -253,21 +213,20 @@ final class HostedRun {
      * gpu stays at auto: xnuhost opens the phone's KGSL (drm2kgsl) and the guest is offered 3D.
      */
     static List<String> watchSets(File image) {
-        return watchSets(image, true);
+        return watchSets(image, false);
     }
 
     /**
-     * {@link #watchSets(File)} with the user's choice of the 3D path: @metal false (iOS 16 by default, see HostedPrefs.ios16Metal)
-     * is gpu=2d even when the add-on is in the set; the add-on alone never turns 3D on for iOS 16, the choice does. watchOS asks
-     * with true: its add-on's presence is its choice.
+     * As above; with @cpuDraw (HostedGate.Verdict.cpuDraw: the phone's GPU cannot be used) gpu=2d is set whether or not the set has
+     * the add-on, so that a set that carries the Metal add-on is not offered 3D on a phone that cannot use it. gpu=2d is set once.
      */
-    static List<String> watchSets(File image, boolean metal) {
+    static List<String> watchSets(File image, boolean cpuDraw) {
         List<String> sets = new ArrayList<>();
         sets.add(WATCH_CPUS);
         sets.add(WATCH_CLUSTERS);
         sets.add(WATCH_BASEBAND);
-        if (!metal || !new File(image, WATCH_ADDON).isFile()) {
-            sets.add("gpu=2d");
+        if (cpuDraw || !new File(image, WATCH_ADDON).isFile()) {
+            sets.add(GPU_2D);
         }
         // the one engine's pressure bridge (it asks the guest to give RAM back) is on unless told: these kernels have no 0093 to answer it,
         // and the engine takes the switch from the command line only
@@ -349,15 +308,12 @@ final class HostedRun {
      * @extraSets.
      */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
-        return command(s, engine, image, data, session, ramMiB, extraSets, s.watch());
+        return command(s, engine, image, data, session, ramMiB, extraSets, false);
     }
 
-    /**
-     * {@link #command(HostedSystem, String, File, File, File, int, List)} with @metal, whether the 3D path may be on (watchSets): the
-     * watch's is the add-on's presence, iOS 16's is HostedPrefs.ios16Metal (off unless the user turned it on) and the add-on.
-     */
+    /** As above; @cpuDraw is passed to watchSets (watchOS and iOS 16; iOS 27 and macOS get gpu=2d from cpuDrawSets in @extraSets). */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
-            boolean metal) {
+            boolean cpuDraw) {
         if (!s.own()) {
             return command(engine, image, data, session, ramMiB, extraSets);
         }
@@ -383,7 +339,7 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
-        List<String> sets = new ArrayList<>(watchSets(image, metal));
+        List<String> sets = new ArrayList<>(watchSets(image, cpuDraw));
         if (extraSets != null) {
             sets.addAll(extraSets);
         }
@@ -666,11 +622,6 @@ final class HostedRun {
     /** @rawStatus: the wait status (Render.endStatus), -1 when unknown. */
     static String exitText(int rawStatus) {
         return exitText(rawStatus, null);
-    }
-
-    /** The exit code of a wait status of a process that exited; -1 when it was signalled or the status is not known. */
-    static int exitCodeOf(int rawStatus) {
-        return rawStatus < 0 || (rawStatus & 0x7f) != 0 ? -1 : (rawStatus >> 8) & 0xff;
     }
 
     /** The signal of a wait status (0: it exited). */

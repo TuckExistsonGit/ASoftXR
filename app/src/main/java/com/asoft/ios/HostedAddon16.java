@@ -42,6 +42,54 @@ final class HostedAddon16 {
         return p != null && p.problem == null && HostedAddon.state(imageDir, p) == HostedAddon.State.CURRENT;
     }
 
+    /** How an iOS 16 start draws, and the log's words for it (HostedService). */
+    enum Draw {
+        METAL("the phone's GPU through Metal (the default): the pinned add-on is in the set, the guest is offered 3D (engine log: \"ios16: Metal add-on in the set\", gpuaddon lines)"),
+        CPU_CHOSEN("CPU drawing (the user's choice): 2D only"),
+        CPU_GATE("CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"),
+        CPU_KERNEL("CPU drawing: the set's kernel is older than the Metal path needs (it waits for its update): 2D only, with the warning"),
+        CPU_ADDON("CPU drawing: the Metal add-on could not be had: 2D only, with the warning");
+
+        final String line;
+
+        Draw(String line) {
+            this.line = line;
+        }
+    }
+
+    /**
+     * What an iOS 16 start does, from the user's choice (@wantMetal, the default), the phone (@gateCpu: its GPU cannot be used), the
+     * set's kernel (@kernelWaits: an update is to come) and the add-on (@addonThere: laid as pinned). The first reason that applies wins;
+     * the last two are the ones the app must say in words (fallbackWarning).
+     */
+    static Draw draw(boolean gateCpu, boolean wantMetal, boolean kernelWaits, boolean addonThere) {
+        if (!wantMetal) {
+            return Draw.CPU_CHOSEN;
+        }
+        if (gateCpu) {
+            return Draw.CPU_GATE;
+        }
+        if (kernelWaits) {
+            return Draw.CPU_KERNEL;
+        }
+        return addonThere ? Draw.METAL : Draw.CPU_ADDON;
+    }
+
+    /**
+     * The warning of a start that drew on the CPU although the phone's GPU was chosen and usable, in the words of CPU drawing
+     * (HostedGate.cpuDrawWarning: what is wrong, then what it means); null for the other starts (the phone's own case has the gate's
+     * question and card note, the user's choice needs none). @kernelWhy: PhoneSetupHosted.metalNeedsKernel's words.
+     */
+    static String fallbackWarning(Draw d, String kernelWhy) {
+        if (d == Draw.CPU_KERNEL) {
+            return HostedGate.cpuDrawWarning(HostedSystem.IOS16, kernelWhy);
+        }
+        if (d == Draw.CPU_ADDON) {
+            return HostedGate.cpuDrawWarning(HostedSystem.IOS16, "The phone's GPU plug-in for iOS 16 could not be had (the app's log says why).");
+        }
+        return null;
+    }
+
     /**
      * Whether choosing Metal means a download: the pins are whole, the add-on is not in the set as pinned and this build does not
      * carry it (a debug build's asset). The picker names the download only then (UpdateState.fetches is the same idea for the kernel kit).
