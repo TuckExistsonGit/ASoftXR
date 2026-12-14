@@ -599,12 +599,14 @@ final class PhoneSetupHosted {
     }
 
     static boolean downloadLeft(Context c, HostedSystem system) {
-        if (!done(c, system, "fetch")) {
-            return true;
-        }
         try {
             HostedSetupPlan plan = plan(c, system);
             File root = root(c, system);
+            // the fetch step not marked done is no download left by itself: with every member in place or downloaded and checked
+            // (its .ok marker), the step only checks them and touches no network
+            if (!done(c, system, "fetch") && membersLeft(root, plan)) {
+                return true;
+            }
             if (!done(c, system, "kit") && localKit(root, plan) == null && kitAsset(c, plan) == null) {
                 return true;
             }
@@ -612,6 +614,34 @@ final class PhoneSetupHosted {
         } catch (IOException e) {
             return true;
         }
+    }
+
+    /**
+     * A member of the plan is neither in its place nor downloaded whole and checked (the size and the .ok marker IpswFetch leaves): the fetch step
+     * would go to the network for it. Reads only file names and sizes, no hash: SetupService asks it every second while it waits for Wi-Fi.
+     */
+    static boolean membersLeft(File root, HostedSetupPlan plan) {
+        for (HostedSetupPlan.Member m : plan.members) {
+            File place = m.to != null ? new File(HostedSetupCore.image(root), m.to) : new File(HostedSetupCore.inputs(root), m.leaf());
+            boolean inPlace;
+            if (m.converted()) {
+                // an image made from the member: whole at the pinned size and no conversion half way through it
+                HostedSetupPlan.FileSpec spec = plan.file(m.to);
+                inPlace = spec != null && place.isFile() && !new File(place.getPath() + ".progress").isFile() && place.length() == spec.size;
+            } else {
+                inPlace = place.isFile() && place.length() == m.bytes;
+            }
+            if (inPlace) {
+                continue;
+            }
+            File got = new File(HostedSetupCore.ipsw(root), m.leaf());
+            if (got.isFile() && got.length() == m.bytes
+                    && IpswFetch.okFile(new IpswFetch.Item(m.name, got, IpswFetch.Kind.FILE, m.bytes)).isFile()) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
