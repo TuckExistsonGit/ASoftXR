@@ -32,6 +32,8 @@ final class HostedGuestPanel implements HomeSystem {
     private static final long POLL_MS = 1500;
     /** iOS 16's device tint; the watch has the device's own. */
     static final int[] TINT_16 = {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9};
+    /** watchOS: graphite into teal, the colours of its rings' ground. */
+    static final int[] TINT_WATCH = {0xff49d6b8, 0xff2a8f9e, 0xff243b7a};
 
     private final HostedSystem sys;
     private final Activity activity;
@@ -88,7 +90,7 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : null;
+        return sys.ios16() ? TINT_16 : TINT_WATCH;
     }
 
     @Override
@@ -376,3 +378,4 @@ final class HostedGuestPanel implements HomeSystem {
                 .show();
     }
 }
+

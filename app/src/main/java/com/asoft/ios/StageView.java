@@ -6,17 +6,22 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The home's stage (DESIGN.md "Home B"): one or two drawn devices, the selected one in front at full brightness with a soft glow
- * behind it, the other behind it smaller at about 55%. A tap on the one behind brings it forward with a short weighted move
- * (280 ms, decelerating, a slight overshoot); a tap on the one in front is the page's primary action. With one device it
- * stands centred and is always in front. The devices only draw; the page tells them their pictures (setShot).
+ * The home's stage (DESIGN.md "Home B"): ONE drawn device, the selected system, centred and large with a soft glow behind it.
+ * The other systems wait at the sides, a stage width away. A swipe sideways moves them with the finger and, on release, settles
+ * on the nearer system (or the next one on a fling) with a short weighted move (280 ms, decelerating, a slight overshoot); the
+ * first and the last do not wrap and give way with resistance (StageGeometry has the numbers). A tap on the device is the page's
+ * primary action. The stage claims a gesture only after a horizontal move beyond the touch slop that is larger than the vertical
+ * one, so the ScrollView around it still scrolls. The devices only draw; the page tells them their pictures (setShot).
  */
 final class StageView extends FrameLayout {
     /** The page hears which device was tapped (its index). */
@@ -24,27 +29,45 @@ final class StageView extends FrameLayout {
         void tapped(int index);
     }
 
+    /** The page hears which system a swipe settles on (called at the release, the move still runs). */
+    interface Chose {
+        void chose(int index);
+    }
+
     private static final long MOVE_MS = 280;
 
     private final List<View> devices = new ArrayList<>();
     private final List<ShotDevice> shots = new ArrayList<>();
     private final List<HomeSystem.Device> kinds = new ArrayList<>();
-    private float[] front = new float[0];
+    /** The stage's position: the (fractional) index of the system in the middle. */
+    private float pos;
     private int selected;
     private Tap tap;
+    private Chose chose;
     private ValueAnimator move;
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private StageGeometry.Box[] boxes = new StageGeometry.Box[0];
+    private final int slop;
+    private final float flingPx;
+    private VelocityTracker velocity;
+    private float downX, downY, anchorX, startPos;
+    private boolean dragging;
 
     StageView(Context c) {
         super(c);
         setClipChildren(false);
         setClipToPadding(false);
         setWillNotDraw(false);
+        slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        flingPx = StageGeometry.FLING_DP_PER_S * c.getResources().getDisplayMetrics().density;
     }
 
     void setTap(Tap t) {
         tap = t;
+    }
+
+    void setChose(Chose c) {
+        chose = c;
     }
 
     int selected() {
@@ -64,17 +87,15 @@ final class StageView extends FrameLayout {
         return true;
     }
 
-    /** Builds a device for each system; @selected is the one in front. */
+    /** Builds a device for each system; @selected is the one in the middle. */
     void build(List<HomeSystem> systems, int selected) {
-        if (move != null) {
-            move.cancel();
-        }
+        stop();
         removeAllViews();
         devices.clear();
         shots.clear();
         kinds.clear();
         this.selected = Math.max(0, Math.min(selected, systems.size() - 1));
-        front = new float[systems.size()];
+        pos = this.selected;
         for (int i = 0; i < systems.size(); i++) {
             HomeSystem s = systems.get(i);
             View v;
@@ -83,7 +104,7 @@ final class StageView extends FrameLayout {
                     v = new MacView(getContext());
                     break;
                 case WATCH:
-                    v = new DeviceView(getContext(), DeviceView.WATCH, null);
+                    v = new DeviceView(getContext(), DeviceView.WATCH, s.tint());
                     break;
                 case IPHONE_HOME:
                     v = new DeviceView(getContext(), DeviceView.HOME, s.tint());
@@ -100,15 +121,12 @@ final class StageView extends FrameLayout {
             devices.add(v);
             shots.add((ShotDevice) v);
             ((ShotDevice) v).setLabel(ScreenLook.label(s.name()));
+            ((ShotDevice) v).setTint(s.tint());
             kinds.add(s.device());
-            front[i] = i == this.selected ? 1f : 0f;
             addView(v, new LayoutParams(1, 1));
         }
-        if (this.selected < devices.size()) {
-            devices.get(this.selected).bringToFront();
-        }
         requestLayout();
-        applyFront();
+        applyPos();
     }
 
     void setShot(int i, android.graphics.Bitmap b, boolean present, boolean awake) {
@@ -123,48 +141,66 @@ final class StageView extends FrameLayout {
         }
     }
 
-    /** Brings device @i forward. @animate false: at once (a first draw, a rebuilt page). */
+    /** Moves to device @i. @animate false: at once (a first draw, a rebuilt page); the same one again does nothing. */
     void select(int i, boolean animate) {
-        if (i < 0 || i >= devices.size() || i == selected && !animate) {
+        if (i < 0 || i >= devices.size()) {
+            return;
+        }
+        if (i == selected && pos == i && move == null) {
             return;
         }
         selected = i;
-        devices.get(i).bringToFront();
-        float[] from = front.clone();
-        float[] to = new float[front.length];
-        for (int k = 0; k < to.length; k++) {
-            to[k] = k == i ? 1f : 0f;
-        }
-        if (move != null) {
-            move.cancel();
-        }
-        if (!animate) {
-            front = to;
-            applyFront();
-            return;
-        }
-        move = ValueAnimator.ofFloat(0f, 1f);
-        move.setDuration(MOVE_MS);
-        // decelerating, with a small overshoot: things have weight and settle
-        move.setInterpolator(new android.view.animation.OvershootInterpolator(0.8f));
-        move.addUpdateListener(a -> {
-            float t = (float) a.getAnimatedValue();
-            for (int k = 0; k < front.length; k++) {
-                front[k] = from[k] + (to[k] - from[k]) * t;
-            }
-            applyFront();
-        });
-        move.start();
+        settleOn(i, animate);
     }
 
-    private void applyFront() {
-        for (int i = 0; i < devices.size() && i < front.length; i++) {
+    private void stop() {
+        if (move != null) {
+            move.cancel();
+            move = null;
+        }
+    }
+
+    /** Lets the stage glide from where it is to the whole index @to. */
+    private void settleOn(int to, boolean animate) {
+        stop();
+        if (!animate || getWidth() == 0) {
+            pos = to;
+            applyPos();
+            return;
+        }
+        final float from = pos;
+        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+        move = a;
+        a.setDuration(MOVE_MS);
+        // decelerating, with a small overshoot: things have weight and settle
+        a.setInterpolator(new android.view.animation.OvershootInterpolator(0.8f));
+        a.addUpdateListener(x -> {
+            pos = from + (to - from) * (float) x.getAnimatedValue();
+            applyPos();
+        });
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(android.animation.Animator an) {
+                if (move == a) {
+                    move = null;
+                    pos = to;
+                    applyPos();
+                }
+            }
+        });
+        a.start();
+    }
+
+    private void applyPos() {
+        float w = getWidth();
+        for (int i = 0; i < devices.size(); i++) {
             View v = devices.get(i);
-            float f = front[i];
-            float sc = StageGeometry.BACK_SCALE + (1f - StageGeometry.BACK_SCALE) * f;
-            v.setScaleX(sc);
-            v.setScaleY(sc);
-            v.setAlpha(Math.max(0f, Math.min(1f, StageGeometry.BACK_ALPHA + (1f - StageGeometry.BACK_ALPHA) * f)));
+            StageGeometry.Pose p = StageGeometry.pose(i, pos, w);
+            v.setVisibility(p.visible ? VISIBLE : INVISIBLE);
+            v.setTranslationX(p.dx);
+            v.setScaleX(p.scale);
+            v.setScaleY(p.scale);
+            v.setAlpha(Math.max(0f, Math.min(1f, p.alpha)));
         }
         invalidate();
     }
@@ -182,27 +218,120 @@ final class StageView extends FrameLayout {
             View v = devices.get(i);
             v.layout(Math.round(bx.x), Math.round(bx.y), Math.round(bx.x + bx.w), Math.round(bx.y + bx.h));
             v.setPivotX(bx.w / 2);
-            v.setPivotY(boxes.length == 1 ? bx.h / 2 : kinds.get(i) == HomeSystem.Device.MAC ? bx.h * 0.2f : bx.h * 0.8f);
+            v.setPivotY(bx.h / 2);
+        }
+        applyPos();
+    }
+
+    // -- the swipe
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (devices.size() > 1) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                if (velocity != null) {
+                    velocity.recycle();
+                }
+                velocity = VelocityTracker.obtain();
+                downX = ev.getX();
+                downY = ev.getY();
+                dragging = false;
+            }
+            if (velocity != null) {
+                velocity.addMovement(ev);
+            }
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    /** True once the finger has moved beyond the slop, further sideways than up or down: the gesture is the stage's. */
+    private boolean horizontalStart(MotionEvent ev) {
+        float dx = ev.getX() - downX, dy = ev.getY() - downY;
+        return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy);
+    }
+
+    private void beginDrag(MotionEvent ev) {
+        dragging = true;
+        stop();
+        startPos = pos;
+        anchorX = ev.getX();
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);     // the ScrollView leaves it to the swipe
         }
     }
 
-    /** The soft glow behind each device, as strong as the device is in front. */
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (devices.size() < 2) {
+            return false;
+        }
+        if (ev.getActionMasked() == MotionEvent.ACTION_MOVE && !dragging && horizontalStart(ev)) {
+            beginDrag(ev);
+            return true;
+        }
+        return dragging && ev.getActionMasked() != MotionEvent.ACTION_UP && ev.getActionMasked() != MotionEvent.ACTION_CANCEL;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if (devices.size() < 2) {
+            return super.onTouchEvent(ev);
+        }
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                return true;                 // a touch beside the device: still ours, so the moves come
+            case MotionEvent.ACTION_MOVE:
+                if (!dragging && horizontalStart(ev)) {
+                    beginDrag(ev);
+                }
+                if (dragging) {
+                    pos = StageGeometry.dragPos(startPos, ev.getX() - anchorX, getWidth(), devices.size());
+                    applyPos();
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (dragging) {
+                    float v = 0f;
+                    if (velocity != null && ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                        velocity.computeCurrentVelocity(1000);
+                        v = velocity.getXVelocity();
+                    }
+                    int to = StageGeometry.settle(startPos, pos, v, flingPx, devices.size());
+                    dragging = false;
+                    selected = to;
+                    settleOn(to, true);
+                    if (chose != null) {
+                        chose.chose(to);
+                    }
+                }
+                if (velocity != null) {
+                    velocity.recycle();
+                    velocity = null;
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** The soft glow behind each device, as strong as the device is in the middle. */
     @Override
     protected void dispatchDraw(Canvas c) {
-        for (int i = 0; i < boxes.length && i < front.length; i++) {
-            float f = Math.max(0f, Math.min(1f, front[i]));
+        for (int i = 0; i < boxes.length; i++) {
+            float f = StageGeometry.glow(i, pos);
             if (f <= 0.01f) {
                 continue;
             }
             StageGeometry.Box bx = boxes[i];
-            float cx = bx.x + bx.w / 2, cy = bx.y + bx.h / 2;
+            float cx = bx.x + bx.w / 2 + StageGeometry.pose(i, pos, getWidth()).dx, cy = bx.y + bx.h / 2;
             // it fades to nothing inside the view: a glow cut by the view's edge shows as a rectangle
             float want = Math.max(bx.w, bx.h) * 0.9f;
             float rx = StageGeometry.glowRadius(cx, getWidth(), want);      // limited by the sides
             float ry = StageGeometry.glowRadius(cy, getHeight(), want);      // limited by top and bottom
             glow.setShader(new RadialGradient(cx, cy, rx, new int[] {0x4a7c7bff, 0x1f35c2ff, 0x00000000}, new float[] {0f, 0.5f, 1f},
                     Shader.TileMode.CLAMP));
-            glow.setAlpha(Math.round(255 * f));
+            glow.setAlpha(Math.round(255 * Math.min(1f, f)));
             c.save();
             c.scale(1f, ry / rx, cx, cy);       // an ellipse when the stage is lower than it is wide
             c.drawCircle(cx, cy, rx, glow);

@@ -1,18 +1,24 @@
 package com.asoft.ios;
 
 /**
- * Where the devices stand on the home stage (StageView), without Android so a JVM test can check that every box stays inside the
- * stage at any size. Boxes are left, top, width, height in px at the "front" size; a device behind is drawn smaller by BACK_SCALE.
- * One device is centred. Two stand as the mock has them: the first (a phone) low at the left, the second (a MacBook) high at
- * the right, overlapping, whichever of them is in front.
+ * Where the device stands on the home stage (StageView) and how the stage follows a swipe, without Android so a JVM test can
+ * check it. The stage shows ONE device, the selected system, centred and large; the others wait at the sides, a whole stage
+ * width away, and come in as the finger pulls. All of it is one number, the stage's position: the (fractional) index of the
+ * system in the middle. At rest it is a whole number. A drag moves it, a release lets it settle on the nearer system (or the
+ * next one on a fling); before the first and after the last it gives way with resistance, never wraps.
+ * Boxes are left, top, width, height in px at full size.
  */
 final class StageGeometry {
     private StageGeometry() {}
 
-    /** How much smaller a device behind is drawn, and how much of its brightness it keeps (DESIGN.md: about 55%). */
-    static final float BACK_SCALE = 0.88f, BACK_ALPHA = 0.55f;
+    /** A device away from the middle is drawn this much smaller and dimmer at one stage width away (it is out of sight there). */
+    static final float SIDE_SCALE = 0.88f, SIDE_ALPHA = 0.45f;
     /** A phone's width over its height (DeviceView draws 0.488 plus its side buttons). */
     static final float PHONE_ASPECT = 0.50f;
+    /** How far past the first or last system a finger can pull, in stage widths, however far it goes. */
+    static final float RUBBER_MAX = 0.40f;
+    /** A release faster than this (dp per second) moves on to the next system even when the drag was short. */
+    static final float FLING_DP_PER_S = 500f;
 
     /** One box: left, top, width, height. */
     static final class Box {
@@ -26,24 +32,93 @@ final class StageGeometry {
         }
     }
 
+    /** Where a device stands for a given stage position: its sideways move from the middle, its scale and its brightness. */
+    static final class Pose {
+        final float dx, scale, alpha;
+        final boolean visible;
+
+        Pose(float dx, float scale, float alpha, boolean visible) {
+            this.dx = dx;
+            this.scale = scale;
+            this.alpha = alpha;
+            this.visible = visible;
+        }
+    }
+
     /**
-     * @param widths aspect (width over height) of each device, in order; one or two
+     * The box of each device at rest in the middle: all of them are centred (a swipe moves them sideways by their pose).
+     * @param aspect aspect (width over height) of each device, in order
      * @param w the stage's width px, @param h its height px
      */
     static Box[] boxes(float[] aspect, float w, float h) {
         Box[] out = new Box[aspect.length];
-        if (aspect.length == 1) {
-            out[0] = fit(aspect[0], w * 0.80f, h * 0.84f, (w) / 2, h / 2);
-            return out;
+        for (int i = 0; i < aspect.length; i++) {
+            out[i] = fit(aspect[i], w * 0.80f, h * 0.84f, w / 2, h / 2);
         }
-        // the first: low at the left; the second: high at the right
-        Box a = fit(aspect[0], w * 0.46f, h * 0.88f, 0, 0);
-        Box b = fit(aspect[1], w * 0.80f, h * 0.70f, 0, 0);
-        float ax = w * 0.03f, ay = h - a.h;
-        float bx = w - b.w, by = h * 0.04f;
-        out[0] = new Box(ax, ay, a.w, a.h);
-        out[1] = new Box(bx, by, b.w, b.h);
         return out;
+    }
+
+    /**
+     * Device @index when the stage is at @pos on a stage @w px wide: it moves by its distance from the middle times the stage's
+     * width, and is smaller and dimmer the further it is; a whole width away (or more) it is not drawn.
+     */
+    static Pose pose(int index, float pos, float w) {
+        float p = index - pos;
+        float a = Math.min(1f, Math.abs(p));
+        return new Pose(p * w, 1f - (1f - SIDE_SCALE) * a, 1f - (1f - SIDE_ALPHA) * a, Math.abs(p) < 1f);
+    }
+
+    /** How much of its glow a device shows at the stage position @pos: full in the middle, none a whole index away. */
+    static float glow(int index, float pos) {
+        return Math.max(0f, 1f - Math.abs(index - pos));
+    }
+
+    /**
+     * The stage's position while a finger has dragged @dx px sideways (positive: to the right) since the drag began at
+     * @startPos, on a stage @w px wide with @count systems. Past either end it gives way: it follows the finger ever less and
+     * never further than RUBBER_MAX of a stage width.
+     */
+    static float dragPos(float startPos, float dx, float w, int count) {
+        float raw = startPos - dx / Math.max(1f, w);
+        float max = Math.max(0, count - 1);
+        if (raw < 0f) {
+            return -rubber(-raw);
+        }
+        if (raw > max) {
+            return max + rubber(raw - max);
+        }
+        return raw;
+    }
+
+    /** The pull past an end, in stage widths: about half the finger's at first, then ever less, at most RUBBER_MAX. */
+    static float rubber(float over) {
+        return RUBBER_MAX * (1f - 1f / (over * 1.4f + 1f));
+    }
+
+    /**
+     * The system the stage settles on when the finger lifts at @pos, having started at @startPos, moving @velocity px per second
+     * (negative: to the left, towards the next system). A fling of at least @flingPx per second moves one system on from where
+     * the drag began; else the nearer system wins. Never past the first or last.
+     */
+    static int settle(float startPos, float pos, float velocity, float flingPx, int count) {
+        if (count <= 0) {
+            return 0;
+        }
+        int last = count - 1;
+        int from = clamp(Math.round(startPos), last);
+        int to = clamp(Math.round(pos), last);
+        if (Math.abs(velocity) >= flingPx) {
+            // finger to the left shows the next system; but not against a drag that has already gone the other way past the middle
+            int step = velocity < 0 ? 1 : -1;
+            int want = clamp(from + step, last);
+            boolean against = step > 0 ? pos < from - 0.5f : pos > from + 0.5f;
+            return against ? to : want;
+        }
+        return to;
+    }
+
+    private static int clamp(int i, int last) {
+        return Math.max(0, Math.min(last, i));
     }
 
     /**

@@ -1,10 +1,8 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -12,20 +10,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The design's one pattern for a page of systems (DESIGN.md "One pattern for every screen"): the stage with its devices, under
- * it the systems' names as tabs (the selected one white with the ring's gradient under it), ONE state line, ONE primary button,
- * and at most one text link. The home is this with iOS 27 (and macOS); a system's own page (iOS 26, iOS 16, watchOS) is this
- * with one. It only draws what each HomeSystem says (SystemLine) and passes taps back; "Details" opens the bottom sheet.
+ * The design's one pattern for a page of systems (DESIGN.md "One pattern for every screen"): the stage with ONE device (the selected
+ * system, a swipe changes it), under it that system's name (large, centred), ONE state line, ONE primary button, and at most one
+ * text link. The home is this with every system the build lists (iOS 27, macOS, watchOS, iOS 16); the strip of small devices at
+ * the bottom of the page (SystemStrip, kept by the page's owner outside the scroll) is the other way to choose. It only draws what
+ * each HomeSystem says (SystemLine) and passes taps back; "Details" opens the bottom sheet.
  */
 final class SystemPage extends LinearLayout {
     private final Activity a;
     private final StageView stage;
-    private final LinearLayout tabs;
+    private final TextView title;
+    private final SystemStrip strip;
     private final TextView line, button, link, details, dot;
     private final LinearLayout linkRow;
     private final List<HomeSystem> systems = new ArrayList<>();
-    private final List<TextView> tabViews = new ArrayList<>();
-    private final List<View> tabBars = new ArrayList<>();
     private int selected;
     private boolean refreshQueued;
 
@@ -42,13 +40,21 @@ final class SystemPage extends LinearLayout {
         setGravity(Gravity.CENTER);
         stage = new StageView(a);
         stage.setTap(this::tapped);
+        stage.setChose(i -> choose(i, false));
+        strip = new SystemStrip(a);
+        strip.setPick(i -> choose(i, true));
         addView(stage, new LayoutParams(-1, minStagePx));
-        tabs = new LinearLayout(a);
-        tabs.setOrientation(HORIZONTAL);
-        tabs.setGravity(Gravity.CENTER);
-        LayoutParams tlp = new LayoutParams(-1, -2);
-        tlp.topMargin = Ui.dp(a, 10);
-        addView(tabs, tlp);
+        // the selected system's name, large and centred
+        title = new TextView(a);
+        title.setTextSize(26);
+        title.setTypeface(Ui.SEMI);
+        title.setTextColor(Ui.TEXT);
+        title.setLetterSpacing(-0.02f);
+        title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
+        LayoutParams tlp = new LayoutParams(-2, -2);
+        tlp.topMargin = Ui.dp(a, 8);
+        addView(title, tlp);
         line = Ui.stateLine(a);
         LayoutParams llp = new LayoutParams(-1, -2);
         llp.topMargin = Ui.dp(a, 8);
@@ -100,7 +106,7 @@ final class SystemPage extends LinearLayout {
         super.onMeasure(wSpec, hSpec);
     }
 
-    /** Shows @list (one or two systems); @keep the name that stays selected if it is still there. */
+    /** Shows @list (one to four systems); @keep the name that stays selected if it is still there. */
     void setSystems(List<HomeSystem> list, String keep) {
         for (HomeSystem s : systems) {
             s.setListener(null);
@@ -126,7 +132,6 @@ final class SystemPage extends LinearLayout {
         } else if (stage.selected() != selected) {
             stage.select(selected, false);
         }
-        buildTabs();
         refresh();
     }
 
@@ -135,52 +140,13 @@ final class SystemPage extends LinearLayout {
         return s == null ? null : s.name();
     }
 
-    private HomeSystem current() {
-        return selected >= 0 && selected < systems.size() ? systems.get(selected) : null;
+    /** The strip of small devices; its owner puts it at the bottom of the page, outside the scroll. */
+    View strip() {
+        return strip;
     }
 
-    private void buildTabs() {
-        tabs.removeAllViews();
-        tabViews.clear();
-        tabBars.clear();
-        if (systems.size() == 1) {
-            // one system: just its name, large and centred; nothing to choose, so no underline
-            TextView t = new TextView(a);
-            t.setText(systems.get(0).name());
-            t.setTextSize(26);
-            t.setTypeface(Ui.SEMI);
-            t.setTextColor(Ui.TEXT);
-            t.setLetterSpacing(-0.02f);
-            t.setGravity(Gravity.CENTER);
-            tabs.addView(t, new LayoutParams(-2, -2));
-            tabViews.add(t);
-            tabBars.add(null);
-            return;
-        }
-        for (int i = 0; i < systems.size(); i++) {
-            final int idx = i;
-            LinearLayout col = new LinearLayout(a);
-            col.setOrientation(VERTICAL);
-            col.setGravity(Gravity.CENTER_HORIZONTAL);
-            col.setPadding(Ui.dp(a, 14), Ui.dp(a, 4), Ui.dp(a, 14), Ui.dp(a, 4));
-            col.setOnClickListener(v -> select(idx));
-            TextView t = new TextView(a);
-            t.setText(systems.get(i).name());
-            t.setTextSize(17);
-            t.setTypeface(Ui.SEMI);
-            col.addView(t);
-            // the ring's gradient under the selected tab's text only (the bar is as wide as the text: the column's padding is outside it)
-            View bar = new View(a);
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Ui.RING_A, Ui.RING_B});
-            g.setCornerRadius(Ui.dp(a, 1));
-            bar.setBackground(g);
-            LayoutParams blp = new LayoutParams(-1, Math.max(2, Ui.dp(a, 2)));
-            blp.topMargin = Ui.dp(a, 5);
-            col.addView(bar, blp);
-            tabs.addView(col);
-            tabViews.add(t);
-            tabBars.add(bar);
-        }
+    private HomeSystem current() {
+        return selected >= 0 && selected < systems.size() ? systems.get(selected) : null;
     }
 
     private void tapped(int idx) {
@@ -190,19 +156,29 @@ final class SystemPage extends LinearLayout {
                 s.onButton();
             }
         } else {
-            select(idx);
+            choose(idx, true);
         }
     }
 
-    private void select(int idx) {
-        if (idx == selected || idx < 0 || idx >= systems.size()) {
+    /** System @idx becomes the selected one; @move the stage goes there (a tap on the strip): a swipe has moved it already. */
+    private void choose(int idx, boolean move) {
+        if (idx < 0 || idx >= systems.size() || idx == selected && !move) {
             return;
         }
+        boolean changed = idx != selected;
         selected = idx;
-        stage.select(idx, true);
+        if (move) {
+            stage.select(idx, true);
+        }
         refresh();
+        if (changed) {
+            // the words under the device come in with a short fade
+            for (View v : new View[] {title, line, button, linkRow}) {
+                v.setAlpha(0f);
+                v.animate().alpha(1f).setDuration(160).start();
+            }
+        }
     }
-
     private void queueRefresh() {
         if (refreshQueued) {
             return;
@@ -221,15 +197,14 @@ final class SystemPage extends LinearLayout {
             boolean there = s.present();
             stage.setShot(i, s.thumbnail(), there, there);
             stage.setDescription(i, s.name() + ". " + s.line().text());
-            boolean on = i == selected;
-            tabViews.get(i).setTextColor(on || systems.size() == 1 ? Ui.TEXT : Ui.FAINT);
-            if (tabBars.get(i) != null) {
-                tabBars.get(i).setVisibility(on ? VISIBLE : INVISIBLE);
-            }
         }
+        strip.set(systems, selected);
         HomeSystem s = current();
         if (s == null) {
             return;
+        }
+        if (!s.name().contentEquals(title.getText())) {
+            title.setText(s.name());
         }
         SystemLine l = s.line();
         Ui.setStateLine(line, l.word, l.tone == SystemLine.Tone.GOOD ? Ui.ROBOT : l.tone == SystemLine.Tone.BAD ? Ui.RED : 0, l.rest);
@@ -289,3 +264,6 @@ final class SystemPage extends LinearLayout {
         sh.show();
     }
 }
+
+
+
