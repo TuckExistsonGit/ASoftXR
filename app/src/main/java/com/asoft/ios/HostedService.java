@@ -1054,7 +1054,14 @@ public class HostedService extends Service {
 
     /** The phone's side of HostedLeftover: this app's xnuhost processes in /proc, and the signals. */
     static HostedLeftover.Host host(Context c) {
-        final File session = HostedRun.session(HostedRun.root(c));
+        // every system's own session: the run's system first, then the others (a leftover may be any system's xnuhost)
+        final List<File> sessions = new java.util.ArrayList<>();
+        sessions.add(HostedRun.session(HostedRun.root(c, system())));
+        for (HostedSystem s : HostedSystem.EVERY) {
+            if (s != system()) {
+                sessions.add(HostedRun.session(HostedRun.root(c, s)));
+            }
+        }
         return new HostedLeftover.Host() {
             @Override
             public List<HostedLeftover.Entry> list() {
@@ -1070,7 +1077,14 @@ public class HostedService extends Service {
 
             @Override
             public int pidFile() {
-                return HostedRun.pidFile(session);
+                // the first session whose pid file names a live xnuhost; else the run's system's file, as before
+                for (File session : sessions) {
+                    int pid = HostedRun.livePid(session, PROC);
+                    if (pid != 0) {
+                        return pid;
+                    }
+                }
+                return HostedRun.pidFile(sessions.get(0));
             }
 
             @Override
