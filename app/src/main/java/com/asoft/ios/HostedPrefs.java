@@ -260,6 +260,17 @@ final class HostedPrefs {
     }
 
 
+    private static final String KEY_CPU_DRAW_OK = "cpu-draw-ok";
+
+    /** The user said yes, once, to the warning of CPU drawing (HostedCpuDraw); kept with the app's data, so a reinstall asks again. */
+    static boolean cpuDrawConfirmed(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CPU_DRAW_OK, false);
+    }
+
+    static void setCpuDrawConfirmed(Context c) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CPU_DRAW_OK, true).commit();
+    }
+
     static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
 
     /**

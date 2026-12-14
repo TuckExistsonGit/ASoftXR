@@ -104,6 +104,12 @@ final class HostedDevice {
         return check(c, s).problem();
     }
 
+    /** The last check says iOS 27 will be drawn by the CPU only (HostedGate.Verdict.cpuDraw); false when there was no check yet. */
+    static boolean cpuDraw() {
+        HostedGate.Facts f = last;
+        return f != null && HostedGate.decide(f, HostedSystem.IOS27).cpuDraw;
+    }
+
     /** The visible caution of the last check (a phone that passes but was not tried), or null. */
     static String note() {
         return note(HostedSystem.IOS27);
@@ -141,7 +147,9 @@ final class HostedDevice {
         f.kernelRelease = kernelRelease();
         f.totalRamBytes = ramBytes(c);
         f.model = Build.MODEL == null ? "" : Build.MODEL;
-        f.skip = debuggable(c) ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
+        boolean dev = debuggable(c);
+        f.skip = dev ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
+        f.devCpuDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_CPU_DRAW);
         if ("arm64-v8a".equals(f.abi) && f.sdk >= HostedGate.MIN_SDK) {
             f.selftest = selftest(c);
             // a CPU without PAC runs iOS 27 only with a code map made for this build's set and plug-in (HostedDepac)

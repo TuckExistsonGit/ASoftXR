@@ -8,7 +8,7 @@ import java.nio.file.LinkOption;
 /**
  * "Remove macOS from this phone": the image set and the Mac's data in one go, from the macOS card's menu. The words and the
  * deleting are here, free of Android, so that a JVM test can check them (HostedMacRemoveTest); the question and the job are
- * HostedMacPanel's.
+ * MacHomeSystem's.
  */
 final class HostedMacRemove {
     private HostedMacRemove() {

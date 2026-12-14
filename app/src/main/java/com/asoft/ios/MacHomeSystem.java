@@ -1,20 +1,98 @@
 package com.asoft.ios;
 
+import android.app.Activity;
+import android.content.DialogInterface;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
 
-import java.util.Collections;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * macOS on the home stage, in the state this build has it: not available. This branch has no macOS guest (another branch brings
- * it), so the entry only holds its place: a drawn MacBook, "Not on this phone yet", no button. When a macOS guest arrives it
- * implements HomeSystem itself (its thumbnail, its state, its start) and replaces this one in MainActivity.frontSystems; the
- * page, the stage and the tabs need no change. Shown only while Brand.MACOS_ON_HOME is on.
+ * macOS (HostedSystem.MACOS), the hosted XNU mode's second system, as the home page's second front system (HomeSystem): a macOS 27
+ * image set made on the phone by Set up (or copied into files/hostedmac/image from a PC), run by the same engine as iOS 27 (its set
+ * carries its own kernel collection, device tree and xnuhost.conf). It is in the front pair in a build that carries the engine once
+ * its folder is on the phone or this build carries its setup (onPhone); whether this phone can run it is the gate's (HostedDevice,
+ * Adreno), and a phone that is out gets the gate's own words as the state, not a hidden system, as iOS 27's entry has them.
+ *
+ * It keeps what the old macOS card (HostedMacPanel, now gone) did and hands the page a state: HostedHomeState works out the
+ * SystemLine.Kind, the line and the button from the facts one check collects (set found or not, a setup that runs, ready, running,
+ * an error), and the Details sheet has the card's old corner menu as rows (the log, the rooted mode's page, the update, erase,
+ * remove). Set up opens the setup page at macOS's section (SetupHostedScreen). Start asks with root or without every time: without
+ * root it runs in the app (HostedService, the screen HostedScreenActivity); with root it opens the rooted screen for macOS
+ * (RootedActivity with EXTRA_SYSTEM). It follows the service and the files itself between resume() and pause().
  */
 final class MacHomeSystem implements HomeSystem {
+    private static final long POLL_MS = 1500;
+    private static final HostedSystem SYS = HostedSystem.MACOS;
+    /** The notebook's tint: a desktop from sky blue to violet (the setup page's section and the rooted screen draw it too). */
+    static final int[] TINT = {0xff64d2ff, 0xff3f7bf0, 0xff8a4bd8};
+    private static final HostedData.Sizer SIZER = FileTrees::allocated;
+
+    private final Activity activity;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Runnable listener;
+    private HostedHomeState.State st = new HostedHomeState.State();
+    private boolean checking, polling, erasing, removingAll, limitChecking;
+    /** What the last check found. */
+    private HostedImage.Check image;
+    private HostedGate.Verdict verdict;
+    private long dataBytes = -1, freeBytes = -1;
+    private boolean dataThere, logThere, folderThere;
+    private boolean noPlan, setupStarted;
+    private PhoneSetupHosted.UpdateState update;
+    private Bitmap shot;
+    private long shotTime;
+    /** The system is in the home's front pair: onPhone as of the last check. */
+    private volatile boolean shown;
+    private final Runnable poll = new Runnable() {
+        @Override
+        public void run() {
+            if (!polling) {
+                return;
+            }
+            check();
+            ui.postDelayed(this, POLL_MS);
+        }
+    };
+
+    /**
+     * macOS is on this phone: an engine is in this build, and macOS's folder is there (a set copied in, or a setup begun) or this
+     * build carries macOS's setup (assets/setup/hostedmac.json: the entry's "Set up" is the way in).
+     */
+    static boolean onPhone(Context c) {
+        return HostedDevice.carried(c) && (HostedRun.root(c, SYS).isDirectory() || PhoneSetupHosted.hasPlan(c, SYS));
+    }
+
+    MacHomeSystem(Activity a) {
+        activity = a;
+        shown = onPhone(a);
+        apply();
+    }
+
+    /** The page lists it (MainActivity.frontSystems). */
+    boolean shown() {
+        return shown;
+    }
+
+    // -- HomeSystem: what the page reads and does
+
     @Override
     public String name() {
-        return "macOS";
+        return SYS.name;
     }
 
     @Override
@@ -23,47 +101,523 @@ final class MacHomeSystem implements HomeSystem {
     }
 
     @Override
+    public int[] tint() {
+        return TINT;
+    }
+
+    @Override
     public Bitmap thumbnail() {
-        return null;
+        return shot;
     }
 
     @Override
     public boolean present() {
-        return false;
+        return st.present;
     }
 
     @Override
     public SystemLine line() {
-        return SystemLine.of(SystemLine.Kind.UNAVAILABLE, name(), "", "", 0, false, false);
+        String p = limitChecking && st.kind != SystemLine.Kind.RUNNING ? "" : st.button;
+        return SystemLine.of(st.kind, name(), st.line, p, st.kind == SystemLine.Kind.RUNNING ? HostedService.runAgeMs() : 0, true, st.turnOff);
     }
 
     @Override
     public void onButton() {
-        // nothing to start
+        primaryAction();
     }
 
     @Override
     public void onLink(SystemLine.Link link) {
-        // no link in this state
+        if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
+            HostedService.stop(activity);
+        } else if (link == SystemLine.Link.WHAT_HAPPENED) {
+            SystemPage.showDetails(activity, this);
+        }
     }
 
     @Override
     public boolean hasDetails() {
-        return false;
+        return true;
     }
 
     @Override
     public String detailText() {
-        return "";
-    }
-
-    @Override
-    public List<Row> detailRows() {
-        return Collections.emptyList();
+        return st.full;
     }
 
     @Override
     public void setListener(Runnable l) {
-        // its state never changes
+        listener = l;
+    }
+
+    private void changed() {
+        Runnable l = listener;
+        if (l != null) {
+            ui.post(l);
+        }
+    }
+
+    private int dp(float v) {
+        return Ui.dp(activity, v);
+    }
+
+    // -- follows the service and the files while the page shows (MainActivity.onResume / onPause)
+
+    void resume() {
+        if (!polling) {
+            polling = true;
+            ui.post(poll);
+        }
+    }
+
+    void pause() {
+        polling = false;
+        ui.removeCallbacks(poll);
+    }
+
+    /** The set's check reads its manifest and the sizes of its files: off the UI thread, as the iOS 27 entry's. */
+    private void check() {
+        if (checking) {
+            return;
+        }
+        checking = true;
+        final File root = HostedRun.root(activity, SYS);
+        final Bitmap hadShot = shot;
+        final long hadShotTime = shotTime;
+        new Thread(() -> {
+            HostedImage.Check img = HostedImage.check(HostedRun.image(root));
+            HostedGate.Verdict gate = HostedDevice.check(activity, SYS);
+            File dataDir = HostedRun.data(root);
+            long data = HostedData.bytes(dataDir, SIZER);
+            boolean there = HostedData.exists(dataDir);
+            long free = activity.getFilesDir().getUsableSpace();
+            boolean log = new File(HostedRun.out(root), HostedRun.LOG).isFile();
+            boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, SYS), startedNow = PhoneSetupHosted.started(activity, SYS);
+            boolean folder = root.isDirectory();
+            PhoneSetupHosted.UpdateState us = noPlanNow ? null : PhoneSetupHosted.updateState(activity, SYS);
+            // what macOS last showed in the app, decoded again only when its file changed
+            File thumb = HostedThumb.file(root);
+            long thumbTime = thumb.lastModified();
+            Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
+            boolean on = HostedDevice.carried(activity) && (folder || !noPlanNow);
+            ui.post(() -> {
+                checking = false;
+                shot = picture;
+                shotTime = picture == null ? 0 : thumbTime;
+                noPlan = noPlanNow;
+                setupStarted = startedNow;
+                update = us;
+                image = img;
+                verdict = gate;
+                dataBytes = data;
+                dataThere = there;
+                freeBytes = free;
+                logThere = log;
+                folderThere = folder;
+                shown = on;
+                apply();
+            });
+        }, "mac-home").start();
+    }
+
+    /** Works the state out from what the last check found and what the service says now, and tells the page. */
+    private void apply() {
+        String state = HostedService.state(SYS);
+        HostedHomeState.Facts f = new HostedHomeState.Facts();
+        f.system = SYS;
+        f.up = !HostedService.IDLE.equals(state);
+        f.starting = HostedService.STARTING.equals(state);
+        f.stopping = HostedService.STOPPING.equals(state);
+        f.startError = HostedService.startError(SYS);
+        String ended = HostedService.lastEnd(activity, SYS);
+        f.lastRun = ended.isEmpty() ? "" : HostedData.lastRunLine(ended, HostedService.lastEndAt(activity, SYS), System.currentTimeMillis(),
+                java.time.ZoneId.systemDefault());
+        f.checked = image != null;
+        f.hadPicture = shot != null;
+        f.gate = verdict == null ? null : verdict.problem();
+        f.setWhole = image != null && image.ok;
+        if (image != null) {
+            f.imageName = image.name;
+            f.imageBytes = image.bytes;
+            f.imageProblem = image.problem;
+        }
+        f.imageFolder = HostedRun.image(HostedRun.root(activity, SYS)).getPath();
+        f.engine = HostedRun.engineFile(activity).isFile();
+        f.dataBytes = dataBytes;
+        f.freeBytes = freeBytes;
+        if (f.setWhole && update != null && update.needed() && !update.waived) {
+            f.updateLine = HostedUpdate.cardLine(update.action, update.plan);
+            f.updateText = HostedUpdate.panelText(update.action, update.plan,
+                    update.unfinished == null ? null : HostedHomeState.firstLines(update.unfinished, 2));
+        }
+        // the setup's own line, while the set is not whole or a setup runs
+        HostedSetupHome.Facts sf = new HostedSetupHome.Facts();
+        sf.system = SYS;
+        sf.checking = image == null;
+        sf.gate = f.gate;
+        sf.noPlan = noPlan;
+        sf.setWhole = f.setWhole;
+        sf.imageProblem = image == null || image.ok ? "" : image.problem;
+        sf.started = setupStarted;
+        SetupService.State ss = SetupService.state;
+        boolean mine = SYS.id.equals(ss.target);
+        sf.running = ss.running && mine;
+        sf.paused = ss.paused;
+        sf.updating = SetupService.hostedUpdate();
+        sf.progress = sf.running ? SetupState.runningHosted(activity, SYS) : null;
+        sf.error = !ss.running && mine ? ss.error : null;
+        f.setup = f.up ? null : HostedSetupHome.line(sf);
+        st = HostedHomeState.decide(f);
+        if (limitChecking && !f.up) {
+            // at the Start tap, before the (possibly slow) read: the page says so until it is done
+            st.kind = SystemLine.Kind.STARTING;
+            st.line = "Checking Android's limit on child processes…";
+            st.full = "";
+            st.turnOff = false;
+        }
+        changed();
+    }
+
+    // -- the button
+
+    private void primaryAction() {
+        if (erasing || removingAll || limitChecking) {
+            return;
+        }
+        switch (st.action) {
+            case OPEN_SCREEN:
+                activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+                return;
+            case OPEN_SETUP:
+                activity.startActivity(SetupActivity.openAt(activity, SYS));
+                return;
+            case RECHECK:
+                Toast.makeText(activity, "Checking this phone again…", Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    HostedDevice.recheck(activity, SYS);
+                    ui.post(this::check);
+                }, "mac-recheck").start();
+                return;
+            case START:
+                if (!busy()) {
+                    askMode();
+                }
+                return;
+            default:
+                // nothing to do (the first check runs, or there is no button)
+        }
+    }
+
+    /** The question of every Start: with root or without. */
+    private void askMode() {
+        new Ask(activity)
+                .setTitle("Start " + SYS.name)
+                .setMessage("With root, " + SYS.name + " takes the phone over: Android stops while it runs and comes back after it (press both "
+                        + "volume keys for 3 seconds to go back; if " + SYS.name + " has drawn nothing within ten minutes, Android comes back by "
+                        + "itself). Without root it runs in this app, next to Android.")
+                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot())
+                .setNegativeButton(StartChoice.WITHOUT_ROOT, (d, w) -> startWithoutRoot())
+                .setNeutralButton(StartChoice.CANCEL, null)
+                .show();
+    }
+
+    /** One system at a time: another guest, a setup, or a hosted run (iOS 27's, say) says no. */
+    private boolean busy() {
+        if (HostedService.running() || SetupService.busy()) {
+            Toast.makeText(activity, HostedRules.onlyOne(SYS, HostedService.running() ? HostedService.system() : null)
+                    + ": turn the other off first", Toast.LENGTH_LONG).show();
+            return true;
+        }
+        return false;
+    }
+
+    /** Without root: the store's owner, Android's child process limit, the memory sheet, then the service and the screen. */
+    private void startWithoutRoot() {
+        if (busy() || limitChecking) {
+            return;
+        }
+        if (RootedStore.foreign(HostedRun.data(HostedRun.root(activity, SYS)))) {
+            new Ask(activity).setTitle(RootedStore.title(SYS))
+                    .setMessage("Some of macOS's data still belongs to root after a rooted session. The rooted screen gives it back.")
+                    .setPositiveButton(RootedStore.OPEN, (d, w) -> openRooted(false))
+                    .setNegativeButton(RootedStore.CANCEL, null).show();
+            return;
+        }
+        limitChecking = true;
+        apply();
+        new Thread(() -> {
+            HostedPhantom.State ls = HostedPhantomAccess.state(activity, true);
+            activity.runOnUiThread(() -> {
+                limitChecking = false;
+                if (activity.isFinishing()) {
+                    return;
+                }
+                if (HostedPhantom.opensLimitScreen(ls)) {
+                    // the steps to lift it: the same limit cuts macOS's processes as iOS 27's
+                    activity.startActivity(new Intent(activity, HostedLimitActivity.class).putExtra(HostedService.EXTRA_SYSTEM, SYS.id));
+                    check();
+                    return;
+                }
+                apply();
+                LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(SYS.ramMiB), () -> {
+                    try {
+                        HostedService.start(activity, SYS, false);
+                        activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+                    } catch (RuntimeException e) {
+                        Toast.makeText(activity, "macOS could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                    check();
+                });
+            });
+        }, "mac-limit").start();
+    }
+
+    /**
+     * With root: on a phone the rooted mode has a port for, su is asked once (when it was not allowed before), then the rooted
+     * screen for macOS opens and starts it after its own check (Set up first when the stage's guest.set or lists are another set's).
+     */
+    private void startWithRoot() {
+        String noPort = RootedDevice.whyNot(RootedDevice.here(), SYS);
+        if (noPort != null) {
+            new Ask(activity).setTitle("No root mode here").setMessage(noPort).setPositiveButton("OK", null).show();
+            return;
+        }
+        String held = RootedDevice.whyHeld(RootedDevice.here());
+        if (held != null) {
+            new Ask(activity).setTitle("Not now").setMessage(held).setPositiveButton("OK", null).show();
+            return;
+        }
+        String busy = RootedBusy.now(activity);
+        if (busy != null) {
+            new Ask(activity).setTitle("Not now").setMessage(busy).setPositiveButton("OK", null).show();
+            return;
+        }
+        if (RootedJob.state().busy()) {
+            openRooted(false);
+            return;
+        }
+        if (new RootedPrefs(activity).grantedBefore()) {
+            openRooted(true);
+            return;
+        }
+        final Ask.Shown asking = new Ask(activity).setTitle(StartChoice.ASKING_TITLE).setMessage(StartChoice.ASKING_TEXT)
+                .setCancelable(false).setNegativeButton(StartChoice.CANCEL, null).create();
+        asking.setCanceledOnTouchOutside(false);
+        final RootedJob.Listener[] me = new RootedJob.Listener[1];
+        final boolean[] sawGranting = {false};
+        me[0] = s -> {
+            if (s.phase == RootedJob.Phase.GRANTING) {
+                sawGranting[0] = true;
+                return;
+            }
+            if (!sawGranting[0]) {
+                return;
+            }
+            RootedJob.unlisten(me[0]);
+            if (asking.isShowing()) {
+                asking.dismiss();
+            }
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+            if (s.grant != null && s.grant.isRoot()) {
+                openRooted(true);
+            } else {
+                new Ask(activity).setTitle(StartChoice.noRootTitle(s.grant))
+                        .setMessage(StartChoice.noRootText(s.grant, StartChoice.Origin.QUESTION, SYS)).setPositiveButton("OK", null).show();
+            }
+        };
+        asking.setOnShowListener(d -> asking.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> {
+            RootedJob.unlisten(me[0]);
+            asking.dismiss();
+        }));
+        asking.show();
+        RootedJob.listen(me[0]);
+        RootedJob.grant(activity);
+    }
+
+    private void openRooted(boolean start) {
+        activity.startActivity(new Intent(activity, RootedActivity.class).putExtra(RootedActivity.EXTRA_SYSTEM, SYS.id)
+                .putExtra(RootedActivity.EXTRA_START, start));
+    }
+
+    // -- the Details sheet's rows (what the old card's corner menu held)
+
+    @Override
+    public List<Row> detailRows() {
+        List<Row> rows = new ArrayList<>();
+        PhoneSetupHosted.UpdateState us = update;
+        if (us != null && us.needed() && !HostedService.running(SYS) && !SetupService.state.running) {
+            rows.add(Row.of(HostedUpdate.menuUpdate(SYS), "", this::startUpdate));
+        }
+        if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
+            rows.add(Row.of("Show the log", "", this::showLog));
+        }
+        rows.add(Row.of("Rooted mode for macOS", "", () -> openRooted(false)));
+        if (dataThere && !removingAll) {
+            rows.add(Row.danger("Erase the Mac…", this::askErase));
+        }
+        if (folderThere && !removingAll) {
+            rows.add(Row.danger(HostedMacRemove.MENU_ITEM, this::askRemoveAll));
+        }
+        return rows;
+    }
+
+    /** The set's update (PhoneSetupHosted.update in the setup's service): the kernel or the seed of a set this phone made, made again. */
+    private void startUpdate() {
+        if (busy()) {
+            return;
+        }
+        try {
+            SetupService.startHostedUpdate(activity, SYS);
+            activity.startActivity(SetupActivity.openAt(activity, SYS));
+        } catch (RuntimeException e) {
+            Toast.makeText(activity, "The update could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // -- the log of the boot
+
+    /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the sheet is open. */
+    private void showLog() {
+        final File f = new File(HostedRun.out(HostedRun.root(activity, SYS)), HostedRun.LOG);
+        final TextView t = new TextView(activity);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextSize(10.5f);
+        t.setTextColor(Ui.TEXT);
+        t.setTextIsSelectable(true);
+        t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        final ScrollView sv = new ScrollView(activity);
+        sv.addView(t);
+        final Runnable[] tick = new Runnable[1];
+        final Ask.Shown d = new Ask(activity).setTitle("macOS: xnuhost's log").setView(sv).setPositiveButton("Close", null)
+                .setOnDismissListener(x -> ui.removeCallbacks(tick[0])).create();
+        tick[0] = () -> {
+            if (!d.isShowing()) {
+                return;
+            }
+            new Thread(() -> {
+                String text = RunLogs.tail(f, 24_000, StandardCharsets.UTF_8);
+                ui.post(() -> {
+                    boolean atEnd = sv.getChildAt(0).getBottom() - (sv.getHeight() + sv.getScrollY()) < dp(40);
+                    t.setText(text.isEmpty() ? "(no log yet)" : text);
+                    if (atEnd) {
+                        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+                    }
+                });
+            }, "mac-log").start();
+            ui.postDelayed(tick[0], 2000);
+        };
+        d.setOnShowListener(x -> ui.post(tick[0]));
+        d.show();
+    }
+
+    // -- erase and remove
+
+    /** Deletes macOS's Data store (HostedData.erase): it starts as new from its seed; the image set stays. Not while it runs. */
+    private void askErase() {
+        if (removingAll) {
+            return;
+        }
+        if (erasing || HostedService.running(SYS) || HostedService.guestAlive(activity, SYS)) {
+            Toast.makeText(activity, "Turn macOS off first (Stop)", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Ask(activity).setTitle("Erase the Mac?")
+                .setMessage("macOS's Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
+                        + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
+                .setPositiveButton("Erase", (d, w) -> {
+                    erasing = true;
+                    final File root = HostedRun.root(activity, SYS);
+                    final File dataDir = HostedRun.data(root);
+                    new Thread(() -> {
+                        String said;
+                        try {
+                            said = "Erased: " + HostedData.size(HostedData.erase(dataDir, SIZER)) + " back";
+                            // the account the set was made with stays while the set is there, else it goes (nothing asks for it again)
+                            HostedMacAccount.erase(root);
+                            // the device's picture was of that Mac
+                            HostedThumb.file(root).delete();
+                        } catch (IOException e) {
+                            said = "Not erased: " + e.getMessage();
+                        }
+                        final String text = said;
+                        ui.post(() -> {
+                            erasing = false;
+                            Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+                            check();
+                        });
+                    }, "mac-erase").start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** What deleting macOS's folder and its work folder gives back (HostedMacRemove words it). */
+    private static long freedNow(Context c) {
+        return FileTrees.freedBytes(Arrays.asList(HostedRun.root(c, SYS), PhoneSetupHosted.work(c, SYS)));
+    }
+
+    /** "Remove macOS from this phone?": the image set and the Mac's data together; not while macOS runs or another install does. */
+    private void askRemoveAll() {
+        if (removingAll) {
+            return;
+        }
+        String no = SetupHostedScreen.removeRefusal(SYS);
+        if (no == null && HostedService.guestAlive(activity, SYS)) {
+            no = "Turn macOS off first (Stop)";
+        }
+        if (no != null) {
+            Toast.makeText(activity, no, Toast.LENGTH_LONG).show();
+            return;
+        }
+        final File root = HostedRun.root(activity, SYS);
+        new Thread(() -> {
+            long bytes = freedNow(activity);
+            long data = HostedData.bytes(HostedRun.data(root), SIZER);
+            String extra = RootedRemove.panelExtra(new RootedPrefs(activity).stageKnown());
+            ui.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                new Ask(activity).setTitle(HostedMacRemove.TITLE)
+                        .setMessage(HostedMacRemove.text(bytes > 0 ? HostedData.size(bytes) : null, data, extra))
+                        .setPositiveButton(HostedMacRemove.YES, (d, w) -> removeAll())
+                        .setNegativeButton(HostedMacRemove.KEEP, null)
+                        .show();
+            });
+        }, "mac-remove-ask").start();
+    }
+
+    /** Deletes macOS's image set, work folder and Data store, off the UI thread (the same as Remove, then what is left of the folder). */
+    private void removeAll() {
+        if (removingAll) {
+            return;
+        }
+        removingAll = true;
+        final File root = HostedRun.root(activity, SYS);
+        new Thread(() -> {
+            long freed = -1;
+            int left = 0;
+            String error = null;
+            try {
+                freed = freedNow(activity);
+                // the folders first, with no link followed; then Remove's own bookkeeping (the unfinished setup, the account),
+                // whose deletes find nothing left
+                left = HostedMacRemove.deleteAll(root) + HostedMacRemove.deleteAll(PhoneSetupHosted.work(activity, SYS));
+                PhoneSetupHosted.remove(activity, SYS);
+                SetupService.forget(activity, SYS.id);
+                AppLog.note(activity, "mac-home: macOS removed from this phone, " + left + " entries left");
+            } catch (RuntimeException e) {
+                AppLog.note(activity, "mac-home: removing macOS from this phone failed: " + e.getMessage());
+                error = "Not removed: " + e.getMessage();
+            }
+            final String text = error != null ? error : HostedMacRemove.done(freed, left);
+            ui.post(() -> {
+                removingAll = false;
+                Toast.makeText(activity, text, Toast.LENGTH_LONG).show();
+                check();
+            });
+        }, "mac-remove").start();
     }
 }

@@ -1,7 +1,10 @@
-# GPU driver notes (Adreno, Turnip, Mali) from ASoftware iOS
+# GPU driver notes (Adreno, Turnip, Mali) from ASoftware
 
 2026-12-12. Shared notes for projects that sit on reims-vgpu and metal2vulkan
 (asoft-ios, asoft-ios-android, iDroid).
+
+Since 0.2.0 the Android app runs no QEMU and no iOS 26. The entries about iOS 26 and watchOS in QEMU stay as they were written:
+the Windows version and the other projects still use those findings.
 
 Every entry says how we know it:
 

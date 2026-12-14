@@ -282,6 +282,14 @@ final class HostedRun {
         return false;
     }
 
+    /** The engine's key and value for CPU drawing (config.c: gpu = auto|3d|2d): no 3D half, no GPU pool. */
+    static final String KEY_GPU = "gpu", GPU_2D = "gpu=2d";
+
+    /** The --set values of CPU drawing: gpu=2d only in that mode, and only when the pinned engine lists "gpu" (an older one would refuse the key). */
+    static List<String> cpuDrawSets(boolean cpuDraw, String runtimeJson) {
+        return cpuDraw && engineKnows(runtimeJson, KEY_GPU) ? java.util.Collections.singletonList(GPU_2D) : java.util.Collections.<String>emptyList();
+    }
+
     /** The helper's file beside the engine (the native library folder). */
     static File audioHelperFile(File engine) {
         return new File(engine.getAbsoluteFile().getParentFile(), AUDIO_HELPER);

@@ -76,6 +76,8 @@ public class HostedGateTest {
     public void aRefusedPhoneGetsNoNote() {
         HostedGate.Facts f = s25();
         f.model = "SM-S928B";
+        f.sdk = 28;
+        f.release = "9";
         f.gpu = HostedGate.GPU_MALI;
         HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
         assertFalse(v.ok());
@@ -83,17 +85,17 @@ public class HostedGateTest {
     }
 
     @Test
-    public void theGalaxyS9PlusIsRefusedForItsCpuAndItsGpu() {
+    public void theGalaxyS9PlusIsRefusedForItsCpuAndNoLongerForItsGpu() {
         HostedGate.Verdict v = HostedGate.decide(s9plus(), HostedSystem.IOS27);
         assertFalse(v.ok());
         assertEquals(Arrays.asList(
-                "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it.",
-                "iOS 27 only runs on phones with a Qualcomm Adreno GPU for now; this phone has a Mali GPU."),
+                "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it."),
                 v.reasons);
-        // a Mali phone's kernel is not judged: the GPU reason says it all
+        // its Mali GPU is no reason any more (CPU drawing), and a Mali phone's kernel is not judged
+        assertTrue(v.cpuDraw);
         assertFalse(v.problem().contains("kernel"));
-        // one line a reason on the panel
-        assertEquals(2, v.problem().split("\n").length);
+        assertFalse(v.problem().contains("GPU"));
+        assertEquals(1, v.problem().split("\n").length);
         // its 6 GB is no reason of its own, and a phone that is out gets no caution
         assertNull(v.note);
     }
@@ -254,8 +256,114 @@ public class HostedGateTest {
     public void aGpuThatIsNeitherAdrenoNorMaliIsNamedForItsMissingNode() {
         HostedGate.Facts f = s25();
         f.gpu = HostedGate.GPU_OTHER;
-        assertEquals(Arrays.asList("iOS 27 only runs on phones with a Qualcomm Adreno GPU for now; this phone's GPU is another kind"
-                + " (it has no /dev/kgsl-3d0)."), HostedGate.decide(f, HostedSystem.IOS27).reasons);
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.reasons.toString(), v.ok());
+        assertTrue(v.cpuDraw);
+        assertTrue(v.note, v.note.startsWith("This phone's GPU has no GPU path in the app yet. iOS 27 will be drawn by the CPU only"));
+        assertFalse(v.note, v.note.contains("Mali"));
+    }
+
+    private static final String MALI_NOTE = "This phone's GPU (Mali) has no GPU path in the app yet. iOS 27 will be drawn by the CPU only,"
+            + " and that is slow: even on the fastest phone tried, the lock screen took about two minutes. The wallpaper stays black,"
+            + " and games and 3D apps will not work.";
+
+    @Test
+    public void aMaliPhoneRunsIos27InCpuDrawingWithTheWarningAsItsNote() {
+        HostedGate.Facts f = s25();
+        f.gpu = HostedGate.GPU_MALI;
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.reasons.toString(), v.ok());
+        assertTrue(v.cpuDraw);
+        assertEquals(MALI_NOTE, v.note);
+        // the default entry point is iOS 27
+        assertTrue(HostedGate.decide(f).cpuDraw);
+        // the model note and the memory note come after it
+        f.model = "SM-S928B";
+        f.totalRamBytes = 7_400 * MIB;
+        String n = HostedGate.decide(f).note;
+        assertTrue(n, n.startsWith(MALI_NOTE + "\nNot tested on this phone model yet") && n.contains("\nThis phone has 7.8 GB"));
+    }
+
+    @Test
+    public void cpuDrawingChangesNoOtherCheck() {
+        // ABI, Android, the engine's self-check, the depac map: all still refuse a Mali phone
+        HostedGate.Facts f = s25();
+        f.gpu = HostedGate.GPU_MALI;
+        f.sdk = 28;
+        f.release = "9";
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertFalse(v.ok());
+        assertNull(v.note);
+        f = s25();
+        f.gpu = HostedGate.GPU_MALI;
+        f.abi = "armeabi-v7a";
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS27).ok());
+        f = s25();
+        f.gpu = HostedGate.GPU_MALI;
+        f.selftest = null;
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).problem().contains("engine"));
+    }
+
+    @Test
+    public void macOsOnAMaliPhoneIsStillRefused() {
+        HostedGate.Facts f = s25();
+        f.gpu = HostedGate.GPU_MALI;
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.MACOS);
+        assertFalse(v.ok());
+        assertFalse(v.cpuDraw);
+        assertEquals(Arrays.asList("macOS only runs on phones with a Qualcomm Adreno GPU for now; this phone has a Mali GPU."), v.reasons);
+        f.gpu = HostedGate.GPU_OTHER;
+        assertEquals(Arrays.asList("macOS only runs on phones with a Qualcomm Adreno GPU for now; this phone's GPU is another kind"
+                + " (it has no /dev/kgsl-3d0)."), HostedGate.decide(f, HostedSystem.MACOS).reasons);
+        // the dev word does not open it for macOS
+        f = s25();
+        f.devCpuDraw = true;
+        assertTrue(HostedGate.decide(f, HostedSystem.MACOS).ok());
+        assertFalse(HostedGate.decide(f, HostedSystem.MACOS).cpuDraw);
+        assertNull(HostedGate.decide(f, HostedSystem.MACOS).note);
+    }
+
+    @Test
+    public void anAdrenoPhoneIsUnchangedByCpuDrawing() {
+        HostedGate.Verdict v = HostedGate.decide(s25(), HostedSystem.IOS27);
+        assertTrue(v.ok());
+        assertFalse(v.cpuDraw);
+        assertNull(v.note);
+        // an old kernel on Adreno is still refused (the kernel check is Adreno-only, as before)
+        HostedGate.Facts f = s25();
+        f.selftest = HostedSelftest.parse(HostedSelftestTest.S25_APP, 0, false);
+        f.kernelRelease = "4.9.118";
+        f.selftest.kgslImport = null;
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);
+    }
+
+    @Test
+    public void theDevWordTurnsAnAdrenoPhoneIntoCpuDrawing() {
+        HostedGate.Facts f = s25();
+        f.devCpuDraw = true;
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok());
+        assertTrue(v.cpuDraw);
+        assertTrue(v.note, v.note.startsWith("CPU drawing was asked for in dev-gate.txt on this Adreno phone. iOS 27 will be drawn by the CPU only"));
+        // it is not a skip
+        assertFalse(HostedGate.SKIPPABLE.contains(HostedGate.DEV_CPU_DRAW));
+        assertTrue(HostedGate.skips(Arrays.asList("cpu-draw")).isEmpty());
+    }
+
+    @Test
+    public void theDevWordIsReadFromTheFileAndAReleaseBuildNeverReadsIt() throws java.io.IOException {
+        java.io.File f = java.io.File.createTempFile("dev-gate", ".txt");
+        try {
+            java.nio.file.Files.write(f.toPath(), Arrays.asList("# x", " CPU-Draw "), java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(HostedGate.devNames(f, HostedGate.DEV_CPU_DRAW));
+            // HostedDevice.facts sets devCpuDraw only when debuggable; the gate itself never looks at a file, so a facts object
+            // without the flag (a release build) is an unchanged phone
+            HostedGate.Facts rel = s25();
+            assertFalse(rel.devCpuDraw);
+            assertFalse(HostedGate.decide(rel, HostedSystem.IOS27).cpuDraw);
+        } finally {
+            f.delete();
+        }
     }
 
     @Test
@@ -263,7 +371,7 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.gpu = HostedGate.GPU_MALI;
         f.kernelRelease = "4.9.118";
-        assertEquals(1, HostedGate.decide(f, HostedSystem.IOS27).reasons.size());
+        assertEquals(0, HostedGate.decide(f, HostedSystem.IOS27).reasons.size());
     }
 
     @Test
@@ -296,7 +404,8 @@ public class HostedGateTest {
         String both = HostedGate.decide(f).note;
         assertTrue(both, both.startsWith("Not tested on this phone model yet") && both.contains("\nThis phone has 7.8 GB"));
         // a phone that is out for another reason gets no caution
-        f.gpu = HostedGate.GPU_MALI;
+        f.sdk = 28;
+        f.release = "9";
         assertNull(HostedGate.decide(f).note);
     }
 
@@ -369,7 +478,7 @@ public class HostedGateTest {
         f.release = "9";
         f.abi = "armeabi-v7a";
         HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
-        assertTrue(v.reasons.size() >= 4);
+        assertTrue(v.reasons.size() >= 3);
         for (String r : v.reasons) {
             assertTrue(r, r.endsWith("."));
             assertFalse(r, r.contains("\n"));
@@ -418,8 +527,10 @@ public class HostedGateTest {
         f.model = "SM-S948B";
         assertEquals("Not tested on this phone model yet: macOS has only been run on the Galaxy S25 Ultra (this is a SM-S948B).",
                 HostedGate.decide(f, HostedSystem.MACOS).note);
-        HostedGate.Verdict v = HostedGate.decide(s9plus(), HostedSystem.MACOS);
-        assertEquals(HostedGate.decide(s9plus(), HostedSystem.IOS27).reasons.size(), v.reasons.size());
+        HostedGate.Facts mali = s25();
+        mali.gpu = HostedGate.GPU_MALI;
+        HostedGate.Verdict v = HostedGate.decide(mali, HostedSystem.MACOS);
+        assertEquals(1, v.reasons.size());
         for (String r : v.reasons) {
             assertFalse(r, r.contains("iOS 27"));
         }

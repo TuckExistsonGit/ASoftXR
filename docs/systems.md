@@ -1,38 +1,23 @@
 # What each system does
 
-## iOS 16
+Since 0.2.0 every system runs the same way: its kernel is a program of the app on Android's own
+Linux kernel, and its processes run directly on the phone's CPU and GPU ([How it works](how-it-works.md)).
+There is no QEMU and no emulated CPU. Without root the system runs inside the app; with root it can
+take the whole phone over ([the rooted mode](rooted-mode.md)). Coming from 0.1.x:
+[Updating from 0.1.x](#updating-from-01x).
 
-iOS 16.7 (20H392): full screen, touch, iOS's own keyboard, Safari with HTTPS pages. A quick save
-comes back in about 10 s instead of a boot of 2 to 4 minutes; named saves are about 3 GB each. Turn
-off shuts iOS down without a save, and Go back returns to the last quick save until the next Save and
-close replaces it. The side bar's pin is Android's screen pinning: the phone's edge swipes stay in iOS.
+## iOS 27 (experimental)
 
-## iOS 26 (preview)
-
-iOS 26.6.2 in Apple's research VM (vphone600), drawing on the phone's GPU: Metal is translated to
-Vulkan (reims-vgpu, metal2vulkan). Home screen, apps, touch, keyboard, Liquid Glass; quick boot and
-saves as for iOS 16. It boots in about 3 minutes and is slow for about 15 minutes after a boot; the
-app saves by itself once iOS has settled. The screen is 2x by default (faster); 3x (sharp) is in its
-menu on the home screen.
-
-## watchOS (preview)
-
-watchOS 27.2 as an Apple Watch Series 9, on the phone's GPU like iOS 26, in a drawn watch: tap the
-crown to press it, drag it to turn it; the side button is under it. Its own disk and saves. The first
-start boots in 5 to 7 minutes; a save comes back in about 5 s.
-
-## iOS 27 (native, experimental)
-
-iOS 27.0.1 (24A446, as an iPhone18,2), and not in QEMU: iOS's kernel runs as a program on Android's
-own Linux kernel and iOS's processes run directly on the phone's CPU and GPU
-([How it works](how-it-works.md)). It has run on a Galaxy S25 Ultra only. Both modes use the same
-image set and the same data, so what you did in one is there in the other.
+iOS 27.0.1 (24A446, as an iPhone18,2): iOS's kernel runs as a program on Android's own Linux kernel
+and iOS's processes run directly on the phone's CPU and GPU ([How it works](how-it-works.md)). It has
+run on a Galaxy S25 Ultra only. Both modes use the same image set and the same data, so what you did
+in one is there in the other.
 
 *Native* here means that iOS's own code, its kernel included, runs on the phone's CPU untranslated.
 It is not bare metal: iOS's kernel is a program on Android's Linux, and the engine stands in for the
 hardware around it (the timer, the interrupt controller and the devices).
 
-- **Without root**, from the *Native* card on the home screen: touch, iOS's keyboard, the side button
+- **Without root**, from the card on the home screen: touch, iOS's keyboard, the side button
   and the volume keys, sound, and the network through the phone's own connection. A new iPhone gets
   32 GB of storage unless you choose another size (16 to 256 GB) before its first start, and the phone
   holds only what iOS really uses. Not there: the camera and the mobile network. iOS 27 runs as
@@ -45,3 +30,63 @@ hardware around it (the timer, the interrupt controller and the devices).
   load, their requests signed on the phone. Apple ID sign-in, downloads and purchases do not work.
 
 - With root, iOS 27 takes the whole phone over: see [the rooted mode](rooted-mode.md).
+
+- **.ipa files** can be installed: the app signs them again on the phone and iOS 27 installs them at its
+  next start.
+
+New in 0.2.0:
+
+- **Phones without pointer authentication (PAC).** An older CPU has no PAC. The engine then makes
+  iOS's code plain when it loads it, which needs a code map made for the very set and GPU plug-in the
+  app installs; the app checks that the map fits before it starts.
+- **More Adreno GPUs.** The Turnip the app brings now knows the Adreno 710, 720 and 825 (#1056).
+- **Frame pacing and a lock to the panel's refresh.** Two switches in iOS 27's menu, both off until you
+  turn them on. Frame pacing holds back a frame that would share a refresh of the panel with the one
+  before it, so frames are not shown twice in one refresh and skipped in the next. The lock puts the
+  guest's display tick on the panel's refresh grid.
+
+## macOS (experimental)
+
+macOS 27.2.1 (26B131, as a VirtualMac2,1), the same engine as iOS 27. Its image set is made on the
+phone from Apple's own restore file: Set up asks for the name and password of the Mac's account
+first, downloads about 14 GB from Apple's servers, decrypts the OS image on the phone and makes the
+Mac's data in a small helper that comes with the app. A setup needs about 25 GB free at the start.
+The Mac gets 4 GB of memory.
+
+- **Without root**, in the app: the desktop on the phone's GPU, touch (a touch lands on what is under
+  the finger), an on-screen keyboard with the Mac's keys, and a hardware keyboard and a mouse that
+  Android sees. macOS runs as about 500 processes of the app, so Android's limit on an app's child
+  processes has to be lifted here too.
+- **With root**, the same Mac takes the phone over. The screen can act as a trackpad (a tap clicks,
+  two fingers scroll), with a pointer speed; the settings are on the rooted page. The engine also
+  speaks to the phone's Bluetooth chip itself, so a Bluetooth mouse and keyboard can be paired; these
+  have worked on the Galaxy S25 Ultra.
+- It has run on a Galaxy S25 Ultra only; on another model the app says so. A phone with less than
+  about 10 GB of memory gets a note, as for iOS 27.
+- **Remove macOS from this phone** (its menu) deletes its image set and the Mac's data in one go.
+
+## Updating from 0.1.x
+
+0.2.0 has no QEMU. iOS 16, iOS 26 and watchOS of 0.1.x ran inside it, and 0.2.0 cannot open them:
+nothing is migrated.
+
+- Before you update, take out any photos and files you want from the old iOS 16, iOS 26 or watchOS.
+- After the update the app shows a notice to delete the old systems. The space comes back.
+- iOS 26 is dropped for good; it was not replaced by another version.
+- The systems 0.2.0 has are set up fresh from Apple's files, on the phone.
+- iOS 27 from 0.1.x keeps its data. After an update that brings a newer kernel its card says
+  **Update needed**: that remakes only the kernel (about a minute, with a 40 MB download).
+
+<!-- 0.2.0-PENDING watchos -->
+## watchOS (preview)
+
+watchOS 27.2 as an Apple Watch Series 9. Like iOS 27 and macOS it runs as a program of the app, with no
+QEMU, and the phone sets it up from Apple's own file.
+<!-- /0.2.0-PENDING -->
+
+<!-- 0.2.0-PENDING ios16 -->
+## iOS 16
+
+iOS 16.7.16. Like iOS 27 and macOS it runs as a program of the app, with no QEMU, and the phone sets
+it up from Apple's own file.
+<!-- /0.2.0-PENDING -->

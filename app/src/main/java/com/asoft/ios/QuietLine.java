@@ -12,7 +12,7 @@ final class QuietLine {
     private QuietLine() {}
 
     /** The kinds, most important first (a larger rank wins). */
-    static final int RANK_CRITICAL_UPDATE = 6, RANK_RECORD = 5, RANK_IMPORTANT_UPDATE = 4, RANK_POWER = 3, RANK_CPU = 2, RANK_UPDATE = 1;
+    static final int RANK_CRITICAL_UPDATE = 6, RANK_RECORD = 5, RANK_IMPORTANT_UPDATE = 4, RANK_POWER = 3, RANK_CPU = 2, RANK_UPDATE = 1, RANK_OLD_INSTALL = 3;
 
     /** One thing that wants a word: its rank, its text (the first word is coloured with @color), and a key for the caller. */
     static final class Item {

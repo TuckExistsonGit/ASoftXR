@@ -5,6 +5,7 @@ Scripts used while developing and measuring the app on a phone over adb. The app
 - `guarded.sh`, `tap.sh`, `tools/bar-xy.sh`: sourced by the tests. Input and screenshots go to the phone only while the
   app's screen is on top and the phone is unlocked.
 - `qmp26.sh`, `console26.sh`: the running iOS 26's test QMP and its root shell (debug builds, `com.asoft.ios.dev`).
+  These and the other iOS 26 and QEMU scripts below are for 0.1.x builds: 0.2.0 has no QEMU and no iOS 26.
 - `test-*.sh`: end-to-end runs (setup, quick boot, saves, turn off, update, release smoke tests); `test-ios26-*.sh` for
   iOS 26 (boot, settle, saves, AOD, memory peaks, A/B runs of engine options).
 - `*-report.py`, `bench-*.py`, `maps-*.{sh,py}`, `post-settle.sh`: turn what the tests recorded into numbers.

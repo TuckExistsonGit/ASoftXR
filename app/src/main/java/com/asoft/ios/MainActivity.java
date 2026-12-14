@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     private HostedPanel hosted;
     /** The More systems row and its rule: shown only while a system is on it. */
     private LinearLayout moreBox;
-    private final MacHomeSystem mac = new MacHomeSystem();
+    private MacHomeSystem mac;
     private RecordNotice recordNotice;
     private TextView footer;
     /** The home's one quiet line (QuietLine) and what it chooses from: the update, a record the user has not seen, the CPU's state. */
@@ -64,6 +64,10 @@ public class MainActivity extends Activity {
     private CrashReport.Record unseenRecord;
     private String powerText;
     private List<QuietLine.Item> quietItems = new ArrayList<>();
+    /** What an older version's QEMU systems left on the phone (OldQemuInstall), read off the UI thread in onResume. */
+    private volatile List<OldQemuInstall.Found> oldInstalls = new ArrayList<>();
+    /** "Not now" hides the notice until the app's next start (a new process). */
+    private static boolean oldInstallsHidden;
     /** The names of the systems the home page and the More systems row show now: they are rebuilt only when these change. */
     private String frontKey = "", moreKey = "";
     /** A system's own page is open (Back returns to the home page). */
@@ -102,7 +106,7 @@ public class MainActivity extends Activity {
                 refresh();
             } else {
                 // (the minutes of a run move without a change of state: the pages read them again)
-                homePage.refresh();
+                updateFront();
                 if (openPage != null) {
                     sysPage.refresh();
                 }
@@ -270,6 +274,7 @@ public class MainActivity extends Activity {
         // iOS 27 (the hosted mode, in a build that carries its engine) is the front system: it runs on the phone's own chip
         if (HostedDevice.panelShown(this)) {
             hosted = new HostedPanel(this);
+            mac = new MacHomeSystem(this);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -397,7 +402,7 @@ public class MainActivity extends Activity {
         if (hosted != null) {
             l.add(hosted);
         }
-        if (Brand.MACOS_ON_HOME) {
+        if (Brand.MACOS_ON_HOME && mac != null && mac.shown()) {
             l.add(mac);
         }
         return l;
@@ -516,12 +521,14 @@ public class MainActivity extends Activity {
             registerReceiver(powerChanged, f);
         }
         shown = "";
+        scanOldInstalls();
         follow.run();
         showUpdate();
         UpdateCheck.check(this, this::showUpdate);
         quiet.postDelayed(powerRecheck, 3_000);
         if (hosted != null) {
             hosted.resume();
+            mac.resume();
         }
     }
 
@@ -530,6 +537,7 @@ public class MainActivity extends Activity {
         unregisterReceiver(powerChanged);
         if (hosted != null) {
             hosted.pause();
+            mac.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);
@@ -537,6 +545,47 @@ public class MainActivity extends Activity {
     }
 
     /** Opens the release page: what the update line's tap, and its sheet's "Get it", do. */
+    /** Looks for an older version's QEMU systems (their files, by name), off the UI thread, and says so in the quiet line. */
+    private void scanOldInstalls() {
+        new Thread(() -> {
+            List<OldQemuInstall.Found> found = OldQemuInstall.findAll(getFilesDir());
+            runOnUiThread(() -> {
+                oldInstalls = found;
+                refreshQuiet();
+            });
+        }, "old-installs").start();
+    }
+
+    /** The question before anything is deleted; "Not now" only hides the notice for this start. */
+    private void askDeleteOld(String systemName) {
+        OldQemuInstall.Found found = null;
+        for (OldQemuInstall.Found o : oldInstalls) {
+            if (o.system.name().equals(systemName)) {
+                found = o;
+            }
+        }
+        if (found == null) {
+            return;
+        }
+        final OldQemuInstall.Found f = found;
+        new Ask(this)
+                .setTitle(OldQemuText.confirmTitle(f))
+                .setMessage(OldQemuText.confirmMessage(f, Brand.NAME))
+                .setPositiveButton("Delete for good", (d, w) -> new Thread(() -> {
+                    OldQemuInstall.Result r = OldQemuInstall.delete(getFilesDir(), f.system);
+                    AppLog.note(this, "old install " + f.system + ": deleted " + r.freedBytes + " bytes, " + r.failures.size() + " failures");
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, r.ok() ? OldQemuText.done(f, r.freedBytes) : OldQemuText.failed(f, r), Toast.LENGTH_LONG).show();
+                        scanOldInstalls();
+                    });
+                }, "old-install-delete").start())
+                .setNegativeButton("Not now", (d, w) -> {
+                    oldInstallsHidden = true;
+                    refreshQuiet();
+                })
+                .show();
+    }
+
     private void getUpdate() {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(UpdateCheck.RELEASE_PAGE)));
@@ -588,6 +637,11 @@ public class MainActivity extends Activity {
         if (unseenRecord != null) {
             items.add(new QuietLine.Item(QuietLine.RANK_RECORD, "record", unseenRecord.summary(), RED));
         }
+        if (!oldInstallsHidden) {
+            for (OldQemuInstall.Found o : oldInstalls) {
+                items.add(new QuietLine.Item(QuietLine.RANK_OLD_INSTALL, "old:" + o.system.name(), OldQemuText.notice(o), ORANGE));
+            }
+        }
         if (powerText != null) {
             items.add(new QuietLine.Item(PowerCheck.saverOn(this) ? QuietLine.RANK_POWER : QuietLine.RANK_CPU, "power", powerText, ORANGE));
         }
@@ -618,6 +672,8 @@ public class MainActivity extends Activity {
             getUpdate();
         } else if ("record".equals(key) && unseenRecord != null) {
             startActivity(new Intent(this, LogsActivity.class).putExtra(LogsActivity.EXTRA_ITEM, LogsActivity.RECORD + unseenRecord.id));
+        } else if (key.startsWith("old:")) {
+            askDeleteOld(key.substring(4));
         } else if ("power".equals(key)) {
             PowerCheck.openSettings(this);
         }

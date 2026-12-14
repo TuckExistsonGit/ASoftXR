@@ -2,11 +2,12 @@
 
 The phones people have run a guest on, with what they saw. One list per guest: open the one you want.
 A row is about a chip (SoC), so it also speaks for other phones with the same chip (iOS 27 is the exception, below).
+macOS (0.2.0) has no list of its own yet: only the Galaxy S25 Ultra has run it.
 
 <details>
 <summary><b>iOS 27 (native, experimental)</b>: 9 chips, 45 phones</summary>
 
-Runs on the phone's own kernel interfaces, not in QEMU: a Snapdragon phone with an Adreno GPU. Phones of one chip differ (speed, heat, a foldable's touch), so a report is wanted from every phone model: the app offers it unless your model is named here.
+Runs as a program of the app on the phone's own kernel: a Snapdragon phone with an Adreno GPU. Phones of one chip differ (speed, heat, a foldable's touch), so a report is wanted from every phone model: the app offers it unless your model is named here.
 
 | Phone | SoC | GPU | What the reports say |
 | --- | --- | --- | --- |
@@ -62,6 +63,11 @@ Read Back to Android before you try. No means the owner had to restart the phone
 | Xiaomi 25053PC47G (onyx) | SM8735 | 16 | no | · | · | · | · | · | · | · | · | · |  |
 
 </details>
+
+## Earlier versions (0.1.x)
+
+These ran in QEMU. Version 0.2.0 has no QEMU and no iOS 26, so these lists are what people saw on 0.1.x;
+they are kept as the record.
 
 <details>
 <summary><b>iOS 26</b>: 15 chips</summary>
