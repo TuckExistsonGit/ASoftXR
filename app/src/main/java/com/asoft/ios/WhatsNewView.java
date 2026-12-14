@@ -216,7 +216,7 @@ final class WhatsNewView extends FrameLayout {
         MacView mac = new MacView(c);
         mac.setTint(MacHomeSystem.TINT);
         DeviceView watch = new DeviceView(c, DeviceView.WATCH, HostedGuestPanel.TINT_WATCH);
-        DeviceView ios16 = new DeviceView(c, DeviceView.HOME, HostedGuestPanel.TINT_16);
+        DeviceView ios16 = new DeviceView(c, DeviceView.NOTCH, HostedGuestPanel.TINT_16);
         View[] all = {ios27, mac, watch, ios16};
         float[] ws = {phoneW, macW, watchW, phoneW * 0.94f}, hs = {phoneH, macH, watchH, phoneH * 0.94f};
         for (int i = 0; i < all.length; i++) {

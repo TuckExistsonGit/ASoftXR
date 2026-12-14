@@ -78,7 +78,7 @@ public class WhatsNewTextTest {
         assertEquals(HomeSystem.Device.WATCH, n.get(1).device);
         assertEquals("The old iOS 16 (9.1 GB) cannot be opened by this version. Set it up again from its page; the home screen offers to delete the old one.",
                 n.get(2).line);
-        assertEquals(HomeSystem.Device.IPHONE_HOME, n.get(2).device);
+        assertEquals(HomeSystem.Device.IPHONE_NOTCH, n.get(2).device);
     }
 
     @Test

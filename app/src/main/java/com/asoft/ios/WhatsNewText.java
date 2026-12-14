@@ -111,7 +111,7 @@ final class WhatsNewText {
 
     private static HomeSystem.Device device(OldQemuInstall.System s) {
         return s == OldQemuInstall.System.WATCHOS ? HomeSystem.Device.WATCH
-                : s == OldQemuInstall.System.IOS16 ? HomeSystem.Device.IPHONE_HOME : HomeSystem.Device.IPHONE;
+                : s == OldQemuInstall.System.IOS16 ? HomeSystem.Device.IPHONE_NOTCH : HomeSystem.Device.IPHONE;
     }
 
     /** The last page's lines for this phone: iOS 27 first, then what an older version left; one line when there is nothing. */
