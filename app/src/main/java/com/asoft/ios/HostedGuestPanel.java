@@ -232,9 +232,9 @@ final class HostedGuestPanel implements HomeSystem {
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
-        f.extra = sys.ios16() ? sys.name + " draws on the CPU (2D)."
-                : new File(imageDir, HostedRun.WATCH_ADDON).isFile() ? "The Metal add-on is in the set: the watch gets the phone's GPU."
-                : "No Metal add-on in the set: the watch draws on the CPU.";
+        f.extra = new File(imageDir, HostedRun.WATCH_ADDON).isFile()
+                ? "The Metal add-on is in the set: " + (sys.ios16() ? sys.name + " gets the phone's GPU (a first try)." : "the watch gets the phone's GPU.")
+                : sys.ios16() ? sys.name + " draws on the CPU (2D)." : "No Metal add-on in the set: the watch draws on the CPU.";
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;

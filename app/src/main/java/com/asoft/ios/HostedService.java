@@ -653,12 +653,13 @@ public class HostedService extends Service {
                             ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
-                    // no pointer, no render=fast, 2D (HostedRun.watchSets: gpu=2d while the set has no Metal add-on). What the conf cannot
+                    // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot
                     // carry goes as boot-args-add: the phone's zone, the test set's diagnostic switches, the panel's density
                     String zoneId = java.util.TimeZone.getDefault().getID();
                     sets = new java.util.ArrayList<>(HostedRun.ios16BootArgsAdd(zoneId));
                     note("ios16: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
-                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + " | 2D only");
+                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + (new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile()
+                            ? " | the Metal add-on is in the set: the guest is offered 3D (engine log: \"ios16: Metal add-on in the set\", gpuaddon lines)" : " | no Metal add-on in the set: 2D only"));
                 }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
                         HostedRun.session(root), ramMiB, sets);

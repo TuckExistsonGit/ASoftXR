@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""manifest.json for the phone's iOS 16.7.16 set, from the PC set's manifest: the kernel (k5, fe396cf7...) with its hash list,
+"""manifest.json for the phone's iOS 16.7.16 set, from the PC set's manifest: the kernel (the Metal kernel; k5 fe396cf7 before it) with its hash list,
 identity.adt and xnuhost.conf are listed; every size and SHA-256 is of the file in OUT (the three images are checked against the
 source manifest's hashes with --verify-images, which hashes the 8.4 GB)."""
 import hashlib, json, os, sys
@@ -45,4 +45,12 @@ m['kernel'] = 'kernel.kc'
 m['id'] = 'ios-16.7.16-20H392-iPhone10-3-phone'
 json.dump(m, open(os.path.join(out, 'manifest.json'), 'w'), indent=2)
 open(os.path.join(out, 'manifest.json'), 'a').write('\n')
-print('manifest.json: %d files' % len(files))
+# manifest.addon.json: the same with the Metal add-on's two files (role names as the watch's, whose phone run loaded its add-on)
+a = json.loads(json.dumps(m))
+for name, role in (('kernel.kc.gpuaddon', 'gpu-addon'), ('kernel.kc.gpuaddon.cdhashes', 'gpu-addon-cdhashes')):
+    p = os.path.join(out, 'addon', name)
+    a['files'].append({'path': name, 'size': os.path.getsize(p), 'sha256': sha(p), 'role': role})
+a['id'] = m['id'] + '-metal'
+json.dump(a, open(os.path.join(out, 'manifest.addon.json'), 'w'), indent=2)
+open(os.path.join(out, 'manifest.addon.json'), 'a').write('\n')
+print('manifest.json: %d files; manifest.addon.json: %d files' % (len(files), len(a['files'])))

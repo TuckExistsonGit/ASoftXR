@@ -92,6 +92,30 @@ public class HostedIos16Test {
     }
 
     @Test
+    public void withTheMetalAddonInTheSetTheGuestIsOfferedThreeD() throws IOException {
+        File image = tmp.newFolder("withaddon");
+        List<String> sets = HostedRun.ios16BootArgsAdd("Europe/Istanbul");
+        // no add-on: gpu=2d, as before
+        List<String> twoD = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets);
+        assertTrue(twoD.contains("gpu=2d"));
+        // the add-on next to kernel.kc (tools/ios16/put-ios16-set.sh addon-in): no gpu setting at all, gpu stays auto and the engine opens the phone's KGSL;
+        // the rest of the line is the same
+        assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
+        List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets);
+        for (String x : cmd) {
+            assertFalse(x, x.startsWith("gpu="));
+        }
+        List<String> expected = new ArrayList<>(twoD);
+        int at = expected.indexOf("gpu=2d");
+        expected.remove(at);
+        expected.remove(at - 1);
+        assertEquals(expected, cmd);
+        // taking the add-on out again (put-ios16-set.sh addon-out) is the 2D baseline again
+        assertTrue(new File(image, HostedRun.WATCH_ADDON).delete());
+        assertTrue(HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets).contains("gpu=2d"));
+    }
+
+    @Test
     public void aDevArgsBootArgsAddJoinsToo() throws IOException {
         List<String> cmd = new ArrayList<>(HostedRun.command(HostedSystem.IOS16, "/e", tmp.newFolder("i"), DATA, SESSION, 3072,
                 HostedRun.ios16BootArgsAdd("UTC")));
