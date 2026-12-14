@@ -233,7 +233,7 @@ public class HostedScreenActivity extends Activity {
             if (boot != null) {
                 dropBoot();
             }
-            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), HostedService.system(), v -> {
+            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this, HostedService.system())), HostedRun.LOG), HostedService.system(), v -> {
                 if (boot == v) {
                     boot = null;
                 }
@@ -327,11 +327,11 @@ public class HostedScreenActivity extends Activity {
         }
         int w = screenView.getWidth(), h = screenView.getHeight();
         long key = w * 100000L + h;
-        if (key == otherScreenTold || !HostedDisplay.otherScreen(screenView.frameWidth(), screenView.frameHeight(), w, h)) {
+        if (key == otherScreenTold || !HostedDisplay.otherScreen(HostedService.system(), screenView.frameWidth(), screenView.frameHeight(), w, h)) {
             return;
         }
         otherScreenTold = key;
-        Toast.makeText(this, HostedPrefs.OTHER_SCREEN_HINT, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, HostedPrefs.otherScreenHint(HostedService.system()), Toast.LENGTH_LONG).show();
     }
 
     /**

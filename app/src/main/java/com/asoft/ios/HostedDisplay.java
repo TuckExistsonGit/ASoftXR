@@ -389,6 +389,21 @@ final class HostedDisplay {
         return share < 0.75;
     }
 
+    /** The watch's own frame (352 x 430, Watch7,1's screen): its shape is fixed, whatever the phone's screen is. */
+    static final int WATCH_FRAME_W = 352, WATCH_FRAME_H = 430;
+
+    /**
+     * {@link #otherScreen(int, int, int, int)} as @system judges it. The watch has one shape of its own, a nearly square frame
+     * that sits in the middle of a tall phone as it does on the wrist: only a frame that is not that shape was made for
+     * something else. The other systems fit their frame to the phone's screen, so the view is the measure.
+     */
+    static boolean otherScreen(HostedSystem system, int frameW, int frameH, int viewW, int viewH) {
+        if (system != null && system.watch()) {
+            return frameW > 0 && frameH > 0 && otherScreen(frameW, frameH, WATCH_FRAME_W, WATCH_FRAME_H);
+        }
+        return otherScreen(frameW, frameH, viewW, viewH);
+    }
+
     // -- the phone's screen (not unit-tested: Android's)
 
     /**

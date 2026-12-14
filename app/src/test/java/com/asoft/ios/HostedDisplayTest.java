@@ -308,6 +308,25 @@ public class HostedDisplayTest {
         assertFalse(HostedDisplay.otherScreen(0, 0, 1968, 2184));
         assertFalse(HostedDisplay.otherScreen(1312, 1456, 0, 0));
     }
+    @Test
+    public void theWatchsSquareFrameOnATallPhoneIsItsOwnShape() {
+        assertFalse(HostedDisplay.otherScreen(HostedSystem.WATCHOS, 352, 430, 1080, 2340));
+        assertFalse(HostedDisplay.otherScreen(HostedSystem.WATCHOS, 352, 430, 1968, 2184));
+        // a frame that is not the watch's shape was made for something else
+        assertTrue(HostedDisplay.otherScreen(HostedSystem.WATCHOS, 720, 1680, 1080, 2340));
+        assertFalse(HostedDisplay.otherScreen(HostedSystem.WATCHOS, 0, 0, 1080, 2340));
+        // the others are judged by the view as before
+        assertTrue(HostedDisplay.otherScreen(HostedSystem.IOS27, 720, 1680, 1968, 2184));
+        assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS16, 960, 2080, 1440, 3000));
+    }
+
+    @Test
+    public void theOtherScreenHintNamesTheRunningSystem() {
+        assertTrue(HostedPrefs.otherScreenHint(HostedSystem.WATCHOS).startsWith("watchOS was started for another screen size."));
+        assertTrue(HostedPrefs.otherScreenHint(HostedSystem.IOS16).startsWith("iOS 16 was"));
+        assertTrue(HostedPrefs.otherScreenHint(HostedSystem.IOS27).startsWith("iOS 27 was"));
+    }
+
     // -- the UI size when none was chosen by hand (ZOOM_AUTO)
 
     private static void assertDefault(int[] panel, int zoom, int pointsW, int pointsH) {

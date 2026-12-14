@@ -34,8 +34,13 @@ final class RootedBootStage {
     private static final String MARK_DISPLAY_SERVER = "backboardd[";
     private static final String MARK_HOME_SCREEN = "SpringBoard[";
     private static final String SPRINGBOARD_CRASH = "crashed: SpringBoard.";
-    /** watchOS has no SpringBoard: its home screen process is Carousel (seen in its runs as "Carousel [32]"). */
-    private static final String WATCH_HOME_SCREEN = "Carousel[", WATCH_HOME_SCREEN_SPACED = "Carousel [";
+    /**
+     * watchOS has no SpringBoard. Carousel (its clock face) is not named in the log before the guest's first picture (the
+     * engine's own lines of the runs r3 and r7: 18 s and 1 s after it), so it cannot be a stage of the boot. What does come
+     * between backboardd opening the framebuffer (stage 8) and the first picture is the guest's first swap, "oneios-display:
+     * swap 1 accepted" (one space and a number after "swap": "swap 17" is another line).
+     */
+    private static final String WATCH_FIRST_SWAP = "oneios-display: swap 1 accepted";
     private static final String EXEC = "exec: pid ";
     private static final String WINDOW_SERVER = "WindowServer";
     private static final String WINDOW_SERVER_DISPLAY = "oneios-display: framebuffer opened by WindowServer[";
@@ -86,7 +91,7 @@ final class RootedBootStage {
         return follow(newLines, stageSoFar, mac, false);
     }
 
-    /** {@link #follow(List, int, boolean)} for watchOS with {@code watch}: its stage 9 is Carousel, not SpringBoard. */
+    /** {@link #follow(List, int, boolean)} for watchOS with {@code watch}: its stage 9 is the first swap of the display, not SpringBoard. */
     static Reading follow(List<String> newLines, int stageSoFar, boolean mac, boolean watch) {
         Reading r = new Reading();
         if (mac) {
@@ -148,9 +153,9 @@ final class RootedBootStage {
         return caption(stage, false).replace("iOS", guest).replace("home screen", screen);
     }
 
-    /** watchOS's lines: as {@link #caption(int, String, String)}, and stage 9 names Carousel, the process of its clock face. */
+    /** watchOS's lines: as {@link #caption(int, String, String)}, and stage 9 says the clock face draws its first picture. */
     static String watchCaption(int stage) {
-        return stage == 9 ? "The clock face (Carousel) is starting" : caption(stage, "watchOS", "clock face");
+        return stage == 9 ? "The clock face draws its first picture" : caption(stage, "watchOS", "clock face");
     }
 
     private static String macCaption(int stage) {
@@ -244,7 +249,8 @@ final class RootedBootStage {
             raise(r, 8);
         }
         if (watch) {
-            if (text.contains(WATCH_HOME_SCREEN) || text.contains(WATCH_HOME_SCREEN_SPACED)) {
+            if (text.startsWith(WATCH_FIRST_SWAP) && text.length() > WATCH_FIRST_SWAP.length()
+                    && text.charAt(WATCH_FIRST_SWAP.length()) == ' ') {
                 raise(r, 9);
             }
         } else if (text.contains(MARK_HOME_SCREEN) || text.contains(SPRINGBOARD_CRASH)) {
