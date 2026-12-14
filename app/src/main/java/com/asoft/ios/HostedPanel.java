@@ -398,7 +398,7 @@ final class HostedPanel implements HomeSystem {
             } else if (err != null) {
                 line = HostedCard.first(firstLines(err, 1));
             } else {
-                line = HostedCard.chipLine(Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null);
+                line = HostedCard.chipLine(Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null, verdict != null && verdict.cpuDraw);
             }
             // the page's state: the first that applies
             if (needsSet) {
