@@ -95,9 +95,12 @@ final class HostedBar {
         showToggles();
     }
 
-    /** Mid right edge: iOS keeps nothing there on the lock screen, home screen or dock. */
+    /**
+     * Mid right edge: iOS keeps nothing there on the lock screen, home screen or dock. The watch's right edge is its crown's and
+     * side button's (HostedWatchCase), so its bar is on the left.
+     */
     FrameLayout.LayoutParams layoutParams() {
-        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (HostedService.system().watch() ? Gravity.START : Gravity.END));
     }
 
     View view() {
