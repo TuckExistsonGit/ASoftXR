@@ -63,8 +63,28 @@ public class RootedReturnTest {
         RootedReturn.Cause e = RootedReturn.cause("engine 1700000000 booted oom");
         assertEquals("engine", e.word);
         assertEquals("oom", e.detail);
-        assertEquals("The engine ended by itself.", RootedReturn.why(e, HostedSystem.MACOS));
-        assertEquals("macOS asked to go back to Android.", RootedReturn.why(g, HostedSystem.MACOS));
+        assertEquals("Android ran out of memory and stopped the engine.", RootedReturn.why(e, HostedSystem.MACOS));
+        assertEquals("macOS was shut down from its own menu.", RootedReturn.why(g, HostedSystem.MACOS));
+        assertEquals("macOS was restarted from its own menu; a session with root ends there.",
+                RootedReturn.why(RootedReturn.cause("guest 1 booted restart"), HostedSystem.MACOS));
+        assertEquals("Android ran out of memory and stopped the engine before macOS drew anything.",
+                RootedReturn.why(RootedReturn.cause("engine 1 notbooted oom"), HostedSystem.MACOS));
+        // without a detail the sentences stay the ones they were
+        assertEquals("The engine ended by itself.", RootedReturn.why(RootedReturn.cause("engine 1 booted"), HostedSystem.MACOS));
+        assertEquals("macOS asked to go back to Android.", RootedReturn.why(RootedReturn.cause("guest 1 booted"), HostedSystem.MACOS));
+    }
+
+    @Test
+    public void lastRunNamesTheGuestsOwnHaltAndTheMemoryKill() {
+        HostedSystem m = HostedSystem.MACOS;
+        assertEquals("macOS shut down; Android came back", RootedReturn.endText(null, RootedReturn.cause("guest 1 booted shutdown"), m));
+        assertEquals("macOS was restarted from its own menu; a session with root ends there, so Android came back",
+                RootedReturn.endText(null, RootedReturn.cause("guest 1 booted restart"), m));
+        assertEquals("Android ran out of memory and stopped the engine while macOS ran",
+                RootedReturn.endText(null, RootedReturn.cause("engine 1 booted oom"), m));
+        assertEquals("Android ran out of memory and stopped the engine before macOS drew anything",
+                RootedReturn.endText(null, RootedReturn.cause("engine 1 notbooted oom"), m));
+        assertTrue(RootedReturn.endText(null, RootedReturn.cause("engine 1 booted"), m).contains("it crashed, or Android ran out of memory"));
     }
 
     @Test

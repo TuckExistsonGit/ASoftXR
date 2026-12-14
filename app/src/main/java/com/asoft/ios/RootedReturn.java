@@ -158,12 +158,22 @@ final class RootedReturn {
             case "keys":
                 return "You held both volume keys.";
             case "guest":
+                if ("shutdown".equals(c.detail)) {
+                    return s.shortName + " was shut down from its own menu.";
+                }
+                if ("restart".equals(c.detail)) {
+                    return s.shortName + " was restarted from its own menu; a session with root ends there.";
+                }
                 return s.shortName + " asked to go back to Android.";
             case "asked":
                 return "A return was asked for.";
             case "app":
                 return "The return was asked from the app.";
             case "engine":
+                if ("oom".equals(c.detail)) {
+                    return c.booted ? "Android ran out of memory and stopped the engine."
+                            : "Android ran out of memory and stopped the engine before " + s.shortName + " drew anything.";
+                }
                 return c.booted ? "The engine ended by itself." : "The engine ended before " + s.shortName + " drew anything.";
             case "noready":
                 return s.shortName + " drew nothing within " + (c.detail != null && digits(c.detail) ? c.detail + " s" : "the time it gets")
@@ -197,9 +207,9 @@ final class RootedReturn {
 
     /**
      * How a rooted session of @s ended, for the home page's line after "Last run, <when>: " (HostedData.lastRunLine): from what the
-     * return recorded. An engine that ended by itself is said as that and no more: the cause line does not tell a crash from the
-     * kernel's low-memory killer (the engine's own log, in the rooted page's session logs, does), so the words name both.
-     * "" when neither line is known.
+     * return recorded. The guest's own Shut Down or Restart (cause guest, detail shutdown or restart) and the kernel's low-memory
+     * kill of the engine (cause engine, detail oom) are named (R-7.8a); an engine end without that detail is a crash, or a kill the
+     * kernel log no longer held when the return read it, so the words name both. "" when neither line is known.
      */
     static String endText(Outcome o, Cause c, HostedSystem s) {
         if (c == null) {
@@ -214,12 +224,19 @@ final class RootedReturn {
             case "keys":
                 return "ended by holding both volume keys; Android came back";
             case "guest":
+                if ("restart".equals(c.detail)) {
+                    return s.name + " was restarted from its own menu; a session with root ends there, so Android came back";
+                }
                 return s.name + " shut down; Android came back";
             case "asked":
                 return "a return to Android was asked for; Android came back";
             case "app":
                 return "the return to Android was asked from the app";
             case "engine":
+                if ("oom".equals(c.detail)) {
+                    return c.booted ? "Android ran out of memory and stopped the engine while " + s.name + " ran"
+                            : "Android ran out of memory and stopped the engine before " + s.name + " drew anything";
+                }
                 return c.booted ? "the engine ended unexpectedly while " + s.name + " ran (it crashed, or Android ran out of memory" + logs + ")"
                         : "the engine ended before " + s.name + " drew anything (it crashed, or Android ran out of memory" + logs + ")";
             case "noready":
