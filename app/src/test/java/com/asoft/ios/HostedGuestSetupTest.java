@@ -145,19 +145,21 @@ public class HostedGuestSetupTest {
     }
 
     @Test
-    public void theKernelJobWorksOnIos27sBuild() throws IOException {
+    public void theNativeKernelJobWorksOnIos27sBuildWithTheSystemsOwnName() throws IOException {
         for (HostedSetupPlan p : new HostedSetupPlan[] {watch(), ios16()}) {
-            Map<String, String> v = HostedKernelJob.vars(p);
-            assertEquals("24A446", v.get("BUILD"));
-            assertEquals(p.kernelKit.decodedSha256, v.get("KERNELCACHE_SHA256"));
+            java.util.List<String> a = HostedKernelJob.toolArgs(p, new File("kit"), new File("kit.sums"), new File("k.im4p"), new File("work"));
+            assertEquals("kernel", a.get(0));
+            assertEquals(p.system.id, a.get(a.indexOf("--tag") + 1));
+            // (the plan's build is the guest's own: the prelink data, the profile and the reviewed records are iOS 27.0.1's)
+            assertEquals("24A446", a.get(a.indexOf("--build") + 1));
+            assertEquals(p.kernelKit.decodedSha256, a.get(a.indexOf("--kc-sha") + 1));
+            assertEquals("oneios/kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml", a.get(a.indexOf("--profile") + 1));
+            assertEquals("reviewed-24A446-v54.json", a.get(a.indexOf("--reviewed") + 1));
+            assertEquals("lead,user", a.get(a.indexOf("--reviewed-dirs") + 1));
+            assertNotNull(p.kernelKit.kit.file("oneios/kernel/prelink/pairs-24A446.json"));
+            assertNotNull(p.kernelKit.kit.file(a.get(a.indexOf("--profile") + 1)));
+            assertNotNull(p.kernelKit.kit.file("oneios/kernel/prelink/" + a.get(a.indexOf("--reviewed") + 1)));
         }
-    }
-
-    @Test
-    public void theKernelJobsAreIos27sWithTheirOwnNames() throws IOException {
-        String base = text("../setup/phone/jobs/hosted27-kernel.sh");
-        assertEquals(base.replace("hosted27", "hostedwatch"), text("../setup/phone/jobs/hostedwatch-kernel.sh"));
-        assertEquals(base.replace("hosted27", "hosted16"), text("../setup/phone/jobs/hosted16-kernel.sh"));
     }
 
     @Test
