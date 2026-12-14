@@ -138,14 +138,16 @@ final class WhatsNewView extends FrameLayout {
                 family(c, wide, art);
                 break;
             default:
-                part(Ui.logo(c, 54), -2, -2, 0);
+                // the same robot, small, still waving, looking at its apple and blinking while the lines are read (the first
+                // screen's frames: nothing new is carried for it)
+                part(new HelloRobot(c, Math.max(96, Math.min(132, art / 2))), -2, -2, 0);
                 break;
         }
         TextView h = label(p.heading, 25, Ui.TEXT);
         h.setTypeface(Ui.SEMI);
         h.setLetterSpacing(-0.02f);
         h.setGravity(Gravity.CENTER_HORIZONTAL);
-        part(h, -1, -2, p.art == WhatsNewText.Page.Art.PHONE ? 16 : 14);
+        part(h, -1, -2, p.art == WhatsNewText.Page.Art.PHONE ? 6 : 14);
         if (p.art == WhatsNewText.Page.Art.PHONE) {
             for (int i = 0; i < notes.size(); i++) {
                 part(note(c, notes.get(i)), -1, -2, i == 0 ? 22 : 4);
