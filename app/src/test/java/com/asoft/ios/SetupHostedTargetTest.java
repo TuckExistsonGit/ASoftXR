@@ -39,7 +39,7 @@ public class SetupHostedTargetTest {
     @Test
     public void macosPausesWhereIos27Does() {
         for (String[] s : PhoneSetupHosted.STEPS) {
-            boolean expected = s[0].equals("fetch") || s[0].equals("decrypt") || s[0].equals("kit") || s[0].equals("seed");
+            boolean expected = s[0].equals("fetch") || s[0].equals("kit");
             assertEquals(s[0], expected, SetupService.pausable("hostedmac:" + s[0]));
             assertEquals(s[0], expected, SetupService.pausable("hosted27:" + s[0]));
         }

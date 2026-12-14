@@ -193,15 +193,14 @@ public class SetupService extends Service {
     }
 
     /**
-     * The step can pause: a download, a decrypt (both go on where they were), a helper VM job (held). The hosted setup
-     * has two downloads (Apple's files and the helper files: both stop and start again, the kit from its beginning), a
-     * decrypt (it stops at its next cluster) and the seed job (the helper VM is held, not stopped) that pause, and four steps
-     * that do not: the hash lists, the check, the kernel and the manifest read or copy a file in one go and would have to
-     * start over.
+     * The step stops at once for a Pause: a download (Apple's files, our kit), which goes on from its finished chunks. No other
+     * step is interrupted halfway: the decrypt (a UDIF conversion starts over), the hash lists, the check, the kit's jobs of the
+     * native setup tool (seed, kernel) and the manifest run to their end. A Pause on one of them is a request that takes effect
+     * when the step has ended (PauseAfter).
      */
     static boolean pausable(String step) {
         if (hostedStep(step) != null) {
-            return step.endsWith(":fetch") || step.endsWith(":decrypt") || isHostedKit(step) || step.endsWith(":seed");
+            return step.endsWith(":fetch") || isHostedKit(step);
         }
         return step.isEmpty();
     }
@@ -378,7 +377,13 @@ public class SetupService extends Service {
                 if (pausable(state.step) || worker == null) {
                     pause = true;
                     state.pauseAfter = false;       // the Pause itself is the stronger of the two
+                    AppLog.note(this, "setup: pause asked at " + state.step);
                     post("Pausing: " + state.text, state.pct);
+                } else if (PauseAfter.canRequest(worker != null, state.paused, pause, false)) {
+                    // a step that is not interrupted (the notification or a late tap said Pause): it pauses when the step has ended
+                    state.pauseAfter = true;
+                    AppLog.note(this, "setup: pause asked at " + state.step + ", it takes effect when the step has ended");
+                    post(state.text + (state.pct >= 0 ? " (" + state.pct + "%)" : ""), state.pct);
                 }
                 break;
             case "pause-after":
@@ -554,6 +559,9 @@ public class SetupService extends Service {
                             // a missed callback must not keep the wait going for good
                             lastRecheck = now;
                             recheckNetwork();
+                        }
+                        if (pause && !state.paused) {
+                            AppLog.note(this, "setup: paused at " + state.step);
                         }
                         state.paused = true;
                         state.waitingForWifi = !pause && noWifi();
@@ -774,7 +782,8 @@ public class SetupService extends Service {
             public void between() throws IOException {
                 // the step before has ended and the next has not begun: a pending "Pause after this step" pauses here, the
                 // same pause a Pause gives (the worker waits in its pause loop, Resume goes on with the next step)
-                if (!PauseAfter.takesEffect(state.pauseAfter, cancel)) {
+                // (a Pause that was asked while a step ran that does not stop halfway is the same request)
+                if (!PauseAfter.takesEffect(state.pauseAfter || pause, cancel)) {
                     return;
                 }
                 state.pauseAfter = false;
