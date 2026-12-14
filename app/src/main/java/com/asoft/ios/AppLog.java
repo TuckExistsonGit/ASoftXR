@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * The app's own log: what it decided and why (starts, saves, loads, qemu-img failures). Kept in
+ * The app's own log: what it decided and why (starts, saves, loads, disk failures). Kept in
  * the app's private files and, readable over USB and adb even on a release build, in
  * Android/data/com.asoft.ios/files/log/: with QEMU's and the guest's last lines of the run
  * before. Nothing typed into iOS is logged.

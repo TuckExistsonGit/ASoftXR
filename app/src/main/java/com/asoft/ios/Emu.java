@@ -15,7 +15,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Where QEMU, qemu-img and their libraries are: what the setups' helper VM (Helper) and the disk jobs run on. */
+/** Where QEMU and its libraries are: what the setups' helper VM (Helper) and the disk jobs run on. */
 final class Emu {
     private Emu() {}
 
@@ -66,59 +66,6 @@ final class Emu {
 
     static String qemuPath(Context c) {
         return c.getApplicationInfo().nativeLibraryDir + "/libqemu.so";
-    }
-
-    /** qemu-img, packed as libqemuimg.so (pull-libs.sh). */
-    static String imgPath(Context c) {
-        return c.getApplicationInfo().nativeLibraryDir + "/libqemuimg.so";
-    }
-
-    /** One qemu-img at a time: two of them on one disk refuse each other's lock (2026-11-05). */
-    private static final Object IMG_LOCK = new Object();
-
-    /**
-     * Runs qemu-img with @args and waits for it: [exit code, output]. A short tool, so the JVM's
-     * ProcessBuilder is fine here (it needs no inherited descriptor). The disk's lock may still be
-     * held for a moment by a QEMU that is ending (or another app's qemu-img): retried for ~5 s.
-     */
-    static String[] qemuImg(Context c, String... args) throws IOException {
-        synchronized (IMG_LOCK) {
-            String[] r = null;
-            for (int attempt = 0; attempt < 16; attempt++) {
-                r = qemuImgOnce(c, args);
-                if ("0".equals(r[0]) || !(r[1].contains("Failed to get") && r[1].contains("lock"))) {
-                    break;
-                }
-                try {
-                    Thread.sleep(300);
-                } catch (InterruptedException e) {
-                    break;
-                }
-            }
-            if (!"0".equals(r[0])) {
-                String t = r[1].trim();
-                AppLog.note(c, "qemu-img " + String.join(" ", args) + ": exit " + r[0] + ": "
-                        + (t.length() > 300 ? t.substring(t.length() - 300) : t));
-            }
-            return r;
-        }
-    }
-
-    private static String[] qemuImgOnce(Context c, String... args) throws IOException {
-        java.util.List<String> cmd = new java.util.ArrayList<>();
-        cmd.add(imgPath(c));
-        cmd.addAll(java.util.Arrays.asList(args));
-        ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
-        baseEnv(c, linkLibraries(c), pb.environment());
-        Process p = pb.start();
-        String out = new String(Io.readAll(p.getInputStream()), java.nio.charset.StandardCharsets.UTF_8);
-        try {
-            int code = p.waitFor();
-            return new String[] { String.valueOf(code), out };
-        } catch (InterruptedException e) {
-            p.destroy();
-            throw new IOException("qemu-img interrupted", e);
-        }
     }
 
     static File copyAsset(Context c, String name) throws IOException {

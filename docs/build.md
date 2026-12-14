@@ -15,8 +15,7 @@
 <!-- 0.2.0-PENDING qemu-out -->
 - `pull-setup.sh` and `pull-libs26.sh` still carry the 0.1.x iOS 16 kernel and the iOS 26 and watchOS step
   bodies and libraries; they go with the QEMU work.
-- The helper VM still runs on the QEMU the app carries: `pull-libs.sh` copies it (as `libqemu.so`,
-  `libqemuimg.so`) and its Termux libraries into `app/src/main/jniLibs`. Rewrite or cut this item
+- The helper VM still runs on the QEMU the app carries: `pull-libs.sh` copies it (as `libqemu.so`; no qemu-img any more) and its Termux libraries into `app/src/main/jniLibs`. Rewrite or cut this item
   when the branch `qemu-out-020` lands: it says what is left of QEMU in the build.
 <!-- /0.2.0-PENDING -->
 - The app: `./gradlew assembleDebug` (Android Studio's JDK, SDK 36, NDK 29). A release build is

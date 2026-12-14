@@ -542,13 +542,6 @@ final class HostedSeedJob {
         }
     }
 
-    private static void qemuImg(Context c, String... args) throws IOException {
-        String[] r = Emu.qemuImg(c, args);
-        if (!"0".equals(r[0])) {
-            throw new IOException("qemu-img " + args[0] + ": " + r[1].trim());
-        }
-    }
-
     /**
      * Runs the seed job and puts its answer in image/ (data.seed, overlay/) and setup/seed/. @cpus is the helper VM's. A
      * kit or an OS image that is not there (or not whole) any more clears the step before it and asks for a new run
@@ -606,7 +599,7 @@ final class HostedSeedJob {
         Helper.endLeftover(c, jd);
         HostedSetupCore.deleteTree(jd);
         jd.mkdirs();
-        File inTar = new File(jd, "in.tar"), outRaw = new File(jd, "out.raw"), scratch = new File(jd, "scratch.qcow2");
+        File inTar = new File(jd, "in.tar"), outRaw = new File(jd, "out.raw"), scratch = new File(jd, "scratch.img");
         File unpacked = new File(jd, "out");
         try {
             String script = asset(c, "setup/phone/jobs/" + job + ".sh");
@@ -615,11 +608,11 @@ final class HostedSeedJob {
             try (RandomAccessFile r = new RandomAccessFile(outRaw, "rw")) {
                 r.setLength(OUT_BYTES);
             }
-            qemuImg(c, "create", "-q", "-f", "qcow2", scratch.getPath(), String.valueOf(SCRATCH_BYTES));
+            Io.sparseFile(scratch, SCRATCH_BYTES);
             List<Helper.Disk> all = new ArrayList<>();
             all.add(new Helper.Disk("in", inTar, "raw", true));
             all.add(new Helper.Disk("out", outRaw, "raw", false));
-            all.add(new Helper.Disk("scratch", scratch, "qcow2", false));
+            all.add(new Helper.Disk("scratch", scratch, "raw", false));
             all.add(new Helper.Disk("d0", os, "raw", true));
             String[] fail = {null};
             Helper.Listener l = new Helper.Listener() {
@@ -648,7 +641,7 @@ final class HostedSeedJob {
                 AppLog.note(c, "setup-hosted: seed job failed (" + r.failure() + ", " + r.how() + "); again under TCG with " + again + " MiB");
                 fail[0] = null;
                 scratch.delete();
-                qemuImg(c, "create", "-q", "-f", "qcow2", scratch.getPath(), String.valueOf(SCRATCH_BYTES));
+                Io.sparseFile(scratch, SCRATCH_BYTES);
                 r = Helper.run(c, "run", all, cpus, jd, l, e.cancelled, false, again);
             }
             if (r.rc != 0) {
