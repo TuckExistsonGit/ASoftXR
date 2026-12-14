@@ -94,4 +94,11 @@ public class HostedCardTest {
         assertEquals("on this phone's own chip", HostedCard.chipLine(null));
         assertEquals("from Apple \u00b7 about an hour", HostedCard.GET_HINT);
     }
+
+    @Test
+    public void aPhoneThatDrawsWithTheCpuSaysSoOnTheCard() {
+        assertEquals("drawn by the CPU only, slow", HostedCard.chipLine("s5e9945", true));
+        assertEquals("drawn by the CPU only, slow", HostedCard.chipLine("SM8750", true));
+        assertEquals("on this phone's Snapdragon 8 Elite", HostedCard.chipLine("SM8750", false));
+    }
 }

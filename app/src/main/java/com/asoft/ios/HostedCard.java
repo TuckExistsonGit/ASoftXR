@@ -69,6 +69,17 @@ final class HostedCard {
         return name == null ? "on this phone's own chip" : "on this phone's " + name;
     }
 
+    /**
+     * The state line's words after "Ready" when iOS 27 will be drawn by the CPU only (HostedGate.Verdict.cpuDraw: no Adreno, or
+     * a dev build's dev-gate.txt asks for it): the card says it is slow before the tap, the Start dialog (HostedCpuDraw) says why.
+     */
+    static final String CPU_DRAW_LINE = "drawn by the CPU only, slow";
+
+    /** {@link #chipLine(String)}, or {@link #CPU_DRAW_LINE} while @cpuDraw. */
+    static String chipLine(String socModel, boolean cpuDraw) {
+        return cpuDraw ? CPU_DRAW_LINE : chipLine(socModel);
+    }
+
     /** The kept start mode in two words, or null while none is kept (the first Start asks). */
     static String modeWord(StartChoice.Mode kept) {
         return kept == StartChoice.Mode.ROOTED ? "With root" : kept == StartChoice.Mode.ROOTLESS ? "Without root" : null;

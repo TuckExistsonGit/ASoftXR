@@ -153,6 +153,31 @@ public class HostedRunTest {
         return c.get(c.indexOf("--ram") + 1);
     }
 
+    @Test
+    public void gpu2dReachesTheCommandOnlyInCpuDrawingAndOnlyWhenRuntimeJsonListsIt() {
+        String lists = "{\"engine\":{\"settings\":[\"depac\",\"gpu\"]}}", not = "{\"engine\":{\"settings\":[\"depac\"]}}", none = "{\"engine\":{}}";
+        assertEquals(Collections.singletonList("gpu=2d"), HostedRun.cpuDrawSets(true, lists));
+        assertTrue(HostedRun.cpuDrawSets(false, lists).isEmpty());
+        assertTrue(HostedRun.cpuDrawSets(true, not).isEmpty());
+        assertTrue(HostedRun.cpuDrawSets(true, none).isEmpty());
+        assertTrue(HostedRun.cpuDrawSets(true, "not json").isEmpty());
+        List<String> on = HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.cpuDrawSets(true, lists));
+        assertEquals("--set", on.get(on.indexOf("gpu=2d") - 1));
+        List<String> off = HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.cpuDrawSets(false, lists));
+        assertFalse(off.contains("gpu=2d"));
+        assertFalse(HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.cpuDrawSets(true, not)).contains("gpu=2d"));
+    }
+
+    @Test
+    public void theRepositoryRuntimeJsonListsGpuForTheEngine() throws IOException {
+        File f = new File("src/main/assets/hosted/runtime.json");
+        if (!f.isFile()) {
+            f = new File("app/src/main/assets/hosted/runtime.json");
+        }
+        String json = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        assertTrue(HostedRun.engineKnows(json, HostedRun.KEY_GPU));
+        assertEquals(Collections.singletonList("gpu=2d"), HostedRun.cpuDrawSets(true, json));
+    }
     @Test(expected = IllegalArgumentException.class)
     public void noEngineNoCommand() {
         HostedRun.command("", new File("i"), new File("d"), new File("s"), 4096, null);
