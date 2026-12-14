@@ -5,8 +5,11 @@ Moved here from the README's iOS 27 section. The other notes are in [systems.md]
 macOS runs in the rooted mode too, from its own card: Start asks each time whether to run with root or without. Its rooted settings
 (on the rooted page) are the keyboard on the screen, the screen as a trackpad (a tap clicks, two fingers scroll) and the pointer
 speed. The engine talks to the phone's Bluetooth chip itself in this mode (the port's `[bluetooth]` section names the
-service), so a Bluetooth mouse and keyboard can be paired; they have worked on the Galaxy S25 Ultra. Only the Galaxy S25 Ultra
-has run macOS. Everything below was written for iOS 27.
+service), so a Bluetooth mouse and keyboard can be paired; they have worked on the Galaxy S25 Ultra. A monitor on the
+USB-C port (DisplayPort) becomes the Mac's second display, also when it is plugged in while macOS runs; macOS can extend the
+desktop onto it or mirror to it, and the phone's screen stays on and keeps the touch. This has worked with a 1920x1080 monitor
+on the Galaxy S25 Ultra; the phone's screen goes dark for a few seconds at each plug, and the monitor's speakers have not been
+tried. Only the Galaxy S25 Ultra has run macOS. Everything below was written for iOS 27.
 
 - **With root**, iOS runs on the phone's own kernel and takes the phone over. Android's framework
   stops while it runs, so there are no calls, SMS, alarms or notifications from Android, emergency

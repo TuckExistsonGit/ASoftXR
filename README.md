@@ -57,7 +57,7 @@ Version 0.2.0 has no QEMU any more, and iOS 26 is gone. Every system now runs as
 
 **Partly**
 - iOS 27 with root (it takes the whole phone over, and Android's framework stops while it runs): on the Galaxy S25 Ultra the display, touch, 3D graphics, calls, SMS and mobile data work, sound partly. Other phones need a port. [Details](docs/rooted-mode.md).
-- macOS with root on the Galaxy S25 Ultra: a Bluetooth mouse and keyboard have worked.
+- macOS with root on the Galaxy S25 Ultra: a Bluetooth mouse and keyboard have worked, and so has a monitor on the USB-C port (as a second display or mirrored). Without root a monitor does not become the Mac's display.
 - The App Store in iOS 27 can be browsed without an Apple ID.
 - Speed: both systems are slow next to the real devices.
 

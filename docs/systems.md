@@ -60,7 +60,8 @@ The Mac gets 4 GB of memory.
 - **With root**, the same Mac takes the phone over. The screen can act as a trackpad (a tap clicks,
   two fingers scroll), with a pointer speed; the settings are on the rooted page. The engine also
   speaks to the phone's Bluetooth chip itself, so a Bluetooth mouse and keyboard can be paired; these
-  have worked on the Galaxy S25 Ultra.
+  have worked on the Galaxy S25 Ultra. A monitor on the USB-C port becomes the Mac's second display
+  (extended or mirrored); without root it does not.
 - It has run on a Galaxy S25 Ultra only; on another model the app says so. A phone with less than
   about 10 GB of memory gets a note, as for iOS 27.
 - **Remove macOS from this phone** (its menu) deletes its image set and the Mac's data in one go.
