@@ -252,4 +252,67 @@ public class HostedUdifTest {
             assertTrue(e.getMessage(), e.getMessage().contains("koly"));
         }
     }
+
+    /** A stored chunk bigger than MAX_CHUNK (20H392's image has one of 70 MB): copied in pieces, CRC and bytes right. Sparse files, no real 70 MB. */
+    @Test
+    public void aStoredChunkOverMaxChunkIsCopiedInPieces() throws IOException {
+        long bytes = HostedUdif.MAX_CHUNK + (6L << 20);               // 70 MiB
+        long sectors = bytes / 512;
+        File udif = new File(dir, "big.dmg"), out = new File(dir, "os.img");
+        byte[] head = pattern(1 << 20, 7);
+        head[32] = 'N';
+        head[33] = 'X';
+        head[34] = 'S';
+        head[35] = 'B';
+        // the data: the chunk's bytes are zeros but for the first MiB and the last one (a sparse file holds the rest)
+        byte[] tail = pattern(1 << 20, 9);
+        CRC32 crc = new CRC32();
+        crc.update(head);
+        byte[] zeros = new byte[1 << 20];
+        for (long left = bytes - (2 << 20); left > 0; left -= zeros.length) {
+            crc.update(zeros, 0, (int) Math.min(left, zeros.length));
+        }
+        crc.update(tail);
+        List<C> chunks = new ArrayList<>();
+        chunks.add(new C(1, 0, sectors, 0, bytes));
+        byte[] apfs = mish(sectors, crc.getValue(), chunks);
+        String xml = "<?xml version=\"1.0\"?><plist><dict><key>resource-fork</key><dict><key>blkx</key><array>"
+                + "<dict><key>Data</key><data>" + Base64.getMimeEncoder().encodeToString(apfs)
+                + "</data><key>Name</key><string>disk image (Apple_APFS : 1)</string></dict></array></dict></dict></plist>";
+        try (RandomAccessFile f = new RandomAccessFile(udif, "rw")) {
+            f.setLength(bytes);
+            f.seek(0);
+            f.write(head);
+            f.seek(bytes - tail.length);
+            f.write(tail);
+            f.seek(bytes);
+            f.write(xml.getBytes(StandardCharsets.UTF_8));
+            ByteArrayOutputStream koly = new ByteArrayOutputStream();
+            koly.write(new byte[] {'k', 'o', 'l', 'y'}, 0, 4);
+            while (koly.size() < 0x18) {
+                koly.write(0);
+            }
+            be64(koly, 0);
+            while (koly.size() < 0xd8) {
+                koly.write(0);
+            }
+            be64(koly, bytes);
+            be64(koly, xml.length());
+            while (koly.size() < 512) {
+                koly.write(0);
+            }
+            f.write(koly.toByteArray());
+        }
+        HostedUdif.convert(udif, out, bytes, null, p -> { }, () -> false);
+        assertEquals(bytes, out.length());
+        try (RandomAccessFile r = new RandomAccessFile(out, "r")) {
+            byte[] a = new byte[1 << 20], b = new byte[1 << 20];
+            r.readFully(a);
+            r.seek(bytes - b.length);
+            r.readFully(b);
+            assertArrayEquals(head, a);
+            assertArrayEquals(tail, b);
+        }
+        assertFalse(new File(out.getPath() + ".progress").exists());
+    }
 }
