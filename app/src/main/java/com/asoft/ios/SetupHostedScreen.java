@@ -110,7 +110,7 @@ final class SetupHostedScreen {
     void askCancel() {
         if (SetupService.hostedUpdate()) {
             // an update of a finished set: a Cancel drops what it made so far and leaves iOS 27 as it was
-            new android.app.AlertDialog.Builder(a)
+            new Ask(a)
                     .setTitle(HostedUpdate.CANCEL_TITLE)
                     .setMessage(HostedUpdate.CANCEL_TEXT)
                     .setPositiveButton(HostedUpdate.CANCEL_YES, (d, w) -> SetupService.cancel(a, SetupService.HOSTED27))
@@ -118,7 +118,7 @@ final class SetupHostedScreen {
                     .show();
             return;
         }
-        new android.app.AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Cancel the install?")
                 .setMessage("What was downloaded and made so far is deleted.")
                 .setPositiveButton("Cancel install", (d, w) -> SetupService.cancel(a, SetupService.HOSTED27))
@@ -215,6 +215,11 @@ final class SetupHostedScreen {
         return null;
     }
 
+    /** The ring page's Pause / Resume / Try again (SetupRunPage): the same handler as this section's button. */
+    void tapPrimary() {
+        onPrimary();
+    }
+
     private void onPrimary() {
         SetupService.State s = SetupService.state;
         said = "";
@@ -269,7 +274,7 @@ final class SetupHostedScreen {
         // with other files makes iOS 27 start the iPhone over (HostedStoreSeed)
         File data = HostedRun.data(HostedRun.root(a));
         boolean store = HostedData.store(data).isFile();
-        new android.app.AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Remove iOS 27's files?")
                 .setMessage(HostedStoreSeed.removeText(size, store, store ? HostedData.bytes(data, STORE_SIZER) : 0)
                         + (extra.isEmpty() ? "" : "\n\n" + extra))

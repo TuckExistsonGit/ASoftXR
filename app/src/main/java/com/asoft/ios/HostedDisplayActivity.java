@@ -322,11 +322,11 @@ public class HostedDisplayActivity extends Activity {
         return s;
     }
 
-    /** The home screen's surface of a group (MainActivity.surface). */
+    /** The surface of a group: none (DESIGN.md, no bordered cards). */
     private GradientDrawable surface() {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xff19191c, 0xff111113});
-        g.setCornerRadius(dp(22));
-        g.setStroke(Math.max(1, dp(0.75f)), Ui.LINE);
+        // no card: no fill and no border; the rows sit on the page
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0);
         return g;
     }
 

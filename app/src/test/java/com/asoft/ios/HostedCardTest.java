@@ -86,4 +86,12 @@ public class HostedCardTest {
         assertFalse(HostedCard.more(null, null));
         assertTrue(HostedCard.more("One.", null));
     }
+
+    @Test
+    public void theHomeLineSaysWhereItRunsInFewWords() {
+        assertEquals("on this phone's Snapdragon 8 Elite", HostedCard.chipLine("SM8750"));
+        assertEquals("on this phone's own chip", HostedCard.chipLine("s5e9945"));
+        assertEquals("on this phone's own chip", HostedCard.chipLine(null));
+        assertEquals("from Apple \u00b7 about an hour", HostedCard.GET_HINT);
+    }
 }

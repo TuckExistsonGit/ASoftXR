@@ -54,10 +54,10 @@ final class Battery {
             return;
         }
         p.edit().putBoolean(ASKED, true).apply();
-        new android.app.AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Keep running in the background?")
                 .setMessage(why + ", and some phones close apps that run that long. "
-                        + "Allow ASoftware iOS to keep running?")
+                        + "Allow " + Brand.NAME + " to keep running?")
                 .setPositiveButton("Yes", (d, w) -> {
                     request(a);
                     if (goOnAfterYes) {

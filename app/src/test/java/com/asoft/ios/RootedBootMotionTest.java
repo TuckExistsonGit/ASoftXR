@@ -201,4 +201,18 @@ public class RootedBootMotionTest {
         assertEquals(0.5f, RootedBootMotion.reveal(d + RootedBootMotion.REVEAL_MS / 2), 0.01f);
         assertTrue(RootedBootMotion.reveal(d + RootedBootMotion.REVEAL_MS * 9 / 10) > 0.95f);
     }
+
+    @Test
+    public void jumpToPutsTheRingOnTheStageWithNoFillingAndThenItCreeps() {
+        RootedBootMotion m = new RootedBootMotion();
+        m.jumpTo(5000, 6);
+        assertFalse(m.moving());
+        assertEquals(6f, m.ring(5000, 6), EPS);
+        float later = m.ring(15_000, 6);
+        assertTrue(later > 6f);
+        assertTrue(later < 6f + RootedBootMotion.CREEP_MAX + EPS);
+        // the next stage fills as always
+        assertTrue(m.ring(15_100, 7) > later);
+        assertTrue(m.moving());
+    }
 }

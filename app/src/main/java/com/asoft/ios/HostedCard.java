@@ -60,6 +60,15 @@ final class HostedCard {
         return name == null ? "On this phone's own CPU and GPU. No CPU emulation." : "On this phone's " + name + ". No CPU emulation.";
     }
 
+    /** The hint under "Get iOS 27" while its set is not on the phone: from Apple's servers, about an hour (SetupHostedScreen's own estimate). */
+    static final String GET_HINT = "from Apple \u00b7 about an hour";
+
+    /** The state line's words after "Ready" on the home page: where iOS 27 runs, by the chip's name when this table knows it. */
+    static String chipLine(String socModel) {
+        String name = socName(socModel);
+        return name == null ? "on this phone's own chip" : "on this phone's " + name;
+    }
+
     /** The kept start mode in two words, or null while none is kept (the first Start asks). */
     static String modeWord(StartChoice.Mode kept) {
         return kept == StartChoice.Mode.ROOTED ? "With root" : kept == StartChoice.Mode.ROOTLESS ? "Without root" : null;

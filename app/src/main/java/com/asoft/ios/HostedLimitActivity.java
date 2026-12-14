@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
@@ -42,7 +41,7 @@ public class HostedLimitActivity extends Activity {
     /** The newest refresh: an older one that comes back later is dropped. */
     private int generation;
     /** The dialog this instance shows, dismissed when it goes (a dialog of a gone activity leaks its window). */
-    private AlertDialog dialog;
+    private Ask.Shown dialog;
 
     private int dp(float v) {
         return Ui.dp(this, v);
@@ -278,7 +277,7 @@ public class HostedLimitActivity extends Activity {
     /** Says exactly what will change and how to undo it; nothing is written before "Lift it". */
     private void confirmLift(HostedPhantom.AdbRead before) {
         dismissDialog();
-        dialog = new AlertDialog.Builder(this)
+        dialog = new Ask(this)
                 .setTitle(HostedLimitText.CONFIRM_TITLE)
                 .setMessage(HostedLimitText.confirmBody(before, HostedPhantomAccess.appliedByApp(this)))
                 .setPositiveButton("Lift it", (d, w) -> doLift(before))
@@ -337,7 +336,7 @@ public class HostedLimitActivity extends Activity {
             return;
         }
         dismissDialog();
-        dialog = new AlertDialog.Builder(this)
+        dialog = new Ask(this)
                 .setTitle("Pair with Wireless debugging")
                 .setMessage("1. Tap Pair: Developer options open.\n"
                         + "2. Wireless debugging (needs Wi-Fi): on, then \"Pair device with pairing code\".\n"

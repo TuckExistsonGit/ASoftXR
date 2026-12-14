@@ -575,7 +575,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
                 + (list.isEmpty() ? "No saves yet." : "Tap a save to load or delete it."));
         info.setPadding(0, 0, 0, 16);
         box.addView(info);
-        android.app.AlertDialog[] dialog = new android.app.AlertDialog[1];
+        Ask.Shown[] dialog = new Ask.Shown[1];
         for (Guest.Snap snap : list) {
             Button row = new Button(this);
             row.setAllCaps(false);
@@ -596,7 +596,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
         }
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(box);
-        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
+        Ask b = new Ask(this)
                 .setTitle("Saves")
                 .setView(scroll)
                 .setNegativeButton("Close", null);
@@ -631,7 +631,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
         FrameLayout pad = new FrameLayout(this);
         pad.setPadding(48, 16, 48, 0);
         pad.addView(name);
-        new android.app.AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Name this save")
                 .setMessage("iOS stops for up to a minute while it is saved, then goes on.")
                 .setView(pad)
@@ -646,7 +646,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
                         exists |= s.tag.equals(tag);
                     }
                     if (exists) {
-                        new android.app.AlertDialog.Builder(this)
+                        new Ask(this)
                                 .setMessage("Replace the save \"" + tag.replace('_', ' ') + "\"?")
                                 .setPositiveButton("Replace", (d2, w2) -> saveNamed(tag))
                                 .setNegativeButton("Cancel", null)
@@ -667,7 +667,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
     }
 
     private void saveActions(Guest.Snap snap) {
-        new android.app.AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(Guest.displayName(this, Guest.os(this), snap))
                 .setMessage(snap.date + " · " + snap.size + "\n\n"
                         + (Guest.running() ? "Loading it replaces the iOS running now: what happened since its last save is lost."
@@ -678,7 +678,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
                     report.setVisibility(View.GONE);
                     GuestService.load(this, snap.tag);
                 })
-                .setNeutralButton("Delete", (d, w) -> new android.app.AlertDialog.Builder(this)
+                .setNeutralButton("Delete", (d, w) -> new Ask(this)
                         .setMessage("Delete the save \"" + Guest.displayName(this, Guest.os(this), snap) + "\"?")
                         .setPositiveButton("Delete", (d2, w2) -> new Thread(() -> {
                             String why = Guest.deleteSnapshot(this, snap.tag);
@@ -696,7 +696,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
      */
     private void askGoBack(Guest.Snap snap) {
         int os = Guest.os(this);
-        new android.app.AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle("Go back to the save of " + when(snap) + "?")
                 .setMessage(goBackText(this, os, snap))
                 .setPositiveButton("Go back", (d, w) -> {
@@ -733,7 +733,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
     }
 
     private void askTurnOff(Guest.Snap quick) {
-        new android.app.AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(Guest.watchRunning() ? "Turn off watchOS?" : "Turn off iOS?")
                 .setMessage(turnOffText(Guest.os(this), quick))
                 .setPositiveButton("Turn off", (d, w) -> {
@@ -762,7 +762,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
 
     static final String SYSTEM_TEXT = "iOS 26 and watchOS run on this phone's own graphics driver here, which is experimental:"
             + " we could not test it on this GPU. Please send the report, or open an issue on GitHub with the log"
-            + " (Logs on the home screen): it shows us what this driver needs.";
+            + " (Activity on the home screen): it shows us what this driver needs.";
 
     /** What a stop in the compatibility mode adds: the own driver's words when the guest ran on it (Guest.system26). */
     static String compatText(boolean system) {
@@ -785,7 +785,7 @@ public class ScreenActivity extends Activity implements SurfaceHolder.Callback, 
         String link = sys ? SYSTEM_ISSUES : COMPAT_ISSUE;
         AppLog.note(this, "gpu: " + name + " stopped in the compatibility mode" + (sys ? " (the phone's own driver)" : "")
                 + ": notice shown");
-        new android.app.AlertDialog.Builder(this)
+        new Ask(this)
                 .setTitle(name + " stopped")
                 .setMessage(compatText(sys))
                 .setPositiveButton(sys ? "Open GitHub" : "Open the GitHub issue", (d, w) -> {

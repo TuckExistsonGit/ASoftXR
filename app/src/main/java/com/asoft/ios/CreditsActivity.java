@@ -55,9 +55,19 @@ public class CreditsActivity extends Activity {
             title(getString(R.string.credits_title));
             TextView t = text(CreditsText.inline(getString(R.string.credits_fallback_body, CreditsText.PAGE)), 14.5f, Ui.DIM);
             t.setPadding(dp(4), dp(12), dp(4), 0);
+            attribution();
             return;
         }
         show(CreditsText.parse(md));
+        attribution();
+    }
+
+    /** The two lines Google asks for where its robot is shown, at the end of the page. */
+    private void attribution() {
+        Ui.line(this, box, 28, 0);
+        TextView t = Ui.text(this, box, CreditsText.ROBOT_ATTRIBUTION + "\n" + CreditsText.TRADEMARK, 12.5f, Ui.FAINT);
+        t.setPadding(dp(4), dp(14), dp(4), 0);
+        t.setLineSpacing(dp(2), 1f);
     }
 
     private void show(List<CreditsText.Block> blocks) {

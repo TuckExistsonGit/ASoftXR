@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.widget.Toast;
 
 import java.io.File;
@@ -47,7 +46,7 @@ final class HostedSeedAsk {
     /** The dialog for a finding that asks (HostedStoreSeed.Finding.asks); @storeBytes: what the store takes on the phone, 0 if unknown. */
     static void ask(Activity a, HostedStoreSeed.Finding f, long storeBytes, Runnable proceed) {
         boolean erases = f.verdict == HostedStoreSeed.Verdict.ERASES;
-        AlertDialog.Builder b = new AlertDialog.Builder(a)
+        Ask b = new Ask(a)
                 .setTitle(erases ? HostedStoreSeed.ERASES_TITLE : HostedStoreSeed.UNKNOWN_TITLE)
                 .setMessage(erases ? HostedStoreSeed.erasesText(storeBytes) : HostedStoreSeed.unknownText(storeBytes))
                 // the safe answer is the one at the right: a tap meant for something else leaves the iPhone as it is

@@ -1,7 +1,7 @@
 package com.asoft.ios;
 
+import android.content.DialogInterface;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -13,6 +13,8 @@ import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -23,35 +25,42 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * The home screen's panel for iOS 27, the hosted XNU mode (HostedService): in a build that carries its engine, where the phone gate
- * (HostedDevice) says whether this phone can run it, and why not when it cannot. Start first asks about Android's child
- * process limit (HostedPhantom) and opens its screen (HostedLimitActivity) when that is in the way: the steps to lift it, or the
- * warning with its own start on a phone where it cannot be lifted. It starts
- * the mode when the image set is there (HostedImage) and otherwise says what is missing and
- * opens Set up (SetupHostedScreen), which makes the set from Apple's servers; while that setup runs it shows how far it
- * is; while the mode runs it opens the screen (HostedScreenActivity) and stops it. Follows the service and the files
- * itself while its window shows, so MainActivity only adds it. A line under the state says how much room iOS 27's Data store
- * takes and how much the phone has left (HostedData), and the "⋯" corner of the head row erases the iPhone: the Data store goes, so
- * iOS 27 starts as new, while its image set stays. A set that is whole but was made with other pins than this build's (an app
- * update brought a new kernel kit or seed job: HostedCurrency) is shown as "Update needed" with what is not this build's in plain
- * words, and the button runs its update (HostedUpdate, in the setup's service) instead of a start; once an update did not finish,
- * the "⋯" corner offers the start without it. As under the other systems, "Report this crash" shows while an end of its own
- * stands (CrashReport.captureHosted) and the works report's line while its offer does (WorksReport).
+ * iOS 27, the hosted XNU mode (HostedService), as the home page's front system (HomeSystem): in a build that carries its engine,
+ * where the phone gate (HostedDevice) says whether this phone can run it, and why not when it cannot. It used to be a card of its
+ * own; it keeps all of that card's logic and handlers, and now hands the page a state (SystemLine.Kind and one line), a button word
+ * and a Details sheet whose rows are the card's old corner menu and extra lines. Start first asks about Android's child process
+ * limit (HostedPhantom) and opens its screen (HostedLimitActivity) when that is in the way. It starts the mode when the image set
+ * is there (HostedImage) and otherwise says what is missing and opens Set up (SetupHostedScreen), which makes the set from Apple's
+ * servers; while that setup runs it shows how far it is; while the mode runs it opens the screen (HostedScreenActivity) and stops
+ * it. A set that is whole but was made with other pins than this build's (an app update brought a new kernel kit or seed job:
+ * HostedCurrency) is "Update needed", and the button runs its update (HostedUpdate, in the setup's service) instead of a start;
+ * once an update did not finish, Details offers the start without it. "Report this crash" shows while an end of its own stands
+ * (CrashReport.captureHosted) and the works report's entry while its offer does (WorksReport). It follows the service and the
+ * files itself between resume() and pause() (MainActivity's onResume and onPause).
  */
-final class HostedPanel extends LinearLayout {
+final class HostedPanel implements HomeSystem {
     private static final long POLL_MS = 1500;
     /** The device's tint, which Set up's section for iOS 27 (SetupHostedScreen) draws too. */
     static final int[] TINT = {0xffff9a5a, 0xffe8478b, 0xff7a4bd6};
 
     private final Activity activity;
-    private final DeviceView device;
-    private final View dot;
-    private final TextView status, detail, primary, stop, menu;
-    /** "Details": opens what the card no longer spells out (@full), while that says more than the card's own line. */
-    private TextView details;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Runnable listener;
+    // -- what the page reads (SystemLine's kind and words, the device's picture, the Details sheet's text), set by apply()
+    private SystemLine.Kind kind = SystemLine.Kind.CHECKING;
+    /** The state's own words for the page's one line, and the primary button's old word ("Start", "Set up", "Open" ...). */
+    private String lineText = "", primaryLabel = "Start";
+    /** The link "Turn off" / "Stop" is there (a run is up and not stopping, or an earlier one is alive). */
+    private boolean stopVisible;
+    /** Its menu's entries are there once a set that starts is on the phone, a run is up, or a Data store stands. */
+    private boolean menuShown;
+    private boolean devicePresent;
+    /** What the old card's "Details" showed (@full): the sheet's sentence, while that says more than the line. */
     private String full = "";
     /** What iOS 27 last showed in the app (HostedThumb), for the device: decoded again when its file changed. */
     private Bitmap shot;
@@ -85,9 +94,7 @@ final class HostedPanel extends LinearLayout {
     /** The Data store is being erased (off the UI thread): the button and the menu leave it alone. */
     private boolean erasing;
     private static final HostedData.Sizer SIZER = PhoneSetup::allocated;
-    /** The two lines the other systems' panels have: "Report this crash" (CrashReport.pendingFor) and the works report's offer. */
-    private final TextView report, works;
-    /** The record "Report this crash" opens, null when none stands. */
+    /** The record "Report this crash" opens, null when none stands (CrashReport.pendingFor). */
     private CrashReport.Record crash;
     private final Runnable poll = new Runnable() {
         @Override
@@ -96,142 +103,110 @@ final class HostedPanel extends LinearLayout {
                 return;
             }
             check();
-            postDelayed(this, POLL_MS);
+            ui.postDelayed(this, POLL_MS);
         }
     };
 
     HostedPanel(Activity a) {
-        super(a);
         activity = a;
-        setOrientation(HORIZONTAL);
-        setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(dp(18), dp(18), dp(12), dp(18));
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xff19191c, 0xff111113});
-        g.setCornerRadius(dp(26));
-        // a faint line in the panel's own colour instead of the grey of the others
-        g.setStroke(Math.max(1, dp(0.75f)), 0x66e8478b);
-        setBackground(g);
-
-        device = new DeviceView(a, DeviceView.ISLAND, TINT);
-        device.setOnClickListener(v -> primaryAction());
-        addView(device, new LayoutParams(dp(80), dp(164)));
-
-        LinearLayout col = new LinearLayout(a);
-        col.setOrientation(VERTICAL);
-        LayoutParams clp = new LayoutParams(0, -2, 1f);
-        clp.leftMargin = dp(18);
-        addView(col, clp);
-
-        // the name and, beside it, what sets this panel apart from the two below it: it is not emulated
-        LinearLayout head = new LinearLayout(a);
-        head.setOrientation(HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        col.addView(head);
-        TextView title = Ui.text(a, head, "iOS 27", 21, Ui.TEXT);
-        title.setTypeface(Ui.MEDIUM);
-        // the word in the device's own three colours and with no frame: a framed tag in orange read as a warning beside
-        // "Update needed"
-        TextView tag = Ui.text(a, head, HostedCard.LABEL, 11f, TINT[1]);
-        tag.setTypeface(Ui.MEDIUM);
-        tag.setLetterSpacing(0.16f);
-        tag.getPaint().setShader(new LinearGradient(0, 0, Math.max(1f, tag.getPaint().measureText(HostedCard.LABEL)), 0, TINT, null,
-                Shader.TileMode.CLAMP));
-        ((LayoutParams) tag.getLayoutParams()).leftMargin = dp(10);
-        head.addView(new View(a), new LayoutParams(0, 1, 1f));
-        menu = new TextView(a);
-        menu.setText("⋯");        // the "more" corner, as the other panels have it
-        menu.setTextSize(22);
-        menu.setTextColor(Ui.DIM);
-        menu.setGravity(Gravity.CENTER);
-        menu.setContentDescription("More for iOS 27");
-        menu.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, Ui.round(a, Color.WHITE, 20)));
-        menu.setOnClickListener(v -> showMenu());
-        // invisible, not gone: the head row keeps its height when there is nothing to erase
-        menu.setVisibility(INVISIBLE);
-        head.addView(menu, new LayoutParams(dp(40), dp(40)));
-        // where iOS 27 runs, in one line: the phone's own chip by its name (the start mode's sentence is in Details)
-        TextView sub = Ui.text(a, col, HostedCard.promise(Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null), 13f, Ui.DIM);
-        sub.setLineSpacing(dp(1.5f), 1f);
-
-        LinearLayout st = new LinearLayout(a);
-        st.setOrientation(HORIZONTAL);
-        st.setGravity(Gravity.CENTER_VERTICAL);
-        dot = new View(a);
-        LayoutParams dlp = new LayoutParams(dp(8), dp(8));
-        dlp.rightMargin = dp(8);
-        st.addView(dot, dlp);
-        status = Ui.text(a, st, "", 14.5f, Ui.DIM);
-        LayoutParams stlp = Ui.top(dp(8));
-        stlp.rightMargin = dp(8);
-        col.addView(st, stlp);
-
-        detail = Ui.text(a, col, "", 12.5f, Ui.DIM);
-        detail.setLineSpacing(dp(1.5f), 1f);
-        // one fact, two lines at the most: the paragraphs are behind "Details"
-        detail.setMaxLines(2);
-        detail.setEllipsize(TextUtils.TruncateAt.END);
-        LayoutParams dtl = Ui.top(dp(8));
-        dtl.rightMargin = dp(8);
-        detail.setLayoutParams(dtl);
-
-        // as under the other systems: an end of iOS 27's own until it starts again, and the works report's offer
-        report = Ui.link(a, "Report this crash", Ui.RED, v -> CrashReport.show(a, crash));
-        report.setTextSize(13.5f);
-        report.setPadding(0, dp(8), dp(8), dp(2));
-        report.setVisibility(GONE);
-        col.addView(report, new LayoutParams(-2, -2));
-
-        LinearLayout actions = new LinearLayout(a);
-        actions.setOrientation(HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        primary = Ui.capsule(a, "Start", true, v -> primaryAction());
-        actions.addView(primary, new LayoutParams(-2, -2));
-        stop = Ui.link(a, "Stop", Ui.RED, v -> HostedService.stop(a));
-        stop.setVisibility(GONE);
-        actions.addView(stop, new LayoutParams(-2, -2));
-        details = Ui.link(a, HostedCard.DETAILS, Ui.DIM, v -> showDetails());
-        details.setVisibility(GONE);
-        actions.addView(details, new LayoutParams(-2, -2));
-        col.addView(actions, Ui.top(dp(14)));
-        works = Ui.link(a, "Works on this phone? Add it to the list of tested phones.", Ui.LINK,
-                v -> WorksReport.show(a, HostedService.OS, this::showWorks));
-        works.setTextSize(13.5f);
-        works.setPadding(0, dp(10), dp(8), dp(2));
-        works.setVisibility(GONE);
-        col.addView(works, new LayoutParams(-2, -2));
         apply(HostedService.state(), null);
+    }
+
+    // -- HomeSystem: what the page reads and does
+
+    @Override
+    public String name() {
+        return "iOS 27";
+    }
+
+    @Override
+    public Device device() {
+        return Device.IPHONE;
+    }
+
+    @Override
+    public int[] tint() {
+        return TINT;
+    }
+
+    @Override
+    public Bitmap thumbnail() {
+        return shot;
+    }
+
+    @Override
+    public boolean present() {
+        return devicePresent;
+    }
+
+    @Override
+    public SystemLine line() {
+        boolean turnOff = stopVisible;
+        return SystemLine.of(kind, name(), lineText, primaryLabel, kind == SystemLine.Kind.RUNNING ? HostedService.runAgeMs() : 0, true, turnOff);
+    }
+
+    @Override
+    public void onButton() {
+        primaryAction();
+    }
+
+    @Override
+    public void onLink(SystemLine.Link link) {
+        if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
+            HostedService.stop(activity);
+        } else if (link == SystemLine.Link.WHAT_HAPPENED) {
+            if (crash != null) {
+                CrashReport.show(activity, crash);
+            } else {
+                SystemPage.showDetails(activity, this);
+            }
+        }
+    }
+
+    @Override
+    public boolean hasDetails() {
+        return menuShown || !full.isEmpty() || crash != null || WorksReport.offered(HostedService.OS);
+    }
+
+    @Override
+    public String detailText() {
+        return full;
+    }
+
+    @Override
+    public void setListener(Runnable l) {
+        listener = l;
+    }
+
+    private void changed() {
+        Runnable l = listener;
+        if (l != null) {
+            ui.post(l);
+        }
     }
 
     /** The works report's line, while its offer for iOS 27 stands (WorksReport.refresh worked it out). */
     private void showWorks() {
-        works.setVisibility(WorksReport.offered(HostedService.OS) ? VISIBLE : GONE);
+        changed();
     }
 
     private int dp(float v) {
         return Ui.dp(activity, v);
     }
 
-    // -- follows the service while the window shows
+    // -- follows the service while the page shows (MainActivity.onResume / onPause)
 
-    @Override
-    protected void onWindowVisibilityChanged(int visibility) {
-        super.onWindowVisibilityChanged(visibility);
-        if (visibility == VISIBLE) {
-            if (!polling) {
-                polling = true;
-                post(poll);
-            }
-        } else {
-            polling = false;
-            removeCallbacks(poll);
+    /** Starts following the service and the files. */
+    void resume() {
+        if (!polling) {
+            polling = true;
+            ui.post(poll);
         }
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
+    void pause() {
         polling = false;
-        removeCallbacks(poll);
-        super.onDetachedFromWindow();
+        ui.removeCallbacks(poll);
     }
 
     /** The image set's check reads the manifest and the sizes of 22 files: off the UI thread. */
@@ -276,7 +251,7 @@ final class HostedPanel extends LinearLayout {
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
-            post(() -> {
+            ui.post(() -> {
                 checking = false;
                 shot = picture;
                 shotTime = picture == null ? 0 : thumbTime;
@@ -290,7 +265,6 @@ final class HostedPanel extends LinearLayout {
                 update = us;
                 seedFinding = sf;
                 crash = rec;
-                report.setVisibility(rec == null ? GONE : VISIBLE);
                 apply(state, image, engine, filesIn);
                 // worked out off the UI thread at most once a minute (at once after a change), else the kept answer at once
                 WorksReport.refresh(activity, this::showWorks);
@@ -307,7 +281,12 @@ final class HostedPanel extends LinearLayout {
         return SetupService.state.running && SetupService.HOSTED27.equals(SetupService.state.target);
     }
 
-    /** @filesIn: every setup step is done (PhoneSetupHosted.installed), which is not yet a set that starts (@image). */
+    /**
+     * @filesIn: every setup step is done (PhoneSetupHosted.installed), which is not yet a set that starts (@image).
+     * Works out the card's old state as it always did; what it used to write into the card's widgets it keeps for the page: the
+     * state's kind and its one line (lineText), the primary button's word, whether a Turn off / Stop link is there, the device's
+     * picture, and the old "Details" paragraph (@full).
+     */
     private void apply(String state, HostedImage.Check image, boolean engine, boolean filesIn) {
         if (limitChecking && HostedService.IDLE.equals(state)) {
             showLimitChecking();
@@ -321,24 +300,27 @@ final class HostedPanel extends LinearLayout {
                 : HostedData.lastRunLine(ended, HostedService.lastEndAt(activity), System.currentTimeMillis(), java.time.ZoneId.systemDefault());
         // the menu has iOS 27's settings (screen, small window) and the erase: there once a set that starts is on the phone
         // (@image is null in the first, empty fill before the check has run)
-        menu.setVisibility(image != null && image.ok || up || dataThere ? VISIBLE : INVISIBLE);
+        menuShown = image != null && image.ok || up || dataThere;
         if (up) {
             ready = true;
             opensSetup = false;
             opensUpdate = false;
             problem = "";
-            setStatus(stopping || starting ? Ui.ORANGE : Ui.GREEN, stopping ? "Stopping…" : starting ? "Starting…" : "Running");
             String low = HostedData.panelLow(freeBytes);
             boolean clearing = starting && HostedService.clearing();
+            kind = stopping ? SystemLine.Kind.STOPPING : starting ? SystemLine.Kind.STARTING : SystemLine.Kind.RUNNING;
             say(clearing ? HostedLeftover.CLEARING : stopping ? "Saving iOS's data." : starting ? "The first picture comes after about a minute."
                             : low != null ? low : dataBytes > 0 ? HostedData.size(dataBytes) + " of data" : "",
                     clearing ? HostedLeftover.CLEARING : stopping ? "xnuhost ends its tasks and syncs the Data store."
                             : starting ? "The first picture comes after about a minute, the home screen after about three." + dataText(false, "\n", "")
                             : dataText(true, "", ""));
-            primary.setText("Open");
-            fillPrimary(false);
-            stop.setVisibility(stopping ? GONE : VISIBLE);
-            device.show(shot, true, !starting && !stopping);
+            // (a running iOS keeps its size in Details: the page's line is the time it has run; a low room is said in the line)
+            if (kind == SystemLine.Kind.RUNNING) {
+                lineText = low != null ? low : "";
+            }
+            primaryLabel = "Open";
+            stopVisible = !stopping;
+            show(shot, true);
         } else if (setupRuns()) {
             // the setup that makes the set runs: how far it is, and the button opens its page
             SetupService.State s = SetupService.state;
@@ -349,28 +331,27 @@ final class HostedPanel extends LinearLayout {
             opensSetup = true;
             opensUpdate = false;
             problem = "";
-            setStatus(Ui.ORANGE, s.paused ? "Paused" : updating ? HostedUpdate.RUNNING : "Setting up");
             String now = s.held && s.holdNote != null ? s.holdNote : s.text;
             // (the setup's own page, behind "Show", has all of it: no Details here)
             String all = (progress == null ? "" : progress) + (now.isEmpty() ? "" : (progress == null ? "" : "\n") + now);
-            say(all, all);
-            primary.setText("Show");
-            fillPrimary(false);
-            stop.setVisibility(GONE);
+            kind = SystemLine.Kind.SETTING_UP;
+            String label = s.paused ? "Paused" : updating ? HostedUpdate.RUNNING : "Setting up";
+            say(label + (progress == null || progress.isEmpty() ? "" : ": " + progress), all);
+            primaryLabel = "Show";
+            stopVisible = false;
             // an update works on a set that is there, a first setup has no iPhone yet
-            device.show(updating ? shot : null, updating, false);
+            show(updating ? shot : null, updating);
         } else if (image == null) {
             // before the first check (it runs off the UI thread)
             ready = false;
             opensSetup = false;
             opensUpdate = false;
             problem = "";
-            setStatus(0xff48484a, "Checking…");
+            kind = SystemLine.Kind.CHECKING;
             say("", "");
-            primary.setText("Start");
-            fillPrimary(true);
-            stop.setVisibility(GONE);
-            device.show(shot, shot != null, false);
+            primaryLabel = "Start";
+            stopVisible = false;
+            show(shot, shot != null);
         } else {
             String why = verdict == null ? null : verdict.problem();
             boolean needsSet = false;
@@ -392,7 +373,6 @@ final class HostedPanel extends LinearLayout {
             opensSetup = needsSet;
             opensUpdate = needsUpdate;
             problem = why == null ? "" : why;
-            setStatus(needsUpdate ? Ui.ORANGE : 0xff48484a, needsUpdate ? HostedUpdate.STATUS : ready ? "Ready" : "Not ready");
             // what about a set that starts is not this build's and stays so (a seed held for the iPhone's data, a kernel of the user's)
             String setNote = ready && us != null ? HostedUpdate.readyNote(us.action, us.waived) : null;
             // a start that would (or may) erase the iPhone asks first: the line says so before the tap
@@ -400,7 +380,7 @@ final class HostedPanel extends LinearLayout {
             if (ready && sf != null && sf.asks()) {
                 setNote = (setNote == null ? "" : setNote + "\n") + HostedStoreSeed.panelLine(sf);
             }
-            String what = image.ok ? image.name + " · " + HostedImage.gb(image.bytes) + "\n" + dataText(false, "", "\n") : "";
+            String what = image.ok ? image.name + " \u00b7 " + HostedImage.gb(image.bytes) + "\n" + dataText(false, "", "\n") : "";
             // a phone that passes the gate but was not tried says so; and Android's child process limit, which Start deals with
             String note = ready && verdict != null && verdict.note != null ? "\n" + verdict.note : "";
             String warn = ready ? HostedLimitText.panelWarning(limit) : null;
@@ -411,28 +391,51 @@ final class HostedPanel extends LinearLayout {
                     + (last.isEmpty() ? "" : "\n" + last);
             String line;
             if (needsUpdate) {
-                line = us.unfinished != null ? "The last try did not finish. Details says why." : HostedUpdate.cardLine(us.action, us.plan);
+                line = us.unfinished != null ? "The last try did not finish." : HostedUpdate.cardLine(us.action, us.plan);
             } else if (why != null) {
                 line = HostedCard.first(why);
             } else if (err != null) {
-                line = "The last start did not run. Details says why.";
+                line = HostedCard.first(firstLines(err, 1));
             } else {
-                line = HostedCard.readyLine(keptMode(), dataBytes, HostedPrefs.lastReadyS(activity));
+                line = HostedCard.chipLine(Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null);
+            }
+            // the page's state: the first that applies
+            if (needsSet) {
+                kind = SystemLine.Kind.NOT_THERE;
+                line = HostedCard.GET_HINT;
+            } else if (needsUpdate) {
+                kind = SystemLine.Kind.UPDATE;
+            } else if (!ready) {
+                kind = SystemLine.Kind.NOT_READY;
+            } else if (crash != null) {
+                // it ended by itself and has not started again (the old "Report this crash" line)
+                kind = SystemLine.Kind.STOPPED;
+                line = CrashText.shortCause(crash.cause);
+            } else if (err != null) {
+                kind = SystemLine.Kind.FAILED;
+            } else {
+                kind = SystemLine.Kind.READY;
             }
             say(line, all);
             // a phone that is out gets "Check again": the engine's check is kept per app version, engine and OS build
-            primary.setText(needsSet ? "Set up" : needsUpdate ? HostedUpdate.BUTTON : ready ? "Start" : "Check again");
-            fillPrimary(!ready && !needsSet && !needsUpdate);
-            stop.setVisibility(GONE);
+            primaryLabel = needsSet ? "Set up" : needsUpdate ? HostedUpdate.BUTTON : ready ? "Start" : "Check again";
+            stopVisible = false;
             // (the iPhone is there when its set is, whatever the state says about starting it)
-            device.show(image.ok ? shot : null, image.ok, false);
+            show(image.ok ? shot : null, image.ok);
             if (leftover) {
                 // an xnuhost from before is alive and nothing here follows it: not a plain "Start". Stop ends it; Start ends it first
-                setStatus(Ui.ORANGE, HostedLeftover.STATUS);
+                kind = SystemLine.Kind.LEFTOVER;
                 say(HostedLeftover.PANEL_LINE, HostedLeftover.PANEL_DETAILS + (all.isEmpty() ? "" : "\n\n" + all));
-                stop.setVisibility(VISIBLE);
+                stopVisible = true;
             }
         }
+        changed();
+    }
+
+    /** The device's picture and whether it is drawn whole (its files are on the phone). */
+    private void show(Bitmap picture, boolean present) {
+        devicePresent = present;
+        shot = picture;
     }
 
     /** The data line (and the low-room line while a run is low) between @before and @after; "" before the first check. */
@@ -444,36 +447,10 @@ final class HostedPanel extends LinearLayout {
         return before + HostedData.panelLine(dataBytes, freeBytes) + (low == null ? "" : "\n" + low) + after;
     }
 
-    /** The card's line (@line, two lines at the most) and what "Details" shows (@all): the link is there while that says more. */
+    /** The page's one line (@line) and the old "Details" paragraph (@all, the sheet's sentence while it says more than the line). */
     private void say(String line, String all) {
-        detail.setText(line);
-        detail.setVisibility(line.isEmpty() ? GONE : VISIBLE);
-        full = all == null ? "" : all;
-        details.setVisibility(HostedCard.more(full, line) ? VISIBLE : GONE);
-    }
-
-    private void showDetails() {
-        if (full.isEmpty()) {
-            return;
-        }
-        new AlertDialog.Builder(activity).setTitle("iOS 27").setMessage(full).setPositiveButton("OK", null).show();
-    }
-
-    private void setStatus(int color, String text) {
-        status.setText(text);
-        status.setTextColor(color == 0xff48484a ? Ui.DIM : color);
-        Ui.dot(activity, dot, color);
-    }
-
-    private void fillPrimary(boolean outline) {
-        // Ui.capsule draws the capsule once; a state that changes its look gets a new background
-        GradientDrawable g = Ui.round(activity, outline ? Color.TRANSPARENT : Ui.TEXT, 19);
-        if (outline) {
-            g.setStroke(dp(1.2f), 0xff6e6e73);
-        }
-        primary.setTextColor(outline ? Ui.TEXT : 0xff0b0b0d);
-        primary.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(outline ? 0x30ffffff : 0x30000000), g, Ui.round(activity, Color.WHITE, 19)));
+        lineText = line == null ? "" : line;
+        full = all == null || !HostedCard.more(all, line) ? "" : all;
     }
 
     private static String firstLines(String s, int n) {
@@ -509,7 +486,7 @@ final class HostedPanel extends LinearLayout {
             Toast.makeText(activity, "Checking this phone again…", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 HostedDevice.recheck(activity);
-                post(this::check);
+                ui.post(this::check);
             }, "hosted-recheck").start();
             return;
         }
@@ -571,7 +548,7 @@ final class HostedPanel extends LinearLayout {
      * what was found (PhoneSetupHosted.waive) and the start goes on at once.
      */
     private void askWaive(PhoneSetupHosted.UpdateState us) {
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(HostedUpdate.WAIVE_TITLE)
                 .setMessage(HostedUpdate.WAIVE_TEXT)
                 .setPositiveButton(HostedUpdate.WAIVE_YES, (d, w) -> {
@@ -616,13 +593,13 @@ final class HostedPanel extends LinearLayout {
         // the rooted mode may have left the Data store's files with root's owner: the app could not open them
         if (RootedStore.foreign(HostedRun.data(HostedRun.root(activity)))) {
             if (afterFix) {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+                new Ask(activity).setTitle(RootedStore.TITLE)
                         .setMessage("Some of iOS 27's data still belongs to root, and root could not give it back.")
                         .setPositiveButton("OK", null).show();
             } else if (new RootedPrefs(activity).grantedBefore()) {
                 fixStoreThenStart();
             } else {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE).setMessage(RootedStore.TEXT)
+                new Ask(activity).setTitle(RootedStore.TITLE).setMessage(RootedStore.TEXT)
                         .setPositiveButton(RootedStore.OPEN, (d, w) -> activity.startActivity(new Intent(activity, RootedActivity.class)))
                         .setNegativeButton(RootedStore.CANCEL, null)
                         .show();
@@ -674,7 +651,7 @@ final class HostedPanel extends LinearLayout {
                 return;
             }
             if (s.failed) {
-                new AlertDialog.Builder(activity).setTitle(RootedStore.TITLE)
+                new Ask(activity).setTitle(RootedStore.TITLE)
                         .setMessage(s.message == null ? "Root could not give the data back." : s.message)
                         .setPositiveButton("OK", null).show();
             } else {
@@ -690,7 +667,7 @@ final class HostedPanel extends LinearLayout {
 
     /** The first Start: with root (RootedActivity) or without (the hosted start); without root is kept at once. */
     private void chooseMode() {
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(StartChoice.TITLE)
                 .setMessage(StartChoice.question(RootedDevice.flagsHere()))
                 .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot(StartChoice.Origin.QUESTION))
@@ -728,7 +705,7 @@ final class HostedPanel extends LinearLayout {
         }
         // the maintainer's flags file on GitHub (it can only warn or stop), read now; unreadable: the port file's own flags count
         final PortFile port = RootedDevice.portOf(phone);
-        final AlertDialog checking = new AlertDialog.Builder(activity).setTitle(StartChoice.PORT_CHECK_TITLE)
+        final Ask.Shown checking = new Ask(activity).setTitle(StartChoice.PORT_CHECK_TITLE)
                 .setMessage(StartChoice.PORT_CHECK_TEXT).setCancelable(false).create();
         checking.setCanceledOnTouchOutside(false);
         checking.show();
@@ -764,7 +741,7 @@ final class HostedPanel extends LinearLayout {
      * nothing). With @tryAnyway (a warning, not a block) the rooted start goes on from the first button.
      */
     private void portDialog(String title, String text, PortFlags flags, StartChoice.Origin from, boolean tryAnyway) {
-        AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle(title).setMessage(text);
+        Ask b = new Ask(activity).setTitle(title).setMessage(text);
         String why = flags.blocked() ? flags.needsUpdate : StartChoice.warnText(flags);
         // a made-up port has no file to update: what is asked for is a port for the phone
         final String ask = flags.port.auto ? StartChoice.REQUEST_PORT : StartChoice.REQUEST_UPDATE;
@@ -797,7 +774,7 @@ final class HostedPanel extends LinearLayout {
     private void askRoot(StartChoice.Origin from) {
         String busy = RootedBusy.now(activity);
         if (busy != null) {
-            new AlertDialog.Builder(activity).setTitle("Not now").setMessage(busy).setPositiveButton("OK", null).show();
+            new Ask(activity).setTitle("Not now").setMessage(busy).setPositiveButton("OK", null).show();
             return;
         }
         if (RootedJob.state().busy()) {
@@ -806,7 +783,7 @@ final class HostedPanel extends LinearLayout {
             return;
         }
         final boolean[] cancelled = {false};
-        final AlertDialog asking = new AlertDialog.Builder(activity)
+        final Ask.Shown asking = new Ask(activity)
                 .setTitle(StartChoice.ASKING_TITLE)
                 .setMessage(StartChoice.ASKING_TEXT)
                 .setCancelable(false)
@@ -834,7 +811,7 @@ final class HostedPanel extends LinearLayout {
             if (StartChoice.afterGrant(s.grant) == StartChoice.Next.ROOTED_SCREEN) {
                 keep(StartChoice.Mode.ROOTED);
                 if (from == StartChoice.Origin.SWITCH) {
-                    new AlertDialog.Builder(activity)
+                    new Ask(activity)
                             .setTitle(StartChoice.NOW_ROOTED_TITLE)
                             .setMessage(StartChoice.NOW_ROOTED_TEXT)
                             .setPositiveButton(StartChoice.START_NOW, (d, w) -> primaryAction())
@@ -847,7 +824,7 @@ final class HostedPanel extends LinearLayout {
                 fallBackDialog(StartChoice.noRootTitle(s.grant), StartChoice.noRootText(s.grant, from), from, true, false);
             }
         };
-        asking.setOnShowListener(d -> asking.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+        asking.setOnShowListener(d -> asking.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v -> {
             cancelled[0] = true;
             RootedJob.unlisten(me[0]);
             asking.dismiss();
@@ -862,7 +839,7 @@ final class HostedPanel extends LinearLayout {
      * (keeping the mode StartChoice.afterFallback gives), unless this came from the menu's switch, where nothing starts.
      */
     private void fallBackDialog(String title, String text, StartChoice.Origin from, boolean retry, boolean requestPort) {
-        AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle(title).setMessage(text);
+        Ask b = new Ask(activity).setTitle(title).setMessage(text);
         if (from == StartChoice.Origin.SWITCH) {
             if (retry) {
                 b.setPositiveButton(StartChoice.TRY_AGAIN, (d, w) -> startWithRoot(from)).setNegativeButton(StartChoice.CANCEL, null);
@@ -889,10 +866,11 @@ final class HostedPanel extends LinearLayout {
 
     /** At the Start tap, before the (possibly slow) read: the panel says so, and the poll's redraws keep saying it until the read is done. */
     private void showLimitChecking() {
-        setStatus(Ui.ORANGE, "Checking…");
-        say("Checking Android's limit on child processes…", "");
-        primary.setText("Checking…");
-        fillPrimary(true);
+        kind = SystemLine.Kind.STARTING;
+        say("Checking Android's limit on child processes\u2026", "");
+        primaryLabel = "";
+        stopVisible = false;
+        changed();
     }
 
     /** The memory sheet, then the service and the screen. */
@@ -908,91 +886,78 @@ final class HostedPanel extends LinearLayout {
         });
     }
 
-    // -- the corner menu
+    // -- the Details sheet's rows (what the card's corner menu and its extra lines held)
 
     /**
      * What is rarely needed for iOS 27, as the other panels' menus have it: its start mode (with or without root), its screen,
-     * its small window, erasing it.
+     * its small window, erasing it; and the lines the card carried under its state: the crash report, the works report's offer.
      */
-    private void showMenu() {
-        PopupMenu m = new PopupMenu(activity, menu, Gravity.END);
+    @Override
+    public List<Row> detailRows() {
+        List<Row> rows = new ArrayList<>();
         final StartChoice.Mode kept = keptMode();
         // a set that is not this build's: the update itself once the user starts without it (the button is Start then), and the
         // way past an update that did not finish
         final PhoneSetupHosted.UpdateState us = update;
         if (us != null && us.needed() && !setupRuns() && !HostedService.running()) {
             if (us.waived) {
-                m.getMenu().add(0, 7, 0, HostedUpdate.MENU_UPDATE).setOnMenuItemClickListener(i -> {
-                    startUpdate();
-                    return true;
-                });
+                rows.add(Row.of(HostedUpdate.MENU_UPDATE, "", this::startUpdate));
             } else if (us.unfinished != null) {
-                m.getMenu().add(0, 8, 0, HostedUpdate.WAIVE_ITEM).setOnMenuItemClickListener(i -> {
-                    askWaive(us);
-                    return true;
-                });
+                rows.add(Row.of(HostedUpdate.WAIVE_ITEM, "", () -> askWaive(us)));
             }
         }
-        m.getMenu().add(0, 4, 0, StartChoice.switchLabel(kept));
-        // the rooted mode's own screen (set up, status, logs, the Data store fix): where root is in play
-        if (kept == StartChoice.Mode.ROOTED || new RootedPrefs(activity).grantedBefore()) {
-            m.getMenu().add(0, 5, 0, "Rooted mode: start settings, set up and logs…");
+        // the crash of its own (the old "Report this crash" line), while it stands
+        if (crash != null) {
+            rows.add(Row.of("Report this crash", "", () -> CrashReport.show(activity, crash)));
         }
-        // iOS 27's display has a page of its own (HostedDisplayActivity)
-        m.getMenu().add(0, 2, 0, HostedDisplay.menuItem(HostedPrefs.displaySize(activity),
-                HostedDisplay.plan(HostedPrefs.displaySize(activity), HostedPrefs.displayZoom(activity), HostedPrefs.renderFast(activity),
-                        HostedDisplay.panel(activity)).zoom,
-                HostedPrefs.renderFast(activity)));
-        if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            m.getMenu().add(0, 3, 0, SmallWindow.menuItem(HostedPrefs.smallWindow(activity)));
-        }
-        // the two smoothness switches of the start (HostedPacing), off unless turned on
-        m.getMenu().add(0, 15, 0, HostedPacing.pacingMenu(HostedPrefs.pacing(activity)));
-        m.getMenu().add(0, 16, 0, HostedPacing.lockMenu(HostedPrefs.vsyncLock(activity)));
-        m.getMenu().add(0, 6, 0, HostedData.sizeMenu(HostedPrefs.dataGib(activity)));
-        // the guest RAM of the mode without root, also before the first Start's question (StartChoice.offersRam)
-        if (StartChoice.offersRam(kept)) {
-            m.getMenu().add(0, 12, 0, HostedPrefs.ramMenu(HostedPrefs.ramMiB(activity)));
-        }
-        // apps from .ipa files: picked here, installed by iOS 27 at its next start (Ipa27)
-        if (setThere && !setupRuns()) {
-            m.getMenu().add(0, 13, 0, Ipa27Activity.MENU_ITEM);
-        }
-        // the works report, whenever a good run of this app version is kept: the quiet line has stricter rules
-        if (WorksOffer.menuEntry(WorksReport.run(activity, WorksReport.guestKey(HostedService.OS)), WorksReport.version(activity))) {
-            m.getMenu().add(0, 10, 0, WorksOffer.MENU_ITEM);
-        }
-        // iOS 27's own log, read from the iPhone's data (IosLogShare): for a GitHub issue
-        if (dataThere && !setupRuns() && IosLogShare.reader(activity).isFile()) {
-            m.getMenu().add(0, 14, 0, IosLogShare.TITLE + "…");
-        }
-        // (nothing to erase, or a setup making the files: no erase)
-        if (dataThere && !setupRuns()) {
-            m.getMenu().add(0, 1, 0, "Erase the iPhone…");
-        }
-        // last: what the setup screen's Remove does (the set's files, not the iPhone's data)
-        if (setThere && !setupRuns() && !removingSet) {
-            m.getMenu().add(0, 11, 0, "Remove from this phone…");
-        }
-        m.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 2: activity.startActivity(new Intent(activity, HostedDisplayActivity.class)); break;
-                case 3: chooseSmallWindow(); break;
-                case 4: switchMode(kept); break;
-                case 5: activity.startActivity(new Intent(activity, RootedActivity.class)); break;
-                case 6: chooseDataSize(); break;
-                case 10: WorksReport.show(activity, HostedService.OS, this::showWorks); break;
-                case 11: askRemoveSet(); break;
-                case 12: chooseRam(); break;
-                case 13: activity.startActivity(new Intent(activity, Ipa27Activity.class)); break;
-                case 14: IosLogShare.ask(activity); break;
-                case 15: choosePacing(); break;
-                case 16: chooseLock(); break;
-                default: askErase();
+        if (menuShown) {
+            rows.add(Row.of(StartChoice.switchLabel(kept), HostedCard.modeWord(kept), () -> switchMode(kept)));
+            // the rooted mode's own screen (set up, status, logs, the Data store fix): where root is in play
+            if (kept == StartChoice.Mode.ROOTED || new RootedPrefs(activity).grantedBefore()) {
+                rows.add(Row.of("Rooted mode settings", "",
+                        () -> activity.startActivity(new Intent(activity, RootedActivity.class))));
             }
-            return true;
-        });
-        m.show();
+            // iOS 27's display has a page of its own (HostedDisplayActivity)
+            rows.add(Row.of(HostedDisplay.menuItem(HostedPrefs.displaySize(activity),
+                    HostedDisplay.plan(HostedPrefs.displaySize(activity), HostedPrefs.displayZoom(activity), HostedPrefs.renderFast(activity),
+                            HostedDisplay.panel(activity)).zoom,
+                    HostedPrefs.renderFast(activity)), "", () -> activity.startActivity(new Intent(activity, HostedDisplayActivity.class))));
+            if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                rows.add(Row.of(SmallWindow.menuItem(HostedPrefs.smallWindow(activity)), "", this::chooseSmallWindow));
+            }
+            // the two smoothness switches of the start (HostedPacing), off unless turned on
+            rows.add(Row.of(HostedPacing.pacingMenu(HostedPrefs.pacing(activity)), "", this::choosePacing));
+            rows.add(Row.of(HostedPacing.lockMenu(HostedPrefs.vsyncLock(activity)), "", this::chooseLock));
+            rows.add(Row.of(HostedData.sizeMenu(HostedPrefs.dataGib(activity)), "", this::chooseDataSize));
+            // the guest RAM of the mode without root, also before the first Start's question (StartChoice.offersRam)
+            if (StartChoice.offersRam(kept)) {
+                rows.add(Row.of(HostedPrefs.ramMenu(HostedPrefs.ramMiB(activity)), "", this::chooseRam));
+            }
+            // apps from .ipa files: picked here, installed by iOS 27 at its next start (Ipa27)
+            if (setThere && !setupRuns()) {
+                rows.add(Row.of(Ipa27Activity.MENU_ITEM, "", () -> activity.startActivity(new Intent(activity, Ipa27Activity.class))));
+            }
+        }
+        // the works report, whenever a good run of this app version is kept (the menu's rule), or its offer stands (the quiet line's)
+        if (WorksOffer.menuEntry(WorksReport.run(activity, WorksReport.guestKey(HostedService.OS)), WorksReport.version(activity))
+                || WorksReport.offered(HostedService.OS)) {
+            rows.add(Row.of(WorksOffer.MENU_ITEM, "", () -> WorksReport.show(activity, HostedService.OS, this::showWorks)));
+        }
+        if (menuShown) {
+            // iOS 27's own log, read from the iPhone's data (IosLogShare): for a GitHub issue
+            if (dataThere && !setupRuns() && IosLogShare.reader(activity).isFile()) {
+                rows.add(Row.of(IosLogShare.TITLE + "\u2026", "", () -> IosLogShare.ask(activity)));
+            }
+            // (nothing to erase, or a setup making the files: no erase)
+            if (dataThere && !setupRuns()) {
+                rows.add(Row.danger("Erase the iPhone\u2026", this::askErase));
+            }
+            // last: what the setup screen's Remove does (the set's files, not the iPhone's data)
+            if (setThere && !setupRuns() && !removingSet) {
+                rows.add(Row.danger("Remove from this phone\u2026", this::askRemoveSet));
+            }
+        }
+        return rows;
     }
 
     /** The menu's switch: to the mode without root at once; to the rooted mode only once su is allowed (startWithRoot). */
@@ -1008,7 +973,7 @@ final class HostedPanel extends LinearLayout {
     /** iOS 27's small window (SmallWindow): on or off; the open screen reads it within a third of a second. */
     private void chooseSmallWindow() {
         boolean on = HostedPrefs.smallWindow(activity);
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle("iOS 27 in a small window: " + SmallWindow.label(on))
                 .setMessage(SmallWindow.explain("iOS 27"))
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> HostedPrefs.setSmallWindow(activity, !on))
@@ -1019,7 +984,7 @@ final class HostedPanel extends LinearLayout {
     /** Frame pacing (HostedPacing): Off, 1 or 2, kept for the next start. */
     private void choosePacing() {
         String[] labels = HostedPacing.pacingChoices();
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(HostedPacing.PACING_TITLE)
                 .setSingleChoiceItems(labels, HostedPrefs.pacing(activity), (d, which) -> {
                     HostedPrefs.setPacing(activity, HostedPacing.MODES[which]);
@@ -1034,7 +999,7 @@ final class HostedPanel extends LinearLayout {
     /** Lock to the panel's refresh (HostedPacing): on or off, kept for the next start. */
     private void chooseLock() {
         boolean on = HostedPrefs.vsyncLock(activity);
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(HostedPacing.LOCK_TITLE + ": " + HostedPacing.lockLabel(on))
                 .setMessage(HostedPacing.LOCK_EXPLAIN)
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> {
@@ -1057,7 +1022,7 @@ final class HostedPanel extends LinearLayout {
                 now = i;
             }
         }
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle("A new iPhone's storage")
                 .setSingleChoiceItems(labels, now, (d, which) -> {
                     HostedPrefs.setDataGib(activity, sizes[which]);
@@ -1084,7 +1049,7 @@ final class HostedPanel extends LinearLayout {
                 pick = i;
             }
         }
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle(String.format(Locale.ROOT, "iOS 27's memory (this phone: %.1f GB; less leaves Android more)",
                         GpuCheck.ram(activity) / 1e9))
                 .setSingleChoiceItems(labels, pick, (d, which) -> {
@@ -1144,7 +1109,7 @@ final class HostedPanel extends LinearLayout {
         if (setupRuns()) {
             return;
         }
-        new AlertDialog.Builder(activity)
+        new Ask(activity)
                 .setTitle("Erase iOS 27's iPhone?")
                 // (a seed that was held for this iPhone's data is made again once the data is gone: said before, not after)
                 .setMessage(HostedData.eraseMessage(dataBytes)

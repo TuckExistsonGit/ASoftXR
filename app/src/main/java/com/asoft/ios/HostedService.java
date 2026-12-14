@@ -91,6 +91,22 @@ public class HostedService extends Service {
     /** The start is ending an xnuhost from before (the panel says so). */
     private static volatile boolean clearing;
 
+    /**
+     * When this run began (SystemClock.elapsedRealtime, ms), 0 before any: the boot screen counts its seconds from it, so
+     * a screen opened again mid-start shows the true time. Set at the start command, not at the spawn.
+     */
+    private static volatile long beganAt;
+    /**
+     * The run's session files were cleared (HostedRun.STALE_SESSION_FILES) and the log of the run before was moved aside
+     * (HostedRun.prepare): a "ready" file is this run's from here on. False from the start command until then.
+     */
+    private static volatile boolean prepared;
+    /**
+     * xnuhost was spawned, so xnuhost.log is this run's own (the spawn creates it after prepare moved the old one away).
+     * Before it the file can be the run before's whole boot. False from the start command until the spawn.
+     */
+    private static volatile boolean logIsThisRuns;
+
     private PowerManager.WakeLock wakeLock;
     /**
      * The phone's side of xnuhost's overlay bridges (battery tree, vibration, nameservers), while a run is on its way or going.
@@ -116,6 +132,25 @@ public class HostedService extends Service {
 
     static String state() {
         return state;
+    }
+
+    /** How long this run has been going, in ms; 0 before any. */
+    static long runAgeMs() {
+        long at = beganAt;
+        return at == 0 ? 0 : Math.max(0, SystemClock.elapsedRealtime() - at);
+    }
+
+    /**
+     * Whether a session file such as "ready" can be trusted as this run's: the run cleared what the run before left. Until
+     * then a "ready" file may be the old one, and the screen must still count as starting.
+     */
+    static boolean sessionIsThisRuns() {
+        return prepared;
+    }
+
+    /** Whether xnuhost.log is this run's own: only then may anything be read from it for a stage. */
+    static boolean logIsThisRuns() {
+        return logIsThisRuns;
     }
 
     /** The start is ending an xnuhost from before (HostedLeftover.CLEARING). */
@@ -194,6 +229,9 @@ public class HostedService extends Service {
         synchronized (LOCK) {
             if (IDLE.equals(state)) {
                 startError = null;
+                beganAt = SystemClock.elapsedRealtime();
+                prepared = false;
+                logIsThisRuns = false;
                 state = STARTING;
                 fresh = true;
             }
@@ -235,8 +273,8 @@ public class HostedService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, HostedService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("ASoftware iOS 27")
+                .setSmallIcon(R.drawable.ic_stat_asoft)
+                .setContentTitle(Brand.titled("iOS 27"))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)
@@ -292,7 +330,7 @@ public class HostedService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 3, new Intent(this, Ipa27Activity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_IPA, new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(android.R.drawable.stat_sys_download)
+                    .setSmallIcon(R.drawable.ic_stat_asoft)
                     .setContentTitle("Installing " + l.name + " in iOS 27")
                     .setContentText(text)
                     .setProgress(100, Math.max(0, l.pct), l.pct < 0)
@@ -310,7 +348,7 @@ public class HostedService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 4, new Intent(this, Ipa27Activity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_IPA_DONE, new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(ok ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_notify_error)
+                    .setSmallIcon(R.drawable.ic_stat_asoft)
                     .setContentTitle(ok ? "App installed in iOS 27" : "App not installed in iOS 27")
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -330,7 +368,7 @@ public class HostedService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "iOS 27", NotificationManager.IMPORTANCE_LOW));
             PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             nm.notify(NOTIFICATION_END, new Notification.Builder(this, CHANNEL)
-                    .setSmallIcon(android.R.drawable.stat_notify_error)
+                    .setSmallIcon(R.drawable.ic_stat_asoft)
                     .setContentTitle("iOS 27 was turned off")
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -356,6 +394,12 @@ public class HostedService extends Service {
                 return START_NOT_STICKY;
             }
             runThread = true;
+            if (!STARTING.equals(state)) {
+                // not asked for by start(): the run begins here
+                beganAt = SystemClock.elapsedRealtime();
+            }
+            prepared = false;
+            logIsThisRuns = false;
             state = STARTING;
             warned = intent != null && intent.getBooleanExtra(EXTRA_WARNED, false);
             askedScreen = intent == null ? null
@@ -463,6 +507,7 @@ public class HostedService extends Service {
         try {
             // the logs move aside only now that the start goes ahead; a run that was cut or lived under 10 s keeps one more generation
             HostedRun.prepare(root, HostedRun.keepExtraGeneration(HostedPrefs.runStartedAt(this) != 0, HostedPrefs.lastRunMs(this)));
+            prepared = true;
             // a first start (or the one after Erase): the empty store of the size the user chose, before the engine makes its own
             if (HostedData.create(HostedRun.data(root), HostedPrefs.dataGib(this))) {
                 note("data: a new store of " + HostedPrefs.dataGib(this) + " GB (sparse)");
@@ -546,6 +591,7 @@ public class HostedService extends Service {
             return;
         }
         childPid = pid;
+        logIsThisRuns = true;
         long startedMs = System.currentTimeMillis();
         // the run marker (committed): if Android ends the app with this run, the next process settles the "Last run" line from it
         HostedPrefs.setRunStarted(this, startedMs, limitState.name());

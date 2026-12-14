@@ -60,7 +60,7 @@ public class HostedSetupTextTest {
         assertEquals("iOS 27's image set is made. Start it from the home screen.", HostedSetupText.banner(true));
         assertEquals("The setup steps are done, but the image set is not whole.", HostedSetupText.banner(false));
         assertFalse(HostedSetupText.banner(false).toLowerCase().contains("start it"));
-        assertEquals("iOS 27's image set is made: open ASoftware iOS and start iOS 27", HostedSetupText.notification(true));
+        assertEquals("iOS 27's image set is made: open ASoftware and start iOS 27", HostedSetupText.notification(true));
         assertEquals("The setup steps are done, but the image set is not whole", HostedSetupText.notification(false));
         assertFalse(HostedSetupText.notification(false).toLowerCase().contains("start"));
     }

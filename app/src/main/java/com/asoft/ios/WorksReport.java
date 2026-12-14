@@ -2,7 +2,6 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.ActivityManager;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
@@ -391,7 +390,7 @@ final class WorksReport {
                 if (a.isDestroyed()) {
                     return;
                 }
-                new AlertDialog.Builder(a)
+                new Ask(a)
                         .setTitle("Add this phone to the list")
                         .setMessage("This is what the report will say. It opens as a new issue on GitHub, where you read it and"
                                 + " submit it, or not; the app sends nothing.\n\n" + title + "\n\n" + body)

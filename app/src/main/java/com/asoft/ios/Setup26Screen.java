@@ -70,7 +70,7 @@ final class Setup26Screen {
 
     /** The question before a Cancel deletes the setup: from the Cancel link and from the notification's Cancel (SetupActivity). */
     void askCancel() {
-        new android.app.AlertDialog.Builder(a)
+        new Ask(a)
                 .setTitle("Cancel the install?")
                 .setMessage("What was downloaded and built for it is deleted (an installed iOS 26 or watchOS stays).")
                 .setPositiveButton("Cancel install", (d, w) -> SetupService.cancel(a, SetupCancel.A26))
@@ -225,6 +225,11 @@ final class Setup26Screen {
         said.put(group, s);
     }
 
+    /** The ring page's Pause / Resume / Try again (SetupRunPage): the same handler as the section of @group. */
+    void tapPrimary(String group) {
+        onGo(group);
+    }
+
     /** The action of @group's section: Set up, Resume, Pause, or the GPU check first. */
     private void onGo(String group) {
         SetupService.State s = SetupService.state;
@@ -311,7 +316,7 @@ final class Setup26Screen {
             // (on the phone's own driver, GpuCheck.systemDriver, the line says what is true there: the Turnip sentence
             // below is about the app's own driver, which does not run)
             String compat = GpuCheck.systemDriver(a) ? "\nExperimental: iOS 26 and watchOS will run on this phone's own graphics driver, which we could"
-                    + " not test on this GPU. They may be slow, draw wrong pictures or stop. Send a report from Logs either way: it helps."
+                    + " not test on this GPU. They may be slow, draw wrong pictures or stop. Send a report from Activity either way: it helps."
                     : r.nosparse ? "\nThis GPU's driver cannot do sparse binds from host memory, so iOS 26 and watchOS run in"
                     + " a compatibility mode that can stop after long use. The app saves before that when it can." : "";
             android.text.SpannableString t = new android.text.SpannableString(head + compat
@@ -351,7 +356,7 @@ final class Setup26Screen {
             android.widget.Toast.makeText(a, "The log is copied", android.widget.Toast.LENGTH_SHORT).show();
         });
         gpuLink("Share log", v -> a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, "ASoftware iOS GPU check: " + android.os.Build.MODEL)
+                .putExtra(Intent.EXTRA_SUBJECT, Brand.NAME + " GPU check: " + android.os.Build.MODEL)
                 .putExtra(Intent.EXTRA_TEXT, r.report), "Send the GPU check's log")));
         gpuLink("Check again", v -> runCheck());
     }

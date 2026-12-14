@@ -19,6 +19,9 @@ final class RootedBootFrame {
     static final String TITLE = "iOS 27";
     static final String TITLE_BACK = "Returning to Android";
     static final String LOGO_ENTRY = "assets/rooted/bootlogo.webp";
+    /** The picture packs of iOS 27's story (RootedBootArt), as the apk holds them (stored, not compressed). */
+    static final String PACK_ROOTED_ENTRY = "assets/boot/boot-seed-rooted.pack";
+    static final String PACK_BACK_ENTRY = "assets/boot/boot-back.pack";
 
     private static final Charset UTF8 = StandardCharsets.UTF_8;
     private static final int TAKE_LIMIT = 1048576;
@@ -203,6 +206,14 @@ final class RootedBootFrame {
             return title.length() + ":" + title + line.length() + ":" + line + (warn ? "W" : "N") + (hint ? "H" : "-")
                     + bar + "," + (seconds / 5);
         }
+    }
+
+    /**
+     * A picture of a boot that is read from the engine's log, shown by the rootless screen: a title, one line, no
+     * warning, no hint about the volume keys, a ring filling with {@code bar}.
+     */
+    static Picture picture(String title, String line, int bar, long seconds) {
+        return new Picture(title, line, false, bar, Math.max(0, seconds), false, false);
     }
 
     /**

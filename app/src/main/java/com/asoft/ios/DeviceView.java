@@ -18,7 +18,7 @@ import android.view.View;
  * watchOS a watch with its crown and band. Without a picture yet the screen is a home screen in the logo's
  * colours (the watch: its rings); a system that is not installed is an empty, faint device with a plus.
  */
-final class DeviceView extends View {
+final class DeviceView extends View implements ShotDevice {
     static final int ISLAND = 0, HOME = 1, WATCH = 2;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
@@ -32,6 +32,10 @@ final class DeviceView extends View {
     private int kind = ISLAND;
     private Bitmap shot;
     private boolean present = true, awake;
+    private String label;
+    /** The picture the flat check last ran on, and its answer (a bitmap is sampled once, not at every draw). */
+    private Bitmap checked;
+    private boolean checkedFlat;
     private int[] tint = {0xff5a9bff, 0xff4a5df0, 0xff5b36cf};
 
     DeviceView(Context c, int kind, int[] tint) {
@@ -44,11 +48,29 @@ final class DeviceView extends View {
     }
 
     /** @shot: the system's last picture or null; @present: it is installed; @awake: it runs now. */
-    void show(Bitmap shot, boolean present, boolean awake) {
+    @Override
+    public void show(Bitmap shot, boolean present, boolean awake) {
         this.shot = shot;
         this.present = present;
         this.awake = awake;
         invalidate();
+    }
+
+    @Override
+    public void setLabel(String label) {
+        this.label = label;
+    }
+
+    /** True when the picture can be drawn: there is one and it is not (nearly) one colour. */
+    private boolean usable() {
+        if (shot == null || shot.isRecycled()) {
+            return false;
+        }
+        if (shot != checked) {
+            checked = shot;
+            checkedFlat = ScreenLook.unusable(Wallpaper.sample(shot));
+        }
+        return !checkedFlat;
     }
 
     private float dp(float v) {
@@ -183,7 +205,7 @@ final class DeviceView extends View {
             float k = s.width() * 0.13f;
             c.drawLine(s.centerX() - k, s.centerY(), s.centerX() + k, s.centerY(), p);
             c.drawLine(s.centerX(), s.centerY() - k, s.centerX(), s.centerY() + k, p);
-        } else if (shot != null && !shot.isRecycled()) {
+        } else if (usable()) {
             // centre crop
             float want = s.width() / s.height(), have = (float) shot.getWidth() / shot.getHeight();
             int sw = shot.getWidth(), sh = shot.getHeight();
@@ -197,7 +219,7 @@ final class DeviceView extends View {
         } else if (kind == WATCH) {
             rings(c);
         } else {
-            homeScreen(c);
+            Wallpaper.draw(c, s, label, p, d);
         }
         if (present && !awake) {
             p.setShader(null);

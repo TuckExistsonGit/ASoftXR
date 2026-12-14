@@ -25,6 +25,11 @@ final class CreditsText {
     /** The page on GitHub, for a build without the asset. */
     static final String PAGE = REPO + "CREDITS.md";
 
+    /** The robot's attribution (Google asks for these words wherever the robot is shown) and the trademark line. */
+    static final String ROBOT_ATTRIBUTION = "The Android robot is reproduced or modified from work created and shared by Google and used"
+            + " according to terms described in the Creative Commons 3.0 Attribution License.";
+    static final String TRADEMARK = "Android is a trademark of Google LLC.";
+
     enum Kind { TITLE, SECTION, SUBSECTION, TEXT, ITEM, ROW }
 
     /** A link in a text: the characters [start, end) of it and where it goes. */

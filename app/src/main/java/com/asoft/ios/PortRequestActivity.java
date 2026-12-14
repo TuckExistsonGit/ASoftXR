@@ -1,7 +1,6 @@
 package com.asoft.ios;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -42,7 +41,7 @@ public class PortRequestActivity extends Activity {
     /** The name the request's file has in Downloads, once it is saved. */
     private String saved;
     private boolean saving;
-    private AlertDialog dialog;
+    private Ask.Shown dialog;
 
     /** Opens the page for @d. */
     static void show(Activity from, PortRequest.Draft d) {
@@ -218,7 +217,7 @@ public class PortRequestActivity extends Activity {
                     return;
                 }
                 dismissDialog();
-                dialog = new AlertDialog.Builder(this)
+                dialog = new Ask(this)
                         .setTitle(R.string.port_request_not_saved_title)
                         .setMessage(PortRequest.notSavedText(problem))
                         .setPositiveButton(R.string.port_request_open_github_button, (d, w) -> {

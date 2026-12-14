@@ -39,6 +39,9 @@ public class SetupActivity extends Activity {
     /** iOS 27's section (a build that carries its engine, HostedDevice.panelShown), null elsewhere. */
     private SetupHostedScreen hosted;
     private View section26;
+    /** The ring page (SetupRunPage) while a setup is active, and the container of the sections it puts away. */
+    private SetupRunPage runPage;
+    private LinearLayout sections;
     /** "iOS 26 is set up" with its one action, home: shown when a setup (or an import) has finished. */
     private LinearLayout doneBanner;
     private TextView doneText;
@@ -50,6 +53,7 @@ public class SetupActivity extends Activity {
         @Override
         public void run() {
             showDone();
+            updateRun();
             pollSmallWindow();
             if (small) {
                 showSmall();
@@ -413,6 +417,108 @@ public class SetupActivity extends Activity {
         }
     }
 
+    // -- the ring page
+
+    /** "iOS 27", "iOS 16", "iOS 26", "watchOS" or "iOS 26 and watchOS": what the active setup makes. */
+    private String runName(String target) {
+        if (SetupService.HOSTED27.equals(target)) {
+            return "iOS 27";
+        }
+        if ("a26".equals(target)) {
+            java.util.List<String> g = PhoneSetup26.groups(this);
+            boolean i = g.contains(PhoneSetup26.IOS26), w = g.contains(PhoneSetup26.WATCH);
+            return i && w ? "iOS 26 and watchOS" : w ? "watchOS" : "iOS 26";
+        }
+        return "iOS 16";
+    }
+
+    private SetupState.Plan runPlan(String target) {
+        if (SetupService.HOSTED27.equals(target)) {
+            return SetupState.planHosted(this, true);
+        }
+        if ("a26".equals(target)) {
+            return SetupState.plan26(this, PhoneSetup26.groups(this).contains(PhoneSetup26.IOS26) ? PhoneSetup26.IOS26 : PhoneSetup26.WATCH, true);
+        }
+        return SetupState.plan16(this, true);
+    }
+
+    /** The ring page shows while a setup runs, is paused or waits, or stopped with a reason; the sections go away behind it. */
+    private void updateRun() {
+        if (runPage == null || sections == null || importBusy()) {
+            return;
+        }
+        SetupService.State s = SetupService.state;
+        boolean active = s.running || s.error != null && !s.finished;
+        runPage.root.setVisibility(active ? View.VISIBLE : View.GONE);
+        sections.setVisibility(!active || runPage.detailsOpen() ? View.VISIBLE : View.GONE);
+        if (!active) {
+            return;
+        }
+        String target = s.target;
+        SetupState.Plan plan = runPlan(target);
+        SetupRun.Input in = new SetupRun.Input();
+        in.name = runName(target);
+        in.running = s.running;
+        in.paused = s.paused;
+        in.held = s.held;
+        in.holdNote = s.holdNote;
+        in.waitingForNetwork = s.waitingForNetwork;
+        in.waitingForWifi = s.waitingForWifi;
+        in.pauseAfter = s.pauseAfter;
+        in.error = s.running ? null : s.error;
+        in.text = s.text;
+        in.pct = s.pct;
+        in.buttonWord = PauseAfter.label(s.paused, SetupService.pausable(s.step), s.pauseAfter);
+        if (plan != null && !plan.keys.isEmpty()) {
+            in.n = SetupState.place(plan.keys, plan.done, plan.current);
+            in.m = plan.keys.size();
+        }
+        boolean fetching = s.running && ("ipsw".equals(s.step) || s.step.endsWith("fetch"));
+        long got = 0, size = 0;
+        for (IpswFetch.Item it : s.running ? s.items : java.util.Collections.<IpswFetch.Item>emptyList()) {
+            got += it.done.get();
+            size += it.total;
+        }
+        if (fetching && size > 0) {
+            in.got = got;
+            in.size = size;
+            in.mbps = s.mbps;
+        }
+        java.util.List<SetupRunPage.Row> rows = new java.util.ArrayList<>();
+        String nowDetail = fetching && size > 0 ? SetupRun.gb(got) + " / " + SetupRun.gb(size) : s.pct >= 0 ? s.pct + "%" : "";
+        if ("a26".equals(target)) {
+            for (String g : PhoneSetup26.groups(this)) {
+                rows.add(new SetupRunPage.Row(PhoneSetup26.SHARED.equals(g) ? "Shared part" : PhoneSetup26.IOS26.equals(g) ? "iOS 26" : "watchOS",
+                        SetupRunPage.Row.TODO, "", true));
+                for (String[] st : PhoneSetup26.steps(this, g)) {
+                    boolean done = PhoneSetup26.done(this, g, st[0]);
+                    boolean now = !done && s.running && (g + ":" + st[0]).equals(s.step);
+                    rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
+                            now ? nowDetail : "", false));
+                }
+            }
+        } else if (SetupService.HOSTED27.equals(target)) {
+            for (String[] st : PhoneSetupHosted.STEPS) {
+                boolean done = PhoneSetupHosted.done(this, st[0]);
+                boolean now = !done && s.running && (PhoneSetupHosted.GROUP + ":" + st[0]).equals(s.step);
+                rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
+                        now ? nowDetail : "", false));
+            }
+        } else {
+            for (String[] st : SetupScreen.STEPS) {
+                boolean done = PhoneSetup.done(this, st[0]) || "ipsw".equals(st[0]) && PhoneSetup.done(this, "disk");
+                boolean now = !done && s.running && st[0].equals(s.step);
+                rows.add(new SetupRunPage.Row(st[1], done ? SetupRunPage.Row.DONE : now ? SetupRunPage.Row.NOW : SetupRunPage.Row.TODO,
+                        now ? nowDetail : "", false));
+            }
+        }
+        runPage.show(SetupRun.of(in), rows);
+    }
+
+    private boolean importBusy() {
+        return busy;
+    }
+
     /** What the finished setup says, and its way home. Hidden while one runs or when none finished. */
     private void showDone() {
         SetupService.State s = SetupService.state;
@@ -477,7 +583,7 @@ public class SetupActivity extends Activity {
         back.setPadding(0, Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
         back.setContentDescription("Back to the home screen");
         navBar.addView(back, new LinearLayout.LayoutParams(0, -2, 1));
-        navBar.addView(Ui.link(this, "Logs", Ui.LINK, v -> startActivity(new Intent(this, LogsActivity.class))));
+        navBar.addView(Ui.link(this, "Activity", Ui.LINK, v -> startActivity(new Intent(this, LogsActivity.class))));
         box.addView(navBar);
         TextView title = new TextView(this);
         title.setText("Set up");
@@ -520,26 +626,63 @@ public class SetupActivity extends Activity {
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.bottomMargin = 28;
         box.addView(n, nlp);
+        // the ring page, and under it the sections (put away while a setup is active, unless "All details" is open)
+        runPage = new SetupRunPage(this, new SetupRunPage.Hooks() {
+            @Override
+            public void primary() {
+                String t = SetupService.state.target;
+                if ("a26".equals(t)) {
+                    from26.tapPrimary(PhoneSetup26.groups(SetupActivity.this).contains(PhoneSetup26.IOS26) ? PhoneSetup26.IOS26 : PhoneSetup26.WATCH);
+                } else if (SetupService.HOSTED27.equals(t) && hosted != null) {
+                    hosted.tapPrimary();
+                } else {
+                    fromApple.tapPrimary();
+                }
+            }
+
+            @Override
+            public void cancel() {
+                String t = SetupService.state.target;
+                if ("a26".equals(t)) {
+                    from26.askCancel();
+                } else if (SetupService.HOSTED27.equals(t) && hosted != null) {
+                    hosted.askCancel();
+                } else {
+                    fromApple.askCancel();
+                }
+            }
+
+            @Override
+            public void details(boolean on) {
+                updateRun();
+            }
+        });
+        runPage.root.setVisibility(View.GONE);
+        box.addView(runPage.root, Ui.top(Ui.dp(this, 8)));
+        sections = new LinearLayout(this);
+        sections.setOrientation(LinearLayout.VERTICAL);
+        box.addView(sections);
         // iOS 16, then iOS 26 and watchOS (with the one run's details), each a section: state, action, Details
         if (fromApple == null) {
             fromApple = new SetupScreen(this);
         }
-        box.addView(fromApple.view());
-        Ui.line(this, box, 22, 22);
+        sections.addView(fromApple.view());
+        Ui.line(this, sections, 22, 22);
         if (from26 == null) {
             from26 = new Setup26Screen(this);
         }
-        box.addView(from26.view());     // (view() takes it out of its old parent: call it only here)
+        sections.addView(from26.view());     // (view() takes it out of its old parent: call it only here)
         section26 = from26.ios26Section();
-        Ui.line(this, box, 22, 22);
+        Ui.line(this, sections, 22, 22);
         if (HostedDevice.panelShown(this)) {
             if (hosted == null) {
                 hosted = new SetupHostedScreen(this);
             }
-            box.addView(hosted.view());
-            Ui.line(this, box, 22, 22);
+            sections.addView(hosted.view());
+            Ui.line(this, sections, 22, 22);
         }
         pcSection();
+        updateRun();
     }
 
     /** "Bring it from your PC": an import of what the PC installer made, instead of the download. Closed unless a file is waiting. */
@@ -579,7 +722,7 @@ public class SetupActivity extends Activity {
         if (waiting.length > 0) {
             pc.open();      // a file is waiting: its button is the point of this part
         }
-        box.addView(pc.root);
+        sections.addView(pc.root);
     }
 
     @Override
@@ -620,7 +763,7 @@ public class SetupActivity extends Activity {
         String n = done == null ? "" : done.getName();
         boolean other = n.contains("iOS26") || n.contains("watchOS");
         if (Installer.hasData(this) || other) {
-            new android.app.AlertDialog.Builder(this)
+            new Ask(this)
                     .setTitle(n.contains("iOS26") ? "Bring in iOS 26?" : n.contains("watchOS") ? "Bring in watchOS?" : "Replace iOS on this phone?")
                     .setMessage("What the file replaces goes first: that system's disk with its settings, apps and saves (a user "
                             + "disk of iOS 26 or the watch is kept as .old). Then the new one is copied in.")

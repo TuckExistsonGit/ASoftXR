@@ -38,10 +38,10 @@ public class EngineService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Emulator", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Engine test", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("ASoftware iOS")
+                .setSmallIcon(R.drawable.ic_stat_asoft)
+                .setContentTitle(Brand.NAME)
                 .setContentText("Engine test")
                 .setOngoing(true)
                 .build();

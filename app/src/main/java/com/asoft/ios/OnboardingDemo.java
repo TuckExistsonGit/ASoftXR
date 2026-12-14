@@ -46,7 +46,11 @@ final class OnboardingDemo {
             p.device = DeviceView.ISLAND;
             p.title = "iOS 27 fits this phone";
             p.line = "Not emulated: it runs on the phone's own chip.";
-            p.caution = "Only measured on the Galaxy S25 Ultra so far.";
+            p.caution = "";
+            p.systems.add(new OnboardingPick.Row("iOS 27", true, "yes", "Not emulated: it runs on the phone's own chip.", "ios27"));
+            p.systems.add(new OnboardingPick.Row("iOS 26", true, "yes, slower", "Runs here, slower than iOS 27.", "ios26"));
+            p.systems.add(new OnboardingPick.Row("iOS 16", true, "yes", "Runs here.", "ios16"));
+            p.systems.add(new OnboardingPick.Row("watchOS", true, "yes", "Runs here.", ""));
             p.also = "Also runs here: iOS 26, iOS 16, watchOS";
             p.button = "Set up iOS 27";
             p.otherLink = "Pick another system";
@@ -63,6 +67,9 @@ final class OnboardingDemo {
             p.otherLink = "Why not the others?";
             p.quiet = true;
             p.others.addAll(Arrays.asList("iOS 27: needs an Adreno GPU.", "iOS 26: the graphics test is not supported yet."));
+            p.systems.add(new OnboardingPick.Row("iOS 27", false, "no", "Needs an Adreno GPU.", ""));
+            p.systems.add(new OnboardingPick.Row("iOS 26", false, "not yet", "The graphics test is not supported yet.", ""));
+            p.systems.add(new OnboardingPick.Row("iOS 16", true, "yes, slow", "One report from this chip: up to 1 fps, barely usable.", "ios16"));
         }
         return p;
     }

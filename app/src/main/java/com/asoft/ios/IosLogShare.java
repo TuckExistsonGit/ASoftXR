@@ -106,7 +106,7 @@ final class IosLogShare {
                         throw new IOException("cannot make " + d);
                     }
                     r = HostedIosLog.read(reader(app), HostedData.store(HostedRun.data(HostedRun.root(app))),
-                            new File(app.getCacheDir(), "ioslog"), zip, "ASoftware iOS " + CrashReport.appVersion(app),
+                            new File(app.getCacheDir(), "ioslog"), zip, Brand.NAME + " " + CrashReport.appVersion(app),
                             new HostedIosLog.Handle() {
                                 @Override
                                 public void set(Process p) {
@@ -153,7 +153,7 @@ final class IosLogShare {
     private static void share(Activity a, HostedIosLog.Result r) {
         Uri u = ShareProvider.uri(a, r.zip);
         Intent send = new Intent(Intent.ACTION_SEND).setType("application/zip")
-                .putExtra(Intent.EXTRA_SUBJECT, "ASoftware iOS: iOS 27's log")
+                .putExtra(Intent.EXTRA_SUBJECT, Brand.NAME + ": iOS 27's log")
                 .putExtra(Intent.EXTRA_TEXT, r.line())
                 .putExtra(Intent.EXTRA_STREAM, u)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

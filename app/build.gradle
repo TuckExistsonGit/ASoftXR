@@ -71,9 +71,10 @@ android {
         cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
     }
     // the helper VM's kernels and initramfs (pull-setup.sh: *.gz.bin) are gzip already: stored, so the
-    // app reads their length without unpacking them (AssetManager.openFd)
+    // app reads their length without unpacking them (AssetManager.openFd); the boot screen's picture pack (BootPack) is
+    // stored too, so it is mapped from the apk instead of read into the heap
     androidResources {
-        noCompress += ['bin']
+        noCompress += ['bin', 'pack']
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
