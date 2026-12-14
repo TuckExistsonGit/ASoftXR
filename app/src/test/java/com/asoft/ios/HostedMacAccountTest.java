@@ -157,6 +157,23 @@ public class HostedMacAccountTest {
         }
     }
 
+    /** Same rule as the wallpaper: the key is for new accounts, one without it must give the seed it always gave. */
+    @Test
+    public void aNewMacDoesNotReopenWindowsAndAnOldAccountStaysAsItWas() throws Exception {
+        HostedMacAccount a = make(REAL, NAME, PASSWORD, true);
+        assertEquals(Boolean.FALSE, a.reopenWindows);
+        assertEquals(Boolean.FALSE, HostedMacAccount.parse(a.toJson()).reopenWindows);
+        String old = a.toJson().replace(",\n \"reopenWindows\": false", "");
+        assertFalse(old, old.contains("reopenWindows"));
+        HostedMacAccount b = HostedMacAccount.parse(old);
+        assertNull(b.reopenWindows);
+        assertEquals(old, b.toJson());
+        assertNull(HostedMacAccount.reference(plan).reopenWindows);
+        for (String bad : new String[] {"true", "null", "1", "\"no\""}) {
+            assertThrows(bad, java.io.IOException.class, () -> HostedMacAccount.parse(a.toJson().replace("\"reopenWindows\": false", "\"reopenWindows\": " + bad)));
+        }
+    }
+
     @Test
     public void theFileRoundTripsHoldsNoPasswordAndIsOwnerOnlyWhereTheSystemHasIt() throws Exception {
         HostedMacAccount a = make(REAL, NAME, PASSWORD, true);
@@ -168,7 +185,7 @@ public class HostedMacAccountTest {
         assertEquals(1.0, m.get("format"));
         assertEquals(NAME, m.get("name"));
         assertEquals(50000.0, m.get("iterations"));
-        assertEquals(java.util.Arrays.asList("format", "name", "realname", "guid", "salt", "iterations", "entropy", "kcpassword", "wallpaper"),
+        assertEquals(java.util.Arrays.asList("format", "name", "realname", "guid", "salt", "iterations", "entropy", "kcpassword", "wallpaper", "reopenWindows"),
                 new ArrayList<>(((Map<?, ?>) m).keySet()));
         HostedMacAccount b = HostedMacAccount.read(f);
         assertEquals(a.entropy, b.entropy);
