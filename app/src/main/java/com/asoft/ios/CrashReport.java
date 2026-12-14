@@ -301,6 +301,25 @@ final class CrashReport {
         return n;
     }
 
+    /**
+     * A setup record that is not shown: the system has no setup files left (no set, nothing to resume) and its setup does not run.
+     * Not a setup record: false.
+     */
+    static boolean staleSetupRecord(Record r, boolean filesThere, boolean running) {
+        return r != null && SETUP.equals(r.kind) && !filesThere && !running;
+    }
+
+    private static boolean staleSetupRecord(Context c, Record r) {
+        for (HostedSystem s : HostedSystem.ALL) {
+            if (SETUP.equals(r.kind) && s.name.equals(r.guest)) {
+                SetupService.State st = SetupService.state;
+                boolean running = st.running && s.id.equals(st.target);
+                return staleSetupRecord(r, PhoneSetupHosted.filesThere(c, s), running);
+            }
+        }
+        return false;
+    }
+
     /** The newest record the user has not seen, but @except (one a screen shows already); null when none. */
     static Record newestUnseen(Context c, String except) {
         Set<String> u = unseen(c);
@@ -311,7 +330,7 @@ final class CrashReport {
             String id = idOf(f);
             if (u.contains(id) && !id.equals(except)) {
                 Record r = parse(f, true);
-                if (r != null) {
+                if (r != null && !staleSetupRecord(c, r)) {
                     return r;
                 }
             }

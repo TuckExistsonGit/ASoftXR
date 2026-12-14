@@ -139,7 +139,52 @@ final class PhoneSetupHosted {
     }
 
     static boolean started(Context c, HostedSystem s) {
-        return work(c, s).isDirectory() && !allDone(c, s);
+        File w = work(c, s);
+        return resumable(w.isDirectory(), allDone(c, s), w.isDirectory() && filesThere(c, s));
+    }
+
+    /**
+     * Whether a setup is left to resume: its work folder is there, the steps are not all done, and the files it made are still
+     * there. Markers alone (the set was deleted, the step files with it) are not a setup to resume: they are stale.
+     */
+    static boolean resumable(boolean workDir, boolean allDone, boolean filesThere) {
+        return workDir && !allDone && filesThere;
+    }
+
+    /** Any file of a setup of @s is on the phone: what a Cancel would delete, bar the work folder's step markers. */
+    static boolean filesThere(Context c, HostedSystem s) {
+        File w = work(c, s);
+        if (workHoldsMore(w)) {
+            return true;
+        }
+        for (File f : own(c, s)) {
+            if (!f.equals(w) && f.exists()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The work folder holds something besides the step markers (phone/STEP.done): the kit, a seed job, parts of a download. */
+    static boolean workHoldsMore(File work) {
+        File[] kids = work.listFiles();
+        if (kids == null) {
+            return false;
+        }
+        for (File k : kids) {
+            if (!k.getName().equals("phone")) {
+                return true;
+            }
+            File[] marks = k.listFiles();
+            if (marks != null) {
+                for (File m : marks) {
+                    if (!m.getName().endsWith(".done")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -230,6 +275,8 @@ final class PhoneSetupHosted {
         }
         setUnfinished(system, null);
         waived.remove(system);
+        // the set is gone: an old "setup stopped at ..." record of this system has nothing left to resume
+        CrashReport.setupDone(c, system.name);
     }
 
     // -- a finished set and this build's pins -------------------------------------------------------------------

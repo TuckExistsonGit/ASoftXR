@@ -195,6 +195,10 @@ public class HostedScreenActivity extends Activity {
             }
         });
         bar.view().post(bar::place);
+        if (watchCase != null) {
+            // the watch's case keeps clear of the bar on its left
+            bar.view().addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> watchCase.setBarWidth(r - l));
+        }
         setContentView(frame);
         applySystemBars();
         pipHasIt = getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);

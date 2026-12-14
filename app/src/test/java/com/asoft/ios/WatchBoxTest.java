@@ -62,4 +62,21 @@ public class WatchBoxTest {
         assertEquals(WatchBox.NONE, WatchBox.target(l, x, l.caseT - 200, 26, 64, 90));
         assertEquals(WatchBox.NONE, WatchBox.target(l, l.caseL + 50, l.crownCy, 26, 64, 90));
     }
+
+    @Test
+    public void theCaseKeepsClearOfTheBarAndTheCrownStaysInTheWindow() {
+        float bar = 175, left = WatchBox.leftRoom(bar, 20, LEFT);
+        assertEquals(195f, left, 0.01f);
+        assertEquals(LEFT, WatchBox.leftRoom(0, 0, LEFT), 0.01f);
+        float[][] views = {{1440, 3120}, {1080, 2340}, {3120, 1440}, {720, 1280}};
+        for (float[] v : views) {
+            WatchBox.Layout l = WatchBox.of(v[0], v[1], 352, 430, CROWN, left, BEZEL, BAND);
+            assertTrue(l.caseL >= bar + 20 - 0.01f);
+            // the crown sticks out 21 px at most right of the case's edge here
+            assertTrue(l.caseR + 21 <= v[0]);
+            assertTrue(l.caseT >= 0 && l.caseB <= v[1]);
+            assertEquals(l.caseL + BEZEL, l.screenL, 0.01f);
+            assertEquals(352f / 430f, (l.screenR - l.screenL) / (l.screenB - l.screenT), 0.002f);
+        }
+    }
 }
