@@ -103,6 +103,13 @@ final class HostedRun {
      */
     static final String ACTUATOR_OFF = "boot-args-add=oneios-actuator=0";
 
+    /**
+     * A guest boot word for iOS 27's Metal plug-in (add-on 02618b1d and later): no read-ahead of its caches at boot. With the
+     * read-ahead the first frame came at 59-60 s on the S25, without it at 48 s (2026-12-14). It joins ACTUATOR_OFF in the one
+     * boot-args-add; a plug-in from before does not read the word.
+     */
+    static final String WARM_OFF = "asoft-warm=0";
+
     /** A --set key: lower case, digits, dashes; its value has no space and no NUL. */
     private static final Pattern SET = Pattern.compile("[a-z][a-z0-9-]*=[^\\s\\u0000]+");
 
@@ -117,7 +124,7 @@ final class HostedRun {
      * PC staged; this mode makes none. @extraSets: more "key=value" settings.
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
-        return command(engine, image, data, session, ramMiB, extraSets, "");
+        return command(engine, image, data, session, ramMiB, extraSets, null, false);
     }
 
     /** One guest boot word as localeWords makes it: asoft_tz=, asoft_region= or asoft_clock=, and what each may hold. */
@@ -138,18 +145,23 @@ final class HostedRun {
     /**
      * command() with @guestWords (localeWords) added to the guest's boot arguments: they join ACTUATOR_OFF in the one
      * boot-args-add the engine takes (a space apart; xnuhost appends it to the kernel's arguments). A word that is not one of
-     * those three is refused; "" or null adds nothing.
+     * those three is refused; "" or null adds nothing. This is iOS 27's command: WARM_OFF is in it too.
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords) {
-        String add = ACTUATOR_OFF;
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true);
+    }
+
+    private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords, boolean ios27) {
+        String add = ios27 ? ACTUATOR_OFF + " " + WARM_OFF : ACTUATOR_OFF;
         if (guestWords != null && !guestWords.trim().isEmpty()) {
             for (String w : guestWords.trim().split(" ")) {
                 if (!GUEST_WORD.matcher(w).matches()) {
                     throw new IllegalArgumentException("bad boot word: " + w);
                 }
             }
-            add = ACTUATOR_OFF + " " + guestWords.trim();
+            add = add + " " + guestWords.trim();
         }
         if (engine == null || engine.isEmpty()) {
             throw new IllegalArgumentException("no engine");

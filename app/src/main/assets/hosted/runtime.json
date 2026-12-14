@@ -26,23 +26,23 @@
   },
   "gpu_addon": {
     "file": "kernel.kc.gpuaddon",
-    "size": 11520304,
-    "sha256": "931a722ba8e1c2f814ae7460b94772af39ac95e23e6fb40394708a61b0ca63f7",
+    "size": 11528304,
+    "sha256": "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3",
     "cdhashes": [
-      {"cdhash": "3ef4fe57a393988daa8c6f212c2030c1182dd421", "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"},
-      {"cdhash": "eeb0285a5ded46cdd088ab78062d9021496a46b9", "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"},
+      {"cdhash": "788d93b89ab87778b76d1158c10e2c95df02c0b6", "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"},
+      {"cdhash": "145e6281bba6734340098f3a9be580022503f9df", "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"},
       {"cdhash": "8381a31b9e0319c014abfb0e5a4105d9e67cf7af", "name": "oneios/sapd/sapd-ios"},
       {"cdhash": "716f33888167b2745fc577c77c34a1139623a64b", "name": "oneios/sapd/lib/libhakios-mescal.dylib"},
       {"cdhash": "ea0b7c63618650800d1f282fda2daa2cbff9f8ae", "name": "oneios/sapd/lib/libhakios-store.dylib"}
     ],
-    "what": "the App Store browsing service (sapd, its two hook libraries, the bytes of c9436ae8) and the Metal plug-in of the new stack (metal2vulkan's runtime, a shader cache kept on the Data store, boot-time rows in the log), laid beside the set's kernel with its CDHash list so that the Data seed and the user's data stay as they are; needs engine d044830f or later",
-    "source": "the plug-in's two files are those of add-on 4ee85d91 (OneiOS branch asoft/oneios-next-merged 4f893fc: NativeMetal 68316ba3, metal2vulkan d3a4b9270 = branch asoft/m2v-next, mesa-droidvm cecc0e96), joined without a rebuild to the five sapd records of c9436ae8; D:\\asoft-android\\tmp-agents\\addon-020\\out-4ee85d91. The plug-in ran rootless on the S25 (2026-12-13) as 4ee85d91; the joined file has not run on a phone",
+    "what": "the App Store browsing service (sapd, its two hook libraries, the bytes of c9436ae8) and the Metal plug-in of the new stack (metal2vulkan's runtime, a shader cache kept on the Data store, the home screen's icon cache kept across starts, boot-time rows in the log; its read-ahead at boot is turned off by the app with the boot word asoft-warm=0), laid beside the set's kernel with its CDHash list so that the Data seed and the user's data stay as they are; needs engine d044830f or later",
+    "source": "the plug-in's two files are those of add-on f5222228 (OneiOS branch asoft/oneios-next-020 31ad0b9 on asoft/oneios-next-merged 4f893fc, metal2vulkan d3a4b9270 = branch asoft/m2v-next, mesa-droidvm cecc0e96; the Turnip file is that tree's with one more Mesa patch, branch asoft/oneios-next-020-a720 b0d526b: it knows the Adreno 710, 720 and 825 and finds a chip by its model when the patch byte differs, #1056), joined without a rebuild to the sapd records of c9436ae8; D:\\asoft-android\\tmp-agents\\addon-020\\a720\\out-720. This file has not run on a phone. With the Turnip file before the patch (add-on 02618b1d) it ran rootless on the S25 (2026-12-14) with asoft-warm=0 given through dev-args, which replaced the app's other boot words; it has not run with the app's own boot words, and not in rooted mode",
     "shipped_in": "debug builds only (app/src/debug/assets/hosted, gitignored): pull-gpuaddon.sh puts it there and checks this hash; a release carries no plug-in bytes and downloads the file from the url setup/hosted27.json pins (gpuAddon, same size and SHA-256; not uploaded yet, so a release has no plug-in until the owner publishes it and iOS 27 starts with the plug-in of its seed)"
   },
   "depac_map": {
     "file": "depac.map",
-    "size": 285036,
-    "sha256": "d095e55fd67100115ceb6940ffa7c8a988849f52548a7ee2020308b895427574",
+    "size": 285068,
+    "sha256": "cfdaf1cead3fd78d9a16556090c5de0dbe80550744b0617c3b408887f24e7f61",
     "made_for": {
       "build": "24A446",
       "device": "iPhone18,2",
@@ -54,11 +54,12 @@
         "c9436ae8ab4dcc9c5f4df39738e4551a08da051a46422a7b0c09b39d7f5f4b51",
         "4ee85d918a240af91c15a6420e961978fcfe47415286b6da938ac16fe28e5776",
         "931a722ba8e1c2f814ae7460b94772af39ac95e23e6fb40394708a61b0ca63f7",
-        "02618b1d064f752c02bc163b787f6668a16737be45c1d2e311d64866f4ccd814"
+        "02618b1d064f752c02bc163b787f6668a16737be45c1d2e311d64866f4ccd814",
+        "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3"
       ]
     },
     "what": "the code map of the engine's depac mode (iOS 27 on a CPU without pointer authentication): which executable pages hold data that the PAC rewrite must not touch, and the corecrypto integrity seals as the rewritten text gives them. The app uses it only when the CPU has no PAC, the image set is the one named here and the GPU plug-in beside its kernel is one of those listed; otherwise that phone gets 'not supported with this set' instead of a kernel panic in the FIPS self-test. It is made again whenever the plug-in or the image set changes.",
-    "source": "pacscan (engine tools/depac) over the shared cache, the root file system of 24A446 and the Mach-O files of the two plug-ins: the map of the shared cache and the root file system merged with the maps of the plug-ins c9436ae8, 4ee85d91 and f5222228; the shipped add-on 931a722b (4ee85d91's plug-in + c9436ae8's sapd records) and 02618b1d (f5222228's plug-in + the same sapd) hold only pages of those; D:\\asoft-android\\tmp-agents\\pacless\\out-b8\\depac.map, which started iOS 27 with depac=on on the S25 (2026-12-14, with f5222228)",
+    "source": "pacscan (engine tools/depac) over the shared cache, the root file system of 24A446 and the Mach-O files of the two plug-ins: the map of the shared cache and the root file system merged with the maps of the plug-ins c9436ae8, 4ee85d91 and f5222228; the shipped add-on 931a722b (4ee85d91's plug-in + c9436ae8's sapd records) and 02618b1d (f5222228's plug-in + the same sapd) hold only pages of those; and ccd0fb3c (02618b1d with the Turnip file that knows the Adreno 710, 720 and 825: two more pages); D:\\asoft-android\\tmp-agents\\pacless\\out-b9\\depac.map = out-b8 (d095e55f, which started iOS 27 with depac=on on the S25, 2026-12-14, with f5222228) and those two pages; this map has not started iOS 27 itself",
     "shipped_in": "every build (app/src/main/assets/hosted/depac.map, tracked): the app copies it to files/hosted27/depac/ at a start and gives the engine its path"
   },  "screen": {
     "library": "libxhscreen.so",

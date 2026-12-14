@@ -50,7 +50,7 @@ test_T51() {
   RUN_ENV="ONEIOS_RETURN_MAX=5 ASOFT_APP=1 ASOFT_ACK=1 HOME=/x LD_PRELOAD=/x"
   run_inner
   assert_rc 0
-  _want='/data/runtime/bin/xnuhost --session-abi 1 --mode takeover --runtime /data/runtime --image /data/image --data /data/data --session /data/session --set ram-host-floor=4960M ENV ASOFT_PORT=/data/session/port.conf ASOFT_RAM_LOCK=1 ONEIOS_DATA=/data/data ONEIOS_IMAGE=/data/image ONEIOS_MODE=takeover ONEIOS_RUNTIME=/data/runtime ONEIOS_SESSION=/data/session ONEIOS_SESSION_ABI=1 PATH=/system/bin:/system/xbin TMPDIR=/data/session/tmp'
+  _want='/data/runtime/bin/xnuhost --session-abi 1 --mode takeover --runtime /data/runtime --image /data/image --data /data/data --session /data/session --set ram-host-floor=4960M --set boot-args-add=asoft-warm=0 ENV ASOFT_PORT=/data/session/port.conf ASOFT_RAM_LOCK=1 ONEIOS_DATA=/data/data ONEIOS_IMAGE=/data/image ONEIOS_MODE=takeover ONEIOS_RUNTIME=/data/runtime ONEIOS_SESSION=/data/session ONEIOS_SESSION_ABI=1 PATH=/system/bin:/system/xbin TMPDIR=/data/session/tmp'
   assert_eq "EXEC $_want" "$(trace_body | grep '^EXEC ')"
   assert_trace_count '^EXEC ' 1
   # the engine is the last thing: nothing is traced after it
@@ -73,7 +73,7 @@ test_T52() {
   _inner_engine 'usage: xnuhost [--render full|fast] [--mode m]'
   run_inner bin/xnuhost fast
   assert_rc 0
-  assert_trace_order "$_tail --set render=fast ENV "
+  assert_trace_order "$_tail --set render=fast --set boot-args-add=asoft-warm=0 ENV "
   assert_contains "$OUT" "--set render=fast"
   # no render setting in the help text: not added, and the log says full size
   inner_phone
@@ -95,14 +95,14 @@ test_T52() {
   _inner_engine 'usage: xnuhost [--render full|fast]'
   run_inner bin/xnuhost fast,hz60,fps
   assert_rc 0
-  assert_trace_order "$_tail --set render=fast --set hz=60 --set display-fps=1 ENV "
+  assert_trace_order "$_tail --set render=fast --set hz=60 --set display-fps=1 --set boot-args-add=asoft-warm=0 ENV "
   assert_contains "$OUT" "frame rate 60"
   assert_contains "$OUT" "frame counter"
   inner_phone
   _inner_engine 'usage: xnuhost [--render full|fast]'
   run_inner bin/xnuhost full,fps
   assert_rc 0
-  assert_trace_order "$_tail --set display-fps=1 ENV "
+  assert_trace_order "$_tail --set display-fps=1 --set boot-args-add=asoft-warm=0 ENV "
   assert_no_trace 'render=fast'
   assert_no_trace 'hz=60'
   # the modem, last: the engine's default is off, so only the word turns it on
@@ -110,13 +110,13 @@ test_T52() {
   _inner_engine 'usage: xnuhost [--render full|fast]'
   run_inner bin/xnuhost fast,hz60,fps,cell
   assert_rc 0
-  assert_trace_order "$_tail --set render=fast --set hz=60 --set display-fps=1 --set baseband=auto ENV "
+  assert_trace_order "$_tail --set render=fast --set hz=60 --set display-fps=1 --set baseband=auto --set boot-args-add=asoft-warm=0 ENV "
   assert_contains "$OUT" "mobile network"
   inner_phone
   _inner_engine 'usage: xnuhost [--render full|fast]'
   run_inner bin/xnuhost full,cell
   assert_rc 0
-  assert_trace_order "$_tail --set baseband=auto ENV "
+  assert_trace_order "$_tail --set baseband=auto --set boot-args-add=asoft-warm=0 ENV "
   assert_no_trace 'render=fast'
   assert_no_trace 'display-fps'
   inner_phone
@@ -476,7 +476,7 @@ test_T126() {
   printf 'inbox\n' > "$DATA/ipa/inbox.img"
   run_inner
   assert_rc 0
-  assert_trace_order "--set ram-host-floor=4960M --set kernel=/data/session/ipa/kernel.kc --set disk=/data/image/os.img --set data-store=/data/data/data.img --set disk=/data/data/ipa/inbox.img ENV "
+  assert_trace_order "--set ram-host-floor=4960M --set kernel=/data/session/ipa/kernel.kc --set disk=/data/image/os.img --set data-store=/data/data/data.img --set disk=/data/data/ipa/inbox.img --set boot-args-add=asoft-warm=0 ENV "
   assert_eq /data/image/kernel.kc "$(readlink "$STAGE/session/ipa/kernel.kc")"
   _a=$STAGE/session/ipa/kernel.kc.gpuaddon
   _n=$((64 + $(stat -c %s "$TESTS/ipa-part.addon") - 24))
@@ -496,7 +496,7 @@ test_T126() {
   _ipa_phone
   run_inner
   assert_rc 0
-  assert_trace_order "--set ram-host-floor=4960M --set kernel=/data/session/ipa/kernel.kc ENV "
+  assert_trace_order "--set ram-host-floor=4960M --set kernel=/data/session/ipa/kernel.kc --set boot-args-add=asoft-warm=0 ENV "
   assert_no_trace 'ipa/inbox.img'
   # a seed in the set: the store with it, then the seed itself, then the inbox
   _ipa_phone
@@ -506,7 +506,7 @@ test_T126() {
   printf 'inbox\n' > "$DATA/ipa/inbox.img"
   run_inner
   assert_rc 0
-  assert_trace_order "--set kernel=/data/session/ipa/kernel.kc --set disk=/data/image/os.img --set data-store=/data/data/data.img,/data/image/data.seed --set disk=/data/image/data.seed --set disk=/data/data/ipa/inbox.img ENV "
+  assert_trace_order "--set kernel=/data/session/ipa/kernel.kc --set disk=/data/image/os.img --set data-store=/data/data/data.img,/data/image/data.seed --set disk=/data/image/data.seed --set disk=/data/data/ipa/inbox.img --set boot-args-add=asoft-warm=0 ENV "
   # a part that is not this build's: nothing of the apps, the guest starts all the same
   _ipa_phone
   printf 'x' >> "$DATA/ipa/installer.addon"
@@ -536,26 +536,27 @@ test_T126() {
 reg T-126 inner_ipa_apps
 
 # T-170: the phone's time zone goes to the engine as the boot argument asoft_tz (the installer add-on sets iOS's zone from
-# it); nothing is added when the property is missing or the name is odd.
-_tz_exec() { trace_body | grep '^EXEC ' | grep -o -- '--set boot-args-add=[^ ]*'; }
+# it), in the one boot-args-add that always holds asoft-warm=0 for iOS 27; no zone when the property is missing or the
+# name is odd.
+_tz_exec() { trace_body | grep '^EXEC ' | sed -n 's/.*--set boot-args-add=\(.*\) ENV .*/\1/p'; }
 test_T170() {
   inner_phone
   printf 'Europe/Istanbul\n' > "$TD/prop/persist.sys.timezone"
   run_inner
   assert_rc 0
-  assert_eq '--set boot-args-add=asoft_tz=Europe/Istanbul' "$(_tz_exec)"
+  assert_eq 'asoft-warm=0 asoft_tz=Europe/Istanbul' "$(_tz_exec)"
   assert_contains "$OUT" "time zone: the engine adds the boot argument asoft_tz=Europe/Istanbul"
-  assert_trace_order "--set ram-host-floor=4960M --set boot-args-add=asoft_tz=Europe/Istanbul ENV "
+  assert_trace_order "--set ram-host-floor=4960M --set boot-args-add=asoft-warm=0 asoft_tz=Europe/Istanbul ENV "
   for _v in '' '../etc/passwd' '/etc/passwd' 'a b' 'Europe/' 'a//b' '-x' 'GMT+05:30' 'a;b'; do
     inner_phone
     printf '%s\n' "$_v" > "$TD/prop/persist.sys.timezone"
     run_inner
     assert_rc 0
-    assert_eq '' "$(_tz_exec)" "'$_v'"
+    assert_eq 'asoft-warm=0' "$(_tz_exec)" "'$_v'"
   done
   inner_phone
   run_inner
   assert_rc 0
-  assert_eq '' "$(_tz_exec)" unset
+  assert_eq 'asoft-warm=0' "$(_tz_exec)" unset
 }
 reg T-170 inner_time_zone_boot_arg

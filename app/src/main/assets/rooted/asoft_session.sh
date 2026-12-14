@@ -2688,11 +2688,20 @@ mode_inner() {
   case $in_tz in
     ''|*[!A-Za-z0-9_+/-]*|/*|*/|*..*|-*|*//*) in_tz= ;;
   esac
+  # the guest's boot words go in ONE boot-args-add (a later --set of the same key replaces the one before), a space apart: its
+  # own argument at the exec below, not a part of in_set (that one is split at spaces). iOS 27's Metal plug-in gets
+  # asoft-warm=0: no read-ahead of its caches at boot (HostedRun.WARM_OFF says why); macOS's plug-in is another one.
+  in_boot=
+  case ${SET:-} in
+    hostedmac) ;;
+    *) in_boot=asoft-warm=0 ;;
+  esac
   if [ -n "$in_tz" ] && [ ${#in_tz} -le 63 ]; then
-    in_set="$in_set --set boot-args-add=asoft_tz=$in_tz"
+    in_boot="${in_boot:+$in_boot }asoft_tz=$in_tz"
     say "time zone: the engine adds the boot argument asoft_tz=$in_tz"
   fi
-  # the .ipa apps (ipa_prepare), last
+  [ -z "$in_boot" ] || say "boot words: $in_boot"
+  # the .ipa apps (ipa_prepare), last of in_set
   in_set="$in_set$IPA_SET"
   STEP=lastlook
   in_s=$(fd3_state)
@@ -2707,7 +2716,7 @@ mode_inner() {
     ONEIOS_DATA=/data/data ONEIOS_SESSION=/data/session ASOFT_PORT=/data/session/port.conf ASOFT_RAM_LOCK=1 TMPDIR=/data/session/tmp \
     PATH=/system/bin:/system/xbin -- \
     "/data/runtime/$in_xnu" --session-abi 1 --mode takeover --runtime /data/runtime --image /data/image \
-    --data /data/data --session /data/session $in_set
+    --data /data/data --session /data/session $in_set ${in_boot:+--set} ${in_boot:+"boot-args-add=$in_boot"}
 }
 
 # HELPERS-BEGIN

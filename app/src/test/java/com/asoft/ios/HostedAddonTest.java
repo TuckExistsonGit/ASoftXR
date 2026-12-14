@@ -24,13 +24,13 @@ import org.junit.Test;
 
 /** HostedAddon: the pins, the list text, the state of the two files beside the kernel, and laying them. */
 public class HostedAddonTest {
-    private static final String H1 = "3ef4fe57a393988daa8c6f212c2030c1182dd421";
-    private static final String H2 = "eeb0285a5ded46cdd088ab78062d9021496a46b9";
+    private static final String H1 = "788d93b89ab87778b76d1158c10e2c95df02c0b6";
+    private static final String H2 = "145e6281bba6734340098f3a9be580022503f9df";
     private static final String N1 = "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal";
     private static final String N2 = "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib";
-    /** The plug-in's two lines: the first two of D:\asoft-android\tmp-agents\addon-020\out-4ee85d91\kernel.kc.gpuaddon.cdhashes. */
+    /** The plug-in's two lines: the first two of D:\asoft-android\tmp-agents\addon-020\a720\out-720\kernel.kc.gpuaddon.cdhashes. */
     private static final String CAND0_LIST = H1 + " " + N1 + "\n" + H2 + " " + N2 + "\n";
-    /** The shipped add-on 931a722b: the plug-in + sapd and its two hook libraries (the App Store). */
+    /** The shipped add-on ccd0fb3c: the plug-in + sapd and its two hook libraries (the App Store). */
     private static final String SHIPPED_LIST = CAND0_LIST + "8381a31b9e0319c014abfb0e5a4105d9e67cf7af oneios/sapd/sapd-ios\n"
             + "716f33888167b2745fc577c77c34a1139623a64b oneios/sapd/lib/libhakios-mescal.dylib\n"
             + "ea0b7c63618650800d1f282fda2daa2cbff9f8ae oneios/sapd/lib/libhakios-store.dylib\n";
@@ -136,7 +136,7 @@ public class HostedAddonTest {
 
     @Test
     public void parseNamesEachKindOfMalformedEntry() {
-        String s = "931a722ba8e1c2f814ae7460b94772af39ac95e23e6fb40394708a61b0ca63f7";
+        String s = "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3";
         malformed(json("[]"), "not an object");
         malformed(json(entry("0", s, GOOD_HASHES)), "size");
         malformed(json(entry("-5", s, GOOD_HASHES)), "size");
@@ -145,7 +145,7 @@ public class HostedAddonTest {
         malformed(json("{\"file\": \"kernel.kc.gpuaddon\", \"sha256\": \"" + s + "\", \"cdhashes\": " + GOOD_HASHES + "}"), "size");
         malformed(json(entry("12", s.substring(1), GOOD_HASHES)), "sha256");
         malformed(json(entry("12", s.toUpperCase(), GOOD_HASHES)), "sha256");
-        malformed(json(entry("12", s.replace('9', 'g'), GOOD_HASHES)), "sha256");
+        malformed(json(entry("12", s.replace('0', 'g'), GOOD_HASHES)), "sha256");
         malformed(json(entry("12", s, "[]")), "no CDHash");
         malformed(json(entry("12", s, "\"x\"")), "no CDHash");
         malformed(json(entry("12", s, "[\"x\"]")), "not an object");
@@ -180,8 +180,8 @@ public class HostedAddonTest {
         HostedAddon.Pins p = HostedAddon.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
         assertNotNull(p);
         assertNull(p.problem);
-        assertEquals(11520304L, p.size);
-        assertEquals("931a722ba8e1c2f814ae7460b94772af39ac95e23e6fb40394708a61b0ca63f7", p.sha256);
+        assertEquals(11528304L, p.size);
+        assertEquals("ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3", p.sha256);
         assertEquals(SHIPPED_LIST, HostedAddon.listText(p));
     }
 
@@ -385,7 +385,7 @@ public class HostedAddonTest {
 
     // -- where the bytes come from: the debug asset, the download
 
-    private static final String URL = "https://example.invalid/releases/download/hosted27-gpu-addon-24A446-931a722b/hosted27-gpu-addon-24A446.bin";
+    private static final String URL = "https://example.invalid/releases/download/hosted27-gpu-addon-24A446-ccd0fb3c/hosted27-gpu-addon-24A446.bin";
 
     private String hostedJson(String url, String size, String sha256) {
         return "{\"format\": 1, \"gpuAddon\": {\"file\": \"kernel.kc.gpuaddon\", \"url\": \"" + url + "\", \"size\": " + size

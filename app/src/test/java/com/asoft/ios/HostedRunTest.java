@@ -71,10 +71,14 @@ public class HostedRunTest {
     public void guestWordsJoinTheOneBootArgsAdd() {
         File f = new File("f");
         List<String> plain = HostedRun.command("/e", f, f, f, 4096, null);
-        assertEquals(plain, HostedRun.command("/e", f, f, f, 4096, null, ""));
-        assertEquals(plain, HostedRun.command("/e", f, f, f, 4096, null, null));
+        // iOS 27's command (the one with guest words) always turns the plug-in's read-ahead off; the plain one does not
+        List<String> ios = HostedRun.command("/e", f, f, f, 4096, null, "");
+        assertEquals(ios, HostedRun.command("/e", f, f, f, 4096, null, null));
+        assertEquals(1, Collections.frequency(ios, "boot-args-add=oneios-actuator=0 asoft-warm=0"));
+        assertEquals(plain.size(), ios.size());
+        assertEquals(1, Collections.frequency(plain, HostedRun.ACTUATOR_OFF));
         List<String> c = HostedRun.command("/e", f, f, f, 4096, null, HostedRun.localeWords("Europe/Istanbul", "TR", true));
-        assertEquals(1, Collections.frequency(c, "boot-args-add=oneios-actuator=0 asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24"));
+        assertEquals(1, Collections.frequency(c, "boot-args-add=oneios-actuator=0 asoft-warm=0 asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24"));
         assertFalse(c.contains(HostedRun.ACTUATOR_OFF));
         // the words are the three of the guest's contract and nothing else
         for (String bad : new String[] {"asoft_tz=a;b", "debug=0x14e", "asoft_tz=", "asoft_tz=a asoft_tz=b c", "asoft_tz=../x"}) {
