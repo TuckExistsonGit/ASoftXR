@@ -80,6 +80,16 @@ public class HostedRunTest {
         List<String> c = HostedRun.command("/e", f, f, f, 4096, null, HostedRun.localeWords("Europe/Istanbul", "TR", true));
         assertEquals(1, Collections.frequency(c, "boot-args-add=oneios-actuator=0 asoft-warm=0 asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24"));
         assertFalse(c.contains(HostedRun.ACTUATOR_OFF));
+        // macOS gets the same words (its kernel sets the zone from asoft_tz) without iOS 27's read-ahead word
+        List<String> mac = HostedRun.macCommand("/e", f, f, f, 4096, null, HostedRun.localeWords("Europe/Istanbul", "TR", true));
+        assertEquals(1, Collections.frequency(mac, "boot-args-add=oneios-actuator=0 asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24"));
+        assertEquals(plain, HostedRun.macCommand("/e", f, f, f, 4096, null, ""));
+        try {
+            HostedRun.macCommand("/e", f, f, f, 4096, null, "debug=0x14e");
+            fail("macOS took a word outside the contract");
+        } catch (IllegalArgumentException e) {
+            // refused
+        }
         // the words are the three of the guest's contract and nothing else
         for (String bad : new String[] {"asoft_tz=a;b", "debug=0x14e", "asoft_tz=", "asoft_tz=a asoft_tz=b c", "asoft_tz=../x"}) {
             try {
