@@ -239,7 +239,7 @@ public class HostedScreenActivity extends Activity {
             if (boot != null) {
                 dropBoot();
             }
-            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), v -> {
+            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), HostedService.system(), v -> {
                 if (boot == v) {
                     boot = null;
                 }

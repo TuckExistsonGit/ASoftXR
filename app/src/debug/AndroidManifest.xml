@@ -5,6 +5,10 @@
         <activity
             android:name=".HomePreviewActivity"
             android:exported="true" />
+        <activity
+            android:name=".BootPreviewActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize" />
     </application>
 </manifest>
 

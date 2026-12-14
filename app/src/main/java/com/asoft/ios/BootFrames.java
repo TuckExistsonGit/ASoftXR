@@ -11,7 +11,8 @@ import android.util.Log;
  * through {@link Poster}: it must call {@link #decode} on it, in order.
  *
  * <p>A frame is named by an id: its pack (the packs given at the start) and its number in that pack. Frames are opaque
- * pictures, so the cross-fade of two of them is a true lerp.
+ * pictures, so the cross-fade of two of them is a true lerp; the frames of a box pack (BootPack version 2) have alpha and are
+ * kept as they are.
  *
  * <p>Any failure of a frame (also running out of memory) only counts: after {@link #MAX_FAILS} in a row {@link #broken}
  * says the pictures are not to be relied on, and the owner draws without them.
@@ -49,6 +50,7 @@ final class BootFrames {
     }
 
     private final BootPack[] packs;
+    private final int[][] boxes;
     private final int maxSlots;
     private final Poster poster;
     private final long recentMs;
@@ -74,6 +76,10 @@ final class BootFrames {
      */
     BootFrames(BootPack[] packs, Poster poster, long recentMs, int maxSlots) {
         this.packs = packs.clone();
+        this.boxes = new int[packs.length][];
+        for (int i = 0; i < packs.length; i++) {
+            boxes[i] = packs[i].box();
+        }
         this.maxSlots = Math.max(4, maxSlots);
         this.slots = new Slot[this.maxSlots];
         this.poster = poster;
@@ -113,6 +119,9 @@ final class BootFrames {
             wanted[1] = b;
             wanted[2] = c;
         }
+        BootPack home = packs[packOf(a)];
+        into.setBox(boxes[packOf(a)], home.overRing());
+        into.setParams(home.layout(frameOf(a)), home.layout(frameOf(b)));
         Bitmap first = take(a, now);
         if (first != null) {
             synchronized (lock) {
@@ -212,7 +221,7 @@ final class BootFrames {
         synchronized (lock) {
             slot.decoding = false;
             if (out != null) {
-                out.setHasAlpha(false);
+                out.setHasAlpha(packs[packOf(id)].overRing());
                 if (reuse != null && out != reuse) {
                     reuse.recycle();
                 }
