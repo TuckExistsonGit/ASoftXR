@@ -924,8 +924,10 @@ CONTROL=$STAGE/control
 SESS=$STAGE/session
 SCRIPT=$STAGE/bin/asoft_session.sh
 # the memory the engine's ram=auto leaves Android (R-6.31 step 15); a size the engine reads (M = MiB; a bare number
-# would be bytes)
+# would be bytes). RAM_HOST_FLOOR is iOS 27's, RAM_HOST_FLOOR_MAC macOS's (ram_floor picks by SET; RootedMemory.java
+# holds the same two numbers for the start's question)
 RAM_HOST_FLOOR=4960M
+RAM_HOST_FLOOR_MAC=6500M
 NL='
 '
 HAVE_LOCK=0
@@ -1555,12 +1557,35 @@ pf_free_space() {
   pf_row_free="free $(awk -v b="$pf_bytes" 'BEGIN { printf "%d", b / 1048576 }')"
 }
 
+# pf_memory: R-5.17a. The guest's RAM as the engine's ram=auto will size it: the least of 90 % of MemTotal and MemTotal
+# less this system's floor (ram_floor), down to 256 MiB steps, as xh_ram_auto does. Under 1 GiB the engine refuses to
+# start, and it finds that out only after Android's framework has stopped, so the preflight refuses it while Android
+# runs. A /proc/meminfo without a MemTotal is left to the engine (no row). pf_row_memory is "memory <guest MiB> <floor
+# MiB> <MemTotal MiB>".
+pf_memory() {
+  pf_row_memory=
+  ram_floor
+  pm_kb=$(awk '$1 == "MemTotal:" { print $2; exit }' "$TR/proc/meminfo" 2> /dev/null)
+  is_uint "$pm_kb" || return 0
+  pm_t=$(awk -v k="$pm_kb" 'BEGIN { printf "%d", k / 1024 }')
+  pm_g=$(awk -v k="$pm_kb" -v f="${IN_FLOOR%M}" 'BEGIN {
+    t = k * 1024; s = t * 0.9; l = t - f * 1048576; m = s < l ? s : l
+    if (m < 0) m = 0
+    printf "%d", int(m / 268435456) * 256 }')
+  guest_name
+  if num_lt "$pm_g" 1024; then
+    pf_refuse "this phone has $pm_t MiB of memory: Android keeps $IN_FLOOR while $G_NAME runs, which leaves $G_NAME less than the 1 GiB the engine needs"
+  fi
+  pf_row_memory="memory $pm_g ${IN_FLOOR%M} $pm_t"
+}
+
 # group B: the state of the phone now (R-5.11 to R-5.17). The session repeats it at its start.
 pf_group_b() {
   pf_android_whole
   pf_no_session_left
   pf_ways_back
   pf_free_space
+  pf_memory
   [ -w "$TR/sys/power/wake_lock" ] || pf_refuse "/sys/power/wake_lock is not writable (without it the phone could fall asleep while Android's framework is stopped)"
   if [ "${ASOFT_APP:-}" = 1 ] && [ "${ASOFT_ACK:-}" != 1 ]; then
     pf_refuse "the experimental step was not confirmed"
@@ -1583,6 +1608,7 @@ mode_preflight() {
   pf_group_b
   pf_row "$pf_row_battery"
   pf_row "$pf_row_free"
+  [ -z "$pf_row_memory" ] || pf_row "$pf_row_memory"
   pf_row "render $RENDER"
   pf_row "keys $(printf '%s' "$KEYDEVS" | tr '
 ' ',' | sed 's/,$//')"
@@ -2501,20 +2527,35 @@ ipa_prepare() {
   say "ipa: the engine takes the kernel's add-on with the installer and ${ip_k:-0} app line(s)$( [ -n "$ip_w" ] && printf ', and the inbox as its last disk')"
 }
 
-# ram_floor: R-6.31 step 15. IN_FLOOR is the engine's ram-host-floor: RAM_HOST_FLOOR, or, in a development build only
-# (the staged app is com.asoft.ios.dev), the first line of the stage's ram-floor.dev when that is a regular file of
-# root's that says <digits>M from 1536M to 8192M (a way to try other floors without a new build). Anything else keeps
-# the default, and a file that is there gets a line that says why it is not used.
+# ram_floor: R-6.31 step 15. IN_FLOOR is the engine's ram-host-floor: the floor of the system bin/guest.set names
+# (SET, after app_load: RAM_HOST_FLOOR_MAC for macOS, RAM_HOST_FLOOR for iOS 27 and when the stage does not say), or, in
+# a development build only (the staged app is com.asoft.ios.dev), the first line of the stage's ram-floor.dev when that
+# is a regular file of root's that says <digits>M from 1536M to 8192M (a way to try other floors without a new build).
+# Anything else keeps the system's floor, and a file that is there gets a line that says why it is not used. It says
+# nothing itself: RF_NOTE is that line (empty when there is none), for the inner shell to print (the preflight's
+# memory check, pf_memory, calls it too and prints only its own answer).
+#
+# macOS has its own floor because its host page tables grow: it touches all of its RAM within about 30 s of the
+# desktop. With iOS 27's 4960M the S25 Ultra (MemTotal 11113 MiB) gave it 6144 MiB, the RAM lock (ASOFT_RAM_LOCK) kept
+# all of it in the host's RAM, the page tables grew to about 0.9 GB, and the kernel's OOM killer ended the engine about
+# 2 minutes after the desktop, twice (unevictable 6.2 GB, 2026-12-14). With 6500M it got 4608 MiB: MemAvailable stayed
+# 2.3-3.0 GB, the page tables about 270 MB, and macOS ran until it was shut down (2026-12-14). iOS 27's page tables
+# stay about 200 MB at 6 GiB.
 ram_floor() {
-  IN_FLOOR=$RAM_HOST_FLOOR
+  case ${SET:-} in
+    hostedmac) RF_DEF=$RAM_HOST_FLOOR_MAC ;;
+    *) RF_DEF=$RAM_HOST_FLOOR ;;
+  esac
+  IN_FLOOR=$RF_DEF
+  RF_NOTE=
   rf_f=$STAGE/ram-floor.dev
   [ -e "$rf_f" ] || [ -L "$rf_f" ] || return 0
   if [ "$PKG" != com.asoft.ios.dev ]; then
-    say "memory: $STAGE_L/ram-floor.dev is for development builds only; it is not used"
+    RF_NOTE="memory: $STAGE_L/ram-floor.dev is for development builds only; it is not used"
     return 0
   fi
   if [ -L "$rf_f" ] || [ ! -f "$rf_f" ] || ! is_roots "$rf_f"; then
-    say "memory: $STAGE_L/ram-floor.dev is not a regular file of root's that only root can write; it is not used"
+    RF_NOTE="memory: $STAGE_L/ram-floor.dev is not a regular file of root's that only root can write; it is not used"
     return 0
   fi
   rd1 "$rf_f"
@@ -2527,11 +2568,11 @@ ram_floor() {
     ''|*[!0-9]*) rf_n= ;;
   esac
   if [ -z "$rf_n" ] || [ ${#rf_n} -gt 4 ] || [ "$rf_n" -lt 1536 ] || [ "$rf_n" -gt 8192 ]; then
-    say "memory: $STAGE_L/ram-floor.dev says '$(printf '%s' "$rf_v" | tr -c ' -~' '?' | cut -c 1-40)', not <digits>M from 1536M to 8192M; it is not used"
+    RF_NOTE="memory: $STAGE_L/ram-floor.dev says '$(printf '%s' "$rf_v" | tr -c ' -~' '?' | cut -c 1-40)', not <digits>M from 1536M to 8192M; it is not used"
     return 0
   fi
   IN_FLOOR=${rf_n}M
-  say "memory: a development floor of $IN_FLOOR from $STAGE_L/ram-floor.dev (the default is $RAM_HOST_FLOOR)"
+  RF_NOTE="memory: a development floor of $IN_FLOOR from $STAGE_L/ram-floor.dev (the default is $RF_DEF)"
   return 0
 }
 
@@ -2550,6 +2591,7 @@ mode_inner() {
   app_load || die "bin/app.path is missing or not root's"
   # the stage is out of reach once the cover is on: a development build's memory floor is read now
   ram_floor
+  [ -z "$RF_NOTE" ] || say "$RF_NOTE"
   # every mount below goes through this copy (the layer uses BB); say so before the first one (R-1.6.4)
   say "busybox $STAGE_L/bin/busybox"
   in_ns=$(readlink "$TR/proc/self/ns/mnt" 2> /dev/null)
@@ -2632,9 +2674,11 @@ mode_inner() {
   # the guest 6 GiB there (11112 - 4960 = 6152, down to 256 MiB steps): with App Store use Android had 970-1090 MiB
   # available, swap was about 0.6 GB instead of 2.6, and nothing was killed (2026-12-08). An "8 GB" phone (MemTotal
   # about 7300-7700 MiB) would give the guest 2.25-2.5 GiB; under 5984 MiB (a "6 GB" phone) the guest would be less
-  # than 1 GiB and the engine does not start.
+  # than 1 GiB and the engine does not start (the preflight refuses that first: pf_memory). macOS has its own floor,
+  # 6500M (ram_floor says why): 4608 MiB on the S25 Ultra, 768-1024 MiB on an "8 GB" phone.
+  guest_name
   in_set="--set ram-host-floor=$IN_FLOOR"
-  say "memory: the engine takes --set ram-host-floor=$IN_FLOOR (Android keeps at least that much; iOS gets the rest, at most 90%)"
+  say "memory: the engine takes --set ram-host-floor=$IN_FLOOR (Android keeps at least that much; $G_NAME gets the rest, at most 90%)"
   # the start's word (R-6.31 step 15): the render size, then the frame rate, the frame counter and the modem, in
   # that order
   case $in_render in
@@ -2645,7 +2689,6 @@ mode_inner() {
       esac
       ;;
   esac
-  guest_name
   case $in_render in
     *,hz60|*,hz60,*) in_set="$in_set --set hz=60"; say "frame rate 60: the engine takes --set hz=60 ($G_NAME draws at most 60 frames a second)" ;;
   esac
