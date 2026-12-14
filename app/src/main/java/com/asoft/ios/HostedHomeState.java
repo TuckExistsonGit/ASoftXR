@@ -56,6 +56,8 @@ final class HostedHomeState {
         String updateLine, updateText;
         /** The Data store's size (negative: not read yet), and this phone's free room. */
         long dataBytes = -1, freeBytes = -1;
+        /** A sentence about how the system draws (watchOS, iOS 16), put before the RAM line of a ready set; "" for none. */
+        String extra = "";
     }
 
     /** What the entry shows and does. */
@@ -78,8 +80,9 @@ final class HostedHomeState {
 
     /** The words before a set that is not whole is told where it goes. */
     static String notWhole(HostedSystem s, String problem, String folder) {
-        return "The " + s.name + " image set is not whole: " + problem + ". It goes in " + folder
-                + " (made on a PC from the macOS restore image).";
+        String where = s.watch() ? " (tools/watch/put-watch-set.sh on a PC puts it there)."
+                : s.ios16() ? " (tools/ios16/put-ios16-set.sh on a PC puts it there)." : " (made on a PC from the macOS restore image).";
+        return "The " + s.name + " image set is not whole: " + problem + ". It goes in " + folder + where;
     }
 
     static String engineMissing() {
@@ -88,6 +91,19 @@ final class HostedHomeState {
 
     static final String BOOTING_LINE = "The desktop comes when the boot is done.";
     static final String STOPPING_LINE = "Saving macOS's data.";
+
+    /** What the first picture is of: the desktop, the watch's clock face, iOS 16's lock screen. */
+    static String firstPicture(HostedSystem s) {
+        return s.watch() ? "the clock face" : s.ios16() ? "the lock screen" : "the desktop";
+    }
+
+    static String bootingLine(HostedSystem s) {
+        return s == HostedSystem.MACOS ? BOOTING_LINE : "The first picture comes when " + firstPicture(s) + " is up.";
+    }
+
+    static String stoppingLine(HostedSystem s) {
+        return s == HostedSystem.MACOS ? STOPPING_LINE : "Saving " + (s.watch() ? "the watch" : s.name) + "'s data.";
+    }
 
     static State decide(Facts f) {
         State s = new State();
@@ -98,10 +114,10 @@ final class HostedHomeState {
             String low = f.freeBytes >= 0 && HostedData.panelLow(f.freeBytes) != null ? HostedData.lowToast(f.freeBytes, f.system) : null;
             s.ready = true;
             s.kind = f.stopping ? SystemLine.Kind.STOPPING : f.starting ? SystemLine.Kind.STARTING : SystemLine.Kind.RUNNING;
-            String line = f.stopping ? STOPPING_LINE : f.starting ? BOOTING_LINE : low != null ? low : f.dataBytes > 0
+            String line = f.stopping ? stoppingLine(f.system) : f.starting ? bootingLine(f.system) : low != null ? low : f.dataBytes > 0
                     ? HostedData.size(f.dataBytes) + " of data" : "";
             String all = f.stopping ? "xnuhost ends its tasks and syncs the Data store."
-                    : f.starting ? name + " is booting; its first picture comes when the desktop is up. The log in Details shows how far the boot has got."
+                    : f.starting ? name + " is booting; its first picture comes when " + firstPicture(f.system) + " is up. The log in Details shows how far the boot has got."
                     + (data.isEmpty() ? "" : "\n" + data) : low == null ? data : data.isEmpty() ? low : data + "\n" + low;
             // (a run that is up keeps its size in Details: the page's line is the time it has run)
             s.line = f.stopping || f.starting ? line : low != null ? low : "";
@@ -134,8 +150,10 @@ final class HostedHomeState {
         String data = f.dataBytes >= 0 ? HostedData.panelLine(f.dataBytes, f.freeBytes) : "";
         String last = f.startError != null ? "Did not run: " + firstLines(f.startError, 2) : f.lastRun;
         String what = f.setWhole ? f.imageName + " · " + HostedImage.gb(f.imageBytes) + "\n" + (data.isEmpty() ? "" : data + "\n") : "";
-        String all = (why != null ? why : what + "RAM " + f.system.ramMiB / 1024 + " GB. Start asks: with root (" + name
-                + " takes the phone over: Android stops while it runs and comes back after it) or without (it runs in the app, next to Android).")
+        String how = f.system.own() ? "RAM " + f.system.ramMiB / 1024 + " GB. It runs in the app, next to Android."
+                : "RAM " + f.system.ramMiB / 1024 + " GB. Start asks: with root (" + name
+                + " takes the phone over: Android stops while it runs and comes back after it) or without (it runs in the app, next to Android).";
+        String all = (why != null ? why : what + (f.extra.isEmpty() ? "" : f.extra + " ") + how)
                 + (last.isEmpty() ? "" : "\n" + last);
         String line;
         if (why != null) {

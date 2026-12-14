@@ -43,15 +43,32 @@ final class HostedSystem {
      * iOS 27 does (since 2026-12-01), without root and with it; the panel's Log is for the boot before that.
      */
     static final HostedSystem MACOS = new HostedSystem("hostedmac", "macOS", "macOS", "Mac", "about 500", "hostedmac", 4096);
+    /**
+     * watchOS 27.2 (24S118, Watch7,1): 3 GiB as its runs on the PC had, a 352 x 430 screen, rootless only, its set put into
+     * files/hostedwatch from a PC (tools/watch/put-watch-set.sh). It runs on the one engine (libxnuhost.so), started the lean way
+     * (own()). Its set carries no SystemOS and no AppOS (one OS volume).
+     */
+    static final HostedSystem WATCHOS = new HostedSystem("hostedwatch", "watchOS", "watchOS", "Apple Watch", "many", "hostedwatch", 3072);
 
+    /**
+     * iOS 16.7.16 (20H392, iPhone10,3, 1125 x 2436 @3x, plain arm64), the fourth: 3 GiB as its PC runs had, rootless only, its set
+     * put into files/hosted16 from a PC (tools/ios16/put-ios16-set.sh). It runs on the one engine, which adds the iOS 16 boot
+     * arguments for an image of build 20H392 (and nothing for another build). It has a SystemOS and an AppOS volume like iOS 27's
+     * set, so the manifest lists the same five roles.
+     */
+    static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
+
+    /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
     static final HostedSystem[] ALL = {IOS27, MACOS};
+    /** Every system the hosted mode starts: ALL, and watchOS and iOS 16, which are put on the phone from a PC and have no setup. */
+    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16};
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
     static HostedSystem of(String id) {
         if (id == null) {
             return IOS27;
         }
-        for (HostedSystem s : ALL) {
+        for (HostedSystem s : EVERY) {
             if (s.id.equals(id)) {
                 return s;
             }
@@ -66,6 +83,22 @@ final class HostedSystem {
 
     boolean ios27() {
         return this == IOS27;
+    }
+
+    boolean watch() {
+        return this == WATCHOS;
+    }
+
+    boolean ios16() {
+        return this == IOS16;
+    }
+
+    /**
+     * The lean start (no Wi-Fi, no keyboard or pointer, no render=fast, no GPU plug-in or depac of iOS 27's; the set's settings, the
+     * phone's zone and the CPU layout of the PC runs): watchOS and iOS 16 (HostedRun.command, HostedService).
+     */
+    boolean own() {
+        return watch() || ios16();
     }
 
     /**

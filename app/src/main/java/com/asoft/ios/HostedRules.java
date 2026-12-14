@@ -25,12 +25,13 @@ final class HostedRules {
     }
 
     /**
-     * The start of the refusal "Only one ... at a time": iOS when every system in it is an iOS, "system" when macOS is the one
-     * started or the one that runs. @started is the system the start is for; @running is the hosted system that runs now, null
+     * The start of the refusal "Only one ... at a time": iOS when every system in it is an iOS, "system" when macOS or watchOS is
+     * the one started or the one that runs. @started is the system the start is for; @running is the hosted system that runs now, null
      * when it is another kind of guest or a setup.
      */
     static String onlyOne(HostedSystem started, HostedSystem running) {
-        boolean mac = started == HostedSystem.MACOS || running == HostedSystem.MACOS;
-        return mac ? "Only one system at a time" : "Only one iOS at a time";
+        boolean other = started == HostedSystem.MACOS || running == HostedSystem.MACOS
+                || started == HostedSystem.WATCHOS || running == HostedSystem.WATCHOS;
+        return other ? "Only one system at a time" : "Only one iOS at a time";
     }
 }

@@ -253,4 +253,31 @@ public class OldQemuInstallTest {
         assertEquals(0, OldQemuInstall.size(one, linked));
         assertEquals(2 * MIB, OldQemuInstall.size(both));
     }
+
+    /** The hosted systems' folders (HostedRun.root: files/<id>, their work under it) are never an old install's, in any case. */
+    @Test
+    public void theHostedSystemsFoldersAreNeverOldInstalls() throws IOException {
+        File files = files();
+        for (HostedSystem s : HostedSystem.EVERY) {
+            put(files, s.id + "/image/os.img", 20 * MIB);
+            put(files, s.id + "/setup/ipsw/x", 20 * MIB);
+            put(files, s.id + "/data.img", 20 * MIB);
+            put(files, s.id + "-user.qcow2", 20 * MIB);
+        }
+        assertTrue(OldQemuInstall.findAll(files).isEmpty());
+        for (OldQemuInstall.System old : OldQemuInstall.System.values()) {
+            for (File p : OldQemuInstall.pathsOf(files, old)) {
+                for (HostedSystem s : HostedSystem.EVERY) {
+                    assertFalse(p.getPath(), p.getName().startsWith(s.id));
+                }
+            }
+        }
+        // and what a delete of each old system leaves alone
+        for (OldQemuInstall.System old : OldQemuInstall.System.values()) {
+            assertTrue(OldQemuInstall.delete(files, old).ok());
+        }
+        for (HostedSystem s : HostedSystem.EVERY) {
+            assertTrue(s.id, new File(files, s.id + "/image/os.img").isFile());
+        }
+    }
 }

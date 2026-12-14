@@ -424,6 +424,10 @@ public class HostedScreenActivity extends Activity {
         }
         if (coverState == COVER_OFF) {
             wakeGuest();
+        } else if (coverState == COVER_NONE && HostedService.system().watch()) {
+            // a watch has no swipe up: its Home is the Digital Crown's press, which the guest takes as the home key
+            pressKey(HostedInputLink.KEY_HOMEPAGE);
+            Log.i(TAG, "screen: bar Home: home key sent (watchOS)");
         } else if (coverState == COVER_NONE) {
             screenView.swipeHome();
             Log.i(TAG, "screen: bar Home: swipe up sent");
@@ -436,6 +440,11 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         boolean off = coverState == COVER_OFF;
+        if (off && HostedService.system().ios16()) {
+            wakeSixteen(true);
+            cover.setText(SmallWindow.wakingText(HostedService.system()));
+            return;
+        }
         pressKey(HostedInputLink.KEY_POWER);
         if (off) {
             cover.setText(SmallWindow.wakingText(HostedService.system()));
@@ -447,9 +456,47 @@ public class HostedScreenActivity extends Activity {
         if (screenView == null) {
             return;
         }
+        if (HostedService.system().ios16()) {
+            wakeSixteen(false);
+            cover.setText(SmallWindow.wakingText(HostedService.system()));
+            return;
+        }
         pressKey(HostedInputLink.KEY_HOMEPAGE);
         cover.setText(SmallWindow.wakingText(HostedService.system()));
         Log.i(TAG, "screen: cover tapped: Home sent");
+    }
+
+    /**
+     * Wakes iOS 16's sleeping display (it sleeps about two minutes after the last touch and tells xnuhost, which writes
+     * session/display-power; the cover is up then). A touch wakes it: a tap on the lock screen's clock (HostedGesture.wakeTap). If the
+     * display is still off after HostedGesture.WAKE_RETRY_MS the side key (KEY_POWER) is pressed, and after as long again the Home
+     * key, each only while the display is still off (a power press on a display that is on would lock it). With @powerFirst (the
+     * bar's side button) the order is the key first, then the tap.
+     */
+    private void wakeSixteen(boolean powerFirst) {
+        final HostedScreenView v = screenView;
+        if (powerFirst) {
+            pressKey(HostedInputLink.KEY_POWER);
+        } else {
+            v.wakeTap();
+        }
+        ui.postDelayed(() -> {
+            if (screenView == v && coverState == COVER_OFF) {
+                if (powerFirst) {
+                    v.wakeTap();
+                } else {
+                    pressKey(HostedInputLink.KEY_POWER);
+                }
+                Log.i(TAG, "screen: iOS 16's display still off: " + (powerFirst ? "tap" : "side key") + " sent");
+                ui.postDelayed(() -> {
+                    if (screenView == v && coverState == COVER_OFF) {
+                        pressKey(HostedInputLink.KEY_HOMEPAGE);
+                        Log.i(TAG, "screen: iOS 16's display still off: Home key sent");
+                    }
+                }, HostedGesture.WAKE_RETRY_MS);
+            }
+        }, HostedGesture.WAKE_RETRY_MS);
+        Log.i(TAG, "screen: waking iOS 16's display: " + (powerFirst ? "side key" : "tap") + " sent");
     }
 
     /** One short press of a guest key: down now, up KEY_HOLD_MS later. */
