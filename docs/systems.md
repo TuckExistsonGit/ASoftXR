@@ -51,7 +51,8 @@ macOS 27.2.1 (26B131, as a VirtualMac2,1), the same engine as iOS 27. Its image 
 phone from Apple's own restore file: Set up asks for the name and password of the Mac's account
 first, downloads about 14 GB from Apple's servers, decrypts the OS image on the phone and makes the
 Mac's data in a small helper that comes with the app. A setup needs about 25 GB free at the start.
-The Mac gets 4 GB of memory.
+Without root the Mac gets 4 GB of memory; with root it gets what is left above the 6.3 GB that
+Android keeps (4.5 GB on the Galaxy S25 Ultra).
 
 - **Without root**, in the app: the desktop on the phone's GPU, touch (a touch lands on what is under
   the finger), an on-screen keyboard with the Mac's keys, and a hardware keyboard and a mouse that
@@ -63,7 +64,8 @@ The Mac gets 4 GB of memory.
   have worked on the Galaxy S25 Ultra. A monitor on the USB-C port becomes the Mac's second display
   (extended or mirrored); without root it does not.
 - It has run on a Galaxy S25 Ultra only; on another model the app says so. A phone with less than
-  about 10 GB of memory gets a note, as for iOS 27.
+  about 10 GB of memory gets a note, as for iOS 27. With root, a phone that would leave the Mac
+  less than 1 GB (most 8 GB phones) cannot start it, and under 4 GB the start says so first.
 - **Remove macOS from this phone** (its menu) deletes its image set and the Mac's data in one go.
 
 ## Updating from 0.1.x

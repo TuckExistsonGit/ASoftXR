@@ -1248,6 +1248,13 @@ public class RootedActivity extends Activity {
     }
 
     private void askStartNow() {
+        // the guest's RAM by this phone's memory (RootedMemory): too little to start is said here, before Android is touched
+        long memTotal = RootedMemory.memTotalBytes();
+        String memNote = RootedMemory.note(memTotal, sys);
+        if (!RootedMemory.startable(memTotal, sys)) {
+            new Ask(this).setTitle("Not enough memory for " + sys.name).setMessage(memNote).setPositiveButton("OK", null).show();
+            return;
+        }
         PortFlags flags = RootedDevice.flagsHere();
         String portNote = flags == null ? "" : StartChoice.portNote(flags);
         Ask start = new Ask(this)
@@ -1257,6 +1264,7 @@ public class RootedActivity extends Activity {
                         + "The display shows the boot screen for a minute or more (dark if it cannot be drawn). The way back: press "
                         + "both volume keys together for 3 seconds; if Android cannot be brought back in place, the phone restarts.\n\n"
                         + "Experimental. The phone gets hot. Most tested on the Galaxy S25 Ultra."
+                        + (memNote == null ? "" : "\n\n" + memNote)
                         + (portNote.isEmpty() ? "" : "\n\n" + portNote))
                 .setNegativeButton("Cancel", null);
         if (flags != null && flags.warns()) {
