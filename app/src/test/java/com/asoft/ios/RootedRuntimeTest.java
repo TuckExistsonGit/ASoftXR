@@ -146,6 +146,50 @@ public class RootedRuntimeTest {
         assertFalse(RootedRuntime.listImage(true, true, "1234:99:7:5:3:4", RootedRuntime.imageStamp(1234, 99, "7:5:3:4")));
     }
 
+    private static java.io.File setDir(java.io.File parent, String name, long mtime, String addon) throws java.io.IOException {
+        java.io.File d = new java.io.File(parent, name);
+        assertTrue(d.mkdirs());
+        java.io.File m = new java.io.File(d, HostedImage.MANIFEST);
+        java.nio.file.Files.write(m.toPath(), "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertTrue(m.setLastModified(mtime));
+        if (addon != null) {
+            java.nio.file.Files.write(new java.io.File(d, HostedAddon.ADDON).toPath(), addon.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return d;
+    }
+
+    @Test
+    public void aListOwedIsJudgedFromTheOwnSystemsFolderAndStampOnly() throws Exception {
+        java.io.File tmp = java.nio.file.Files.createTempDirectory("listowed").toFile();
+        try {
+            // iOS 27's folder changed (its add-on replaced) and its kept stamp is stale; macOS's folder is as root listed it
+            java.io.File ios = setDir(tmp, "ios27", 1_000_000L, "new-addon");
+            java.io.File mac = setDir(tmp, "macos", 2_000_000L, null);
+            String macKept = RootedRuntime.imageStamp(new java.io.File(mac, HostedImage.MANIFEST).length(),
+                    new java.io.File(mac, HostedImage.MANIFEST).lastModified(), HostedAddon.stampPart(mac));
+            String iosStale = "2:1000000:1:1:-:-";
+            assertTrue(RootedRuntime.listOwedFor(ios, true, true, iosStale));
+            // the macOS page, with macOS's own kept stamp, owes nothing, whatever iOS 27 looks like
+            assertFalse(RootedRuntime.listOwedFor(mac, true, true, macKept));
+            // the old mistake: macOS's folder against iOS 27's stale stamp (or the reverse) always differs
+            assertTrue(RootedRuntime.listOwedFor(mac, true, true, iosStale));
+            // no manifest, nothing to list
+            assertFalse(RootedRuntime.listOwedFor(new java.io.File(tmp, "none"), true, true, ""));
+        } finally {
+            deleteTree(tmp);
+        }
+    }
+
+    private static void deleteTree(java.io.File f) {
+        java.io.File[] k = f.listFiles();
+        if (k != null) {
+            for (java.io.File c : k) {
+                deleteTree(c);
+            }
+        }
+        f.delete();
+    }
+
     @Test
     public void theImageListRunsWhenThereAreNoListsOrTheImageChanged() {
         String now = RootedRuntime.imageStamp(1234, 99, RootedRuntime.NO_ADDON);
