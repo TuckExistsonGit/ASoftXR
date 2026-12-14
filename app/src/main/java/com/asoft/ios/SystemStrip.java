@@ -19,7 +19,7 @@ import java.util.List;
  */
 final class SystemStrip extends LinearLayout {
     /** Brightness of the line: the selected, the others, one not set up. */
-    static final float SELECTED = 1f, OTHER = 0.55f, MISSING = 0.28f;
+    static final float SELECTED = 1f, OTHER = 0.72f, MISSING = 0.38f;
 
     /** The page hears which system was tapped. */
     interface Pick {
@@ -109,13 +109,13 @@ final class SystemStrip extends LinearLayout {
             // the device sits in a frame of the tallest size, so every line is at the same height whatever is drawn
             FrameLayout frame = new FrameLayout(c);
             frame.addView(m, new FrameLayout.LayoutParams(Ui.dp(c, sz[0]), Ui.dp(c, sz[1]), Gravity.CENTER));
-            cell.addView(frame, new LayoutParams(Ui.dp(c, 36), Ui.dp(c, 30)));
+            cell.addView(frame, new LayoutParams(Ui.dp(c, 64), Ui.dp(c, 54)));
             // the ring's gradient under the selected one, as wide as the device
             View bar = new View(c);
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Ui.RING_A, Ui.RING_B});
             g.setCornerRadius(Ui.dp(c, 1));
             bar.setBackground(g);
-            LayoutParams blp = new LayoutParams(Ui.dp(c, 22), Math.max(2, Ui.dp(c, 2)));
+            LayoutParams blp = new LayoutParams(Ui.dp(c, 30), Math.max(2, Ui.dp(c, 2)));
             blp.topMargin = Ui.dp(c, 4);
             cell.addView(bar, blp);
             row.addView(cell, new LayoutParams(0, -2, 1f));
@@ -125,3 +125,4 @@ final class SystemStrip extends LinearLayout {
         }
     }
 }
+

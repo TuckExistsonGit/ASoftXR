@@ -7,11 +7,11 @@ import android.graphics.RectF;
 import android.view.View;
 
 /**
- * A tiny device outline for the home's strip of systems (SystemStrip): a phone with the island (iOS 27), a notebook (macOS), a
- * watch (watchOS) or a phone with a Home button (iOS 16), drawn as a thin line, so the strip says what each system looks like
- * without a picture. How bright the line is says the system's place: full when it is the selected one, dimmer when not, faint
- * with a small plus inside when it is not set up (a bare outline with a plus is the big device's "faint with a plus" look). A
- * green dot at its corner says the system runs or starts.
+ * A small drawn device for the home's strip of systems (SystemStrip), in the hand of the big ones: a metal frame with a dark
+ * screen, filled at two or three grey levels. A phone with the island pill (iOS 27), a notebook with its lid and a solid base
+ * wider than it (macOS), a watch with a rounded-square case, filled bands narrower than it and a crown nub (watchOS), a phone
+ * with a Home button circle (iOS 16). The brightness says the system's place: full when selected, dimmer when not, fainter with a
+ * small plus when it is not set up. A green dot at the top-right corner says it runs or starts.
  */
 final class MiniDevice extends View {
     private final HomeSystem.Device kind;
@@ -41,64 +41,89 @@ final class MiniDevice extends View {
         invalidate();
     }
 
-    /** The size it wants, dp (width, height). */
+    /** The size it wants, dp (width, height), with room at the corner for the dot. */
     static int[] sizeDp(HomeSystem.Device kind) {
         switch (kind) {
             case WATCH:
-                return new int[] {19, 26};
+                return new int[] {38, 54};
             case MAC:
-                return new int[] {32, 22};
+                return new int[] {56, 40};
             default:
-                return new int[] {17, 30};
+                return new int[] {32, 52};
         }
     }
 
+    private static final int FRAME = 0xff8a909d, FRAME_DARK = 0xff4b505c, SCREEN = 0xff262a35, BASE = 0xffc9cbd3, BAND = 0xff3d424e;
+
+    private void fill(int color, float bright) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(color);
+        p.setAlpha(Math.round(255 * bright * (color >>> 24) / 255f));
+    }
+
+    private void round(float l, float t, float rr, float b, float rad, int color) {
+        r.set(l, t, rr, b);
+        fill(color, bright);
+        c.drawRoundRect(r, rad, rad, p);
+    }
+
+    private Canvas c;
+
     @Override
-    protected void onDraw(Canvas c) {
-        float w = getWidth(), h = getHeight(), sw = p.getStrokeWidth() / 2;
-        p.setStyle(Paint.Style.STROKE);
-        p.setColor(Ui.TEXT);
-        p.setAlpha(Math.round(255 * bright));
-        if (kind == HomeSystem.Device.WATCH) {
-            float cw = w - 2 * sw - Ui.dp(getContext(), 2), ch = h * 0.64f;
-            r.set(sw, (h - ch) / 2, sw + cw, (h + ch) / 2);
-            c.drawRoundRect(r, cw * 0.3f, cw * 0.3f, p);
-            // the band, off both ends
-            float bx1 = sw + cw * 0.22f, bx2 = sw + cw * 0.78f;
-            c.drawLine(bx1, 0, bx1, r.top, p);
-            c.drawLine(bx2, 0, bx2, r.top, p);
-            c.drawLine(bx1, r.bottom, bx1, h, p);
-            c.drawLine(bx2, r.bottom, bx2, h, p);
-            // the crown
-            c.drawLine(sw + cw + sw, h * 0.42f, sw + cw + sw, h * 0.54f, p);
-        } else if (kind == HomeSystem.Device.MAC) {
-            // the lid, and the base under it a little wider
-            float lh = h * 0.80f, over = w * 0.06f;
-            r.set(w * 0.10f, sw, w * 0.90f, lh);
-            c.drawRoundRect(r, w * 0.05f, w * 0.05f, p);
-            float by = h - sw - Ui.dp(getContext(), 1);
-            c.drawLine(over, by, w - over, by, p);
+    protected void onDraw(Canvas canvas) {
+        c = canvas;
+        float d = Ui.dp(getContext(), 1), w = getWidth(), h = getHeight();
+        float m = 4 * d;                       // room for the dot at the corner
+        float x0 = m, y0 = m, x1 = w - m, y1 = h - m, dw = x1 - x0, dh = y1 - y0, cx = w / 2;
+        if (kind == HomeSystem.Device.MAC) {
+            // the lid: a lighter frame round a dark screen; under it a solid bar wider than the lid
+            float baseH = 4 * d, lidH = dh - baseH, lidL = x0 + dw * 0.08f, lidR = x1 - dw * 0.08f, f = 2 * d;
+            round(lidL, y0, lidR, y0 + lidH, 3 * d, FRAME);
+            round(lidL + f, y0 + f, lidR - f, y0 + lidH - f * 0.8f, 1.6f * d, SCREEN);
+            round(x0, y0 + lidH, x1, y1, 2 * d, BASE);
+            round(cx - dw * 0.1f, y0 + lidH, cx + dw * 0.1f, y0 + lidH + 1.6f * d, 1 * d, FRAME_DARK);
+        } else if (kind == HomeSystem.Device.WATCH) {
+            // the case is a rounded square in the middle (the crown is outside it, both sides keep room so the case is centred)
+            float cw = dw - 2 * 3.5f * d, ch = cw * 1.12f, cy = (y0 + y1) / 2, bw = cw * 0.58f;
+            round(cx - bw / 2, y0, cx + bw / 2, cy, 3 * d, BAND);
+            round(cx - bw / 2, cy, cx + bw / 2, y1, 3 * d, BAND);
+            float l = cx - cw / 2, t = cy - ch / 2;
+            round(cx + cw / 2 - 0.5f * d, cy - ch * 0.22f, cx + cw / 2 + 3 * d, cy - ch * 0.02f, 1.4f * d, BASE);
+            round(l, t, l + cw, t + ch, cw * 0.30f, FRAME);
+            float f = 2 * d;
+            round(l + f, t + f, l + cw - f, t + ch - f, cw * 0.24f, SCREEN);
         } else {
-            r.set(sw, sw, w - sw, h - sw);
-            float rad = w * (kind == HomeSystem.Device.IPHONE_HOME ? 0.18f : 0.3f);
-            c.drawRoundRect(r, rad, rad, p);
-            if (kind == HomeSystem.Device.IPHONE_HOME) {
-                c.drawCircle(w / 2, h - h * 0.1f, Math.max(1f, w * 0.1f), p);
+            boolean home = kind == HomeSystem.Device.IPHONE_HOME;
+            float bw = Math.min(dw, dh * 0.56f), l = cx - bw / 2, f = 2 * d;
+            round(l, y0, l + bw, y1, bw * (home ? 0.18f : 0.26f), FRAME);
+            if (home) {
+                // a Home button's circle below a shorter screen, an earpiece slot above it
+                round(l + f, y0 + 6 * d, l + bw - f, y1 - 9 * d, 1.2f * d, SCREEN);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.3f * d);
+                p.setColor(FRAME_DARK);
+                p.setAlpha(Math.round(255 * bright));
+                c.drawCircle(cx, y1 - 4.5f * d, 2.7f * d, p);
+                round(cx - 3 * d, y0 + 2.4f * d, cx + 3 * d, y0 + 3.6f * d, 0.6f * d, FRAME_DARK);
             } else {
-                c.drawLine(w * 0.38f, h * 0.09f, w * 0.62f, h * 0.09f, p);
+                round(l + f, y0 + f, l + bw - f, y1 - f, bw * 0.2f, SCREEN);
+                round(cx - bw * 0.22f, y0 + f + 1.6f * d, cx + bw * 0.22f, y0 + f + 4.6f * d, 1.5f * d, 0xff000000);
             }
         }
         if (!there) {
-            // not set up: a small plus on the screen
-            float cx = w / 2, cy = kind == HomeSystem.Device.MAC ? h * 0.40f : h / 2, k = Math.min(w, h) * 0.17f;
-            c.drawLine(cx - k, cy, cx + k, cy, p);
-            c.drawLine(cx, cy - k, cx, cy + k, p);
+            float k = 4 * d, py = kind == HomeSystem.Device.MAC ? y0 + (dh - 4 * d) / 2 : (y0 + y1) / 2;
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.5f * d);
+            p.setColor(Ui.TEXT);
+            p.setAlpha(Math.round(255 * Math.min(1f, bright * 2.2f)));
+            c.drawLine(cx - k, py, cx + k, py, p);
+            c.drawLine(cx, py - k, cx, py + k, p);
         }
         if (on) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(Ui.ROBOT);
             p.setAlpha(255);
-            c.drawCircle(w - Ui.dp(getContext(), 1), Ui.dp(getContext(), 1.5f), Ui.dp(getContext(), 2.5f), p);
+            c.drawCircle(w - 3.5f * d, 3.5f * d, 3 * d, p);
         }
     }
 }
