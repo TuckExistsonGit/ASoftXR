@@ -252,4 +252,32 @@ public class HostedGuestSetupTest {
             HostedSetupCore.deleteTree(dir);
         }
     }
+
+    @Test
+    public void theNativeSeedHookArgsOfWatchAndIos16() throws IOException {
+        File dt = new File("build/dt.bin");
+        for (HostedSetupPlan p : new HostedSetupPlan[] {watch(), ios16()}) {
+            boolean w = p.system.watch();
+            java.util.List<String> a = HostedSeedJob.hookToolArgs(p, new File("os.img"), w ? null : new File("systemos.img"), dt, new File("kit"), new File("work"));
+            assertEquals("seed-hook", a.get(0));
+            assertEquals(w ? "watchos" : "ios16", a.get(a.indexOf("--kind") + 1));
+            assertEquals(p.system.id, a.get(a.indexOf("--tag") + 1));
+            assertEquals(p.build, a.get(a.indexOf("--build") + 1));
+            assertEquals(p.version, a.get(a.indexOf("--version") + 1));
+            assertEquals(String.valueOf(p.seed.entries), a.get(a.indexOf("--entries") + 1));
+            assertEquals(String.valueOf(p.seed.epoch), a.get(a.indexOf("--epoch") + 1));
+            assertEquals(String.valueOf(p.manifest.dirty), a.get(a.indexOf("--dirty") + 1));
+            assertEquals(p.manifest.commit, a.get(a.indexOf("--commit") + 1));
+            assertEquals(p.seed.hook, a.get(a.indexOf("--hook") + 1));
+            assertEquals(w ? "userland/image-hook-watchos" : "userland/image-hook-ios16", a.get(a.indexOf("--hook-label") + 1));
+            assertEquals("strict", a.get(a.indexOf("--seed-check") + 1));
+            assertEquals(w, !a.contains("--systemos"));
+            assertTrue(a.contains("--devicetree"));
+            assertFalse(a.contains("--device-name"));
+            assertEquals(2, java.util.Collections.frequency(a, "--overlay-file"));
+            assertEquals(w ? "2" : "3", a.get(a.indexOf("--scale") + 1));
+            Files.write(new File("build/hookargs-" + (w ? "watch" : "ios16") + ".txt").toPath(),
+                    (String.join("\n", a) + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+    }
 }

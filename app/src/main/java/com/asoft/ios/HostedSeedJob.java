@@ -878,7 +878,70 @@ final class HostedSeedJob {
 
     /** The tool's arguments for the iOS 27 seed job (`asoft-setup seed-hook`): the script's placeholders and paths. */
     static List<String> hookToolArgs(HostedSetupPlan plan, File os, File kitDir, File work) throws IOException {
+        return hookToolArgs(plan, os, null, null, kitDir, work);
+    }
+
+    /** The overlay files the hook of watchOS and iOS 16 leaves (the scripts' list). */
+    static String[] guestOverlay(HostedSystem s) {
+        return new String[] {"userland/" + (s.watch() ? "watchos" : "ios16") + "-first-boot.json", "userland/xnuhost.conf"};
+    }
+
+    /**
+     * As above for watchOS and iOS 16 (kind watchos / ios16): @systemos is iOS 16's cryptex image, @deviceTree the payload of the device
+     * tree member (identity.adt is made of it); the hook's name in the kit and the OneiOS tree, the strict seed check and the path the
+     * volume must have are what hostedwatch-seed.sh and hosted16-seed.sh said.
+     */
+    static List<String> hookToolArgs(HostedSetupPlan plan, File os, File systemos, File deviceTree, File kitDir, File work) throws IOException {
         HostedSetupPlan.Seed seed = plan.needSeed();
+        if (plan.system.own()) {
+            List<String> g = new ArrayList<>();
+            g.add("seed-hook");
+            g.add("--tag");
+            g.add(plan.system.id);
+            g.add("--kind");
+            g.add(plan.system.watch() ? "watchos" : "ios16");
+            g.add("--build");
+            g.add(plan.build);
+            g.add("--version");
+            g.add(plan.version);
+            g.add("--epoch");
+            g.add(String.valueOf(seed.epoch));
+            g.add("--entries");
+            g.add(String.valueOf(seed.entries));
+            g.add("--os");
+            g.add(os.getPath());
+            if (systemos != null) {
+                g.add("--systemos");
+                g.add(systemos.getPath());
+            }
+            g.add("--work");
+            g.add(work.getPath());
+            g.add("--kit");
+            g.add(kitDir.getPath());
+            g.add("--scale");
+            g.add(String.valueOf(seed.scale));
+            g.add("--commit");
+            g.add(plan.needManifest().commit);
+            g.add("--dirty");
+            g.add(String.valueOf(plan.needManifest().dirty));
+            g.add("--hook");
+            g.add(seed.hook);
+            g.add("--hook-label");
+            g.add("userland/" + seed.hook.substring(seed.hook.lastIndexOf('/') + 1));
+            g.add("--seed-check");
+            g.add("strict");
+            g.add("--require");
+            g.add(plan.system.watch() ? "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" : "private/var/mobile");
+            if (deviceTree != null) {
+                g.add("--devicetree");
+                g.add(deviceTree.getPath());
+            }
+            for (String f : guestOverlay(plan.system)) {
+                g.add("--overlay-file");
+                g.add(f);
+            }
+            return g;
+        }
         List<String> a = new ArrayList<>();
         a.add("seed-hook");
         a.add("--tag");
@@ -924,6 +987,15 @@ final class HostedSeedJob {
         try {
             work.mkdirs();
             String recipe = recipe(asset(c, "setup/phone/jobs/" + job + ".sh"), plan);
+            File systemos = null, deviceTree = null;
+            if (plan.system.own()) {
+                if (plan.system.ios16()) {
+                    systemos = new File(HostedSetupCore.image(e.root), "systemos.img");
+                }
+                // the device tree member's payload (the IM4P decoded), for the tool's make-identity
+                deviceTree = new File(jd, "devicetree.bin");
+                Unpack.im4p(new File(HostedSetupCore.inputs(e.root), plan.memberByRole("devicetree").leaf()), deviceTree);
+            }
             String[] fail = {null};
             NativeTool.Listener l = new NativeTool.Listener() {
                 @Override
@@ -944,7 +1016,7 @@ final class HostedSeedJob {
                 }
             };
             e.progress.step(step, 0, "Starting the seed job");
-            NativeTool.Result r = NativeTool.run(NativeTool.path(c), hookToolArgs(plan, os, kitDir, work), jd, l, e.cancelled);
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), hookToolArgs(plan, os, systemos, deviceTree, kitDir, work), jd, l, e.cancelled);
             if (r.rc != 0) {
                 String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
                 throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
