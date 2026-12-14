@@ -59,7 +59,7 @@ final class HostedSystem {
     static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
 
     /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
-    static final HostedSystem[] ALL = {IOS27, MACOS};
+    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
     /** Every system the hosted mode starts: ALL, and watchOS and iOS 16, which are put on the phone from a PC and have no setup. */
     static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16};
 

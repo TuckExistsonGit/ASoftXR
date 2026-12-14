@@ -87,8 +87,8 @@ final class SetupHostedScreen {
     SetupHostedScreen(Activity a, HostedSystem system) {
         this.a = a;
         this.system = system;
-        sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.ios27() ? DeviceView.ISLAND : DeviceView.MAC,
-                system.ios27() ? HostedPanel.TINT : MacHomeSystem.TINT);
+        sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.ios16() ? DeviceView.HOME
+                : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
         build();
         tick();
     }
@@ -349,8 +349,7 @@ final class SetupHostedScreen {
             return;
         }
         a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
-                system.ios27() ? hashes ? SetupActivity.PICK_KERNEL_HASHES : SetupActivity.PICK_KERNEL
-                        : hashes ? SetupActivity.PICK_KERNEL_HASHES_MAC : SetupActivity.PICK_KERNEL_MAC);
+                SetupActivity.pickCode(system, hashes));
     }
 
     /**

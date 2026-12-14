@@ -1,0 +1,342 @@
+{
+ "format": 1,
+ "about": "watchOS 27.2 (Watch7,1, 24S118) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the reference set of the PC (24S118-phone: its manifest.json and files), OneiOS's profile watchos-27.2-Watch7,1.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hostedmac.json, with these differences: a watch has one OS volume and no cryptexes (members: the AEA image, its static trust cache, the device tree and the two plists); the OS image is one 8.97 GB os.img. members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache (24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for /private/var, hook the kit's file whose SHA-256 is tweaks.hook_sha256, commit and dirty what the reference manifest says; expect = the seed and the overlay files the job must give, byte for byte. kit = imagetool.py, make-identity.py and the hook; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc (place says which file of the kit becomes which file of the set; the Metal add-on is placed only when the kit has it: the reference set is 2D). NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh watch). THE KERNEL KIT PINNED HERE IS A TEST KIT (watch-k6-3ceb5494; -TESTONLY is in its name and address): the kernel in it is not the one to release (the watch's k6/k7 and iOS 16's next build are still coming). Run gen_guest_pins.py again with the real kernel's kit before this file goes into a build.",
+ "id": "watchos-27.2-24S118-Watch7-1-phone",
+ "title": "watchOS 27.2 (Watch7,1, 24S118) for the hosted XNU mode",
+ "system": "hostedwatch",
+ "os": "watchOS",
+ "version": "27.2",
+ "build": "24S118",
+ "device": "Watch7,1",
+ "board": "n207sap",
+ "arch": "arm64e",
+ "chip_id": 33552,
+ "board_id": 8,
+ "source": {
+  "url": "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/Watch7,1_27.2_24S118_Restore.ipsw",
+  "bytes": 5578255034,
+  "sha256": "45f2835038bf73159dc2e7b274c839fcd0dfa59a5c0834c012f8d6926183c8fd",
+  "sha256-note": "of the whole IPSW (the server answers the same digest in x-amz-meta-digest-sha256); the phone never has the whole file, so it checks the members",
+  "members": [
+   {
+    "name": "141-08453-168.dmg.aea",
+    "role": "os",
+    "component": "OS",
+    "bytes": 5033164800,
+    "method": 0,
+    "crc32": "aff9593f",
+    "aea": true,
+    "to": "os.img"
+   },
+   {
+    "name": "Firmware/141-08453-168.dmg.aea.trustcache",
+    "role": "trust-static",
+    "component": "StaticTrustCache",
+    "bytes": 99169,
+    "method": 8,
+    "zipBytes": 90315,
+    "crc32": "9b405b72",
+    "sha384": "35e87557983addf23d1384dea9b5b29e2ea5ffbf1a6c5b6c93d36d081c711f5f1c40f0fc6cf199c42a2d64801684e4dc",
+    "to": "trust/static.trustcache"
+   },
+   {
+    "name": "Firmware/all_flash/DeviceTree.n207sap.im4p",
+    "role": "devicetree",
+    "component": "DeviceTree",
+    "bytes": 39613,
+    "method": 8,
+    "zipBytes": 39628,
+    "crc32": "5f336d6c",
+    "sha384": "453d193d2130a642844355186601a0f5e719e0f91a171593d81f24394b8c2c9bbb56b8cd3647adc080ed35f94ed18db6",
+    "input": true
+   },
+   {
+    "name": "BuildManifest.plist",
+    "role": "buildmanifest",
+    "bytes": 314769,
+    "method": 8,
+    "zipBytes": 18780,
+    "crc32": "8805ab93",
+    "sha256": "e739ba26eb5c0390edf09bc65714485cde3214455c12215479ae21cecaba32e8",
+    "input": true
+   },
+   {
+    "name": "Restore.plist",
+    "role": "restore",
+    "bytes": 1090,
+    "method": 8,
+    "zipBytes": 442,
+    "crc32": "4d5539c0",
+    "sha256": "df7496d11342a8ac314252f4418393527d766f6f60b7cbd0501714794e2ce248",
+    "input": true
+   },
+   {
+    "name": "kernelcache.release.v54",
+    "role": "kernelcache",
+    "component": "KernelCache",
+    "bytes": 23390449,
+    "method": 8,
+    "zipBytes": 23370200,
+    "crc32": "7495bb9b",
+    "sha384": "8180aef0a22282b33a2173ec8beac7ac25331e0ba87c3827480661495be6fcc83db3c268be4d026d4214156301f86198",
+    "input": true,
+    "url": "https://updates.cdn-apple.com/2026FallFCS/3b7299da-a6a5-4bf6-82db-cd37f8c2d160/iPhone18,2_27.0.1_24A446_Restore.ipsw"
+   }
+  ]
+ },
+ "chunk": 1048576,
+ "manifest": {
+  "format": 1,
+  "name": "oneios-image",
+  "id": "watchos-27.2-24S118-Watch7-1-phone",
+  "os": "watchOS",
+  "version": "27.2",
+  "build": "24S118",
+  "device": "Watch7,1",
+  "board": "n207sap",
+  "arch": "arm64e",
+  "chip_id": 33552,
+  "board_id": 8,
+  "profile": {
+   "name": "watchos-27.2-24S118-Watch7,1",
+   "file": "watchos-27.2-Watch7,1.toml",
+   "sha256": "ff59bd2e168adf94a4c9618cc0635dd3bfdaa7b761bb25630feeaafe8396381b"
+  },
+  "source": {
+   "ipsw_url": "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/Watch7,1_27.2_24S118_Restore.ipsw",
+   "ipsw_size": 5578255034,
+   "ipsw_sha256": "45f2835038bf73159dc2e7b274c839fcd0dfa59a5c0834c012f8d6926183c8fd"
+  },
+  "stage": "/data/local/tmp/oneios/image",
+  "chunk": 1048576,
+  "data": {
+   "seed": "data.seed",
+   "volume_uuid": "6D2A0E5B-0B0C-4F5B-9A53-7D9F1C8E4A21",
+   "volume_name": "Data",
+   "case_sensitive": true,
+   "store_gib": 4
+  },
+  "kernel": "kernel.kc",
+  "tweaks": {
+   "hook": "userland/image-hook-watchos",
+   "hook_sha256": "76104624dd4b06edd9847171d83657ce07f33dd336212ad64611043fe8333c06",
+   "commit": "c8630bab2c90d75799830119d5a472a321356e5b",
+   "dirty": true
+  }
+ },
+ "seed": {
+  "epoch": 1792520015,
+  "scale": 2,
+  "entries": 16847,
+  "hook": "oneios/userland/image-hook-watchos",
+  "commit": "c8630bab2c90d75799830119d5a472a321356e5b",
+  "dirty": true,
+  "expect": {
+   "seedSha256": "e34b8d29a724fc0ded6aad5a5e8b18cb564d02b15018d15d4dea61aa87a2085f",
+   "seedBytes": 221040640,
+   "entries": 16854,
+   "added": 7,
+   "changed": 1,
+   "overlay": [
+    {
+     "path": "overlay/userland/watchos-first-boot.json",
+     "size": 2423,
+     "sha256": "2bd7d03c6885507ff12ea42ff198a9b046e7dbf429ef10291fd0eb6496143974"
+    },
+    {
+     "path": "overlay/userland/xnuhost.conf",
+     "size": 88,
+     "sha256": "f13e7420b0e6a2299115e7f35ea926c28175cee28a25089960f88675335e0f33"
+    }
+   ]
+  }
+ },
+ "kit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-kit-24S118-7b0dec5a/hostedwatch-kit-24S118.tar",
+  "size": 81920,
+  "sha256": "7b0dec5a49793fa190171c19e2d9fd2a7585ef0b891f2491dd2df012e3601977",
+  "files": [
+   {
+    "path": "oneios/scripts/image/imagetool.py",
+    "size": 58316,
+    "sha256": "112aa368516ef384781308425fc42edeb27f2e203d56c341319ff616c5108a6a"
+   },
+   {
+    "path": "oneios/scripts/image/make-identity.py",
+    "size": 7579,
+    "sha256": "0839af8465a6b2b033f1dca04cf434aaab85461015bac0169e83055e6636ed2e"
+   },
+   {
+    "path": "oneios/userland/image-hook-watchos",
+    "size": 10608,
+    "sha256": "76104624dd4b06edd9847171d83657ce07f33dd336212ad64611043fe8333c06"
+   }
+  ]
+ },
+ "kernelKit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-kernel-kit-24S118-TESTONLY-130faee8/hostedwatch-kernel-kit-24S118-TESTONLY.tar",
+  "size": 39669760,
+  "sha256": "130faee88be2399f3454c679d96a32f11bd4d90d9c71c86d6b3d42d5bbc3821a",
+  "files": [
+   {
+    "path": "bin/oneios-tool",
+    "size": 13775768,
+    "sha256": "d06d2863e3b5a9e11cfe0771bffac9b447e3891bbe457c7a5803652cda1a7ca5"
+   },
+   {
+    "path": "kernel/xnu.macho",
+    "size": 24536008,
+    "sha256": "3ceb5494c1ecb4cb4f0334b9cce540e3db67bb5bb8be97638831523a2a37cdf3"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_match.py",
+    "size": 56503,
+    "sha256": "d87f4f10aeb306466948719f1674f26877b71bb1c60a4d8535687d2e1ff1a007"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_shape.py",
+    "size": 2261,
+    "sha256": "d256a5714846268554493de069f53b896d3d17e3afcd0ec343fb938734832ca1"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-23F84-symbols.json",
+    "size": 42240,
+    "sha256": "63ebc5b6e549baf22898a070b7c2f9ebe8aa27505cd5effd9facf2c77f9ef644"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-24A446-symbols.json",
+    "size": 57016,
+    "sha256": "fd41d1ca584e8510b792e27454b9c213cdf8af69ac675c3f99c328cf3c1cbdc5"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/kc_image.py",
+    "size": 10141,
+    "sha256": "626642c7759fd331b15adf8fe64899274d01b78b7818f2116a3b6d1f9cd307b6"
+   },
+   {
+    "path": "oneios/kernel/prelink/lead/reviewed-lead-24A446-v54.json",
+    "size": 244676,
+    "sha256": "346d54e6eaf9f19e5cbd88c04b01a019028fa820d5a567eed1151bad485829da"
+   },
+   {
+    "path": "oneios/kernel/prelink/pairs-24A446.json",
+    "size": 285777,
+    "sha256": "4dc2901e3e20bbbe6c47993c435c35a4aaa1559a52057cf0cebddf461644b3f4"
+   },
+   {
+    "path": "oneios/kernel/prelink/reviewed-24A446-v54.json",
+    "size": 568294,
+    "sha256": "1bdac0dd944c9aa6f167c58d2b75e36c95bb338bb7c2c2d25994e37e2a70a2a8"
+   },
+   {
+    "path": "oneios/kernel/prelink/stubs-24A446.json",
+    "size": 61235,
+    "sha256": "75c78ca7dabe82a26e6cd926f314d2e9f61254728d9153493d244db6cc351d7b"
+   },
+   {
+    "path": "oneios/kernel/prelink/user/reviewed-user-24A446-v54.json",
+    "size": 2553,
+    "sha256": "910c9fc37f230d6cc8539125284a3b9a05c2f70415b5c19534c6c16c75661330"
+   },
+   {
+    "path": "oneios/kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml",
+    "size": 5296,
+    "sha256": "47393217bd4cee084f88498f18669a7da23944295b56ab83f2e33153a3996c67"
+   },
+   {
+    "path": "watch/xnuhost.conf",
+    "size": 2891,
+    "sha256": "68d16bfa5ddd6b1683fc8e699318db6dba4e39d643376f595c702b749ec7380b"
+   }
+  ],
+  "build": "24A446",
+  "kernelcache": {
+   "member": "kernelcache.release.v54",
+   "decodedSha256": "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3"
+  },
+  "result": {
+   "kernel": {
+    "size": 93700096,
+    "sha256": "c707b36bb87eb1a571694d0d45850bc6eec16508af28196a54f5df001c804e3c"
+   },
+   "hashes": {
+    "size": 2912,
+    "sha256": "cfe54c6730a5e3b749a96d83079302c443dc7bbe4ca37a2eef2825cb8fcf3b53"
+   },
+   "summary": {
+    "size": 47,
+    "sha256": "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f"
+   }
+  },
+  "place": [
+   {
+    "file": "watch/xnuhost.conf",
+    "to": "xnuhost.conf",
+    "role": "conf"
+   }
+  ]
+ },
+ "files": [
+  {
+   "path": "os.img",
+   "role": "os",
+   "size": 8965324800,
+   "sha256": "2a488089b438e78750df9eb7a6a2a7c23e792309111278801172ab9011f8a5c1",
+   "hashes": {
+    "path": "os.img.hashes",
+    "size": 273632,
+    "sha256": "ffe5f0da4e1222f4296e0d1ca4eb9021893e1e1de393cc6fd53d7843964bde4e"
+   },
+   "entry": {
+    "source": {
+     "component": "OS",
+     "member": "141-08453-168.dmg.aea",
+     "decrypted": true
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "os.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 2188800,
+     "container_uuid": "45607A77-B87E-4361-A049-CB88B9DD4F15",
+     "volumes": [
+      {
+       "name": "OrchidB24S118.N207sOS",
+       "uuid": "30A75B6E-E6C3-49BC-B8F2-8E7B1E727A97",
+       "role": "system",
+       "case_sensitive": true,
+       "sealed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "trust/static.trustcache",
+   "role": "trust-static",
+   "size": 99169,
+   "sha256": "a475ae4ab53f935872243034316d672efc2ebbd028d285ac1df11ce06c5c23ca",
+   "entry": {
+    "source": {
+     "component": "StaticTrustCache",
+     "member": "Firmware/141-08453-168.dmg.aea.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "identity.adt",
+   "role": "identity",
+   "size": 3784,
+   "sha256": "3fa238487e9915c95eb83cf8e4eda79a054956f08dcec0ac720af3b5c3d43321",
+   "from": "devicetree",
+   "by": "seed",
+   "entry": {
+    "format": "adt"
+   }
+  }
+ ]
+}

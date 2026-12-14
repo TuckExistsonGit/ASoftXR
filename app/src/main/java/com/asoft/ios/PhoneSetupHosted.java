@@ -517,7 +517,7 @@ final class PhoneSetupHosted {
 
     /** The plan of @system: assets/setup/<its id>.json (hosted27.json, hostedmac.json), which must be for that system. */
     static HostedSetupPlan plan(Context c, HostedSystem system) throws IOException {
-        String name = "setup/" + system.id + ".json";
+        String name = "setup/" + system.planFile();
         HostedSetupPlan plan;
         try (InputStream s = c.getAssets().open(name)) {
             plan = HostedSetupPlan.parse(new String(Io.readAll(s), StandardCharsets.UTF_8));

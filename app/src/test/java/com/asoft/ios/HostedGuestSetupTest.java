@@ -1,0 +1,181 @@
+package com.asoft.ios;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.Test;
+
+/**
+ * The setup of watchOS and iOS 16 (setup/hosted-watch.json, setup/hosted16.json: written by tools/guests-setup/gen_guest_pins.py):
+ * the plan reads, its pins fit each other, the seed job's placeholders and files are the ones the scripts need, and the job scripts
+ * that are copies of iOS 27's say so.
+ */
+public class HostedGuestSetupTest {
+    private static String text(String path) throws IOException {
+        return new String(Files.readAllBytes(new File(path).toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n");
+    }
+
+    private static HostedSetupPlan watch() throws IOException {
+        return HostedSetupPlan.parse(text("../setup/hosted-watch.json"));
+    }
+
+    private static HostedSetupPlan ios16() throws IOException {
+        return HostedSetupPlan.parse(text("../setup/hosted16.json"));
+    }
+
+    @Test
+    public void theWatchPlanReads() throws IOException {
+        HostedSetupPlan p = watch();
+        assertEquals(HostedSystem.WATCHOS, p.system);
+        assertEquals("hosted-watch.json", p.system.planFile());
+        assertEquals("24S118", p.build);
+        assertEquals(6, p.members.size());
+        HostedSetupPlan.Member os = p.memberByRole("os");
+        assertTrue(os.aea);
+        assertEquals("os.img", os.to);
+        assertEquals(8965324800L, p.file("os.img").size);
+        // the kernelcache is of iOS 27.0.1's IPSW, with its own address
+        HostedSetupPlan.Member kc = p.memberByRole("kernelcache");
+        assertTrue(kc.input);
+        assertNotNull(kc.url);
+        assertTrue(kc.url.contains("iPhone18,2_27.0.1_24A446"));
+        assertEquals("24A446", p.kernelKit.build);
+        assertEquals("oneios/userland/image-hook-watchos", p.seed.hook);
+        assertEquals(p.manifest.hookSha256, p.kit.file(p.seed.hook).sha256);
+        HostedSetupPlan.FileSpec id = p.file("identity.adt");
+        assertEquals("seed", id.by);
+        assertEquals("devicetree", id.from);
+        assertEquals(1, p.images().size());
+        assertEquals(1, p.kernelKit.place.size());
+        assertEquals("xnuhost.conf", p.kernelKit.place.get(0).to);
+        assertTrue(p.manifest.kernelList());
+        assertTrue(p.manifest.hooked());
+    }
+
+    @Test
+    public void theIos16PlanReads() throws IOException {
+        HostedSetupPlan p = ios16();
+        assertEquals(HostedSystem.IOS16, p.system);
+        assertEquals("hosted16.json", p.system.planFile());
+        HostedSetupPlan.Member os = p.memberByRole("os");
+        assertTrue(os.udif);
+        assertFalse(os.aea);
+        assertEquals(0, os.method);
+        assertEquals(5635047424L, p.file("os.img").size);
+        assertTrue(os.bytes != p.file("os.img").size);
+        assertEquals(8, p.memberByRole("systemos").method);
+        assertEquals(3, p.images().size());
+        assertEquals("oneios/userland/image-hook-ios16", p.seed.hook);
+        assertNull(p.memberByRole("os").url);
+        assertEquals("seed", p.file("identity.adt").by);
+    }
+
+    @Test
+    public void thePlanOfAnotherSystemIsNotTakenForThis() throws IOException {
+        assertTrue(watch().system != ios16().system);
+    }
+
+    @Test
+    public void aUdifMemberMustBeStoredAndNotEncrypted() throws IOException {
+        String t = text("../setup/hosted16.json").replace("\"udif\": true,", "\"udif\": true,\n   \"aea\": true,");
+        try {
+            HostedSetupPlan.parse(t);
+            fail("an AEA UDIF member");
+        } catch (IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("UDIF"));
+        }
+    }
+
+    @Test
+    public void theWatchSeedJobGetsItsPlaceholdersAndFiles() throws IOException {
+        HostedSetupPlan p = watch();
+        Map<String, String> v = HostedSeedJob.vars(p);
+        assertEquals("24S118", v.get("BUILD"));
+        assertEquals("27.2", v.get("VERSION"));
+        assertEquals("2", v.get("SCALE"));
+        assertEquals("16847", v.get("ENTRIES"));
+        assertEquals("true", v.get("DIRTY"));
+        assertEquals(p.manifest.commit, v.get("COMMIT"));
+        String script = HostedSeedJob.fill(text("../setup/phone/jobs/hostedwatch-seed.sh"), v);
+        assertFalse(script, script.contains("{BUILD}") || script.contains("{ENTRIES}") || script.contains("{DIRTY}"));
+        File dt = new File("build/test-devicetree.bin");
+        dt.getParentFile().mkdirs();
+        Files.write(dt.toPath(), new byte[] {1});
+        Map<String, Object> files = HostedSeedJob.inFiles("# prelude", text("../setup/phone/jobs/hostedwatch-seed.sh"), p, new File("."), null, dt);
+        assertEquals("d0 os.img\n", files.get(".job/disks"));
+        assertTrue(files.containsKey("inputs/devicetree.bin"));
+        assertTrue(((String) files.get(".job/out")).contains("seedwork/identity.adt"));
+        assertTrue(((String) files.get(".job/out")).contains("seedwork/overlay"));
+        assertEquals("seedwork\n", files.get(".job/scratch"));
+    }
+
+    @Test
+    public void theIos16SeedJobAlsoGetsTheSystemOsDisk() throws IOException {
+        HostedSetupPlan p = ios16();
+        Map<String, String> v = HostedSeedJob.vars(p);
+        assertEquals("16.7.16", v.get("VERSION"));
+        assertEquals("3", v.get("SCALE"));
+        assertEquals("false", v.get("DIRTY"));
+        File dt = new File("build/test-devicetree.bin");
+        dt.getParentFile().mkdirs();
+        Files.write(dt.toPath(), new byte[] {1});
+        Map<String, Object> files = HostedSeedJob.inFiles("# prelude", text("../setup/phone/jobs/hosted16-seed.sh"), p, new File("."), null, dt);
+        assertEquals("d0 os.img\nd1 systemos.img\n", files.get(".job/disks"));
+    }
+
+    @Test
+    public void aSeedJobWithoutTheDeviceTreeIsRefused() throws IOException {
+        try {
+            HostedSeedJob.inFiles("#", "#", watch(), new File("."), null, null);
+            fail("no device tree");
+        } catch (IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("device tree"));
+        }
+    }
+
+    @Test
+    public void theKernelJobWorksOnIos27sBuild() throws IOException {
+        for (HostedSetupPlan p : new HostedSetupPlan[] {watch(), ios16()}) {
+            Map<String, String> v = HostedKernelJob.vars(p);
+            assertEquals("24A446", v.get("BUILD"));
+            assertEquals(p.kernelKit.decodedSha256, v.get("KERNELCACHE_SHA256"));
+        }
+    }
+
+    @Test
+    public void theKernelJobsAreIos27sWithTheirOwnNames() throws IOException {
+        String base = text("../setup/phone/jobs/hosted27-kernel.sh");
+        assertEquals(base.replace("hosted27", "hostedwatch"), text("../setup/phone/jobs/hostedwatch-kernel.sh"));
+        assertEquals(base.replace("hosted27", "hosted16"), text("../setup/phone/jobs/hosted16-kernel.sh"));
+    }
+
+    @Test
+    public void theSetsHaveRoomNumbers() throws IOException {
+        // the watch: the download (5.1 GB), the image's net (3.9 GB), the seed 1.5, kit 0.1, kernel 0.6, manifest 0.05
+        HostedSetupPlan w = watch();
+        assertEquals(3.94, HostedSetupWords.addGB(HostedSystem.WATCHOS, w, "decrypt"), 0.02);
+        assertTrue(HostedSetupWords.addGB(HostedSystem.WATCHOS, w, "fetch") > 5.0);
+        // iOS 16: the raw image is 5.6 GB while the 4.7 GB UDIF file is still there
+        HostedSetupPlan p = ios16();
+        assertEquals(5.64, HostedSetupWords.addGB(HostedSystem.IOS16, p, "decrypt"), 0.02);
+        assertTrue(HostedSetupWords.addGB(HostedSystem.IOS16, p, "fetch") > 7.4);
+    }
+
+    @Test
+    public void everySystemWithASetupHasItsPlanFile() {
+        for (HostedSystem s : HostedSystem.EVERY) {
+            assertTrue(s.planFile(), new File("../setup/" + s.planFile()).isFile());
+        }
+    }
+}

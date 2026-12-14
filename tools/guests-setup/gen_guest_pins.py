@@ -94,6 +94,7 @@ def main():
     ap.add_argument('--system', required=True, choices=sorted(SYSTEMS))
     for a in ('ref-set', 'profile', 'ipsw', 'kit-json', 'kernel-kit-json', 'kernel-result', 'seed-result', 'ios27'):
         ap.add_argument('--' + a, required=True)
+    ap.add_argument('--ref-kernel', default='', help='folder with the kernel.kc and kernel.kc.hashes the kernel job must reproduce (default: --ref-set)')
     ap.add_argument('--out', default='')
     a = ap.parse_args()
     S = SYSTEMS[a.system]
@@ -193,8 +194,9 @@ def main():
             place.append({'file': p, 'to': extra, 'role': 'gpu-addon' if extra.endswith('gpuaddon') else 'gpu-addon-cdhashes'})
     kr = a.kernel_result
     summary = open(f'{kr}/kernel.kc.binds.summary', 'rb').read()
-    assert sha256(f'{kr}/kernel.kc') == refby['kernel.kc']['sha256'], 'the kernel job made another kernel.kc than the reference set has'
-    assert sha256(f'{kr}/kernel.kc.hashes') == refby['kernel.kc.hashes']['sha256']
+    # (the FILES of the reference set: iOS 16's manifest.json still names an older kernel than the kernel.kc that is in that folder)
+    assert sha256(f'{kr}/kernel.kc') == sha256(os.path.join(a.ref_kernel or a.ref_set, 'kernel.kc')), 'the kernel job made another kernel.kc than the reference set has'
+    assert sha256(f'{kr}/kernel.kc.hashes') == sha256(os.path.join(a.ref_kernel or a.ref_set, 'kernel.kc.hashes'))
     kk['build'] = ios27['build']   # the prelink data and the profile in the kit are of this build, not of the guest's
     kk['kernelcache'] = {'member': kmem['name'], 'decodedSha256': ios27['kernelKit']['kernelcache']['decodedSha256']}
     kk['result'] = {

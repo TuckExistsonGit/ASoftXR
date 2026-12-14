@@ -63,7 +63,12 @@ public class SetupService extends Service {
      * The hosted system a target ("hosted27", "hostedmac") names, null for null and anything else.
      */
     static HostedSystem hostedTarget(String target) {
-        return HOSTED27.equals(target) ? HostedSystem.IOS27 : HOSTEDMAC.equals(target) ? HostedSystem.MACOS : null;
+        for (HostedSystem s : HostedSystem.ALL) {
+            if (s.id.equals(target)) {
+                return s;
+            }
+        }
+        return null;
     }
 
     static final State state = new State();
