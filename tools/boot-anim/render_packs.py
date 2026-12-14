@@ -16,16 +16,18 @@ OUT = os.path.join(HERE, 'out')
 for i, a in enumerate(sys.argv):
     if a == '--three': THREE = sys.argv[i + 1]
     if a == '--out': OUT = sys.argv[i + 1]
-QUALITY, ALPHA_Q = 0.72, 30
+QUALITY, ALPHA_Q, FPS, SCALE = 0.72, 30, 30, 2 / 3
 for i, a in enumerate(sys.argv):
     if a == '--quality': QUALITY = float(sys.argv[i + 1])
+    if a == '--scale': SCALE = float(sys.argv[i + 1])
+    if a == '--fps': FPS = int(sys.argv[i + 1])
     if a == '--alpha-quality': ALPHA_Q = int(sys.argv[i + 1])
 os.makedirs(OUT, exist_ok=True)
 VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'mac': ('mac', 'rootless'),
                  'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back')}[NAME]
 SIZE = '[1920,1080]' if VARIANT == 'mac' else '[1080,1920]'
 rd = lambda p: open(p, encoding='utf-8').read().replace('</script>', '<\\/script>')
-page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), 2 / 3)
+page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s,fps:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), SCALE, FPS)
         + ''.join('<script>%s</script>' % rd(p) for p in (THREE, os.path.join(HERE, 'droid3d.js'), os.path.join(HERE, 'common.js'), os.path.join(HERE, VARIANT + '.js'), os.path.join(HERE, 'pack-driver.js')))
         + '</body></html>').encode('utf-8')
 got, meta, hole, done = {}, {}, [], threading.Event(); result = {}

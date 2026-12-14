@@ -69,7 +69,7 @@ final class BootLayout {
      * macOS. {@code change} (0 to 1) is the pack's layout value: how far the picture has gone from the round robot to the
      * notebook. {@code box} and {@code holeBox} are the pack's (1/1000 of the ring's radius from the anchor; the hole may be null).
      */
-    static BootLayout mac(int width, int height, boolean small, float change, int[] box, int[] holeBox) {
+    static BootLayout mac(int width, int height, boolean small, float change, int[] box, int[] holeBox, boolean landscapeGuest) {
         BootLayout l = new BootLayout();
         float c = Math.max(0f, Math.min(1f, change));
         l.ring2 = true;
@@ -106,7 +106,8 @@ final class BootLayout {
             }
             l.anchorR = Math.min(0.4f * width, 0.47f * width / half);
             l.anchorX = width / 2f;
-            l.anchorY = 0.30f * height - (top + bottom) / 2f * l.anchorR;
+            // a landscape guest is shown in the middle of the portrait window (letterboxed): the notebook stands a little lower
+            l.anchorY = (landscapeGuest ? 0.38f : 0.30f) * height - (top + bottom) / 2f * l.anchorR;
             l.ring2R = 0.387f * l.anchorR;
             l.ring2X = width / 2f;
             l.ring2Y = l.anchorY + bottom * l.anchorR + 18f * l.unit + l.ring2R;
@@ -118,6 +119,14 @@ final class BootLayout {
             l.hintX = width / 2f;
             l.hintBase = height - 56f * l.unit;
             l.hintWidth = width - 56f * l.unit;
+            // never lower than the three lines and the seconds can stand on the panel (a short phone)
+            float over = l.lineStart + 2f * 23f * l.unit + 22f * l.unit + 16f * l.unit - height;
+            if (over > 0f) {
+                l.anchorY -= over;
+                l.ring2Y -= over;
+                l.titleBase -= over;
+                l.lineStart -= over;
+            }
         }
         if (small) {
             l.texts = false;

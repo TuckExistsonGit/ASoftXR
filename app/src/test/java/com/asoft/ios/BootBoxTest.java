@@ -99,18 +99,18 @@ public class BootBoxTest {
     @Test
     public void theNotebookLayoutIsTheDraftsCompositionAndFitsThePanel() {
         int[] box = {-1378, -1040, 1422, 1067};
-        BootLayout l = BootLayout.mac(3120, 1440, false, 0f, box, new int[] {-898, -282, 898, 752});
+        BootLayout l = BootLayout.mac(3120, 1440, false, 0f, box, new int[] {-898, -282, 898, 752}, false);
         assertEquals(1f, l.ringAlpha, 0f);
         assertEquals(0f, l.ring2Alpha, 0f);
         assertTrue(l.anchorX < l.textX);
         assertTrue(l.ring2X == l.textX);
         assertTrue(l.hole[0] > 0 && l.hole[2] < 3120 && l.hole[1] > 0 && l.hole[3] < 1440);
-        BootLayout done = BootLayout.mac(3120, 1440, false, 1f, box, null);
+        BootLayout done = BootLayout.mac(3120, 1440, false, 1f, box, null, false);
         assertEquals(0f, done.ringAlpha, 0f);
         assertEquals(1f, done.ring2Alpha, 0f);
         assertNull(done.hole);
         // upright in portrait too: the picture's box lies inside the panel, the texts under the small ring
-        BootLayout p = BootLayout.mac(1080, 2340, false, 1f, box, null);
+        BootLayout p = BootLayout.mac(1080, 2340, false, 1f, box, null, true);
         float r = p.anchorR / 1000f;
         assertTrue(p.anchorX + box[0] * r >= 0 && p.anchorX + box[2] * r <= 1080);
         assertTrue(p.anchorY + box[1] * r >= 0);
@@ -125,10 +125,11 @@ public class BootBoxTest {
         assertEquals("macOS 27", BootSet.of(HostedSystem.MACOS).title);
         assertEquals("The window server is starting", BootSet.of(HostedSystem.MACOS).caption(8));
         assertEquals("watchOS's system volume is mounted", BootSet.of(HostedSystem.WATCHOS).caption(4));
-        assertEquals("The clock face (SpringBoard) is starting", BootSet.of(HostedSystem.WATCHOS).caption(9));
+        assertEquals("The clock face (Carousel) is starting", BootSet.of(HostedSystem.WATCHOS).caption(9));
+        assertEquals("The display server (backboardd) is up", BootSet.of(HostedSystem.WATCHOS).caption(8));
         assertEquals("iOS 16 runs; its first picture is still to come", BootSet.of(HostedSystem.IOS16).caption(10));
         assertEquals("The lock screen (SpringBoard) is starting", BootSet.of(HostedSystem.IOS16).caption(9));
-        assertNull(BootSet.of(HostedSystem.IOS27).layout(1080, 2340, false, 0f, null));
+        assertNull(BootSet.of(HostedSystem.IOS27).layout(1080, 2340, false, 0f, null, false));
         assertEquals("The home screen (SpringBoard) is starting", RootedBootStage.caption(9));
     }
 
@@ -137,5 +138,24 @@ public class BootBoxTest {
         java.util.List<String> lines = java.util.Arrays.asList("guest exec: pid 77 WindowServer");
         assertEquals(8, RootedBootStage.follow(lines, 7, true).stage);
         assertEquals(7, RootedBootStage.follow(lines, 7, false).stage);
+    }
+
+    @Test
+    public void watchOsHomeScreenIsCarouselNotSpringBoard() {
+        java.util.List<String> spring = java.util.Arrays.asList("guest SpringBoard[88]: up");
+        java.util.List<String> carousel = java.util.Arrays.asList("guest Carousel [32]: up", "guest Carousel[33]: up");
+        assertEquals(9, RootedBootStage.follow(spring, 8, false, false).stage);
+        assertEquals(8, RootedBootStage.follow(spring, 8, false, true).stage);
+        assertEquals(9, RootedBootStage.follow(carousel.subList(0, 1), 8, false, true).stage);
+        assertEquals(9, RootedBootStage.follow(carousel.subList(1, 2), 8, false, true).stage);
+        assertEquals(8, RootedBootStage.follow(carousel, 8, false, false).stage);
+    }
+
+    @Test
+    public void aLandscapeGuestInAPortraitWindowKeepsEverythingOnThePanel() {
+        int[] box = {-1378, -1040, 1422, 1067};
+        BootLayout s = BootLayout.mac(360, 640, false, 1f, box, null, true);
+        assertTrue(s.lineStart + 2 * 23f * s.unit + 22f * s.unit < 640f);
+        assertTrue(s.anchorY + box[1] / 1000f * s.anchorR >= 0f);
     }
 }

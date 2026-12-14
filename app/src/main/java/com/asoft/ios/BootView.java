@@ -64,6 +64,8 @@ final class BootView extends View {
 
     private final BootSet set;
     private final BootStageTail tail;
+    /** macOS whose set turns its picture a quarter (rotate= 90 or 270): the guest is shown landscape. */
+    private final boolean landscapeGuest;
     private final Gone gone;
     private final BootPainter painter = new BootPainter();
     private final BootPainter.Motion motionNow = new BootPainter.Motion();
@@ -94,13 +96,22 @@ final class BootView extends View {
     BootView(Context context, File engineLog, HostedSystem system, Gone gone) {
         super(context);
         this.set = BootSet.of(system);
-        this.tail = new BootStageTail(engineLog, set.mac);
+        this.tail = new BootStageTail(engineLog, set.mac, system.watch());
+        this.landscapeGuest = set.mac && guestLandscape(context, system);
         this.gone = gone;
         setWillNotDraw(false);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         motionNow.holeByClip = true;
         motionNow.black = 1f;
+    }
+
+    /** Whether the set turns the guest's picture by a quarter turn, as the rooted screen reads it (RootedBootFrame.setTurn). */
+    private static boolean guestLandscape(Context context, HostedSystem system) {
+        File image = new File(context.getFilesDir(), system.id + "/image");
+        int turn = RootedBootFrame.setTurn(null, RootedBootFrame.head(new File(image, "overlay/userland/xnuhost.conf")),
+                RootedBootFrame.head(new File(image, "xnuhost.conf")));
+        return turn % 2 == 1;
     }
 
     // ---- what the screen asks ------------------------------------------------------------------------------------
@@ -338,7 +349,7 @@ final class BootView extends View {
         int side = Math.min(width, height);
         m.corner = RootedBootMotion.corner(side, (int) cornerRadius, cornerSide > 0 ? cornerSide : side);
         m.small = small;
-        m.layout = set.layout(width, height, small, scene.param(), loaded);
+        m.layout = set.layout(width, height, small, scene.param(), loaded, landscapeGuest);
         painter.paint(canvas, width, height, null, scene, pictureFor(stage, now), m);
 
         if (opening >= 1f) {

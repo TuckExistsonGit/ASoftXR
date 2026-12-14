@@ -143,7 +143,7 @@ public class BootPreviewActivity extends Activity {
             m.opening = open;
             m.small = small;
             m.corner = 60f;
-            m.layout = set.layout(w, h, small, scene.param(), pack);
+            m.layout = set.layout(w, h, small, scene.param(), pack, getContext() instanceof Activity && ((Activity) getContext()).getIntent().getBooleanExtra("lg", false));
             painter.paint(canvas, w, h, null, scene, picture, m);
         }
     }

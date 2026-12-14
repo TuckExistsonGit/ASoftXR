@@ -207,7 +207,7 @@ final class RootedBootArt {
             return null;
         }
         BootPack p = pack;
-        return BootLayout.mac(width, height, false, scene.param(), p == null ? null : p.box(), p == null ? null : p.hole());
+        return BootLayout.mac(width, height, false, scene.param(), p == null ? null : p.box(), p == null ? null : p.hole(), false);
     }
 
     /** True for macOS's story. */

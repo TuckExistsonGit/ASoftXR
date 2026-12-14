@@ -42,8 +42,8 @@ final class BootSet {
 
     /**
      * The line under the title for a boot stage (0 to {@link RootedBootStage#TOP}). iOS 27 and macOS have theirs in
-     * {@link RootedBootStage}; watchOS and iOS 16 start the same iOS processes (the display server, the home screen, here the
-     * clock face and the lock screen) and say them with their own names.
+     * {@link RootedBootStage}. iOS 16 starts the iOS processes (backboardd, SpringBoard: its lock screen) and says them with its
+     * own name; watchOS has backboardd too but no SpringBoard, its clock face is Carousel's.
      */
     String caption(int stage) {
         if (!box) {
@@ -55,17 +55,17 @@ final class BootSet {
         if (mac) {
             return RootedBootStage.caption(stage, true);
         }
-        return system.watch() ? RootedBootStage.caption(stage, "watchOS", "clock face")
-                : RootedBootStage.caption(stage, "iOS 16", "lock screen");
+        return system.watch() ? RootedBootStage.watchCaption(stage) : RootedBootStage.caption(stage, "iOS 16", "lock screen");
     }
 
     /** The layout for a frame: watchOS and iOS 16 {@link BootLayout#story}, macOS {@link BootLayout#mac}; null for iOS 27. */
-    BootLayout layout(int width, int height, boolean small, float value, BootPack pack) {
+    BootLayout layout(int width, int height, boolean small, float value, BootPack pack, boolean landscapeGuest) {
         if (!box) {
             return null;
         }
         if (mac) {
-            return BootLayout.mac(width, height, small, value, pack == null ? null : pack.box(), pack == null ? null : pack.hole());
+            return BootLayout.mac(width, height, small, value, pack == null ? null : pack.box(), pack == null ? null : pack.hole(),
+                    landscapeGuest);
         }
         return BootLayout.story(width, height, small, value);
     }

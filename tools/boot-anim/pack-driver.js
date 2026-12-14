@@ -3,7 +3,7 @@
 // box (the union of what is drawn, sampled), then renders every frame's 3D layer (transparent ground) cropped to that box and
 // posts it as WebP, with the variant's one layout parameter (0..1) for the frame.
 (async function () {
-  const K = Kit, V = K.variant, D = K.D, FPS = 30, SCALE = window.PACK.scale || 2 / 3;
+  const K = Kit, V = K.variant, D = K.D, FPS = window.PACK.fps || 30, SCALE = window.PACK.scale || 2 / 3;
   const post = async (path, body) => { for (let k = 0; ; k++) { try { return await fetch(path, { method: 'POST', body }); } catch (e) { if (k > 8) throw e; await new Promise(r => setTimeout(r, 300)); } } };
   try {
     const S = V.spec(), jobs = [], counts = [];
