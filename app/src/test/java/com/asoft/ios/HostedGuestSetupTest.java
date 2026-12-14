@@ -218,4 +218,38 @@ public class HostedGuestSetupTest {
             }
         }
     }
+
+    @Test
+    public void theKernelsBuildIsThePrelinkedOneNotTheGuestsOwn() throws IOException {
+        assertEquals("24A446", watch().kernelBuild());
+        assertEquals("24A446", ios16().kernelBuild());
+        assertEquals("24S118", watch().build);
+        assertEquals("20H392", ios16().build);
+        // iOS 27 and macOS have no other build for their kernel
+        assertEquals("24A446", HostedSetupPlan.parse(text("../setup/hosted27.json")).kernelBuild());
+        assertEquals("26B131", HostedSetupPlan.parse(text("../setup/hostedmac.json")).kernelBuild());
+    }
+
+    @Test
+    public void aKernelOf24A446IsAcceptedForWatchAndIos16AndRefusedByTheirOwnBuild() throws IOException {
+        File dir = java.nio.file.Files.createTempDirectory("kb").toFile();
+        try {
+            java.nio.ByteBuffer h = java.nio.ByteBuffer.allocate(9 << 20).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            h.putInt(0, 0xfeedfacf);
+            h.putInt(4, 0x0100000c);
+            h.putInt(12, 0xc);
+            byte[] b = h.array();
+            byte[] tag = "xnu-12377.1.9~1/RELEASE_ARM64E 24A446 ".getBytes(StandardCharsets.US_ASCII);
+            System.arraycopy(tag, 0, b, 100, tag.length);
+            File k = new File(dir, "kernel.kc");
+            Files.write(k.toPath(), b);
+            for (HostedSetupPlan p : new HostedSetupPlan[] {watch(), ios16()}) {
+                assertNull(p.system.id, HostedKernelImport.problem(k, p.kernelBuild(), () -> false, p.system));
+                String why = HostedKernelImport.problem(k, p.build, () -> false, p.system);
+                assertTrue(p.system.id + ": " + why, why != null && why.contains("does not name the build " + p.build));
+            }
+        } finally {
+            HostedSetupCore.deleteTree(dir);
+        }
+    }
 }
