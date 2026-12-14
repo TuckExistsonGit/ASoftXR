@@ -21,8 +21,8 @@ import java.util.List;
  */final class OnboardingPick {
     private OnboardingPick() {}
 
-    /** DeviceView's drawings, copied so that this class stays pure (DeviceView.ISLAND and DeviceView.HOME). */
-    static final int ISLAND = 0, HOME = 1;
+    /** DeviceView's drawings, copied so that this class stays pure (DeviceView.ISLAND and DeviceView.NOTCH). */
+    static final int ISLAND = 0, NOTCH = 1;
 
     /** What the probe found. A field left at its default means "not found out" and is never read as a pass. */
     static final class Facts {

@@ -85,7 +85,7 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : Device.IPHONE_HOME;
+        return sys.watch() ? Device.WATCH : Device.IPHONE_NOTCH;
     }
 
     @Override
