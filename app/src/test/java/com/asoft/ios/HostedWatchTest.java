@@ -46,11 +46,11 @@ public class HostedWatchTest {
             assertNotEquals(o.prefs, w.prefs);
             assertFalse(o.watch());
         }
-        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS), Arrays.asList(HostedSystem.ALL));
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.ALL));
         assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.EVERY));
         assertNull(HostedSystem.of("hostedwatch2"));
-        // watchOS has no setup: its set comes from a PC (tools/watch/put-watch-set.sh), so no setup target names it
-        assertNull(SetupService.hostedTarget(w.id));
+        // watchOS has a setup since guests-setup (the PC script still works): a setup target names it
+        assertEquals(w, SetupService.hostedTarget(w.id));
         assertEquals(new File("/files/hostedwatch"), new File("/files", w.id));
     }
 

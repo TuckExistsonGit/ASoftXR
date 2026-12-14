@@ -97,7 +97,7 @@ final class HostedSeedJob {
     static String recipe(String script, HostedSetupPlan plan) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
         String text = "asoft " + plan.system.id + " seed recipe 1\n" + fill(script, vars(plan)) + "\n-- kit\n" + kitSums(kit) + "-- os\n"
-                + plan.file("os.img").sha256 + "\n" + (plan.file("systemos.img") == null ? "" : plan.file("systemos.img").sha256 + "\n");
+                + plan.file("os.img").sha256 + "\n" + (!plan.system.ios16() ? "" : plan.file("systemos.img").sha256 + "\n");
         try {
             return HostedHashList.hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
