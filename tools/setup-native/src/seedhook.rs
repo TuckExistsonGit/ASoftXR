@@ -72,8 +72,23 @@ pub struct Args {
     /// The commit the kit is from, and whether its tree was dirty (tweaks.json)
     #[arg(long, default_value = "")]
     pub commit: String,
-    #[arg(long, default_value_t = true)]
-    pub dirty: bool,
+    #[arg(long, default_value = "true")]
+    pub dirty: String,
+    /// Which hook: ios27 (roottweak + image-hook), ios16 (image-hook-ios16) or watchos (image-hook-watchos)
+    #[arg(long, default_value = "ios27")]
+    pub kind: String,
+    /// The hook's path in the kit (its SHA-256 goes into tweaks.json)
+    #[arg(long, default_value = "oneios/userland/image-hook")]
+    pub hook: String,
+    /// loose (iOS 27: the hook may remove entries) or strict (entries == the copy's + added, added > 0)
+    #[arg(long, default_value = "loose")]
+    pub seed_check: String,
+    /// The device tree's payload (inputs/devicetree.bin): identity.adt is made of it (iOS 16, watchOS)
+    #[arg(long)]
+    pub devicetree: Option<PathBuf>,
+    /// ONEIOS_AUTOLOCK of the iOS 16 hook (seconds)
+    #[arg(long)]
+    pub autolock: Option<String>,
     /// The label of the hook in tweaks.json (userland/image-hook)
     #[arg(long, default_value = "userland/image-hook")]
     pub hook_label: String,
@@ -211,7 +226,7 @@ fn run(j: &mut Job, a: &Args) {
     if !is_build(&a.build) {
         j.die(2, &format!("build '{}' is not a build number", a.build));
     }
-    if !a.kit.join(&a.config).join("daemons.toml").is_file() {
+    if a.kind == "ios27" && !a.kit.join(&a.config).join("daemons.toml").is_file() {
         j.die(2, &format!("the kit has no {}/daemons.toml", a.config));
     }
     let mut head = [0u8; 36];
@@ -303,6 +318,7 @@ fn run(j: &mut Job, a: &Args) {
     let _ = fs::write(w("owners.tsv"), b"");
     let _ = fs::write(w("hook-info.json"), b"");
     let root = ApfsRoot(&tree, os.clone());
+    let sysroot = systree.as_ref().map(|t| ApfsRoot(t, a.systemos.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()));
     let hargs = crate::rt_hook::HookArgs {
         data: w("data"),
         overlay: w("overlay"),
@@ -316,7 +332,28 @@ fn run(j: &mut Job, a: &Args) {
         roottweak_args: a.roottweak_args.clone(),
         config: a.kit.join(&a.config),
     };
-    match crate::rt_hook::run(&root, &hargs) {
+    let ran: Result<String, String> = match a.kind.as_str() {
+        "ios27" => crate::rt_hook::run(&root, &hargs),
+        "ios16" | "watchos" => {
+            let g = crate::hk_guests::GuestArgs {
+                data: w("data"),
+                overlay: w("overlay"),
+                owners: Some(w("owners.tsv")),
+                info: Some(w("hook-info.json")),
+                build: Some(a.build.clone()),
+                scale: a.scale.map(|x| x.to_string()),
+                autolock: a.autolock.clone(),
+                plain_keybag: false,
+            };
+            if a.kind == "ios16" {
+                crate::hk_guests::ios16(&root, sysroot.as_ref().map(|r| r as &dyn crate::rt_tree::OsRoot), &g).map(|_| String::new())
+            } else {
+                crate::hk_guests::watchos(&root, &g).map(|_| String::new())
+            }
+        }
+        other => j.die(2, &format!("hook kind '{other}' is not ios27, ios16 or watchos")),
+    };
+    match ran {
         Ok(report) => {
             let _ = fs::write(w("hook.log"), &report);
         }
@@ -338,7 +375,7 @@ fn run(j: &mut Job, a: &Args) {
         j.die(6, "the hook wrote no hook-info.json");
     }
     // what build.sh passes to `manifest --tweaks`
-    let hook_path = a.kit.join("oneios/userland/image-hook");
+    let hook_path = a.kit.join(&a.hook);
     let hook_sha = sha256_file(&hook_path).unwrap_or_default();
     let info_v = match pyjson::parse(&info) {
         Ok(v) => v,
@@ -348,7 +385,7 @@ fn run(j: &mut Job, a: &Args) {
         ("hook".into(), Value::str(&a.hook_label)),
         ("hook_sha256".into(), Value::str(hook_sha)),
         ("commit".into(), Value::str(&a.commit)),
-        ("dirty".into(), Value::Bool(a.dirty)),
+        ("dirty".into(), Value::Bool(a.dirty == "true")),
         ("info".into(), info_v),
     ]);
     let _ = fs::write(w("tweaks.json"), format!("{}\n", pyjson::dumps(&tweaks, None, false)));
@@ -423,8 +460,7 @@ fn run(j: &mut Job, a: &Args) {
         let n = |k: &str| s.get(k).and_then(Value::as_int).unwrap_or(-1);
         s.get("format").and_then(Value::as_str) == Some("tar")
             && s.get("root").and_then(Value::as_str) == Some("/private/var")
-            && n("entries") > a.entries as i128 - 100
-            && n("added") > 2
+            && if a.seed_check == "strict" { n("entries") == a.entries as i128 + n("added") && n("added") > 0 } else { n("entries") > a.entries as i128 - 100 && n("added") > 2 }
             && n("changed") >= 0
     });
     if ok != Some(true) {
@@ -433,7 +469,30 @@ fn run(j: &mut Job, a: &Args) {
     if fs::metadata(w("data.seed")).map(|m| m.len() == 0).unwrap_or(true) {
         j.die(6, "seed-pack made no data.seed");
     }
+    // the copy is not needed any more (the phone's room counts)
+    let _ = fs::remove_dir_all(w("data"));
+    let _ = fs::remove_file(w("data.meta.json"));
+    let _ = fs::remove_file(w("owners.tsv"));
     j.timing("seed-pack");
+
+    // ---- 3b. identity.adt (iOS 16 and watchOS): the device tree's /product, /baseband and the board name
+    let mut extra_first: Vec<String> = Vec::new();
+    if let Some(dt) = &a.devicetree {
+        j.stage = "identity".into();
+        j.progress(88, "Making the device description");
+        match crate::hk_guests::make_identity(dt, &w("identity.adt")) {
+            Ok(line) => out(&line),
+            Err(e) => {
+                out(&format!("make-identity: {e}"));
+                j.die(5, "make-identity.py failed");
+            }
+        }
+        if fs::metadata(w("identity.adt")).map(|m| m.len() == 0).unwrap_or(true) {
+            j.die(6, "make-identity.py made no identity.adt");
+        }
+        extra_first.push("identity.adt".to_string());
+        j.timing("identity");
+    }
 
     // ---- 4. what the runner checks after the unpack: data.seed, then every overlay file sorted as LC_ALL=C sorts
     j.stage = "sums".into();
@@ -454,7 +513,7 @@ fn run(j: &mut Job, a: &Args) {
     walk(sw, &w("overlay"), &mut files);
     files.sort_by(|x, y| x.as_bytes().cmp(y.as_bytes()));
     let mut sums = String::new();
-    for f in std::iter::once("data.seed".to_string()).chain(files) {
+    for f in std::iter::once("data.seed".to_string()).chain(extra_first).chain(files) {
         match sha256_file(&w(&f)) {
             Ok(h) => sums.push_str(&format!("{h}  {f}\n")),
             Err(_) => j.die(6, "sums.txt"),

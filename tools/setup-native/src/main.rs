@@ -14,6 +14,7 @@ mod apfscopy;
 mod kernel;
 mod macseed;
 mod plist;
+mod hk_guests;
 mod rt_cfg;
 mod rt_hook;
 mod rt_texts;
@@ -51,6 +52,8 @@ enum Tool {
     SeedHook(seedhook::Args),
     /// image-hook over folders (the tests': an OS volume as a folder), the ported hook of rt_hook.rs
     HookDir(HookDirArgs),
+    /// image-hook-ios16 / image-hook-watchos over folders (the tests'), and make-identity
+    GuestDir(GuestDirArgs),
 }
 
 #[derive(clap::Args, Debug)]
@@ -77,6 +80,73 @@ struct HookDirArgs {
     roottweak_args: String,
     #[arg(long)]
     config: std::path::PathBuf,
+}
+
+#[derive(clap::Args, Debug)]
+struct GuestDirArgs {
+    /// ios16, watchos or identity
+    #[arg(long)]
+    kind: String,
+    #[arg(long)]
+    root: Option<std::path::PathBuf>,
+    #[arg(long)]
+    sysroot: Option<std::path::PathBuf>,
+    #[arg(long)]
+    data: Option<std::path::PathBuf>,
+    #[arg(long)]
+    overlay: Option<std::path::PathBuf>,
+    #[arg(long)]
+    owners: Option<std::path::PathBuf>,
+    #[arg(long)]
+    info: Option<std::path::PathBuf>,
+    #[arg(long)]
+    build: Option<String>,
+    #[arg(long)]
+    scale: Option<String>,
+    #[arg(long)]
+    autolock: Option<String>,
+    /// identity: the device tree in, the identity.adt out
+    #[arg(long)]
+    src: Option<std::path::PathBuf>,
+    #[arg(long)]
+    out: Option<std::path::PathBuf>,
+}
+
+fn guest_dir(a: GuestDirArgs) -> i32 {
+    let run = || -> Result<(), String> {
+        if a.kind == "identity" {
+            let line = hk_guests::make_identity(a.src.as_ref().ok_or("--src")?, a.out.as_ref().ok_or("--out")?)?;
+            println!("{line}");
+            return Ok(());
+        }
+        let root = rt_tree::DirRoot(rt_tree::Tree::new(a.root.as_ref().ok_or("--root")?, "root", true)?);
+        let sys = match &a.sysroot {
+            Some(p) => Some(rt_tree::DirRoot(rt_tree::Tree::new(p, "sys", true)?)),
+            None => None,
+        };
+        let g = hk_guests::GuestArgs {
+            data: a.data.clone().ok_or("--data")?,
+            overlay: a.overlay.clone().ok_or("--overlay")?,
+            owners: a.owners.clone(),
+            info: a.info.clone(),
+            build: a.build.clone(),
+            scale: a.scale.clone(),
+            autolock: a.autolock.clone(),
+            plain_keybag: false,
+        };
+        match a.kind.as_str() {
+            "ios16" => hk_guests::ios16(&root, sys.as_ref().map(|r| r as &dyn rt_tree::OsRoot), &g),
+            "watchos" => hk_guests::watchos(&root, &g),
+            other => Err(format!("kind {other}")),
+        }
+    };
+    match run() {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
 }
 
 fn hook_dir(a: HookDirArgs) -> i32 {
@@ -123,6 +193,7 @@ fn main() {
             Tool::SeedMac(a) => seedmac::main_mac(a),
             Tool::SeedHook(a) => seedhook::main(a),
             Tool::HookDir(a) => hook_dir(a),
+            Tool::GuestDir(a) => guest_dir(a),
         },
         Err(e) if !e.use_stderr() => {
             let _ = e.print();
