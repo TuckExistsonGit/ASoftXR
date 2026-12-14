@@ -39,9 +39,11 @@ import java.util.zip.ZipFile;
  * whatever fails here ends this process and nothing else. All decisions live in {@link RootedBootFrame}; this class
  * only talks to the platform.
  *
- * <p>macOS (the stage's {@code bin/guest.set} is {@code hostedmac}) gets a picture of its own: the home card's notebook
- * whose black screen shows the boot ring and the logo, the texts beside it (or under it in portrait), and the
- * notebook's screen grows into the whole panel when macOS draws. It is drawn upright for the
+ * <p>macOS (the stage's {@code bin/guest.set} is {@code hostedmac}) gets a picture of its own: the story of boot-mac-rooted.pack
+ * (RootedBootArt: the robot asleep, its body widens into a notebook's display, the robot goes and the display stays) with the
+ * ring and the texts at its side (BootLayout), and the display grows into the whole panel when macOS draws. Where that pack
+ * is not there, the home card's notebook whose black screen shows the boot ring and the logo takes its place, the texts beside
+ * it (or under it in portrait). It is drawn upright for the
  * way the set turns the guest's picture ({@code rotate=} in its xnuhost.conf): before the display helper turns the
  * display's projection the picture is turned inside the buffer, after the turn it is drawn as it is.
  */
@@ -579,9 +581,12 @@ public final class RootedBootScreen {
                 page.translate(place.dx, place.dy);
                 page.rotate(place.degrees);
             }
-            if (guest.mac) {
+            if (guest.mac && (art == null || art.logoWanted())) {
+                // the notebook as the home card draws it, where macOS's own story is not there
                 paintMac(page, place.width, place.height, logo, picture, m);
             } else {
+                // macOS's story has its own layout (a ring round the robot, then a small one in the column of texts)
+                m.layout = guest.mac ? art.layout(place.width, place.height) : null;
                 painter.paint(page, place.width, place.height, logo, scene, picture, m);
             }
         } finally {

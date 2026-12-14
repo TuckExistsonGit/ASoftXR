@@ -34,6 +34,8 @@ final class RootedBootStage {
     private static final String MARK_DISPLAY_SERVER = "backboardd[";
     private static final String MARK_HOME_SCREEN = "SpringBoard[";
     private static final String SPRINGBOARD_CRASH = "crashed: SpringBoard.";
+    /** watchOS has no SpringBoard: its home screen process is Carousel (seen in its runs as "Carousel [32]"). */
+    private static final String WATCH_HOME_SCREEN = "Carousel[", WATCH_HOME_SCREEN_SPACED = "Carousel [";
     private static final String EXEC = "exec: pid ";
     private static final String WINDOW_SERVER = "WindowServer";
     private static final String WINDOW_SERVER_DISPLAY = "oneios-display: framebuffer opened by WindowServer[";
@@ -81,6 +83,11 @@ final class RootedBootStage {
 
     /** {@link #follow(List, int)} for iOS, or for macOS with {@code mac}: its own markers of stages 8 and 9. */
     static Reading follow(List<String> newLines, int stageSoFar, boolean mac) {
+        return follow(newLines, stageSoFar, mac, false);
+    }
+
+    /** {@link #follow(List, int, boolean)} for watchOS with {@code watch}: its stage 9 is Carousel, not SpringBoard. */
+    static Reading follow(List<String> newLines, int stageSoFar, boolean mac, boolean watch) {
         Reading r = new Reading();
         if (mac) {
             r.guest = "macOS";
@@ -91,7 +98,7 @@ final class RootedBootStage {
         }
         for (String line : newLines) {
             if (line != null) {
-                readLine(r, withoutStamp(withoutLineEnd(line)), mac);
+                readLine(r, withoutStamp(withoutLineEnd(line)), mac, watch);
             }
         }
         return r;
@@ -131,6 +138,19 @@ final class RootedBootStage {
             default:
                 return "Stopping Android's framework";
         }
+    }
+
+    /**
+     * {@link #caption(int)} as another system that boots the iOS way says it: {@code guest} for "iOS" (watchOS, iOS 16),
+     * {@code screen} for "home screen" (the clock face, the lock screen).
+     */
+    static String caption(int stage, String guest, String screen) {
+        return caption(stage, false).replace("iOS", guest).replace("home screen", screen);
+    }
+
+    /** watchOS's lines: as {@link #caption(int, String, String)}, and stage 9 names Carousel, the process of its clock face. */
+    static String watchCaption(int stage) {
+        return stage == 9 ? "The clock face (Carousel) is starting" : caption(stage, "watchOS", "clock face");
     }
 
     private static String macCaption(int stage) {
@@ -191,9 +211,9 @@ final class RootedBootStage {
         return new Sample(0, "", true);
     }
 
-    private static void readLine(Reading r, String line, boolean mac) {
+    private static void readLine(Reading r, String line, boolean mac, boolean watch) {
         if (line.startsWith(CONSOLE)) {
-            readConsole(r, afterSpaces(line, CONSOLE.length()), mac);
+            readConsole(r, afterSpaces(line, CONSOLE.length()), mac, watch);
         } else if (line.startsWith(ENGINE_INFO)) {
             readInfo(r, line.substring(ENGINE_INFO.length()));
         } else if (line.startsWith(ENGINE_ERROR)) {
@@ -201,7 +221,7 @@ final class RootedBootStage {
         }
     }
 
-    private static void readConsole(Reading r, String text, boolean mac) {
+    private static void readConsole(Reading r, String text, boolean mac, boolean watch) {
         int marked = markerStage(text);
         if (marked > 0) {
             raise(r, marked);
@@ -223,7 +243,11 @@ final class RootedBootStage {
         if (text.contains(MARK_DISPLAY_SERVER)) {
             raise(r, 8);
         }
-        if (text.contains(MARK_HOME_SCREEN) || text.contains(SPRINGBOARD_CRASH)) {
+        if (watch) {
+            if (text.contains(WATCH_HOME_SCREEN) || text.contains(WATCH_HOME_SCREEN_SPACED)) {
+                raise(r, 9);
+            }
+        } else if (text.contains(MARK_HOME_SCREEN) || text.contains(SPRINGBOARD_CRASH)) {
             raise(r, 9);
         }
     }
