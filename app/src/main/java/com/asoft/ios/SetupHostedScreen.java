@@ -449,7 +449,7 @@ final class SetupHostedScreen {
         checkedAt = now;
         Context c = a.getApplicationContext();
         new Thread(() -> {
-            HostedImage.Check r = HostedImage.check(HostedRun.image(HostedRun.root(c, system)));
+            HostedImage.Check r = HostedImage.check(HostedRun.image(HostedRun.root(c, system)), system);
             a.runOnUiThread(() -> {
                 checking = false;
                 if (!removing) {

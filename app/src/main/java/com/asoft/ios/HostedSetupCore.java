@@ -1238,7 +1238,7 @@ final class HostedSetupCore {
         }
         Files.move(part.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
         part.delete();
-        HostedImage.Check c = HostedImage.check(image);
+        HostedImage.Check c = HostedImage.check(image, e.plan.system);
         if (!c.ok) {
             throw new IOException("The image set is not whole: " + c.problem);
         }

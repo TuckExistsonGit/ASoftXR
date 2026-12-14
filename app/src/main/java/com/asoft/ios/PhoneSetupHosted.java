@@ -193,7 +193,7 @@ final class PhoneSetupHosted {
      * account that was written for the setup goes with it unless a seed was placed or a Data store is there (HostedMacAccount.cancel).
      */
     static void cancel(Context c, HostedSystem system) {
-        if (installed(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system))).ok) {
+        if (installed(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system)), system).ok) {
             return;
         }
         for (File f : own(c, system)) {
@@ -472,7 +472,7 @@ final class PhoneSetupHosted {
             if (system.ios27() && !installed(c, system)) {
                 throw new IOException("iOS 27 is not set up on this phone: Set up makes it.");
             }
-            HostedImage.Check whole = HostedImage.check(HostedRun.image(root));
+            HostedImage.Check whole = HostedImage.check(HostedRun.image(root), system);
             if (!whole.ok) {
                 throw new IOException(HostedSetupText.notWhole(whole.problem));
             }
@@ -716,7 +716,7 @@ final class PhoneSetupHosted {
         File root = root(c, system);
         if (!system.ios27()) {
             // (the Mac's account is the user's; watchOS and iOS 16 have none)
-            String no = HostedSetupStart.runRefusal(system, whole(root) && !done(c, system, "kernel"), !done(c, system, "seed"),
+            String no = HostedSetupStart.runRefusal(system, whole(root, system) && !done(c, system, "kernel"), !done(c, system, "seed"),
                     system.mac() ? HostedMacAccount.decide(root, plan) : null);
             if (no != null) {
                 throw new IOException(no);
@@ -787,8 +787,8 @@ final class PhoneSetupHosted {
     }
 
     /** A whole image set is in @root's image folder. */
-    private static boolean whole(File root) {
-        return HostedImage.check(HostedRun.image(root)).ok;
+    private static boolean whole(File root, HostedSystem system) {
+        return HostedImage.check(HostedRun.image(root), system).ok;
     }
 
     /** The asset the system's plan is read from (the one place that builds the name). */
@@ -825,7 +825,7 @@ final class PhoneSetupHosted {
             return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP, String.valueOf(e.getMessage()));
         }
         File root = root(c, system);
-        if (whole(root) && !done(c, system, "kernel")) {
+        if (whole(root, system) && !done(c, system, "kernel")) {
             return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP,
                     HostedSetupStart.runRefusal(system, true, false, null));
         }

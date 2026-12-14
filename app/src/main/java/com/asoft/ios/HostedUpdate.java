@@ -211,7 +211,7 @@ final class HostedUpdate {
             if (a.kernel) {
                 HostedSetupCore.dropKernelJob(e);
             }
-            HostedImage.Check now = HostedImage.check(image);
+            HostedImage.Check now = HostedImage.check(image, a.system);
             if (!now.ok) {
                 throw new IOException("The image set is not whole after the update: " + now.problem);
             }

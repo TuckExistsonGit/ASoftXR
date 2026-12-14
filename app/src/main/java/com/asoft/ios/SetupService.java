@@ -819,7 +819,7 @@ public class SetupService extends Service {
     private static String hostedDoneNote(Context c, HostedSystem system) {
         boolean ok;
         try {
-            ok = HostedImage.check(HostedRun.image(PhoneSetupHosted.root(c, system))).ok;
+            ok = HostedImage.check(HostedRun.image(PhoneSetupHosted.root(c, system)), system).ok;
         } catch (RuntimeException e) {
             ok = false;
         }
