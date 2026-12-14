@@ -241,6 +241,10 @@ final class HostedSetupWords {
         if (s.ios27()) {
             return HostedStoreSeed.setupNote(storeBytes);
         }
+        if (s.own()) {
+            return "The " + s.name + " data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "")
+                    + " is still on this phone. Set up makes the set again and the data is used as it is.";
+        }
         return "The Mac's data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "") + " is still on this phone. Set up goes on only "
                 + "when it can make the set for the account that data was made with; if it cannot, it says so before it fetches anything and "
                 + "changes nothing. Erasing the Mac (its menu on the home screen) is the way to a new account.";
@@ -252,6 +256,10 @@ final class HostedSetupWords {
             return HostedStoreSeed.removeText(size, storeThere, storeBytes);
         }
         String data = storeBytes > 0 ? " (" + HostedData.size(storeBytes) + " of data)" : "";
+        if (s.own()) {
+            return "The image set (" + size + ") is deleted from this phone." + (storeThere ? " The " + s.name + " data" + data + " stays." : "")
+                    + " Set up makes the set again from Apple's servers.";
+        }
         if (!storeThere) {
             return "The image set (" + size + ") is deleted from this phone, with the account you chose for the Mac. There is no Mac data on it. "
                     + "Set up makes the set again from Apple's servers.";

@@ -517,7 +517,7 @@ final class HostedSetupPlan {
 
     /** The file's name, as the errors say it: "hosted27.json", "hostedmac.json". */
     String fileName() {
-        return system.id + ".json";
+        return system.planFile();
     }
 
     ManifestPins needManifest() throws IOException {
@@ -716,7 +716,7 @@ final class HostedSetupPlan {
             // (the helpers below say "hosted27.json:"; the file of another system is called after it)
             String own = "hosted27.json: ";
             if (!system.ios27() && e.getMessage() != null && e.getMessage().startsWith(own)) {
-                throw bad(system.id + ".json", e.getMessage().substring(own.length()));
+                throw bad(system.planFile(), e.getMessage().substring(own.length()));
             }
             throw e;
         }

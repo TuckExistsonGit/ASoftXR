@@ -178,4 +178,42 @@ public class HostedGuestSetupTest {
             assertTrue(s.planFile(), new File("../setup/" + s.planFile()).isFile());
         }
     }
+
+    @Test
+    public void everySystemsPlanIsFoundByItsFileNameAndIsForThatSystem() throws IOException {
+        // (watchOS's id is hostedwatch but its file is hosted-watch.json: hasPlan once looked for hostedwatch.json)
+        String[] want = {"setup/hosted27.json", "setup/hostedmac.json", "setup/hosted-watch.json", "setup/hosted16.json"};
+        for (int i = 0; i < HostedSystem.ALL.length; i++) {
+            HostedSystem s = HostedSystem.ALL[i];
+            assertEquals(want[i], PhoneSetupHosted.planAsset(s));
+            File f = new File("../" + PhoneSetupHosted.planAsset(s));
+            assertTrue(f.getPath(), f.isFile());
+            assertEquals(s, HostedSetupPlan.parse(text(f.getPath())).system);
+        }
+    }
+
+    @Test
+    public void onlyMacosAsksForAnAccount() {
+        for (HostedSystem s : HostedSystem.ALL) {
+            assertEquals(s.id, s.mac(), PhoneSetupHosted.accountNeeded(s, false));
+            assertFalse(s.id, PhoneSetupHosted.accountNeeded(s, true));
+        }
+        // the decision an own system gives (prestart's: KEPT) never makes the start ask
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.WATCHOS, HostedSystem.IOS16}) {
+            HostedSetupStart.Outcome o = HostedSetupStart.check(() -> null,
+                    () -> new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null), () -> { }, () -> Long.MAX_VALUE, () -> 0L, s);
+            assertTrue(s.id + " " + o.kind, o.kind != HostedSetupStart.Kind.ASK);
+        }
+    }
+
+    @Test
+    public void theSetupWordsOfTheOwnSystemsDoNotSpeakOfAMac() throws IOException {
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.WATCHOS, HostedSystem.IOS16}) {
+            String[] all = {HostedSetupWords.storeNote(s, 5L << 30), HostedSetupWords.removeText(s, "9 GB", true, 5L << 30),
+                    HostedSetupWords.removeText(s, "9 GB", false, 0), HostedSetupWords.details(s, null), HostedSetupWords.noSetup(s)};
+            for (String w : all) {
+                assertFalse(s.id + ": " + w, w.contains("Mac") || w.contains("account"));
+            }
+        }
+    }
 }

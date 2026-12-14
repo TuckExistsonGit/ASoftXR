@@ -517,7 +517,7 @@ final class PhoneSetupHosted {
 
     /** The plan of @system: assets/setup/<its id>.json (hosted27.json, hostedmac.json), which must be for that system. */
     static HostedSetupPlan plan(Context c, HostedSystem system) throws IOException {
-        String name = "setup/" + system.planFile();
+        String name = planAsset(system);
         HostedSetupPlan plan;
         try (InputStream s = c.getAssets().open(name)) {
             plan = HostedSetupPlan.parse(new String(Io.readAll(s), StandardCharsets.UTF_8));
@@ -791,9 +791,19 @@ final class PhoneSetupHosted {
         return HostedImage.check(HostedRun.image(root)).ok;
     }
 
+    /** The asset the system's plan is read from (the one place that builds the name). */
+    static String planAsset(HostedSystem system) {
+        return "setup/" + system.planFile();
+    }
+
+    /** Whether Set up must ask for an account before it starts: only macOS has one to make, and only until its seed is made. */
+    static boolean accountNeeded(HostedSystem system, boolean seedDone) {
+        return system.mac() && !seedDone;
+    }
+
     /** This build carries the system's plan (assets/setup/<HostedSystem.planFile>: hosted-watch.json for watchOS). */
     static boolean hasPlan(Context c, HostedSystem system) {
-        try (InputStream s = c.getAssets().open("setup/" + system.planFile())) {
+        try (InputStream s = c.getAssets().open(planAsset(system))) {
             return true;
         } catch (IOException e) {
             return false;
@@ -820,7 +830,7 @@ final class PhoneSetupHosted {
                     HostedSetupStart.runRefusal(system, true, false, null));
         }
         boolean fetched = done(c, system, "fetch");
-        boolean accountNeeded = system.mac() && !done(c, system, "seed");     // only macOS has an account to make
+        boolean accountNeeded = accountNeeded(system, done(c, system, "seed"));
         HostedSetupStart.Outcome o = HostedSetupStart.check(() -> HostedDevice.problem(c, system),
                 () -> accountNeeded ? HostedMacAccount.decide(root, plan) : new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null),
                 () -> {
