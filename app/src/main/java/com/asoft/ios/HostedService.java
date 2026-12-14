@@ -825,12 +825,15 @@ public class HostedService extends Service {
         // the guest's own Shut Down or Restart: it halted on a request of its launchd and then its kernel panicked (exit 4); that
         // is a normal end, not a crash (GuestHalt). A panic with no systemHalt before it stays a crash.
         GuestHalt.Kind halt = GuestHalt.Kind.NONE;
-        if (!asked && HostedRun.exitCodeOf(status) == 4) {
+        int guestExit = HostedRun.exitCodeOf(status);
+        if (!asked && (guestExit == 4 || guestExit == 0)) {
             halt = GuestHalt.scan(Arrays.asList(RunLogs.tail(new File(HostedRun.out(root), HostedRun.LOG), 64 * 1024,
                     StandardCharsets.UTF_8).split("\r?\n")));
             if (halt != GuestHalt.Kind.NONE) {
+                // exit 0: the guest halted cleanly (xnuhost's XH_HALT_OFF); exit 4: its kernel panicked after systemHalt
                 note("guest halt: " + sys.name + " " + (halt == GuestHalt.Kind.SHUTDOWN ? "shut down" : "restarted")
-                        + " on its own request, then its kernel panicked (exit 4): a normal end, no crash record");
+                        + " on its own request" + (guestExit == 4 ? ", then its kernel panicked (exit 4)" : " (exit 0)")
+                        + ": a normal end, no crash record");
                 status = 0;
             }
         }
