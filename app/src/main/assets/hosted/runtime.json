@@ -6,7 +6,7 @@
     "size": 13495840,
     "sha256": "173ff7bc4be0508abffc22d92a594947488868c4e028edadd17c03a38bc7969d",
     "session_abi": 1,
-    "settings": ["depac", "depac-map", "asoft-pacing", "asoft-vsync-lock", "task-va", "map-trim", "rotate", "display2", "asoft-trackpad", "asoft-trackpad-speed", "asoft-osk", "asoft-osk-style", "bluetooth", "asoft-pressure", "asoft-pressure-note"],
+    "settings": ["depac", "depac-map", "asoft-pacing", "asoft-vsync-lock"],
     "keyboard": true,
     "mouse": true,
     "source": {
