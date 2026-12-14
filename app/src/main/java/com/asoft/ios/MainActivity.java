@@ -264,6 +264,7 @@ public class MainActivity extends Activity {
             hosted16 = new HostedGuestPanel(this, HostedSystem.IOS16);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
+        homePage.setOnSelected(name -> HomeChoice.keep(this, name));
         box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // the app's own quiet line, kept attached (the follow loop runs on it); it is read in the menu
@@ -381,7 +382,8 @@ public class MainActivity extends Activity {
         }
         if (!k.toString().equals(frontKey)) {
             frontKey = k.toString();
-            homePage.setSystems(front, null);
+            // the first time: the system that ran last (HomeChoice); later the one selected stays
+            homePage.setSystems(front, homePage.selectedName() == null ? HomeChoice.forHome(this, front) : null);
         } else {
             homePage.refresh();
         }

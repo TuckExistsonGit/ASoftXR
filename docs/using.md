@@ -1,5 +1,8 @@
 # Using it
 
+- The home screen shows one system at a time (swipe, or tap its small device in the strip at the bottom).
+  It opens on the system that ran last, also after a rooted run, which closes the app. With no run
+  known it opens on the one you selected last, else on the first.
 - A side bar on the right edge has Home, the side button, a touch lock, screen pinning and Turn off.
   Tap its handle to show or hide it, drag it to move it. A long press on a button says what it does.
 - The phone's volume keys are iOS's, and turning the phone's screen off locks iOS.
