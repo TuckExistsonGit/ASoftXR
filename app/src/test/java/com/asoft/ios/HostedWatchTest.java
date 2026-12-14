@@ -72,7 +72,7 @@ public class HostedWatchTest {
         File image = tmp.newFolder("image2d");
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0"),
                 HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.WATCHOS.ramMiB, null));
     }
 
@@ -82,7 +82,7 @@ public class HostedWatchTest {
         assertTrue(new File(image, "kernel.kc.gpuaddon").createNewFile());
         List<String> c = HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, 3072, null);
         assertFalse(c.contains("gpu=2d"));
-        assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "input-socket=1")));
+        assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "asoft-pressure=0", "input-socket=1")));
         // no Wi-Fi and no Actuator argument: the PC runs that boot the watch had neither
         for (String x : c) {
             assertFalse(x, x.startsWith("wifi") || x.contains("actuator"));
@@ -201,7 +201,7 @@ public class HostedWatchTest {
     public void theSetsConfOnlyHasKeysTheWatchEngineKnows() throws IOException {
         // config.c of the one engine (watch-engine e382534 ported) reads each of these from an image set's xnuhost.conf (and takes none of the others
         // from there): width, height, hz, ppi, scale, boot-args
-        List<String> known = Arrays.asList("width", "height", "hz", "ppi", "scale", "map-trim", "boot-args");
+        List<String> known = Arrays.asList("width", "height", "hz", "ppi", "scale", "display2", "boot-args");
         java.util.Map<String, String> kv = new java.util.HashMap<>();
         for (String line : read(repo("tools/watch/xnuhost.conf")).split("\n")) {
             if (line.trim().isEmpty() || line.startsWith("#")) {
@@ -217,7 +217,7 @@ public class HostedWatchTest {
         assertEquals("60", kv.get("hz"));
         assertEquals("326", kv.get("ppi"));
         assertEquals("2", kv.get("scale"));
-        assertEquals("0", kv.get("map-trim"));      // the one engine's 60 s default is iOS 27's; the watch keeps its earlier behaviour
+        assertEquals("off", kv.get("display2"));         // the one engine's defaults (a second scanout, the pressure bridge) are not this system's
         // the boot arguments of the PC runs that boot it, with nothing the engine adds itself (asoft-display-ppi comes from ppi=)
         assertTrue(kv.get("boot-args").startsWith("debug=0x14e serial=3 -v "));
         assertTrue(kv.get("boot-args").contains(" oneios-data-wait=3000 "));

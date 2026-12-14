@@ -76,13 +76,13 @@ public class HostedIos16Test {
         List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.IOS16.ramMiB, sets);
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul", "--set", "boot-args-add=asoft-exec-log=1",
                 "--set", "boot-args-add=asoft-exit-log=1", "--set", "boot-args-add=asoft-display-ppi=458"), cmd);
         // the engine keeps the last of a repeated key: the service joins them into the one setting
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458"),
                 HostedRun.joinBootArgsAdd(cmd));
         // no Wi-Fi, no keyboard, no pointer, no Actuator argument, no render=fast
@@ -125,7 +125,7 @@ public class HostedIos16Test {
         }
         assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
                 "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1", "--set", "cpus=4",
-                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
+                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0"),
                 HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null));
     }
 
@@ -199,7 +199,7 @@ public class HostedIos16Test {
         assertEquals("libxnuhost.so", MiniJson.str((Map<?, ?>) root.get("engine"), "file"));
     }
 
-    private static String[] confKeys = {"width", "height", "hz", "scale", "map-trim", "boot-args"};
+    private static String[] confKeys = {"width", "height", "hz", "scale", "display2", "boot-args"};
 
     /** The PC run i10's boot arguments, before the engine's and the app's own words (boot16g.sh, IOS16_BOOT_ARGS). */
     static final String I10_BASE = "debug=0x14e serial=3 -v kt_fixed_zones=120 -no_slto_panic ml-timeout-lock-panic-scale=40 tlto_us=0 "
@@ -223,7 +223,7 @@ public class HostedIos16Test {
         assertEquals("2436", kv.get("height"));
         assertEquals("60", kv.get("hz"));
         assertEquals("3", kv.get("scale"));
-        assertEquals("0", kv.get("map-trim"));      // the one engine's 60 s default is iOS 27's; iOS 16 keeps its earlier behaviour
+        assertEquals("off", kv.get("display2"));         // the one engine's defaults (a second scanout, the pressure bridge) are not this system's
         assertEquals(I10_BASE, kv.get("boot-args"));
         // what the app adds is what i10 had after the base, in its order, and nothing else of its own
         String add = String.join(" ", HostedRun.ios16BootArgsAdd("Europe/Istanbul")).replace("boot-args-add=", "");
