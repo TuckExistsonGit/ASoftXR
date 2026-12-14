@@ -905,7 +905,7 @@ final class HostedSetupCore {
                     + (unusable == null ? "" : " (The kernel.kc that is in the image folder cannot be used: " + unusable + ")"));
         }
         long size = Math.max(1, ik.length());
-        HostedKernelImport.Taken t = HostedKernelImport.take(ik, il.isFile() ? il : null, image, e.plan.chunk, e.plan.build,
+        HostedKernelImport.Taken t = HostedKernelImport.take(ik, il.isFile() ? il : null, image, e.plan.chunk, e.plan.kernelBuild(),
                 done -> e.progress.step(kernelStep, (int) Math.min(99, 100 * done / size), "Taking in the kernel"), e.cancelled,
                 e.plan.system, kernelList(e.plan));
         // (before the copies go: a kill in between leaves the record with the kernel it is of)
@@ -1082,7 +1082,7 @@ final class HostedSetupCore {
         long size = Math.max(1, mk.length());
         // (the copy and the list each count up from 0: the line shows the furthest it has been, never a step back)
         int[] shown = {HostedKernelJob.pctTake(0, size) - 1};
-        HostedKernelImport.Taken t = HostedKernelImport.take(mk, ml, image, e.plan.chunk, e.plan.build, done -> {
+        HostedKernelImport.Taken t = HostedKernelImport.take(mk, ml, image, e.plan.chunk, e.plan.kernelBuild(), done -> {
             int pct = HostedKernelJob.pctTake(done, size);
             if (pct > shown[0]) {
                 shown[0] = pct;
