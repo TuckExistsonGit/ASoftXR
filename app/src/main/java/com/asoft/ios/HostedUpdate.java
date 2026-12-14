@@ -354,9 +354,13 @@ final class HostedUpdate {
                 : "this version of the app makes the files a new " + a.system.device + " starts from differently";
     }
 
-    private static String download(HostedSetupPlan plan) {
-        return plan == null || plan.kernelKit == null ? "" : ", with a " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB download";
+    /** @fetches: the kernel kit would be downloaded (the build does not carry it and import/ has none: PhoneSetupHosted.UpdateState.fetches). */
+    private static String download(HostedSetupPlan plan, boolean fetches) {
+        return !fetches || plan == null || plan.kernelKit == null ? "" : ", with a " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB download";
     }
+
+    /** The card's line while the last try of an update did not finish (its words are in Details). */
+    static final String LAST_TRY_LINE = "The last try did not finish.";
 
     /** Why the seed stays, for the panel (with a Data store there and a seed that is not this build's). */
     static final String HELD = held(HostedSystem.IOS27);
@@ -373,18 +377,23 @@ final class HostedUpdate {
      * or null.
      */
     static String panelText(Action a, HostedSetupPlan plan, String unfinished) {
+        return panelText(a, plan, unfinished, true);
+    }
+
+    /** As above; @fetches: the kernel kit would be downloaded, else no download is named (the build carries the kit). */
+    static String panelText(Action a, HostedSetupPlan plan, String unfinished, boolean fetches) {
         StringBuilder b = new StringBuilder();
         String name = a.system.name, device = a.system.device;
         if (a.kernel && a.seed) {
             b.append(name).append(" needs an update before it starts: ").append(kernelWhy(a)).append(", and ").append(seedWhy(a))
-                    .append(". A few minutes").append(download(plan)).append(". There is no ").append(device)
+                    .append(". A few minutes").append(download(plan, fetches)).append(". There is no ").append(device)
                     .append(" data on this phone yet, so nothing is lost.");
         } else if (a.seed) {
             b.append(name).append(" needs an update before it starts: ").append(seedWhy(a))
                     .append(". A few minutes. There is no ").append(device).append(" data on this phone yet, so nothing is lost.");
         } else {
             b.append(name).append(" needs a short update before it starts: ").append(kernelWhy(a)).append(". About a minute")
-                    .append(download(plan)).append(". Your ").append(device).append("'s apps and data stay as they are.");
+                    .append(download(plan, fetches)).append(". Your ").append(device).append("'s apps and data stay as they are.");
             if (a.seedHeld) {
                 b.append("\nThis version also makes the files a new ").append(device).append(" starts from differently. ").append(held(a.system));
             }
@@ -400,10 +409,15 @@ final class HostedUpdate {
      * and what becomes of the iPhone's data.
      */
     static String cardLine(Action a, HostedSetupPlan plan) {
+        return cardLine(a, plan, true);
+    }
+
+    /** As above; @fetches as panelText's. */
+    static String cardLine(Action a, HostedSetupPlan plan, boolean fetches) {
         if (a.seed) {
-            return "A few minutes" + (a.kernel ? download(plan) : "") + ". There is no " + a.system.device + " data yet.";
+            return "A few minutes" + (a.kernel ? download(plan, fetches) : "") + ". There is no " + a.system.device + " data yet.";
         }
-        return "About a minute" + download(plan) + ". Your " + a.system.device + "'s data stays.";
+        return "About a minute" + download(plan, fetches) + ". Your " + a.system.device + "'s data stays.";
     }
 
     /** The panel's line for a set that is ready and whose seed is held (nothing to update). */
@@ -455,8 +469,8 @@ final class HostedUpdate {
     }
 
     /**
-     * Why iOS 27 must not start from the set as it is (both modes: the hosted service and the rooted start ask), null when it
-     * may: nothing needs an update, or the user chose to start without it (@waived).
+     * Why iOS 27 or macOS must not start from the set as it is (both modes: the hosted service and the rooted start ask), null when
+     * it may: nothing needs an update, or the user chose to start without it (@waived).
      */
     static String startRefusal(Action a, boolean waived) {
         if (a == null || !a.needed() || waived) {

@@ -609,6 +609,24 @@ public class RootedBootFrameTest {
     }
 
     @Test
+    public void rootlessWayBackIsDrawnAsTheReturnsScreen() {
+        RootedBootFrame.Picture going = RootedBootFrame.backPicture(1, RootedBootFrame.Guest.MAC, 2);
+        assertEquals(RootedBootFrame.TITLE_BACK, going.title);
+        assertEquals("Ending macOS", going.line);
+        assertEquals(2, going.bar);
+        assertEquals(2, going.seconds);
+        assertTrue(going.emptying);
+        assertFalse(going.warn);
+        assertFalse(going.hint);
+        RootedBootFrame.Picture gone = RootedBootFrame.backPicture(2, RootedBootFrame.Guest.MAC, -1);
+        assertEquals("Making sure nothing of macOS is left running", gone.line);
+        assertEquals(4, gone.bar);
+        assertEquals(0, gone.seconds);
+        assertEquals(2, RootedBootFrame.backPicture(0, RootedBootFrame.Guest.MAC, 0).bar);
+        assertEquals(RootedBootStage.TOP, RootedBootFrame.backPicture(9, RootedBootFrame.Guest.MAC, 0).bar);
+    }
+
+    @Test
     public void returnScreenNeverLeavesByItself() {
         RootedBootFrame.Watch w = RootedBootFrame.Watch.forReturn(0);
         w.lines(Arrays.asList("xnuhost I xnuhost: session ABI 4", "guest panic(cpu 1 caller 0xabc): x"));

@@ -567,9 +567,9 @@ final class RootedJob {
                 throw new Failed(busy);
             }
             // the image set is the app's, shared with the mode without root: one made with other pins than this build's
-            // waits for its update (the iOS 27 panel offers it), here as there
+            // waits for its update (iOS 27's panel and macOS's home entry offer it), here as there
             File hosted = HostedRun.root(app, sys);
-            String update = sys.ios27() ? PhoneSetupHosted.startRefusal(app) : HostedStoreSeed.startRefusal(hosted, sys);
+            String update = PhoneSetupHosted.startRefusal(app, sys);
             if (update != null) {
                 throw new Failed(update);
             }

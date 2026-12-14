@@ -247,12 +247,22 @@ final class PhoneSetupHosted {
         final String unfinished;
         /** The user chose to start without the update that @action names. */
         final boolean waived;
+        /**
+         * The update would download the kernel kit: it makes the kernel again and this build does not carry the kit (kernelKitAsset), nor
+         * has import/ a copy (localKernelKit). The words name the download only then.
+         */
+        final boolean fetches;
 
         UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived) {
+            this(action, plan, unfinished, waived, false);
+        }
+
+        UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived, boolean fetches) {
             this.action = action;
             this.plan = plan;
             this.unfinished = unfinished;
             this.waived = waived;
+            this.fetches = fetches;
         }
 
         /** An update is to run before a start. */
@@ -354,7 +364,20 @@ final class PhoneSetupHosted {
                 system.ios27() ? null : HostedSetupCore.madeKernel(root), HostedSeedJob.madeRecipe(HostedSeedJob.keep(root)), recipeNow(c, plan));
         HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)));
         String w = waived.get(system);
-        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()));
+        boolean fetches = a.kernel && plan.kernelKit != null && !kernelKitCarried(c, plan) && localKernelKit(root, plan) == null;
+        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()), fetches);
+    }
+
+    /** Whether this build carries the kernel kit (kernelKitAsset), asked once per system: the assets do not change while the app runs. */
+    private static final java.util.Map<HostedSystem, Boolean> kernelKitCarried = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean kernelKitCarried(Context c, HostedSetupPlan plan) {
+        Boolean b = kernelKitCarried.get(plan.system);
+        if (b == null) {
+            b = kernelKitAsset(c, plan) != null;
+            kernelKitCarried.put(plan.system, b);
+        }
+        return b;
     }
 
     /**
@@ -377,6 +400,27 @@ final class PhoneSetupHosted {
         HostedStoreSeed.Finding f = HostedStoreSeed.check(root(c));
         AppLog.note(c, "hosted: the Data store against the set's seed: " + f.line());
         return f.passes() ? null : HostedStoreSeed.refusal(f);
+    }
+
+    /**
+     * As above for @system, for both starts. macOS has iOS 27's rule: a set this phone made (kernel.made: updateState) whose kernel is not
+     * this build's waits for its update unless the user chose to start without it; a set that came from a PC is not compared. The other
+     * systems' sets are copied in: only their store's seed rule applies.
+     */
+    static String startRefusal(Context c, HostedSystem system) {
+        if (system.ios27()) {
+            return startRefusal(c);
+        }
+        if (system.mac()) {
+            UpdateState u = updateState(c, system);
+            String no = HostedUpdate.startRefusal(u.action, u.waived);
+            AppLog.note(c, "hosted: " + system.name + "'s set against this version: " + (u.action == null ? "not compared (not made by Set up here)"
+                    : u.action.found.line()) + (no != null ? "; the start waits for the update" : u.needed() ? "; started without the update, by the user's choice" : ""));
+            if (no != null) {
+                return no;
+            }
+        }
+        return HostedStoreSeed.startRefusal(root(c, system), system);
     }
 
     /** The user's "Start without the update" for what @u found: it holds until the set or the build is another, or the app is started anew. */
