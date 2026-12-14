@@ -1,75 +1,17 @@
 #!/bin/bash
-# pull-setup.sh [IOS_SWEET]: what the setup from Apple (PhoneSetup) brings, into app/src/main/assets
-# (gitignored, like jniLibs), from an asoft-ios checkout (default ../ios-sweet):
-#   helper/Image.gz.bin, helper/initrd.gz.bin   the PC installer's helper VM (installer/helper/out, build-*.sh);
-#                                       ".bin": the Android build un-gzips assets named *.gz and drops the suffix
-#   helper/Image16k.gz.bin              its kernel for the native EL0 engine: setup/helper-kernel16k.config;
-#                                       $KERNEL16K, else installer/helper/out/Image16k.gz
-#   xnu/kernel.development.sweet        our iOS 16 kernel (xnu/out-0104: 0103 set the clock after a load, 0104 the sandbox extensions)
-#   setup/tools/*.py                    what makes payload.bin (Send-ToPhone.ps1's tools)
-#   setup/asoft-setup.json              the member and step list the installers share (installer/ there,
-#                                       else setup/ here)
-#   setup/hosted27.json                 iOS 27's pins for the hosted XNU mode (setup/ here, always)
-#   setup/hostedmac.json                macOS's pins for the hosted XNU mode (setup/ here, always)
-#   setup/hosted-watch.json, hosted16.json   watchOS's and iOS 16's pins (made by tools/guests-setup/gen_guest_pins.py), the same way
-#   setup/steps/{ios26,watchos}         the PC installers' Linux step bodies (ios26/steps, watchos/steps)
-#   setup/scripts/{ios26,watchos}       the scripts those bodies and the phone's jobs run (ios26/scripts,
-#                                       watchos/scripts): iOS 26 and watchOS from Apple (PhoneSetup26)
-#   setup/phone                         the phone's own helper prelude, jobs and tools (setup/phone here)
-#   setup/phone/mac                     macOS's seed script (setup_seed.py), which the hostedmac kit carries too
-# ONLY=setup copies just the setup/ part (the helper VM and the kernel stay as they are).
+# pull-setup.sh: what the setup from Apple (PhoneSetup, PhoneSetupHosted) carries, into app/src/main/assets/setup (gitignored):
+#   asoft-setup.json                    the list the PC installers share (Apple's key service and the key list, SetupHost)
+#   hosted27.json hostedmac.json hosted16.json hosted-watch.json   each system's plan: the pins of its fetch, kits and results
+#   phone/jobs/*.sh                     the seed and kernel job scripts. They are NOT run any more (the jobs run in the native tool,
+#                                       tools/setup-native): their text is the recipe definition (HostedSeedJob.recipe), so a set
+#                                       made by the old helper VM job stays as current as one made by the tool
+# No helper VM, no kernels, no step bodies of the old installers: since 0.2.0 nothing of QEMU is in the APK.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-src=${1:-$here/../ios-sweet}
 a=$here/app/src/main/assets
-mkdir -p "$a/setup/tools"
-if [ "${ONLY:-}" != setup ]; then
-    mkdir -p "$a/helper" "$a/xnu"
-    rm -f "$a"/helper/*
-    cp "$src/installer/helper/out/Image.gz" "$a/helper/Image.gz.bin"
-    cp "$src/installer/helper/out/initrd.gz" "$a/helper/initrd.gz.bin"
-    cp "${KERNEL16K:-$src/installer/helper/out/Image16k.gz}" "$a/helper/Image16k.gz.bin"
-    cp "$src/xnu/out-0104/kernel.development.sweet" "$a/xnu/"
-fi
-# iOS 26 and watchOS: the shared step bodies and scripts (asoft-ios), the phone's jobs (here); text files only
-rm -rf "$a/setup/steps" "$a/setup/scripts" "$a/setup/phone"
-for os in ios26 watchos; do
-    mkdir -p "$a/setup/steps/$os" "$a/setup/scripts/$os"
-    cp "$src/$os/steps/"*.sh "$a/setup/steps/$os/"
-    find "$src/$os/scripts" -maxdepth 1 -type f \( -name '*.py' -o -name '*.sh' -o -name '*.txt' -o -name '*.hex' \)         -exec cp {} "$a/setup/scripts/$os/" \;
-done
-# the iOS 26 setup leaves SystemAppMigrator out of the disk (asoft-ios 5369636, PhoneSetup26 iosApps): an older
-# checkout's root26-staged.py would build the 52-minute variant without saying so
-grep -q skip_system_app_migrator "$a/setup/scripts/ios26/root26-staged.py" \
-    || { echo "$src: root26-staged.py has no skip_system_app_migrator; pull-setup.sh needs asoft-ios with 5369636 (pc-0.3.1)" >&2; exit 1; }
-# the apps job patches SpringBoard.migrator (jobs/ios26-apps.sh): it needs sbm-patch.py and the step bodies that copy
-# the binary out and back (asoft-ios k18-no-launch-images)
-[ -f "$a/setup/scripts/ios26/sbm-patch.py" ] && grep -q 'install/work/sbm' "$a/setup/steps/ios26/apps-put.sh" \
-    || { echo "$src: no sbm-patch.py or apps-put.sh without SpringBoard.migrator; pull-setup.sh needs asoft-ios with the launch-image patch" >&2; exit 1; }
-# the apps job exports ASOFT_NODM (jobs/ios26-apps.sh, NoDataMigration): without root26-nodm.py and an apply-staged.sh that
-# runs it the disk gets no seed, and a setup "without DataMigration" would run DataMigration after all (asoft-ios nodm-seed)
-[ -f "$a/setup/scripts/ios26/root26-nodm.py" ] && grep -q ASOFT_NODM "$a/setup/scripts/ios26/apply-staged.sh" \
-    || { echo "$src: no root26-nodm.py or apply-staged.sh without ASOFT_NODM; pull-setup.sh needs asoft-ios with nodm-seed (db93f83)" >&2; exit 1; }
+rm -rf "$a/setup" "$a/helper" "$a/xnu"
 mkdir -p "$a/setup/phone/jobs"
-cp "$here"/setup/phone/*.sh "$here"/setup/phone/*.py "$a/setup/phone/"
+cp "$here"/setup/asoft-setup.json "$here"/setup/hosted27.json "$here"/setup/hostedmac.json "$here"/setup/hosted16.json "$here"/setup/hosted-watch.json "$a/setup/"
 cp "$here"/setup/phone/jobs/*.sh "$a/setup/phone/jobs/"
-mkdir -p "$a/setup/phone/mac"
-cp "$here"/setup/phone/mac/*.py "$a/setup/phone/mac/"
-for t in ipsw-devicetree.py lzfse.py mkadt.py adt.py mkpayload.py; do
-    cp "$src/tools/$t" "$a/setup/tools/"
-done
-if [ -f "$src/installer/asoft-setup.json" ]; then
-    cp "$src/installer/asoft-setup.json" "$a/setup/"
-else
-    cp "$here/setup/asoft-setup.json" "$a/setup/"
-fi
-# iOS 27 for the hosted XNU mode (PhoneSetupHosted): no PC installer reads it, so it is this repository's own file and is
-# copied whichever asoft-setup.json was taken above (an asoft-ios copy would not have it)
-cp "$here/setup/hosted27.json" "$a/setup/"
-# macOS the same way (PhoneSetupHosted, system hostedmac): its pins are this repository's own file too
-cp "$here/setup/hostedmac.json" "$a/setup/"
-# watchOS and iOS 16 the same way
-cp "$here/setup/hosted-watch.json" "$here/setup/hosted16.json" "$a/setup/"
-[ "${ONLY:-}" = setup ] || sha256sum "$a"/helper/* "$a"/xnu/*
-sha256sum "$a"/setup/asoft-setup.json
-echo "steps: $(ls "$a"/setup/steps/*/ | grep -c '\.sh$'), scripts: $(ls "$a"/setup/scripts/*/ | grep -vc '^$\|:$'), phone jobs: $(ls "$a"/setup/phone/jobs | wc -l)"
+sha256sum "$a"/setup/*.json
+echo "recipe scripts: $(ls "$a"/setup/phone/jobs | wc -l)"
