@@ -820,7 +820,7 @@ final class PhoneSetupHosted {
                     HostedSetupStart.runRefusal(system, true, false, null));
         }
         boolean fetched = done(c, system, "fetch");
-        boolean accountNeeded = !done(c, system, "seed");
+        boolean accountNeeded = system.mac() && !done(c, system, "seed");     // only macOS has an account to make
         HostedSetupStart.Outcome o = HostedSetupStart.check(() -> HostedDevice.problem(c, system),
                 () -> accountNeeded ? HostedMacAccount.decide(root, plan) : new HostedMacAccount.Decision(HostedMacAccount.Kind.KEPT, null, null),
                 () -> {
