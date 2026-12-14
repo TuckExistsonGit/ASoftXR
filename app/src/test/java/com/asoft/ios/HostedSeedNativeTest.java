@@ -39,4 +39,30 @@ public class HostedSeedNativeTest {
             assertTrue(k, rs.contains("pub " + k + ": "));
         }
     }
+
+    @Test
+    public void theIos27HookJobGetsTheScriptsPlaceholders() throws Exception {
+        HostedSetupPlan p = HostedSetupPlan.load(HostedK2Fixture.PINS);
+        List<String> a = HostedSeedJob.hookToolArgs(p, new File("os.img"), new File("kit"), new File("seedwork"));
+        assertEquals("seed-hook", a.get(0));
+        assertEquals("hosted27", value(a, "--tag"));
+        assertEquals("24A446", value(a, "--build"));
+        assertEquals("27.0.1", value(a, "--version"));
+        assertEquals("1790621655", value(a, "--epoch"));
+        assertEquals("20798", value(a, "--entries"));
+        assertEquals("3", value(a, "--scale"));
+        assertTrue(a.toString(), a.contains("--roottweak-args=--no-awake"));
+        assertEquals("ASoftware iPhone", value(a, "--device-name"));
+        assertEquals("ASoftware-iPhone", value(a, "--host-name"));
+        assertEquals(HostedSeedJob.HOOK_OVERLAY.length, java.util.Collections.frequency(a, "--overlay-file"));
+    }
+
+    @Test
+    public void everyHookArgumentIsOneTheNativeJobDeclares() throws Exception {
+        String rs = new String(java.nio.file.Files.readAllBytes(new File("../tools/setup-native/src/seedhook.rs").toPath()), "UTF-8");
+        for (String k : new String[] {"tag", "build", "version", "epoch", "entries", "os", "work", "kit", "scale", "roottweak_args", "commit", "device_name",
+                "host_name", "overlay_files"}) {
+            assertTrue(k, rs.contains("pub " + k + ": "));
+        }
+    }
 }

@@ -608,6 +608,11 @@ final class HostedSeedJob {
             throw new HostedSetupCore.Refetch("the " + plan.system.name + " helper files are not whole any more (" + why + "): they are made again");
         }
 
+        if (plan.system.ios27() || plan.system.own()) {
+            // iOS 27 (and the guests that use the same tool): the hook is ported into the native tool, no helper VM
+            runHook(c, e, plan, os, kitDir, toImage, toKeep);
+            return;
+        }
         File jd = jobDir(e.root);
         Helper.endLeftover(c, jd);
         HostedSetupCore.deleteTree(jd);
@@ -794,6 +799,101 @@ final class HostedSeedJob {
             e.progress.step(step, 100, "The seed is made");
         } finally {
             acct.delete();
+            keepConsoleLines(c, e, console, job);
+            HostedSetupCore.deleteTree(jd);
+        }
+    }
+
+    /** The files the hook must leave under overlay/ (the script's list). */
+    static final String[] HOOK_OVERLAY = {"userland/boot-contract.json", "userland/owner-trust.json", "userland/report.json", "userland/report.txt",
+            "userland/tweaks.manifest.json", "userland/xnuhost.conf", "userland/bin/oneios-seed"};
+
+    /** The tool's arguments for the iOS 27 seed job (`asoft-setup seed-hook`): the script's placeholders and paths. */
+    static List<String> hookToolArgs(HostedSetupPlan plan, File os, File kitDir, File work) throws IOException {
+        HostedSetupPlan.Seed seed = plan.needSeed();
+        List<String> a = new ArrayList<>();
+        a.add("seed-hook");
+        a.add("--tag");
+        a.add(plan.system.id);
+        a.add("--build");
+        a.add(plan.build);
+        a.add("--version");
+        a.add(plan.version);
+        a.add("--epoch");
+        a.add(String.valueOf(seed.epoch));
+        a.add("--entries");
+        a.add(String.valueOf(seed.entries));
+        a.add("--os");
+        a.add(os.getPath());
+        a.add("--work");
+        a.add(work.getPath());
+        a.add("--kit");
+        a.add(kitDir.getPath());
+        a.add("--scale");
+        a.add(String.valueOf(seed.scale));
+        a.add("--roottweak-args=" + seed.roottweakArgs);
+        a.add("--commit");
+        a.add(plan.needManifest().commit);
+        a.add("--device-name");
+        a.add("ASoftware iPhone");
+        a.add("--host-name");
+        a.add("ASoftware-iPhone");
+        for (String f : HOOK_OVERLAY) {
+            a.add("--overlay-file");
+            a.add(f);
+        }
+        return a;
+    }
+
+    /** The seed job of iOS 27 without a helper VM: the ported hook runs in the native tool; what comes back is checked and placed as before. */
+    private static void runHook(Context c, HostedSetupCore.Env e, HostedSetupPlan plan, File os, File kitDir, File toImage, File toKeep) throws IOException {
+        String step = step(plan), job = job(plan), life = plan.system.id;
+        File jd = jobDir(e.root);
+        HostedSetupCore.deleteTree(jd);
+        jd.mkdirs();
+        File unpacked = new File(jd, "out"), work = new File(unpacked, SEEDWORK);
+        List<String> console = new ArrayList<>();
+        try {
+            work.mkdirs();
+            String recipe = recipe(asset(c, "setup/phone/jobs/" + job + ".sh"), plan);
+            String[] fail = {null};
+            NativeTool.Listener l = new NativeTool.Listener() {
+                @Override
+                public void progress(int pct, String text) {
+                    e.progress.step(step, pct * 88 / 100, text);
+                }
+
+                @Override
+                public void line(String text) {
+                    e.progress.log(text);
+                    console.add(text);
+                    if (text.startsWith("ASOFT: " + life)) {
+                        note(c, "setup-hosted: seed job: " + text);
+                        if (text.startsWith("ASOFT: " + life + "-fail")) {
+                            fail[0] = text.substring("ASOFT: ".length());
+                        }
+                    }
+                }
+            };
+            e.progress.step(step, 0, "Starting the seed job");
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), hookToolArgs(plan, os, kitDir, work), jd, l, e.cancelled);
+            if (r.rc != 0) {
+                String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
+                throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
+            }
+            note(c, "setup-hosted: seed job rc 0 in " + r.seconds + " s");
+            e.progress.step(step, 90, "Checking the seed");
+            Answer answer = verifyOut(unpacked, plan, p -> e.progress.step(step, 90 + p / 10, "Checking the seed"), e.cancelled, null);
+            String same = compareWithReference(plan, answer.seedSha256, answer.seedBytes, answer.overlay, true);
+            e.progress.log(same);
+            note(c, "setup-hosted: seed " + same + "; recipe " + recipe.substring(0, 12));
+            String refused = resultRefusal(e.root, plan, answer.seedSha256);
+            if (refused != null) {
+                throw new IOException(refused);
+            }
+            place(unpacked, toImage, toKeep, recipe);
+            e.progress.step(step, 100, "The seed is made");
+        } finally {
             keepConsoleLines(c, e, console, job);
             HostedSetupCore.deleteTree(jd);
         }
