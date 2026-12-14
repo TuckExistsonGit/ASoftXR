@@ -41,8 +41,8 @@
   },
   "depac_map": {
     "file": "depac.map",
-    "size": 284796,
-    "sha256": "1e10c90e23072bf2b0878456c4a3bce6feb4d16336789b3e82f2c577e3dce401",
+    "size": 285036,
+    "sha256": "d095e55fd67100115ceb6940ffa7c8a988849f52548a7ee2020308b895427574",
     "made_for": {
       "build": "24A446",
       "device": "iPhone18,2",
@@ -52,11 +52,13 @@
       },
       "gpu_addons": [
         "c9436ae8ab4dcc9c5f4df39738e4551a08da051a46422a7b0c09b39d7f5f4b51",
-        "4ee85d918a240af91c15a6420e961978fcfe47415286b6da938ac16fe28e5776"
+        "4ee85d918a240af91c15a6420e961978fcfe47415286b6da938ac16fe28e5776",
+        "931a722ba8e1c2f814ae7460b94772af39ac95e23e6fb40394708a61b0ca63f7",
+        "02618b1d064f752c02bc163b787f6668a16737be45c1d2e311d64866f4ccd814"
       ]
     },
-    "what": "the code map of the engine's depac mode (iOS 27 on a CPU without pointer authentication): which executable pages hold data that the PAC rewrite must not touch, and the corecrypto integrity seals as the rewritten text gives them. The app uses it only when the CPU has no PAC, the image set is the one named here and the GPU plug-in beside its kernel is one of these two; otherwise that phone gets 'not supported with this set' instead of a kernel panic in the FIPS self-test. It is made again whenever the plug-in or the image set changes.",
-    "source": "pacscan (engine tools/depac) over the shared cache, the root file system of 24A446 and the Mach-O files of the two plug-ins: out-b2's map (shared cache + root file system) merged with the maps of c9436ae8 (the set's plug-in) and 4ee85d91 (the merged plug-in); D:\\asoft-android\\tmp-agents\\pacless\\b3\\make-map.sh, output out-b3\\depac.map",
+    "what": "the code map of the engine's depac mode (iOS 27 on a CPU without pointer authentication): which executable pages hold data that the PAC rewrite must not touch, and the corecrypto integrity seals as the rewritten text gives them. The app uses it only when the CPU has no PAC, the image set is the one named here and the GPU plug-in beside its kernel is one of those listed; otherwise that phone gets 'not supported with this set' instead of a kernel panic in the FIPS self-test. It is made again whenever the plug-in or the image set changes.",
+    "source": "pacscan (engine tools/depac) over the shared cache, the root file system of 24A446 and the Mach-O files of the two plug-ins: the map of the shared cache and the root file system merged with the maps of the plug-ins c9436ae8, 4ee85d91 and f5222228; the shipped add-on 931a722b (4ee85d91's plug-in + c9436ae8's sapd records) and 02618b1d (f5222228's plug-in + the same sapd) hold only pages of those; D:\\asoft-android\\tmp-agents\\pacless\\out-b8\\depac.map, which started iOS 27 with depac=on on the S25 (2026-12-14, with f5222228)",
     "shipped_in": "every build (app/src/main/assets/hosted/depac.map, tracked): the app copies it to files/hosted27/depac/ at a start and gives the engine its path"
   },  "screen": {
     "library": "libxhscreen.so",
