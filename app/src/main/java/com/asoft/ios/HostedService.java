@@ -620,6 +620,8 @@ public class HostedService extends Service {
             }
             List<String> cmd;
             if (sys.own()) {
+                // CPU drawing (HostedGate): gpu=2d wins over a Metal add-on in the set
+                final boolean ownCpuDraw = HostedDevice.cpuDraw(sys);
                 List<String> sets;
                 if (sys.watch()) {
                     // watchOS: the set's own settings (xnuhost.conf, HostedRun.watchSets); no Wi-Fi, no keyboard, no pointer, no render=fast
@@ -630,8 +632,10 @@ public class HostedService extends Service {
                         sets.add(zone);
                     }
                     note("watch: time zone " + java.util.TimeZone.getDefault().getID() + (zone == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
-                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + (new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile()
-                            ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
+                    boolean addon = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
+                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ownCpuDraw)) + (ownCpuDraw
+                            ? (addon ? " | the Metal add-on is in the set, but CPU drawing wins: 2D only" : " | CPU drawing: 2D only")
+                            : addon ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D (HostedRun.watchSets: gpu=2d while the set has no Metal add-on). What the conf cannot
@@ -639,10 +643,11 @@ public class HostedService extends Service {
                     String zoneId = java.util.TimeZone.getDefault().getID();
                     sets = new java.util.ArrayList<>(HostedRun.ios16BootArgsAdd(zoneId));
                     note("ios16: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
-                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + " | 2D only");
+                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ownCpuDraw)) + " | 2D only"
+                            + (ownCpuDraw ? " (CPU drawing: this phone's GPU cannot be used)" : ""));
                 }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
-                        HostedRun.session(root), ramMiB, sets);
+                        HostedRun.session(root), ramMiB, sets, ownCpuDraw);
             } else {
                 if (display != null) {
                     note(display.note());
@@ -675,11 +680,11 @@ public class HostedService extends Service {
                 boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                         knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
                 sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
-                // CPU drawing (a phone without Adreno, HostedGate): the engine makes no 3D half and no GPU pool
-                boolean cpuDraw = sys.ios27() && HostedDevice.cpuDraw();
+                // CPU drawing (a phone whose GPU cannot be used, HostedGate): the engine makes no 3D half and no GPU pool
+                boolean cpuDraw = HostedDevice.cpuDraw(sys);
                 sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
                 if (cpuDraw) {
-                    note("CPU drawing: this phone has no GPU path in the app (or dev-gate.txt asks for it): iOS 27 is drawn by the CPU only"
+                    note("CPU drawing: this phone's GPU cannot be used by the app (or dev-gate.txt asks for it): " + sys.name + " is drawn by the CPU only"
                             + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
                 }
                 note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));

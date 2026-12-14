@@ -359,7 +359,7 @@ final class MacHomeSystem implements HomeSystem {
                     return;
                 }
                 apply();
-                LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(SYS.ramMiB), () -> {
+                HostedCpuDraw.askThen(activity, SYS, () -> LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(SYS.ramMiB), () -> {
                     try {
                         HostedService.start(activity, SYS, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -367,7 +367,7 @@ final class MacHomeSystem implements HomeSystem {
                         Toast.makeText(activity, "macOS could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
                     check();
-                });
+                }));
             });
         }, "mac-limit").start();
     }

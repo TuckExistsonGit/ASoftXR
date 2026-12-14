@@ -213,12 +213,20 @@ final class HostedRun {
      * gpu stays at auto: xnuhost opens the phone's KGSL (drm2kgsl) and the guest is offered 3D.
      */
     static List<String> watchSets(File image) {
+        return watchSets(image, false);
+    }
+
+    /**
+     * As above; with @cpuDraw (HostedGate.Verdict.cpuDraw: the phone's GPU cannot be used) gpu=2d is set whether or not the set has
+     * the add-on, so that a set that carries the Metal add-on is not offered 3D on a phone that cannot use it. gpu=2d is set once.
+     */
+    static List<String> watchSets(File image, boolean cpuDraw) {
         List<String> sets = new ArrayList<>();
         sets.add(WATCH_CPUS);
         sets.add(WATCH_CLUSTERS);
         sets.add(WATCH_BASEBAND);
-        if (!new File(image, WATCH_ADDON).isFile()) {
-            sets.add("gpu=2d");
+        if (cpuDraw || !new File(image, WATCH_ADDON).isFile()) {
+            sets.add(GPU_2D);
         }
         // the one engine's pressure bridge (it asks the guest to give RAM back) is on unless told: these kernels have no 0093 to answer it,
         // and the engine takes the switch from the command line only
@@ -300,6 +308,12 @@ final class HostedRun {
      * @extraSets.
      */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
+        return command(s, engine, image, data, session, ramMiB, extraSets, false);
+    }
+
+    /** As above; @cpuDraw is passed to watchSets (watchOS and iOS 16; iOS 27 and macOS get gpu=2d from cpuDrawSets in @extraSets). */
+    static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            boolean cpuDraw) {
         if (!s.own()) {
             return command(engine, image, data, session, ramMiB, extraSets);
         }
@@ -325,7 +339,7 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
-        List<String> sets = new ArrayList<>(watchSets(image));
+        List<String> sets = new ArrayList<>(watchSets(image, cpuDraw));
         if (extraSets != null) {
             sets.addAll(extraSets);
         }

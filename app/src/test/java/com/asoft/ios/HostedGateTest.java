@@ -165,8 +165,113 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.kernelRelease = "5.4.147-qgki-24152309-abG991USQU4AUKB";      // a Snapdragon 888 phone on its launch kernel
         HostedGate.Verdict v = HostedGate.decide(f);
-        assertEquals(Arrays.asList("This phone's GPU driver is too old for iOS 27 (Linux kernel 5.4; it needs 5.10 or newer; the engine's own test of the driver could not be read)."),
-                v.reasons);
+        assertTrue(v.reasons.toString(), v.ok());
+        assertTrue(v.cpuDraw);
+        assertEquals("This phone has an Adreno GPU, but its GPU driver is too old (Linux kernel 5.4; it needs 5.10 or newer; the engine's own test"
+                + " of the driver could not be read)." + IOS27_TAIL, v.note);
+    }
+
+    private static final String IOS27_TAIL = " iOS 27 will be drawn by the CPU only, and that is slow: even on the fastest phone tried, the lock screen"
+            + " took about two minutes. The wallpaper stays black, and games and 3D apps will not work.";
+
+    private static final String NONE_PROBE = "variant=none direct=EINVAL thread=EPERM node=/dev/kgsl-3d0";
+
+    /** system x GPU case x probe x kernel: in or out, cpuDraw, gpuUnusable, and the exact warning. */
+    @Test
+    public void decisionTableOverSystemGpuProbeAndKernel() {
+        HostedSystem[] systems = {HostedSystem.IOS27, HostedSystem.IOS16, HostedSystem.WATCHOS, HostedSystem.MACOS};
+        String oldK = "5.4.147-qgki", newK = "6.6.30-android15-8";
+        for (HostedSystem s : systems) {
+            String tail = s.ios27() ? IOS27_TAIL : s == HostedSystem.MACOS ? " macOS will be drawn by the CPU only, so it will open slower,"
+                    + " and nothing that needs 3D will work. macOS has not been tried with CPU drawing yet and may not reach the desktop."
+                    : " " + s.name + " will be drawn by the CPU only, so it will open slower, and nothing that needs 3D will work.";
+            // Adreno, driver fine: GPU
+            HostedGate.Facts f = s25();
+            HostedGate.Verdict v = HostedGate.decide(f, s);
+            assertTrue(s.name, v.ok() && !v.cpuDraw && !v.gpuUnusable);
+            assertNull(v.note);
+            f.selftest = probed("variant=thread direct=EINVAL thread=ok node=/dev/kgsl-3d0");
+            f.kernelRelease = oldK;
+            v = HostedGate.decide(f, s);
+            assertTrue(s.name, v.ok() && !v.cpuDraw);
+            // Adreno, probe none: CPU, with the probe's facts, whatever the kernel says
+            for (String k : new String[] {oldK, newK, ""}) {
+                f = s25();
+                f.selftest = probed(NONE_PROBE);
+                f.kernelRelease = k;
+                v = HostedGate.decide(f, s);
+                assertTrue(s.name, v.ok() && v.cpuDraw && v.gpuUnusable);
+                assertEquals("This phone has an Adreno GPU, but its GPU driver" + (k.isEmpty() ? "" : k.startsWith("5.4") ? " (Linux kernel 5.4)" : " (Linux kernel 6.6)")
+                        + " does not take the guest's memory from the engine, neither directly nor through its helper thread (EINVAL / EPERM)." + tail, v.note);
+            }
+            // Adreno, no probe line: the kernel number decides
+            f = s25();
+            f.kernelRelease = oldK;
+            v = HostedGate.decide(f, s);
+            assertTrue(s.name, v.ok() && v.cpuDraw && v.gpuUnusable);
+            assertEquals("This phone has an Adreno GPU, but its GPU driver is too old (Linux kernel 5.4; it needs 5.10 or newer; the engine's own"
+                    + " test of the driver could not be read)." + tail, v.note);
+            f.kernelRelease = "custom";
+            v = HostedGate.decide(f, s);
+            assertTrue(s.name, v.ok() && v.cpuDraw);
+            assertEquals("This phone has an Adreno GPU, but its Linux kernel version could not be read (\"custom\"), so its GPU driver cannot be judged." + tail, v.note);
+            f.kernelRelease = newK;
+            assertFalse(HostedGate.decide(f, s).cpuDraw);
+            // the kernel skip leaves the old kernel alone
+            f.kernelRelease = oldK;
+            f.skip = HostedGate.skips(Arrays.asList("kernel"));
+            assertFalse(s.name, HostedGate.decide(f, s).cpuDraw);
+            // no Adreno: Mali and other, whatever the probe and kernel
+            f = s25();
+            f.gpu = HostedGate.GPU_MALI;
+            f.kernelRelease = oldK;
+            v = HostedGate.decide(f, s);
+            assertTrue(s.name, v.ok() && v.cpuDraw && v.gpuUnusable);
+            assertEquals("This phone's GPU (Mali) has no GPU path in the app yet." + tail, v.note);
+            f.gpu = HostedGate.GPU_OTHER;
+            assertEquals("This phone's GPU has no GPU path in the app yet." + tail, HostedGate.decide(f, s).note);
+            // the dev word on an Adreno phone: CPU, but the GPU is still usable (rooted is not refused)
+            f = s25();
+            f.devCpuDraw = true;
+            v = HostedGate.decide(f, s);
+            assertTrue(s.name, v.ok() && v.cpuDraw && !v.gpuUnusable);
+            assertEquals("CPU drawing was asked for in dev-gate.txt on this Adreno phone." + tail, v.note);
+            // the other checks still refuse, with no note
+            f = s25();
+            f.gpu = HostedGate.GPU_MALI;
+            f.sdk = 28;
+            f.release = "9";
+            v = HostedGate.decide(f, s);
+            assertFalse(s.name, v.ok());
+            assertNull(v.note);
+        }
+    }
+
+    @Test
+    public void noTextNamesTheProduct() {
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS27, HostedSystem.IOS16, HostedSystem.WATCHOS, HostedSystem.MACOS}) {
+            HostedGate.Facts f = s25();
+            f.gpu = HostedGate.GPU_MALI;
+            String all = HostedGate.decide(f, s).note + HostedGate.cpuDrawTitle(s) + HostedGate.rootedRefusal(s) + HostedGate.CPU_DRAW_YES;
+            assertFalse(all, all.contains(Brand.NAME));
+        }
+        assertEquals("iOS 27 will be drawn by the CPU only", HostedGate.cpuDrawTitle(HostedSystem.IOS27));
+        assertEquals(HostedGate.CPU_DRAW_TITLE, HostedGate.cpuDrawTitle(HostedSystem.IOS27));
+        assertEquals("watchOS will be drawn by the CPU only", HostedGate.cpuDrawTitle(HostedSystem.WATCHOS));
+        assertEquals("iOS 16 will be drawn by the CPU only", HostedGate.cpuDrawTitle(HostedSystem.IOS16));
+        assertEquals("macOS will be drawn by the CPU only", HostedGate.cpuDrawTitle(HostedSystem.MACOS));
+        assertEquals("Start with CPU drawing", HostedGate.CPU_DRAW_YES);
+        assertEquals("The rooted mode of macOS draws on the phone's GPU, and this phone's GPU cannot be used. Drawing by the CPU is available without root.",
+                HostedGate.rootedRefusal(HostedSystem.MACOS));
+    }
+
+    @Test
+    public void theGuestPanelLineAgreesWithTheGate() {
+        assertEquals("No Metal add-on in the set: the watch draws on the CPU.", HostedGate.guestDrawLine(HostedSystem.WATCHOS, false, false));
+        assertEquals("The Metal add-on is in the set: the watch gets the phone's GPU.", HostedGate.guestDrawLine(HostedSystem.WATCHOS, true, false));
+        assertEquals("The Metal add-on is in the set, but this phone's GPU cannot be used: the watch draws on the CPU.",
+                HostedGate.guestDrawLine(HostedSystem.WATCHOS, true, true));
+        assertEquals("iOS 16 draws on the CPU (2D).", HostedGate.guestDrawLine(HostedSystem.IOS16, true, true));
     }
 
     /** An engine's output with the probe line of the GPU driver in it (what the self-test prints on an Adreno phone). */
@@ -201,22 +306,24 @@ public class HostedGateTest {
         HostedGate.Facts f = s25();
         f.kernelRelease = "5.4.147-qgki";
         f.selftest = probed("variant=none direct=EINVAL thread=EPERM node=/dev/kgsl-3d0");
-        assertEquals(Arrays.asList("This phone's GPU driver (Linux kernel 5.4) does not take the guest's memory from iOS 27's engine,"
-                + " neither directly nor through its helper thread (EINVAL / EPERM)."), HostedGate.decide(f).reasons);
+        assertTrue(HostedGate.decide(f).ok());
+        assertTrue(HostedGate.decide(f).cpuDraw);
+        assertTrue(HostedGate.decide(f).note.startsWith("This phone has an Adreno GPU, but its GPU driver (Linux kernel 5.4) does not take the guest's"
+                + " memory from the engine, neither directly nor through its helper thread (EINVAL / EPERM)."));
         f.kernelRelease = "";                                   // the words do not need the number
-        assertTrue(HostedGate.decide(f).problem().startsWith("This phone's GPU driver does not take"));
+        assertTrue(HostedGate.decide(f).note.startsWith("This phone has an Adreno GPU, but its GPU driver does not take"));
         // even a new kernel is judged by what the engine saw
         f.kernelRelease = "6.6.30";
-        assertFalse(HostedGate.decide(f).ok());
+        assertTrue(HostedGate.decide(f).cpuDraw);
     }
 
     @Test
     public void aProbeThatFoundNoNodeFallsBackToTheKernelNumber() {
         HostedGate.Facts f = s25();
         f.selftest = probed("variant=absent node=/dev/kgsl-3d0 error=Permission denied");
-        assertTrue(HostedGate.decide(f).ok());                  // 6.6: as before
+        assertFalse(HostedGate.decide(f).cpuDraw);              // 6.6: as before
         f.kernelRelease = "5.4.147-qgki";
-        assertTrue(HostedGate.decide(f).problem().contains("too old"));
+        assertTrue(HostedGate.decide(f).note.contains("too old"));
     }
 
     @Test
@@ -237,8 +344,8 @@ public class HostedGateTest {
         for (String old : new String[] {"5.9.9", "5.4.147", "4.19.157-perf", "4.14.186+", "3.18.31-perf"}) {
             f.kernelRelease = old;
             HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
-            assertFalse(old, v.ok());
-            assertTrue(old, v.problem().startsWith("This phone's GPU driver is too old"));
+            assertTrue(old, v.ok() && v.cpuDraw);
+            assertTrue(old, v.note.startsWith("This phone has an Adreno GPU, but its GPU driver is too old"));
         }
     }
 
@@ -246,10 +353,10 @@ public class HostedGateTest {
     public void anUnreadableKernelIsSaidAndNotGuessed() {
         HostedGate.Facts f = s25();
         f.kernelRelease = "";
-        assertEquals(Arrays.asList("Could not tell this phone's Linux kernel version (\"\"), so its GPU driver cannot be judged."),
-                HostedGate.decide(f, HostedSystem.IOS27).reasons);
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).note.startsWith("This phone has an Adreno GPU, but its Linux kernel version could not be"
+                + " read (\"\"), so its GPU driver cannot be judged."));
         f.kernelRelease = "custom";
-        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).problem().contains("\"custom\""));
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).note.contains("\"custom\""));
     }
 
     @Test
@@ -305,22 +412,15 @@ public class HostedGateTest {
     }
 
     @Test
-    public void macOsOnAMaliPhoneIsStillRefused() {
+    public void macOsOnAMaliPhoneRunsInCpuDrawingWithItsHonestSentence() {
         HostedGate.Facts f = s25();
         f.gpu = HostedGate.GPU_MALI;
         HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.MACOS);
-        assertFalse(v.ok());
-        assertFalse(v.cpuDraw);
-        assertEquals(Arrays.asList("macOS only runs on phones with a Qualcomm Adreno GPU for now; this phone has a Mali GPU."), v.reasons);
-        f.gpu = HostedGate.GPU_OTHER;
-        assertEquals(Arrays.asList("macOS only runs on phones with a Qualcomm Adreno GPU for now; this phone's GPU is another kind"
-                + " (it has no /dev/kgsl-3d0)."), HostedGate.decide(f, HostedSystem.MACOS).reasons);
-        // the dev word does not open it for macOS
-        f = s25();
-        f.devCpuDraw = true;
-        assertTrue(HostedGate.decide(f, HostedSystem.MACOS).ok());
-        assertFalse(HostedGate.decide(f, HostedSystem.MACOS).cpuDraw);
-        assertNull(HostedGate.decide(f, HostedSystem.MACOS).note);
+        assertTrue(v.reasons.toString(), v.ok());
+        assertTrue(v.cpuDraw);
+        assertEquals("This phone's GPU (Mali) has no GPU path in the app yet. macOS will be drawn by the CPU only, so it will open slower,"
+                + " and nothing that needs 3D will work. macOS has not been tried with CPU drawing yet and may not reach the desktop.", v.note);
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS16).note.contains("not been tried"));
     }
 
     @Test
@@ -334,7 +434,7 @@ public class HostedGateTest {
         f.selftest = HostedSelftest.parse(HostedSelftestTest.S25_APP, 0, false);
         f.kernelRelease = "4.9.118";
         f.selftest.kgslImport = null;
-        assertFalse(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);       // an old kernel on Adreno is CPU drawing now, not a refusal
     }
 
     @Test
@@ -530,11 +630,8 @@ public class HostedGateTest {
         HostedGate.Facts mali = s25();
         mali.gpu = HostedGate.GPU_MALI;
         HostedGate.Verdict v = HostedGate.decide(mali, HostedSystem.MACOS);
-        assertEquals(1, v.reasons.size());
-        for (String r : v.reasons) {
-            assertFalse(r, r.contains("iOS 27"));
-        }
-        assertTrue(v.problem(), v.problem().contains("macOS only runs on phones with a Qualcomm Adreno GPU for now"));
+        assertTrue(v.ok());
+        assertFalse(v.note, v.note.contains("iOS"));
         HostedGate.Facts no = s25();
         no.abi = "armeabi-v7a";
         no.sdk = 27;

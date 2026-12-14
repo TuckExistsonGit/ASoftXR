@@ -232,9 +232,7 @@ final class HostedGuestPanel implements HomeSystem {
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
-        f.extra = sys.ios16() ? sys.name + " draws on the CPU (2D)."
-                : new File(imageDir, HostedRun.WATCH_ADDON).isFile() ? "The Metal add-on is in the set: the watch gets the phone's GPU."
-                : "No Metal add-on in the set: the watch draws on the CPU.";
+        f.extra = HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), verdict != null && verdict.cpuDraw);
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -294,7 +292,7 @@ final class HostedGuestPanel implements HomeSystem {
                     check();
                     return;
                 }
-                LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
+                HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
                     try {
                         HostedService.start(activity, sys, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -302,7 +300,7 @@ final class HostedGuestPanel implements HomeSystem {
                         Toast.makeText(activity, sys.name + " could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
                     check();
-                });
+                }));
             });
         }, "guest-limit").start();
     }

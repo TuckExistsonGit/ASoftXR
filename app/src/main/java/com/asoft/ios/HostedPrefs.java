@@ -268,7 +268,16 @@ final class HostedPrefs {
     }
 
     static void setCpuDrawConfirmed(Context c) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CPU_DRAW_OK, true).commit();
+        setCpuDrawConfirmed(c, HostedSystem.IOS27);
+    }
+
+    /** Each system is asked once (iOS 27's key is the one it always had; another system's has its id after it). */
+    static boolean cpuDrawConfirmed(Context c, HostedSystem s) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(s.keyed(KEY_CPU_DRAW_OK), false);
+    }
+
+    static void setCpuDrawConfirmed(Context c, HostedSystem s) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(s.keyed(KEY_CPU_DRAW_OK), true).commit();
     }
 
     static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";
