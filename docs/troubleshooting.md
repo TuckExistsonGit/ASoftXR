@@ -5,11 +5,22 @@
    an [issue](https://github.com/alpersamur3/asoft-ios-android/issues). When the app offers a report
    after a stop, **Report on GitHub** opens an issue with everything filled in. The app sends nothing
    by itself.
-3. The open problems most reports are about:
-   - [#16](https://github.com/alpersamur3/asoft-ios-android/issues/16): iOS 26's DataMigration never finishes on some phones (a new setup leaves it out since 0.1.8).
-   - [#92](https://github.com/alpersamur3/asoft-ios-android/issues/92): some phones restart during iOS 26's second boot.
-   - [#51](https://github.com/alpersamur3/asoft-ios-android/issues/51): Mali GPUs.
-   - [#22](https://github.com/alpersamur3/asoft-ios-android/issues/22): Exynos phones with Xclipse GPUs.
+3. The things most reports are about:
+   - The system will not start without root: Android's limit on an app's child processes is still on.
+     The Start question shows how to lift it for your Android version
+     ([install in detail](install.md#while-it-installs)).
+   - Android closes the app while a system runs, usually for memory: see
+     [Android closes the app](install.md#while-it-installs).
+   - The phone check says no: [which phones](requirements.md). Mali, Xclipse and PowerVR GPUs do not run
+     iOS 27 or macOS.
+   - With root: holding both volume keys for 3 seconds brings Android back; see
+     [the rooted mode](rooted-mode.md).
+
+Open problems of versions before 0.2.0 ([#16](https://github.com/alpersamur3/asoft-ios-android/issues/16),
+[#92](https://github.com/alpersamur3/asoft-ios-android/issues/92),
+[#51](https://github.com/alpersamur3/asoft-ios-android/issues/51) and
+[#22](https://github.com/alpersamur3/asoft-ios-android/issues/22)) were about iOS 26, which is gone.
+Their threads stay on GitHub.
 
 Test builds for specific problems appear as pre-releases on the
 [Releases](https://github.com/alpersamur3/asoft-ios-android/releases) page.
