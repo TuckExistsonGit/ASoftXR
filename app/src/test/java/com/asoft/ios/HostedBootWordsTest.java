@@ -1,0 +1,198 @@
+package com.asoft.ios;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+/** The kernel kit's boot words: given exactly for the kit's kernel with the add-on they were made for (HostedBootWords). */
+public class HostedBootWordsTest {
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private static final String WORDS = "asoft-jobs-cache=1 launchd_unsecure_cache=1";
+    private static final String KIT_KERNEL = "7a36846d979fef456648eaecc3e2cdd884fe36cc78a6d9024641b7f8c8d2d874";
+    private static final String OLD_KERNEL = "ce25df67668dc0f51ec3142ab428df209279f7b892f7b4f13620693a2eacf3b6";
+    private static final String ADDON = "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c";
+    private static final String OTHER_ADDON = "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3";
+
+    private static HostedSetupPlan real() throws IOException {
+        return HostedSetupPlan.load(HostedK2Fixture.PINS);
+    }
+
+    private static String file(String path) throws IOException {
+        return new String(Files.readAllBytes(new File(path).toPath()), StandardCharsets.UTF_8);
+    }
+
+    // -- the real pins ---------------------------------------------------------------------------------------
+
+    @Test
+    public void theRealPinsNameTheWordsAndThePairTheyAreFor() throws IOException {
+        HostedSetupPlan plan = real();
+        assertNotNull(plan.kernelKit.bootWords);
+        assertEquals(WORDS, plan.kernelKit.bootWords.words);
+        assertEquals(KIT_KERNEL, plan.kernelKit.kernel.sha256);
+        assertEquals(ADDON, plan.kernelKit.bootWords.gpuAddon);
+    }
+
+    @Test
+    public void theWordsAreForTheAddonThatEveryPinNames() throws IOException {
+        // setup/hosted27.json's gpuAddon, runtime.json's gpu_addon and the words' add-on are one file: a new add-on without new
+        // words (or the other way) fails here and not on a phone
+        HostedSetupPlan plan = real();
+        Map<?, ?> top = (Map<?, ?>) MiniJson.parse(file("../setup/hosted27.json"));
+        assertEquals(plan.kernelKit.bootWords.gpuAddon, MiniJson.str((Map<?, ?>) top.get("gpuAddon"), "sha256"));
+        HostedAddon.Pins pins = HostedAddon.parse(file("../app/src/main/assets/hosted/runtime.json"));
+        assertNotNull(pins);
+        assertNull(pins.problem, pins.problem);
+        assertEquals(plan.kernelKit.bootWords.gpuAddon, pins.sha256);
+        assertNotNull(HostedBootWords.runtimeLine(plan, pins.sha256));
+    }
+
+    @Test
+    public void macOsHasNoWords() throws IOException {
+        HostedSetupPlan mac = HostedSetupPlan.load(new File("../setup/hostedmac.json"));
+        assertNull(mac.kernelKit.bootWords);
+        assertEquals("", HostedBootWords.words(mac, mac.kernelKit.kernel.sha256, ADDON));
+        assertNull(HostedBootWords.runtimeLine(mac, ADDON));
+    }
+
+    // -- the pair ----------------------------------------------------------------------------------------------
+
+    @Test
+    public void theWordsComeForTheKitsKernelWithItsAddonOnly() throws IOException {
+        HostedSetupPlan plan = real();
+        assertEquals(WORDS, HostedBootWords.words(plan, KIT_KERNEL, ADDON));
+        assertEquals(WORDS, HostedBootWords.words(plan, KIT_KERNEL.toUpperCase(java.util.Locale.ROOT), ADDON));
+        // a set made with the old kit, with another add-on, with a kernel nobody pinned, or with no add-on or kernel: none
+        assertEquals("", HostedBootWords.words(plan, OLD_KERNEL, ADDON));
+        assertEquals("", HostedBootWords.words(plan, KIT_KERNEL, OTHER_ADDON));
+        assertEquals("", HostedBootWords.words(plan, "00" + KIT_KERNEL.substring(2), ADDON));
+        assertEquals("", HostedBootWords.words(plan, null, ADDON));
+        assertEquals("", HostedBootWords.words(plan, KIT_KERNEL, null));
+        assertEquals("", HostedBootWords.words(null, KIT_KERNEL, ADDON));
+    }
+
+    private HostedSetupPlan planWith(String kernelSha, String addon) throws IOException {
+        Map<String, Object> d = HostedK2Fixture.tree();
+        Map<String, Object> kk = HostedK2Fixture.block(d, "kernelKit");
+        HostedK2Fixture.block(HostedK2Fixture.block(kk, "result"), "kernel").put("sha256", kernelSha);
+        HostedK2Fixture.block(kk, "bootWords").put("gpuAddon", addon);
+        return HostedSetupPlan.parse(HostedManifest.dumps(d));
+    }
+
+    private static String manifest(String kernelSha) {
+        return "{\"format\":1,\"files\":[{\"path\":\"kernel.kc\",\"size\":95780864,\"sha256\":\"" + kernelSha
+                + "\",\"role\":\"kernel\",\"hashes\":\"kernel.kc.hashes\"}]}";
+    }
+
+    private File set(String manifestText, byte[] addonBytes, HostedAddon.Pins pins) throws IOException {
+        File dir = tmp.newFolder();
+        if (manifestText != null) {
+            Files.write(new File(dir, "manifest.json").toPath(), manifestText.getBytes(StandardCharsets.UTF_8));
+        }
+        if (addonBytes != null) {
+            Files.write(new File(dir, HostedAddon.ADDON).toPath(), addonBytes);
+            Files.write(new File(dir, HostedAddon.LIST).toPath(), HostedAddon.listText(pins).getBytes(StandardCharsets.UTF_8));
+        }
+        return dir;
+    }
+
+    @Test
+    public void aSetOnDiskGetsTheWordsOnlyWithTheKitsKernelAndTheCurrentAddon() throws IOException {
+        byte[] bytes = "an add-on".getBytes(StandardCharsets.US_ASCII);
+        String sha = HostedK2Fixture.sha256(bytes);
+        HostedAddon.Pins pins = new HostedAddon.Pins(null, bytes.length, sha,
+                Collections.singletonList(new HostedAddon.Entry("788d93b89ab87778b76d1158c10e2c95df02c0b6", "a/b")));
+        HostedSetupPlan plan = planWith(KIT_KERNEL, sha);
+        assertEquals(WORDS, HostedBootWords.forSet(plan, set(manifest(KIT_KERNEL), bytes, pins), pins));
+        // the old kit's kernel in the set's manifest (an update not made yet): none
+        assertEquals("", HostedBootWords.forSet(plan, set(manifest(OLD_KERNEL), bytes, pins), pins));
+        // another add-on beside the kernel, or none, or no manifest: none
+        assertEquals("", HostedBootWords.forSet(plan, set(manifest(KIT_KERNEL), "other".getBytes(StandardCharsets.US_ASCII), pins), pins));
+        assertEquals("", HostedBootWords.forSet(plan, set(manifest(KIT_KERNEL), null, pins), pins));
+        assertEquals("", HostedBootWords.forSet(plan, set(null, bytes, pins), pins));
+        // words made for another add-on than the one pinned: none
+        assertEquals("", HostedBootWords.forSet(planWith(KIT_KERNEL, ADDON), set(manifest(KIT_KERNEL), bytes, pins), pins));
+        assertEquals("", HostedBootWords.forSet(plan, set(manifest(KIT_KERNEL), bytes, pins), null));
+        assertEquals("", HostedBootWords.forSet(plan, set(manifest(KIT_KERNEL), bytes, pins), HostedAddon.Pins.problem("x")));
+    }
+
+    // -- the plan's own checks ---------------------------------------------------------------------------------
+
+    @Test
+    public void thePlanRefusesWordsThatAreNotNameValueWords() throws IOException {
+        for (String bad : new String[] {"", "a b", "x=1;rm", "-x=1", "x=1 y", "a=1 b=2 c=3 d=4 e=5", "x=$(id)", "X=1", "x=" + "1234567890123456" + "7"}) {
+            Map<String, Object> d = HostedK2Fixture.tree();
+            HostedK2Fixture.block(HostedK2Fixture.block(d, "kernelKit"), "bootWords").put("words", bad);
+            assertThrows("'" + bad + "'", IOException.class, () -> HostedSetupPlan.parse(HostedManifest.dumps(d)));
+        }
+        Map<String, Object> d = HostedK2Fixture.tree();
+        HostedK2Fixture.block(HostedK2Fixture.block(d, "kernelKit"), "bootWords").put("gpuAddon", "9062a8d3");
+        assertThrows(IOException.class, () -> HostedSetupPlan.parse(HostedManifest.dumps(d)));
+    }
+
+    // -- the rooted side's line ---------------------------------------------------------------------------------
+
+    @Test
+    public void theRuntimeJsonCarriesTheLineOnlyForThePinnedAddon() throws Exception {
+        HostedSetupPlan plan = real();
+        String line = HostedBootWords.runtimeLine(plan, ADDON);
+        assertEquals("  \"boot_words\": {\"kernel\": \"" + KIT_KERNEL + "\", \"gpu_addon\": \"" + ADDON + "\", \"words\": \"" + WORDS + "\"}", line);
+        assertNull(HostedBootWords.runtimeLine(plan, OTHER_ADDON));
+        assertNull(HostedBootWords.runtimeLine(plan, null));
+        assertNull(HostedBootWords.runtimeLine(null, ADDON));
+        String json = RootedRuntime.json("bfdc036caa18", line);
+        assertTrue(json, json.contains(",\n" + line + "\n}\n"));
+        // still the runtime.json the rooted side reads, and without the line what it always was
+        assertEquals("bin/xnuhost", RootedSet.runtime(json).xnuhost);
+        assertEquals(RootedRuntime.json("bfdc036caa18"), RootedRuntime.json("bfdc036caa18", null));
+        assertFalse(RootedRuntime.json("bfdc036caa18").contains(HostedBootWords.JSON_KEY));
+    }
+
+    // -- the rootless command ----------------------------------------------------------------------------------
+
+    private static String bootArgsAdd(List<String> cmd) {
+        for (int i = 0; i + 1 < cmd.size(); i++) {
+            if (cmd.get(i).equals("--set") && cmd.get(i + 1).startsWith("boot-args-add=oneios-actuator=0")) {
+                return cmd.get(i + 1);
+            }
+        }
+        return null;
+    }
+
+    @Test
+    public void theRootlessCommandAddsTheWordsAfterWarmAndBeforeTheLocaleWords() {
+        File f = new File("x");
+        String locale = HostedRun.localeWords("Europe/Istanbul", "TR", true);
+        List<String> c = HostedRun.command("/e", f, f, f, 4096, null, locale, WORDS);
+        assertEquals("boot-args-add=oneios-actuator=0 asoft-warm=0 " + WORDS + " " + locale, bootArgsAdd(c));
+        assertEquals("boot-args-add=oneios-actuator=0 asoft-warm=0 " + WORDS, bootArgsAdd(HostedRun.command("/e", f, f, f, 4096, null, "", WORDS)));
+        // none: the command as it was
+        for (String none : new String[] {"", null, "  "}) {
+            assertEquals(HostedRun.command("/e", f, f, f, 4096, null, locale), HostedRun.command("/e", f, f, f, 4096, null, locale, none));
+        }
+        assertEquals("boot-args-add=oneios-actuator=0 asoft-warm=0", bootArgsAdd(HostedRun.command("/e", f, f, f, 4096, null, "", "")));
+        // the other systems' commands never carry them: macOS takes the 6-argument command, iOS 16 and watchOS their own
+        assertFalse(String.join(" ", HostedRun.command("/e", f, f, f, 4096, null)).contains("jobs-cache"));
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS16, HostedSystem.WATCHOS, HostedSystem.MACOS}) {
+            assertFalse(s.name, String.join(" ", HostedRun.command(s, "/e", f, f, f, s.ramMiB, null)).contains("jobs-cache"));
+        }
+        for (String bad : new String[] {"a b", "x=1;y", "Z=1", "x=$(id)", "--set"}) {
+            assertThrows(bad, IllegalArgumentException.class, () -> HostedRun.command("/e", f, f, f, 4096, null, "", bad));
+        }
+    }
+}

@@ -2576,6 +2576,40 @@ ram_floor() {
   return 0
 }
 
+# kit_words: IN_KIT = the boot words of iOS 27's kernel kit, or nothing. The runtime.json root copied (the app writes its
+# "boot_words" line from setup/hosted27.json, HostedBootWords) names a kernel.kc and a kernel.kc.gpuaddon SHA-256 and the words
+# that belong to that pair. They count only when the image set's own list in the stage (checked against the folder by the
+# preflight and the re-check) says its kernel.kc and its kernel.kc.gpuaddon are exactly those: a set made with an older kit, or
+# with another add-on, gets none. Only iOS 27's set; read before the cover, the stage is out of reach after it.
+kit_words() {
+  IN_KIT=
+  [ "${SET:-}" = hosted27 ] || return 0
+  kw_j=$STAGE/runtime/runtime.json
+  { [ -f "$kw_j" ] && [ ! -L "$kw_j" ] && is_roots "$kw_j"; } || return 0
+  kw_p=$(tr '\n\r' '  ' < "$kw_j" | sed -n 's/.*"boot_words": *{"kernel": "\([0-9a-f]\{64\}\)", "gpu_addon": "\([0-9a-f]\{64\}\)", "words": "\([^"]*\)"}.*/\1 \2 \3/p')
+  [ -n "$kw_p" ] || return 0
+  kw_k=${kw_p%% *}
+  kw_r=${kw_p#* }
+  kw_a=${kw_r%% *}
+  kw_w=${kw_r#* }
+  if ! printf '%s\n' "$kw_w" | grep -Eq '^[a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}( [a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}){0,3}$'; then
+    say "kernel kit boot words: runtime.json's words are not name=value words; none are given"
+    return 0
+  fi
+  kw_l=$STAGE/$ILIST.sha256
+  { [ -f "$kw_l" ] && [ ! -L "$kw_l" ] && is_roots "$kw_l"; } || return 0
+  kw_g=$(list_parse "$kw_l")
+  kw_hk=$(printf '%s\n' "$kw_g" | awk '$1 == "G" && $3 == "kernel.kc" { print $2 }')
+  kw_ha=$(printf '%s\n' "$kw_g" | awk '$1 == "G" && $3 == "kernel.kc.gpuaddon" { print $2 }')
+  if [ "$kw_hk" = "$kw_k" ] && [ "$kw_ha" = "$kw_a" ]; then
+    IN_KIT=$kw_w
+    say "kernel kit boot words: the set's kernel ${kw_k%${kw_k#????????}} and add-on ${kw_a%${kw_a#????????}} are the pair for $kw_w"
+  else
+    say "kernel kit boot words: none (the set's kernel ${kw_hk%${kw_hk#????????}} and add-on ${kw_ha%${kw_ha#????????}} are not the pair)"
+  fi
+  return 0
+}
+
 mode_inner() {
   if [ $# -ne 2 ] || ! valid_xnuhost "$1" || ! valid_render "$2"; then usage_exit "--inner <xnuhost> <render>"; fi
   in_xnu=$1
@@ -2592,6 +2626,7 @@ mode_inner() {
   # the stage is out of reach once the cover is on: a development build's memory floor is read now
   ram_floor
   [ -z "$RF_NOTE" ] || say "$RF_NOTE"
+  kit_words
   # every mount below goes through this copy (the layer uses BB); say so before the first one (R-1.6.4)
   say "busybox $STAGE_L/bin/busybox"
   in_ns=$(readlink "$TR/proc/self/ns/mnt" 2> /dev/null)
@@ -2739,6 +2774,8 @@ mode_inner() {
     hostedmac) ;;
     *) in_boot=asoft-warm=0 ;;
   esac
+  # the kernel kit's words (kit_words) follow, before the zone
+  [ -z "${IN_KIT:-}" ] || in_boot="${in_boot:+$in_boot }$IN_KIT"
   if [ -n "$in_tz" ] && [ ${#in_tz} -le 63 ]; then
     in_boot="${in_boot:+$in_boot }asoft_tz=$in_tz"
     say "time zone: the engine adds the boot argument asoft_tz=$in_tz"

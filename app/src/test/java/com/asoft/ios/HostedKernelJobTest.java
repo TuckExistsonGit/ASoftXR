@@ -188,10 +188,10 @@ public class HostedKernelJobTest {
 
     @Test
     public void theRealJobsSumsFileIsReadAndItsHashesAreThePlansPins() throws Exception {
-        // sums.txt as the helper VM wrote it for kit 5a1b537e's kernel (asoft 0091; D:\asoft-android\tmp-x18\out\sums.txt, 2026-12-09,
+        // sums.txt as the helper VM wrote it for kit 9ccaef65's kernel (kit A3, kernel-one c25daf5; D:\asoft-android\tmp-kernel-020\A3\sums.txt, 2026-12-14,
         // run in the app's own helper VM on a PC)
-        String real = "ce25df67668dc0f51ec3142ab428df209279f7b892f7b4f13620693a2eacf3b6  kernel.kc\n"
-                + "5212ed389ba8c8930e0dc24a29d739ecc08967e9d61c94896dcb1c1051e98f47  kernel.kc.hashes\n"
+        String real = "7a36846d979fef456648eaecc3e2cdd884fe36cc78a6d9024641b7f8c8d2d874  kernel.kc\n"
+                + "adbfa57daaa43d48cb75b741b4aa0d3dd3e9bfad59437dfe6faf72449e0631fa  kernel.kc.hashes\n"
                 + "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f  kernel.kc.binds.summary\n";
         Map<String, String> sums = HostedKernelJob.parseSums(real);
         HostedSetupPlan.KernelKit pins = HostedSetupPlan.load(HostedK2Fixture.PINS).kernelKit;

@@ -114,13 +114,22 @@ final class RootedRuntime {
 
     /** The runtime.json the app writes: the form {@link RootedSet#runtime} reads. */
     static String json(String version) {
+        return json(version, null);
+    }
+
+    /**
+     * As above with @bootWords (HostedBootWords.runtimeLine: one line, no trailing comma, or null for none) as the last entry: the
+     * session script reads the kernel kit's boot words from it, root's own copy, and gives them only to a set whose kernel and
+     * add-on its list names as the pair they are for.
+     */
+    static String json(String version, String bootWords) {
         return "{\n"
                 + "  \"format\": 1,\n"
                 + "  \"name\": \"oneios-runtime\",\n"
                 + "  \"version\": \"" + version + "\",\n"
                 + "  \"session_abi\": " + RootedSet.SESSION_ABI + ",\n"
                 + "  \"image_formats\": [1],\n"
-                + "  \"xnuhost\": \"" + ENGINE_NAME + "\"\n"
+                + "  \"xnuhost\": \"" + ENGINE_NAME + "\"" + (bootWords == null ? "" : ",\n" + bootWords) + "\n"
                 + "}\n";
     }
 
@@ -268,10 +277,20 @@ final class RootedRuntime {
             return Plan.problem("The engine's version is not in this build's assets/" + HOSTED_JSON_ASSET
                     + ", so the runtime cannot be made.");
         }
-        byte[] json = json(version).getBytes(StandardCharsets.UTF_8);
+        byte[] json = json(version, bootWordsLine(c)).getBytes(StandardCharsets.UTF_8);
         shas.put(JSON_NAME, RootedRoot.sha256(json));
         String list = listText(shas);
         return new Plan(null, list, listSha(list), Collections.unmodifiableMap(new TreeMap<>(shas)), json);
+    }
+
+    /** The runtime.json line of iOS 27's kernel kit boot words (HostedBootWords.runtimeLine), null when this build has none. */
+    private static String bootWordsLine(Context c) {
+        try {
+            HostedAddon.Pins pins = HostedAddon.parse(HostedRun.runtimeJson(c));
+            return pins == null || pins.problem != null ? null : HostedBootWords.runtimeLine(PhoneSetupHosted.plan(c), pins.sha256);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /**

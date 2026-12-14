@@ -149,7 +149,28 @@ final class HostedRun {
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true);
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, "");
+    }
+
+    /** A boot word of the kernel kit (HostedBootWords): name=value, as setup/hosted27.json's plan checks it. */
+    private static final Pattern KIT_WORD = Pattern.compile("[a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}");
+
+    /**
+     * iOS 27's command with @kitWords too (HostedBootWords.forSet: the words of the kernel kit and Metal add-on the set has; "" or
+     * null: none). They go after WARM_OFF and before the locale words, in the same boot-args-add. The guest-word whitelist does
+     * not take them, they are the plan's and are checked on their own.
+     */
+    static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords, String kitWords) {
+        String kit = kitWords == null ? "" : kitWords.trim();
+        if (!kit.isEmpty()) {
+            for (String w : kit.split(" ")) {
+                if (!KIT_WORD.matcher(w).matches()) {
+                    throw new IllegalArgumentException("bad kit boot word: " + w);
+                }
+            }
+        }
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit);
     }
 
     /**
@@ -165,7 +186,15 @@ final class HostedRun {
 
     private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, boolean ios27) {
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, ios27, "");
+    }
+
+    private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords, boolean ios27, String kitWords) {
         String add = ios27 ? ACTUATOR_OFF + " " + WARM_OFF : ACTUATOR_OFF;
+        if (ios27 && !kitWords.isEmpty()) {
+            add = add + " " + kitWords;
+        }
         if (guestWords != null && !guestWords.trim().isEmpty()) {
             for (String w : guestWords.trim().split(" ")) {
                 if (!GUEST_WORD.matcher(w).matches()) {
