@@ -51,6 +51,20 @@ public class SetupActivity extends Activity {
     private SetupHostedScreen hosted;
     /** macOS's section, under iOS 27's (same rule). */
     private SetupHostedScreen hostedMac, hostedWatch, hosted16;
+
+    /** The hosted setup screen of a setup target: the run page's buttons go to the screen of the setup that runs. */
+    private SetupHostedScreen screenOf(String target) {
+        if (SetupService.HOSTEDMAC.equals(target)) {
+            return hostedMac;
+        }
+        if (HostedSystem.WATCHOS.id.equals(target)) {
+            return hostedWatch;
+        }
+        if (HostedSystem.IOS16.id.equals(target)) {
+            return hosted16;
+        }
+        return hosted;
+    }
     /** The ring page (SetupRunPage) while a setup is active, and the container of the sections it puts away. */
     private SetupRunPage runPage;
     private LinearLayout sections;
@@ -567,8 +581,7 @@ public class SetupActivity extends Activity {
         runPage = new SetupRunPage(this, new SetupRunPage.Hooks() {
             @Override
             public void primary() {
-                String t = SetupService.state.target;
-                SetupHostedScreen s = SetupService.HOSTEDMAC.equals(t) ? hostedMac : hosted;
+                SetupHostedScreen s = screenOf(SetupService.state.target);
                 if (s != null) {
                     s.tapPrimary();
                 }
@@ -576,8 +589,7 @@ public class SetupActivity extends Activity {
 
             @Override
             public void cancel() {
-                String t = SetupService.state.target;
-                SetupHostedScreen s = SetupService.HOSTEDMAC.equals(t) ? hostedMac : hosted;
+                SetupHostedScreen s = screenOf(SetupService.state.target);
                 if (s != null) {
                     s.askCancel();
                 }
