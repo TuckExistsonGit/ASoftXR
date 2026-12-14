@@ -404,7 +404,8 @@ ret_break_F14() { ret_world composer_stuck; }
 ret_break_F15() { rm -f "$T/vendor/etc/vintf/manifest.xml"; true > "$TD/lshal"; }
 ret_break_F16() { ret_world sf_stuck; }
 ret_break_F16b() { rm -f "$TD/services/SurfaceFlinger"; }            # registered under no name
-ret_break_F17() { rm -f "$TD/services/media.audio_policy"; }
+# audioserver does not stay up and registers nothing
+ret_break_F17() { rm -f "$TD/services/media.audio_policy"; set_prop init.svc.audioserver restarting; }
 ret_break_F18() { ret_world reappear; }
 # ret_break_F19 [name]: a service of Proof 2's last list that is not registered (default installd); two of them are
 # checked earlier as well (F-16, F-17), so those go away only after that check

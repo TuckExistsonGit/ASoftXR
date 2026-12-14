@@ -2075,12 +2075,45 @@ restart_surfaceflinger() {
   say "surfaceflinger restarted (pid ${SF_OLD:-none} -> $SF_NEW) with composer $COMPOSER; the boot animation started"
 }
 
+# service_found <service>: `service check` says found now
+service_found() {
+  case $(timeout 3 service check "$1" 2>/dev/null) in *": found"*) return 0 ;; esac
+  return 1
+}
+
+# audio_report: what audioserver and the audio HAL are doing, for the log of a return that did not see audio come up
+audio_report() {
+  ar_p=$(pidof audioserver)
+  if service_found activity; then ar_a=there; else ar_a=absent; fi
+  say "audio: audioserver is '$(getprop init.svc.audioserver)', pid '${ar_p:-none}'; the activity service is $ar_a"
+  ar_s=$(getprop 2>/dev/null | awk 'index($0, "[init.svc.") == 1 && tolower($0) ~ /audio/ {
+    gsub(/\[|\]/, ""); sub(/^init\.svc\./, ""); sub(/: /, "="); printf "%s ", $0 }')
+  say "audio: services: ${ar_s:-none}"
+  if [ -n "$ar_p" ]; then
+    timeout 5 logcat -d --pid="${ar_p%% *}" 2>/dev/null | tail -n 20 | cut -c1-200 |
+      while IFS= read -r ar_l; do say "audio log: $ar_l"; done
+  fi
+  return 0
+}
+
 # restart_audio: audio and the services zygote's onrestart list would have restarted (R-7.25)
+# audioserver may register media.audio_policy only once system_server has published the activity service (stock
+# Android 15 and 16 wait for it in AudioPolicyService; a OnePlus 15 returned by a full restart every time,
+# 2026-12-14). zygote is not started yet here, so a running audioserver that is not registered is left to
+# proof_3, which checks it with system_server up (AUDIO_LATE).
 restart_audio() {
+  AUDIO_LATE=
   a_setprop ctl.stop audioserver
   a_setprop ctl.start audioserver
-  if ! wait_service media.audio_policy 20; then
-    failsafe "F-17: audioserver did not register media.audio_policy"
+  if ! wait_service media.audio_policy 5; then
+    if [ "$(getprop init.svc.audioserver)" = running ] && ! service_found activity; then
+      AUDIO_LATE=1
+      say "audioserver runs but has not registered media.audio_policy; there is no activity service yet: it is checked again once system_server is up"
+      audio_report
+    elif ! wait_service media.audio_policy 15; then
+      audio_report
+      failsafe "F-17: audioserver did not register media.audio_policy"
+    fi
   fi
   a_setprop ctl.restart cameraserver
   a_setprop ctl.start media
@@ -2109,6 +2142,8 @@ ZT_OWN='surfaceflinger bootanim audioserver cameraserver media mediaextractor me
 ZT_MAX=16
 ZT_DONE=
 ZT_WHY=
+# 1 while audioserver's registration is still to be seen (restart_audio)
+AUDIO_LATE=
 
 # zt_act <command>: one action of a trigger. restart or start of a service whose init.svc.<name> in base/props was
 # running, stop of a service, write of one plain word to an existing file under /dev or /sys. Returns 0 when it was
@@ -2284,10 +2319,16 @@ proof_2() {
   if [ -n "$LEFT" ]; then
     failsafe "F-18: session processes are back: $(printf '%s' "$LEFT" | tr '\n' ' ')"
   fi
-  for gb_n in vold SurfaceFlinger media.audio_policy media.audio_flinger installd; do
+  gb_l='vold SurfaceFlinger media.audio_policy media.audio_flinger installd'
+  gb_a=audio
+  if [ -n "$AUDIO_LATE" ]; then
+    gb_l='vold SurfaceFlinger installd'
+    gb_a='(audio still to come)'
+  fi
+  for gb_n in $gb_l; do
     if ! wait_service "$gb_n" 5; then failsafe "F-19: the service $gb_n is not registered"; fi
   done
-  say "Proof 2 passed: display composer, surfaceflinger, audio and the core services are registered, SELinux $(getenforce)"
+  say "Proof 2 passed: display composer, surfaceflinger, $gb_a and the core services are registered, SELinux $(getenforce)"
 }
 
 # ---- step 4: Android in place --------------------------------------------------------------------
@@ -2535,8 +2576,17 @@ proof_3() {
           ;;
       esac
     fi
+    if [ -n "$AUDIO_LATE" ]; then
+      if service_found media.audio_policy && service_found media.audio_flinger; then
+        AUDIO_LATE=
+        say "audioserver registered media.audio_policy, seen $gc_t s after system_server was up"
+      elif [ $gc_t -ge 60 ]; then
+        audio_report
+        failsafe "F-17: audioserver did not register media.audio_policy"
+      fi
+    fi
     if [ -n "$gc_up" ]; then
-      if [ $gc_t -ge $((gc_up + 20)) ]; then break; fi
+      if [ -z "$AUDIO_LATE" ] && [ $gc_t -ge $((gc_up + 20)) ]; then break; fi
     elif [ $gc_t -ge 180 ]; then
       failsafe "F-24: user 0 was not unlocked within 180 s"
     fi
