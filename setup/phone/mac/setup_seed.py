@@ -7,7 +7,9 @@
 ACCOUNT_JSON is made by the app (the user's own account; this script computes no hash and never sees the password):
   {"format": 1, "name", "realname", "guid" (UUID, upper case), "salt" (64 hex), "iterations", "entropy" (256 hex: PBKDF2-HMAC-SHA512
    of the password, 128 bytes), "kcpassword" (hex, loginwindow's XOR form of the password, or null: no automatic login),
-   "wallpaper" (only "sequoia"; an account without the key gets macOS's own default)}
+   "wallpaper" (only "sequoia"; an account without the key gets macOS's own default),
+   "reopenWindows" (only false: the new Mac does not reopen the last session's windows at login; an account without the key gets
+   macOS's own default, on)}
 The same account file always gives the same seed: a set made again for a Mac that has data must not get another one, so what is new
 for new Macs is asked for by the account and never added to every seed.
 Every refusal prints one plain reason on stderr, never a value of the file, and exits non-zero: 2 = the file is not of this form,
@@ -28,6 +30,9 @@ What it adds (what macOS-DroidVM's stage-gpu-plugin.py --setup-done --user does,
                                               automatic login (only with a kcpassword)
   Library/Preferences/com.apple.Bluetooth.plist
                                               no Bluetooth keyboard/mouse search at login when none is attached
+  Library/LaunchDaemons/com.asoft.user-home.plist
+                                              with "reopenWindows": false the same job (no member added, other bytes) also writes
+                                              TALLogoutSavesState=false into NAME's loginwindow preferences, ByHost one included
   Library/User Template/Non_localized/Library/Application Support/com.apple.wallpaper/Store/Index.plist, .../Library/Preferences/
   com.apple.wallpaper.plist                   only with "wallpaper": a new user's desktop and screen saver are Sequoia, a still that
                                               changes with the time of day. macOS's own default is a video: its first frame stops
@@ -64,7 +69,7 @@ WALLPAPER_MIGRATIONS = 10
 # names macOS keeps whatever the template's dslocal says
 RESERVED = {'root', 'daemon', 'nobody', 'guest', 'admin', 'staff', 'wheel', 'shared', 'everyone', 'localaccounts'}
 KEYS = {'format', 'name', 'realname', 'guid', 'salt', 'iterations', 'entropy', 'kcpassword'}
-OPTIONAL = {'wallpaper'}
+OPTIONAL = {'wallpaper', 'reopenWindows'}
 
 
 class Refusal(Exception):
@@ -115,9 +120,12 @@ def read_account(path):
     paper = a.get('wallpaper')
     if 'wallpaper' in a and (not isinstance(paper, str) or paper not in WALLPAPERS):
         raise Refusal('account file: wallpaper is not one this script knows')
+    reopen = a.get('reopenWindows')
+    if 'reopenWindows' in a and reopen is not False:
+        raise Refusal('account file: reopenWindows is not false')
     return {'name': name, 'realname': real, 'guid': guid, 'iterations': it,
             'salt': hexbytes(a['salt'], 'salt', 32), 'entropy': hexbytes(a['entropy'], 'entropy', 128),
-            'kcpassword': None if kc is None else hexbytes(kc, 'kcpassword', multiple=12), 'wallpaper': paper}
+            'kcpassword': None if kc is None else hexbytes(kc, 'kcpassword', multiple=12), 'wallpaper': paper, 'reopen': reopen}
 
 
 def template_names(tf):
@@ -183,11 +191,21 @@ def new_files(tf, acct, epoch):
     files['Library/Preferences/com.apple.keyboardtype.plist'] = (
         plistlib.dumps({'keyboardtype': {'4178-6900-0': 40}}, fmt=plistlib.FMT_XML), 0o644)
     home = '/Users/' + name
+    no_reopen = ''
+    if acct['reopen'] is False:
+        # "Reopen windows when logging in": loginwindow keeps the box in TALLogoutSavesState of the user's ByHost preferences, named after
+        # IOPlatformUUID, which is made per install (the engine's unique-chip-id): the name is only known on the Mac, so this job writes it
+        # (PlistBuddy writes the files themselves: the user's cfprefsd is not running before the first login)
+        pref = f'{home}/Library/Preferences'
+        no_reopen = (f'mkdir -p {pref}/ByHost; U=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice | '
+                     f"sed -n 's/.*\"IOPlatformUUID\" = \"\\([^\"]*\\)\".*/\\1/p'); "
+                     f'for f in {pref}/com.apple.loginwindow.plist ${{U:+{pref}/ByHost/com.apple.loginwindow.$U.plist}}; do '
+                     f"/usr/libexec/PlistBuddy -c 'Add :TALLogoutSavesState bool false' $f; done; ")
     # the home is made at the first boot, before loginwindow logs in: without it the auto-login shows Setup Assistant
     files['Library/LaunchDaemons/com.asoft.user-home.plist'] = (plistlib.dumps({
         'Label': 'com.asoft.user-home', 'RunAtLoad': True, 'ProgramArguments': ['/bin/sh', '-c',
             f'until id {name}; do sleep 5; done; [ -d {home} ] && exit 0; createhomedir -c -u {name} 2>/dev/null; '
-            f'touch {home}/.skipbuddy; chown -R {name}:staff {home}; ls -la {home}']}, fmt=plistlib.FMT_XML), 0o644)
+            f'touch {home}/.skipbuddy; {no_reopen}chown -R {name}:staff {home}; ls -la {home}']}, fmt=plistlib.FMT_XML), 0o644)
     if acct['kcpassword'] is not None:
         files['Library/Preferences/com.apple.loginwindow.plist'] = (
             plistlib.dumps({'autoLoginUser': name, 'autoLoginUserUID': 501}, fmt=plistlib.FMT_XML), 0o644)

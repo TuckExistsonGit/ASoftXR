@@ -57,6 +57,13 @@ final class HostedMacAccount {
      * decides the seed's bytes, and a set made again for a Mac that has data must get the seed that data was made from.
      */
     static final String NEW_WALLPAPER = "sequoia";
+    /**
+     * A new Mac does not reopen the windows of the last session at login ("Reopen windows when logging in" in the Shut Down dialog is
+     * off: loginwindow's TALLogoutSavesState false in the account's preferences). It is in the account like the wallpaper, and for
+     * the same reason: an account without the key stays without it. The key only changes the bytes of one seed member (the boot job
+     * that makes the home), no member is added, so the seed's counts and the pins do not change.
+     */
+    static final String NEW_REOPEN_WINDOWS = "reopenWindows";
     /** loginwindow's obfuscation key for kcpassword. */
     private static final int[] KC_KEY = {0x7D, 0x89, 0x52, 0x23, 0xD2, 0xBC, 0xDD, 0xEA, 0xA3, 0xB9, 0x1F};
 
@@ -70,8 +77,11 @@ final class HostedMacAccount {
     final String name, realname, guid, salt, entropy, kcpassword;
     /** NEW_WALLPAPER, or null: macOS's own default (the reference account, and accounts made before the key). */
     final String wallpaper;
+    /** FALSE: no windows are reopened at login (new accounts); null: macOS's own default (the reference account, accounts made before the key). */
+    final Boolean reopenWindows;
 
-    private HostedMacAccount(String name, String realname, String guid, String salt, String entropy, String kcpassword, String wallpaper) {
+    private HostedMacAccount(String name, String realname, String guid, String salt, String entropy, String kcpassword, String wallpaper,
+                             Boolean reopenWindows) {
         this.name = name;
         this.realname = realname;
         this.guid = guid;
@@ -79,6 +89,7 @@ final class HostedMacAccount {
         this.entropy = entropy;
         this.kcpassword = kcpassword;
         this.wallpaper = wallpaper;
+        this.reopenWindows = reopenWindows;
     }
 
     /** The account logs in by itself (kcpassword and the loginwindow preference go into the seed). */
@@ -240,7 +251,7 @@ final class HostedMacAccount {
             ByteBuffer bb = ByteBuffer.wrap(g);
             String guid = new UUID(bb.getLong(), bb.getLong()).toString().toUpperCase(Locale.ROOT);
             return new HostedMacAccount(name, realname.trim(), guid, hex(salt), hex(pbkdf2(pw, salt, ITERATIONS)),
-                    autoLogin ? hex(kcpassword(pw)) : null, NEW_WALLPAPER);
+                    autoLogin ? hex(kcpassword(pw)) : null, NEW_WALLPAPER, Boolean.FALSE);
         } finally {
             Arrays.fill(password, '\0');
             if (again != null) {
@@ -271,6 +282,9 @@ final class HostedMacAccount {
         m.put("kcpassword", kcpassword == null ? MiniJson.JNULL : kcpassword);
         if (wallpaper != null) {
             m.put("wallpaper", wallpaper);
+        }
+        if (reopenWindows != null) {
+            m.put(NEW_REOPEN_WINDOWS, reopenWindows);
         }
         return m;
     }
@@ -308,7 +322,10 @@ final class HostedMacAccount {
         if (m.containsKey("wallpaper") && !NEW_WALLPAPER.equals(m.get("wallpaper"))) {
             throw new IOException("the account has a wallpaper this app does not know");
         }
-        return new HostedMacAccount(name, real, guid, salt, entropy, kcp, (String) m.get("wallpaper"));
+        if (m.containsKey(NEW_REOPEN_WINDOWS) && !Boolean.FALSE.equals(m.get(NEW_REOPEN_WINDOWS))) {
+            throw new IOException("the account has a reopenWindows this app does not know");
+        }
+        return new HostedMacAccount(name, real, guid, salt, entropy, kcp, (String) m.get("wallpaper"), (Boolean) m.get(NEW_REOPEN_WINDOWS));
     }
 
     static HostedMacAccount parse(String json) throws IOException {
@@ -386,7 +403,8 @@ final class HostedMacAccount {
     boolean isReference(HostedSetupPlan plan) {
         HostedMacAccount r = reference(plan);
         return r != null && r.guid.equals(guid) && r.salt.equals(salt) && r.entropy.equals(entropy) && java.util.Objects.equals(r.kcpassword, kcpassword)
-                && r.name.equals(name) && r.realname.equals(realname) && java.util.Objects.equals(r.wallpaper, wallpaper);
+                && r.name.equals(name) && r.realname.equals(realname) && java.util.Objects.equals(r.wallpaper, wallpaper)
+                && java.util.Objects.equals(r.reopenWindows, reopenWindows);
     }
 
     /** The plan's reference account (asoft, what the PC's set has), or null for a plan that has none. */

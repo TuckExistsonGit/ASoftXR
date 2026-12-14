@@ -692,8 +692,11 @@ public class HostedService extends Service {
                 String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
                         android.text.format.DateFormat.is24HourFormat(this));
                 note("boot words: " + words);
+                // (macOS: its kernel sets the zone from asoft_tz, HostedRun.macCommand)
                 cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
+                        : sys == HostedSystem.MACOS ? HostedRun.macCommand(HostedRun.engineFile(this).getPath(),
+                        HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
                         : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }
