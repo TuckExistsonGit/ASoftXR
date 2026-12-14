@@ -38,7 +38,7 @@ final class HostedKeyboard {
         activity.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         // Before Android 11 an app does not learn where the keyboard is: the row stays at the top there.
         int edge = Build.VERSION.SDK_INT >= 30 ? Gravity.BOTTOM : Gravity.TOP;
-        frame.addView(row, new FrameLayout.LayoutParams(-1, -2, edge));
+        frame.addView(row, new FrameLayout.LayoutParams(-1, -2, edge | Gravity.CENTER_HORIZONTAL));
         row.setVisibility(View.GONE);
         if (Build.VERSION.SDK_INT >= 30) {
             row.setOnApplyWindowInsetsListener((v, insets) -> {

@@ -23,6 +23,9 @@ final class RootedBootFrame {
     /** The picture packs of iOS 27's story (RootedBootArt), as the apk holds them (stored, not compressed). */
     static final String PACK_ROOTED_ENTRY = "assets/boot/boot-seed-rooted.pack";
     static final String PACK_BACK_ENTRY = "assets/boot/boot-back.pack";
+    /** macOS's own story for the rooted mode, and its way back (box packs, BootPack version 2). */
+    static final String PACK_MAC_ROOTED_ENTRY = "assets/boot/boot-mac-rooted.pack";
+    static final String PACK_MAC_BACK_ENTRY = "assets/boot/boot-mac-back.pack";
 
     private static final Charset UTF8 = StandardCharsets.UTF_8;
     private static final int TAKE_LIMIT = 1048576;

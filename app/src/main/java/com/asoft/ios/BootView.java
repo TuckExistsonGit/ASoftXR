@@ -30,7 +30,8 @@ import java.nio.channels.FileChannel;
  * The mode's other cover (iOS's display is off) is not this: it stays a text.
  *
  * <p>What it shows is {@link BootPainter}'s picture, as on the rooted mode's screen: the ten-part ring, a title, one
- * line for the stage, the seconds. In the ring's middle a frame sequence (BootPack) plays, driven by the ring's value
+ * line for the stage, the seconds. Each hosted system has its own story in the ring's middle (BootSet): iOS 27's, and the box
+ * stories of macOS, watchOS and iOS 16. In the ring's middle a frame sequence (BootPack) plays, driven by the ring's value
  * through {@link BootPlay}. The stage is read from the engine's log by {@link BootStageTail} on a thread of this view's
  * own, which also decodes the frames, one at a time, into a few bitmaps that are used again. Nothing here runs on the
  * UI thread but the drawing itself.
@@ -61,7 +62,10 @@ final class BootView extends View {
     /** A bitmap is not written to for this long after it was drawn: the renderer reads it a frame or two later. */
     private static final long RECENT_MS = 80;
 
+    private final BootSet set;
     private final BootStageTail tail;
+    /** macOS whose set turns its picture a quarter (rotate= 90 or 270): the guest is shown landscape. */
+    private final boolean landscapeGuest;
     private final Gone gone;
     private final BootPainter painter = new BootPainter();
     private final BootPainter.Motion motionNow = new BootPainter.Motion();
@@ -89,15 +93,25 @@ final class BootView extends View {
     private int pictureStage = -1;
     private long pictureSeconds = -1;
 
-    BootView(Context context, File engineLog, Gone gone) {
+    BootView(Context context, File engineLog, HostedSystem system, Gone gone) {
         super(context);
-        this.tail = new BootStageTail(engineLog);
+        this.set = BootSet.of(system);
+        this.tail = new BootStageTail(engineLog, set.mac, system.watch());
+        this.landscapeGuest = set.mac && guestLandscape(context, system);
         this.gone = gone;
         setWillNotDraw(false);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         motionNow.holeByClip = true;
         motionNow.black = 1f;
+    }
+
+    /** Whether the set turns the guest's picture by a quarter turn, as the rooted screen reads it (RootedBootFrame.setTurn). */
+    private static boolean guestLandscape(Context context, HostedSystem system) {
+        File image = new File(context.getFilesDir(), system.id + "/image");
+        int turn = RootedBootFrame.setTurn(null, RootedBootFrame.head(new File(image, "overlay/userland/xnuhost.conf")),
+                RootedBootFrame.head(new File(image, "xnuhost.conf")));
+        return turn % 2 == 1;
     }
 
     // ---- what the screen asks ------------------------------------------------------------------------------------
@@ -335,6 +349,7 @@ final class BootView extends View {
         int side = Math.min(width, height);
         m.corner = RootedBootMotion.corner(side, (int) cornerRadius, cornerSide > 0 ? cornerSide : side);
         m.small = small;
+        m.layout = set.layout(width, height, small, scene.param(), loaded, landscapeGuest);
         painter.paint(canvas, width, height, null, scene, pictureFor(stage, now), m);
 
         if (opening >= 1f) {
@@ -353,7 +368,7 @@ final class BootView extends View {
     private RootedBootFrame.Picture pictureFor(int stage, long now) {
         long seconds = HostedService.runAgeMs() / 1000;
         if (picture == null || stage != pictureStage || seconds != pictureSeconds) {
-            picture = RootedBootFrame.picture(BootText.TITLE, BootText.caption(stage), stage, seconds);
+            picture = RootedBootFrame.picture(set.title, set.caption(stage), stage, seconds);
             pictureStage = stage;
             pictureSeconds = seconds;
         }
@@ -406,14 +421,14 @@ final class BootView extends View {
         BootPack p = null;
         AssetManager assets = getContext().getAssets();
         // mapped from the apk (the pack is stored, not compressed): its 5 MB stay out of the Java heap
-        try (AssetFileDescriptor fd = assets.openFd(BootPack.ASSET); FileInputStream in = fd.createInputStream()) {
+        try (AssetFileDescriptor fd = assets.openFd(set.pack); FileInputStream in = fd.createInputStream()) {
             FileChannel channel = in.getChannel();
             p = BootPack.parse(channel.map(FileChannel.MapMode.READ_ONLY, fd.getStartOffset(), fd.getLength()));
         } catch (IOException | RuntimeException e) {
             Log.i(TAG, "boot: the picture pack could not be mapped: " + e);
         }
         if (p == null) {
-            try (InputStream in = assets.open(BootPack.ASSET)) {
+            try (InputStream in = assets.open(set.pack)) {
                 p = BootPack.parse(ByteBuffer.wrap(Io.readAll(in)));
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.i(TAG, "boot: the picture pack could not be read: " + e);

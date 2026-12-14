@@ -10,7 +10,9 @@ import java.util.zip.ZipFile;
 /**
  * The picture in the middle of the rooted mode's boot screen for iOS 27: the story of BootStory (a seed dropped into a
  * glass robot, asleep, grows into a tree, the robot goes), or on the way back the clip of boot-back.pack (the robot comes
- * back, throws the tree out, cheers). The pack is read from the apk and its frames decoded off the drawing thread. Only the
+ * back, throws the tree out, cheers). macOS has its own: the glass robot asleep, its body widens into a notebook's display
+ * with the tree for a wallpaper, and the robot goes while the display stays (boot-mac-rooted.pack); on the way back the
+ * display turns into the robot's body again and it throws the tree out (boot-mac-back.pack). The pack is read from the apk and its frames decoded off the drawing thread. Only the
  * pack of the case is loaded. It runs in RootedBootScreen's process, which has no Context and no Looper.
  *
  * <p>It must never cost the screen anything. Any failure (a pack that is missing or bad, a frame that cannot be made, running
@@ -31,15 +33,18 @@ final class RootedBootArt {
 
     private final AtomicInteger state = new AtomicInteger(LOADING);
     private final boolean back;
+    private final boolean mac;
     private final long startedAt;
     private final BootScene scene = new BootScene();
     private final BootFrames.Worker worker;
     private volatile BootStory story;
     private volatile BootClip clip;
     private volatile BootFrames frames;
+    private volatile BootPack pack;
 
-    private RootedBootArt(final String apk, boolean back, long now) {
+    private RootedBootArt(final String apk, boolean back, boolean mac, long now) {
         this.back = back;
+        this.mac = mac;
         this.startedAt = now;
         this.worker = new BootFrames.Worker(new Runnable() {
             @Override
@@ -50,11 +55,11 @@ final class RootedBootArt {
     }
 
     /**
-     * The story is iOS 27's: a session of another system ({@code guestWord} is the stage's {@code bin/guest.set}: macOS's
-     * word) keeps today's logo.
+     * The story is wanted for iOS 27 and for macOS ({@code guestWord} is the stage's {@code bin/guest.set}: macOS's word),
+     * each with its own pack.
      */
     static boolean wanted(String guestWord) {
-        return !GUEST_MAC.equals(guestWord);
+        return true;
     }
 
     /** Starts loading; returns at once. Null where the story is not wanted. Never throws. */
@@ -63,7 +68,7 @@ final class RootedBootArt {
             return null;
         }
         try {
-            RootedBootArt art = new RootedBootArt(apk, back, nowMs);
+            RootedBootArt art = new RootedBootArt(apk, back, GUEST_MAC.equals(guestWord), nowMs);
             art.worker.start();
             return art;
         } catch (Throwable t) {
@@ -84,8 +89,9 @@ final class RootedBootArt {
 
     private void load(String apk) {
         try {
-            BootPack pack = BootPack.parse(readEntry(apk, back ? RootedBootFrame.PACK_BACK_ENTRY
-                    : RootedBootFrame.PACK_ROOTED_ENTRY));
+            BootPack pack = BootPack.parse(readEntry(apk, back
+                    ? (mac ? RootedBootFrame.PACK_MAC_BACK_ENTRY : RootedBootFrame.PACK_BACK_ENTRY)
+                    : (mac ? RootedBootFrame.PACK_MAC_ROOTED_ENTRY : RootedBootFrame.PACK_ROOTED_ENTRY)));
             if (pack == null) {
                 throw new IllegalStateException("the picture pack is missing or not valid");
             }
@@ -105,6 +111,7 @@ final class RootedBootArt {
             story = madeStory;
             clip = madeClip;
             frames = made2;
+            this.pack = pack;
             if (state.compareAndSet(LOADING, READY)) {
                 log("the story's pack is loaded: " + pack.frames() + " frames");
             }
@@ -192,6 +199,20 @@ final class RootedBootArt {
     /** The scene for the painter; null where today's logo is wanted (a failure, or another system). Blank while loading. */
     BootPainter.Scene scene() {
         return state.get() == FAILED ? null : scene;
+    }
+
+    /** The layout of macOS's picture for a panel of {@code width} x {@code height}; null for iOS 27 (the painter's own numbers). */
+    BootLayout layout(int width, int height) {
+        if (!mac) {
+            return null;
+        }
+        BootPack p = pack;
+        return BootLayout.mac(width, height, false, scene.param(), p == null ? null : p.box(), p == null ? null : p.hole(), false);
+    }
+
+    /** True for macOS's story. */
+    boolean mac() {
+        return mac;
     }
 
     /** True where today's logo is to be drawn, with its pop: the story failed. */

@@ -18,12 +18,26 @@ final class BootStageTail {
     static final int MAX_PIECES = 4;
 
     private final File log;
+    private final boolean mac;
+    private final boolean watch;
     private long position;
     private volatile int stage;
     private boolean done;
 
     BootStageTail(File log) {
+        this(log, false);
+    }
+
+    /** {@code mac}: macOS's own markers for the stages 8 and 9 (the window server) are read, not iOS's. */
+    BootStageTail(File log, boolean mac) {
+        this(log, mac, false);
+    }
+
+    /** {@code watch}: watchOS's home screen process (Carousel) is read for stage 9. */
+    BootStageTail(File log, boolean mac, boolean watch) {
         this.log = log;
+        this.mac = mac;
+        this.watch = watch;
     }
 
     /** The stage read so far, 0 to {@link RootedBootStage#TOP}. Any thread. */
@@ -56,7 +70,7 @@ final class BootStageTail {
             position = next;
             if (!lines.isEmpty()) {
                 // (a new boot inside the same log lowers the stage: the engine's "session ABI" line starts it again)
-                now = RootedBootStage.follow(lines, now).stage;
+                now = RootedBootStage.follow(lines, now, mac, watch).stage;
                 if (now >= RootedBootStage.TOP) {
                     done = true;
                 }

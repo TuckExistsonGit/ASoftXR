@@ -115,6 +115,12 @@ public class HostedScreenActivity extends Activity {
         }
         // the system that runs (one hosted system at a time): iOS 27's folder or macOS's
         session = HostedRun.session(HostedRun.root(this, HostedService.system()));
+        // macOS is landscape, the others stay portrait as the manifest says; the manifest's configChanges (orientation|screenSize)
+        // keep this activity, and with it the guest's screen, alive through the turn
+        int want = HostedOrientation.forSet(HostedService.system(), HostedRun.image(HostedRun.root(this, HostedService.system())));
+        if (getRequestedOrientation() != want) {
+            setRequestedOrientation(want);
+        }
         screenView = new HostedScreenView(this, session, HostedService.system() == HostedSystem.MACOS);
         cover = makeCover();
         frame = new FrameLayout(this);
@@ -233,7 +239,7 @@ public class HostedScreenActivity extends Activity {
             if (boot != null) {
                 dropBoot();
             }
-            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), v -> {
+            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this)), HostedRun.LOG), HostedService.system(), v -> {
                 if (boot == v) {
                     boot = null;
                 }

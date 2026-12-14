@@ -262,7 +262,7 @@ public class HostedService extends Service {
         }
         HostedPrefs.setLastEnd(c, s, text, at);
         // a cut run: its log is kept one more generation at the next start (HostedRun.keepExtraGeneration)
-        HostedPrefs.setLastRunMs(c, 0);
+        HostedPrefs.setLastRunMs(c, s, 0);
     }
 
     private void setLastEnd(String how) {
@@ -599,7 +599,8 @@ public class HostedService extends Service {
         endedByDestroy = false;
         try {
             // the logs move aside only now that the start goes ahead; a run that was cut or lived under 10 s keeps one more generation
-            HostedRun.prepare(root, HostedRun.keepExtraGeneration(HostedPrefs.runStartedAt(this) != 0, HostedPrefs.lastRunMs(this)));
+            // this system's own run marker and last run length: its logs are the ones rotated here
+            HostedRun.prepare(root, HostedRun.keepExtraGeneration(HostedPrefs.runStartedAt(this, sys) != 0, HostedPrefs.lastRunMs(this, sys)));
             prepared = true;
             // a first start (or the one after Erase): the empty store of the size the user chose, before the engine makes its own
             if (HostedData.create(HostedRun.data(root), HostedPrefs.dataGib(this, sys))) {
@@ -868,7 +869,7 @@ public class HostedService extends Service {
         String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom, sys) : inUse ? HostedLeftover.IN_USE
                 : guestHalted ? GuestHalt.endText(halt, sys.name) : exit;
         setLastEnd(how);
-        HostedPrefs.setLastRunMs(this, SystemClock.elapsedRealtime() - t0);
+        HostedPrefs.setLastRunMs(this, sys, SystemClock.elapsedRealtime() - t0);
         note("xnuhost " + pid + " ended after " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s: " + how
                 + (outOfRoom >= 0 ? " (" + exit + ")" : "") + (asked ? " (the stop was asked for)" : ""));
         if (outOfRoom >= 0) {

@@ -1,6 +1,7 @@
 package com.asoft.ios;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -74,7 +75,25 @@ final class HostedKeyRow extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), Math.round(2 * 46 * dp + 8 * dp));
+        boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        setMeasuredDimension(Math.round(Math.min(MeasureSpec.getSize(widthSpec), widthDp(wide) * dp)), Math.round(heightDp(wide) * dp));
+    }
+
+    /** The row's height in dp: two rows of keys, lower in landscape where Android's keyboard leaves little of the picture. */
+    static float heightDp(boolean landscape) {
+        return landscape ? 2 * 34 + 8 : 2 * 46 + 8;
+    }
+
+    /** The row's widest size in dp: a landscape window is wider than the Mac keys need (no cap upright, where the phone is narrow). */
+    static float widthDp(boolean landscape) {
+        return landscape ? 520 : Float.MAX_VALUE / 4096;
+    }
+
+    // the window turned (the activity keeps its guest through it): measured again for the new shape
+    @Override
+    protected void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        requestLayout();
     }
 
     @Override
