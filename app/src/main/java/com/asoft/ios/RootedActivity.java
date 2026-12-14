@@ -328,7 +328,7 @@ public class RootedActivity extends Activity {
         }
         new Ask(this)
                 .setTitle(RootedRemove.TITLE)
-                .setMessage(RootedRemove.text(HostedMacPanel.onPhone(this)))
+                .setMessage(RootedRemove.text(MacHomeSystem.onPhone(this)))
                 .setPositiveButton(RootedRemove.YES, (d, w) -> RootedJob.removeStage(this))
                 .setNegativeButton(RootedRemove.KEEP, null)
                 .show();
@@ -805,7 +805,7 @@ public class RootedActivity extends Activity {
         }
 
         @Override public int[] tint() {
-            return sys.ios27() ? TINT : HostedMacPanel.TINT;
+            return sys.ios27() ? TINT : MacHomeSystem.TINT;
         }
 
         @Override public Device device() {

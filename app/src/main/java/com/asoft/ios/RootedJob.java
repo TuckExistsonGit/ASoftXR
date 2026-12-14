@@ -369,7 +369,7 @@ final class RootedJob {
             p.setImageStamp("");
             p.setImageStamp(HostedSystem.MACOS, "");
             p.setStartMode(RootedRemove.modeAfter(StartChoice.Mode.of(p.startMode())).word);
-            String said = RootedRemove.result(results, HostedMacPanel.onPhone(app));
+            String said = RootedRemove.result(results, MacHomeSystem.onPhone(app));
             AppLog.note(app, "rooted: " + said);
             // what the page shows is the stage as it is now (none): one more status, as the check reads it
             try {

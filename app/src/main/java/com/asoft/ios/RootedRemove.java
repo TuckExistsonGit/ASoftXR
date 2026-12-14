@@ -38,7 +38,7 @@ final class RootedRemove {
             + "From now on iOS 27 and macOS start without root. To use the rooted mode again, open it and press Set up: that "
             + "makes the copy again and lists the image set for root again, which takes a few minutes.";
 
-    /** The question's text: @macToo is true when macOS is on this phone (HostedMacPanel.onPhone). */
+    /** The question's text: @macToo is true when macOS is on this phone (MacHomeSystem.onPhone). */
     static String text(boolean macToo) {
         return macToo ? TEXT_MAC : TEXT;
     }

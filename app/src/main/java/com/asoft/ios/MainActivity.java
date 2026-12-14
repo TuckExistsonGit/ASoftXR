@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private SystemPage homePage, sysPage;
     private HostedPanel hosted;
-    private final MacHomeSystem mac = new MacHomeSystem();
+    private MacHomeSystem mac;
     private final Panel p26 = new Panel(Guest.IOS26, new int[] {0xff5a9bff, 0xff4a5df0, 0xff5b36cf}),
             p16 = new Panel(Guest.IOS16, new int[] {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9}), pWatch = new Panel(Guest.WATCH, null);
     private RecordNotice recordNotice;
@@ -286,7 +286,7 @@ public class MainActivity extends Activity {
                 refresh();
             } else {
                 // (the minutes of a run move without a change of state: the pages read them again)
-                homePage.refresh();
+                updateFront();
                 if (openPage != null) {
                     sysPage.refresh();
                 }
@@ -454,6 +454,7 @@ public class MainActivity extends Activity {
         // iOS 27 (the hosted mode, in a build that carries its engine) is the front system: it runs on the phone's own chip
         if (HostedDevice.panelShown(this)) {
             hosted = new HostedPanel(this);
+            mac = new MacHomeSystem(this);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -610,7 +611,7 @@ public class MainActivity extends Activity {
     private List<HomeSystem> frontSystems() {
         List<HomeSystem> l = new ArrayList<>();
         l.add(hosted != null ? hosted : p26);
-        if (Brand.MACOS_ON_HOME) {
+        if (Brand.MACOS_ON_HOME && mac != null && mac.shown()) {
             l.add(mac);
         }
         return l;
@@ -733,6 +734,7 @@ public class MainActivity extends Activity {
         quiet.postDelayed(powerRecheck, 3_000);
         if (hosted != null) {
             hosted.resume();
+            mac.resume();
         }
     }
 
@@ -741,6 +743,7 @@ public class MainActivity extends Activity {
         unregisterReceiver(powerChanged);
         if (hosted != null) {
             hosted.pause();
+            mac.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);

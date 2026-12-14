@@ -14,9 +14,10 @@ final class Brand {
 
     /**
      * Whether the home screen's front pair is iOS 27 and macOS (the second system is drawn, tabbed and brought forward).
-     * Off while this build has no macOS guest: the home then shows iOS 27 alone, centred.
+     * On: macOS is a real HomeSystem (MacHomeSystem); it is listed once it is on the phone or this build carries its setup, else the
+     * home shows iOS 27 alone, centred.
      */
-    static final boolean MACOS_ON_HOME = false;
+    static final boolean MACOS_ON_HOME = true;
 
     /** The short sentence of a first screen or a headline, for the systems this build shows. */
     static String tagline() {

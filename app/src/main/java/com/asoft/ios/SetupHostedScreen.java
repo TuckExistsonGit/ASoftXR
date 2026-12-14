@@ -88,7 +88,7 @@ final class SetupHostedScreen {
         this.a = a;
         this.system = system;
         sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.ios27() ? DeviceView.ISLAND : DeviceView.MAC,
-                system.ios27() ? HostedPanel.TINT : HostedMacPanel.TINT);
+                system.ios27() ? HostedPanel.TINT : MacHomeSystem.TINT);
         build();
         tick();
     }
