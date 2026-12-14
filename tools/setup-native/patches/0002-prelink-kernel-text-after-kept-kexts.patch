@@ -1,3 +1,9 @@
+Source: OneiOS commit f9301a7 "Prelink for the macOS collection: build.sh takes PRELINK_BUILD/PROFILE/REVIEWED; the kernel's __TEXT before the
+native __TEXT_EXEC when __PRELINK_TEXT has no hole; pairs and stubs of 26B131 by name", file tools/oneios-tool/crates/oneios-prelink/src/layout.rs,
+in the macOS session's tree /root/asoft-macos/oneios (WSL ios-emu; 2026-11-30). Not in D:\asoft-android\oneios-src (4c2b05f), which is older.
+The macOS kernel kit cmb14's oneios-tool was built with it; without it the macOS collection fails with "No room for 0x1a4000 bytes in
+__PRELINK_TEXT". iOS 27's collection is the same bytes with and without it (proved: ce25df67...).
+
 --- a/crates/oneios-prelink/src/layout.rs
 +++ b/crates/oneios-prelink/src/layout.rs
 @@ -123,15 +123,27 @@

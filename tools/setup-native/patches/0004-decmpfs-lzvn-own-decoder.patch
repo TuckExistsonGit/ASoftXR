@@ -1,3 +1,7 @@
+Source: ours (asoft-setup, 2026-12-14). oneios-image's decmpfs.rs read a chunk's LZVN through lzfse_rust's block reader, which wants an end mark and
+8 bytes of lookahead; the 9,152 compressed files of macOS 26B131's Data template have neither. This reads the LZVN ops directly (the opcode
+layouts of lzfse_rust's constants.rs and opc.rs, MIT). Proved by the plain seed 69ac5b88... that the PC's apfs-fuse copy gave.
+
 --- a/crates/oneios-image/src/apfs/decmpfs.rs
 +++ b/crates/oneios-image/src/apfs/decmpfs.rs
 @@ -41,16 +41,100 @@

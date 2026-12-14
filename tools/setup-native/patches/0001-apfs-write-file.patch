@@ -1,3 +1,7 @@
+Source: ours (asoft-setup, 2026-12-14). Adds ApfsTree::write_file to oneios-image's apfs/files.rs: the contents of a file written extent
+by extent from the mapped image (a hole as zeros), so that the seed's copy never holds a whole large file. Applies to OneiOS tools/oneios-tool
+at 4c2b05f (D:\asoft-android\oneios-src). MIT, as the file it changes.
+
 --- a/crates/oneios-image/src/apfs/files.rs	2026-12-14 16:09:01.546364300 +0300
 +++ b/crates/oneios-image/src/apfs/files.rs	2026-12-14 16:09:01.611855600 +0300
 @@ -264,6 +264,51 @@
