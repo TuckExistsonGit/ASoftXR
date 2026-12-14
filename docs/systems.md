@@ -59,7 +59,7 @@ Android keeps (4.5 GB on the Galaxy S25 Ultra).
   Android sees. macOS runs as about 500 processes of the app, so Android's limit on an app's child
   processes has to be lifted here too.
 - **With root**, the same Mac takes the phone over. The screen can act as a trackpad (a tap clicks,
-  two fingers scroll), with a pointer speed; the settings are on the rooted page. The engine also
+  two fingers scroll), with a pointer speed; the settings are on the rooted page, under its Details link. The engine also
   speaks to the phone's Bluetooth chip itself, so a Bluetooth mouse and keyboard can be paired; these
   have worked on the Galaxy S25 Ultra. A monitor on the USB-C port becomes the Mac's second display
   (extended or mirrored); without root it does not.

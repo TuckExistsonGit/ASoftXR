@@ -1131,6 +1131,11 @@ public class RootedActivity extends Activity {
         if (kept.sessionPending() && st.answered && !st.sessionOpen && st.lastReturn != null && st.lastReturnAt >= kept.sessionAt()) {
             RootedReturnNote.said(this);
         }
+        // the home page's "Last run" line, when the return's broadcast did not reach the app (the phone restarted, or the app was ended)
+        if (st.answered && !st.sessionOpen && st.lastReturn != null) {
+            RootedReturnReceiver.keepLastRun(this, new RootedReturn.Outcome(st.lastReturn, st.lastReturnAt, st.lastReturnDetail),
+                    st.lastCause, ran);
+        }
         // the return's numbers for the works report (a return that restarted the phone could not send them): no session open, one that ended
         if (st.answered && !st.sessionOpen && st.lastReturn != null && st.lastRun != null) {
             final RootedReturn.Run run = st.lastRun;

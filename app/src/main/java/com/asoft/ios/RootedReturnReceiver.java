@@ -23,7 +23,22 @@ public final class RootedReturnReceiver extends BroadcastReceiver {
         Quiet.run(c, "rooted works report", () -> WorksReport.keepRooted(c, RootedReturn.run(i.getStringExtra("run"))));
         // which system it was: kept with the record of the start (the lines of the return do not say)
         HostedSystem s = new RootedPrefs(c).lastSessionSystem();
+        keepLastRun(c, o, why, s);
         RootedReturnNote.post(c, RootedReturn.title(o, why, s), RootedReturn.text(o, why, s), s);
         RootedReturnNote.said(c);
+    }
+
+    /**
+     * Keeps how a rooted session ended as @s's "Last run" line (HostedPrefs), the line the home page reads for a run in the app: a
+     * rooted run leaves no run marker and this process is not alive during it, so nothing else would record it. Only a session newer
+     * than the line already kept replaces it.
+     */
+    static void keepLastRun(Context c, RootedReturn.Outcome o, RootedReturn.Cause why, HostedSystem s) {
+        long at = RootedReturn.endAtMs(o, why);
+        String text = RootedReturn.endText(o, why, s);
+        if (at <= 0 || text.isEmpty() || at <= HostedPrefs.lastEndAt(c, s)) {
+            return;
+        }
+        Quiet.run(c, "rooted last run line", () -> HostedPrefs.setLastEnd(c, s, text, at));
     }
 }

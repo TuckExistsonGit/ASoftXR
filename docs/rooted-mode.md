@@ -3,7 +3,7 @@
 Moved here from the README's iOS 27 section. The other notes are in [systems.md](systems.md).
 
 macOS runs in the rooted mode too, from its own card: Start asks each time whether to run with root or without. Its rooted settings
-(on the rooted page) are the keyboard on the screen, the screen as a trackpad (a tap clicks, two fingers scroll) and the pointer
+(on the rooted page, under its Details link, in "When macOS starts") are the keyboard on the screen, the screen as a trackpad (a tap clicks, two fingers scroll) and the pointer
 speed. The engine talks to the phone's Bluetooth chip itself in this mode (the port's `[bluetooth]` section names the
 service), so a Bluetooth mouse and keyboard can be paired; they have worked on the Galaxy S25 Ultra. A monitor on the
 USB-C port (DisplayPort) becomes the Mac's second display, also when it is plugged in while macOS runs; macOS can extend the

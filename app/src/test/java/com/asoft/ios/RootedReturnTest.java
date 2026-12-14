@@ -160,4 +160,32 @@ public class RootedReturnTest {
             assertNull(String.valueOf(bad), RootedReturn.run(bad));
         }
     }
+
+    @Test
+    public void aRootedSessionsEndForTheHomePagesLastRunLine() {
+        HostedSystem mac = HostedSystem.MACOS;
+        RootedReturn.Outcome o = RootedReturn.outcome("inplace 1797252100");
+        // the engine ended by itself after macOS had started (the 15:38 OOM death): the words do not claim which of the two it was
+        RootedReturn.Cause eng = RootedReturn.cause("engine 1797252021 booted");
+        assertEquals(1797252021000L, RootedReturn.endAtMs(o, eng));
+        String t = RootedReturn.endText(o, eng, mac);
+        assertTrue(t, t.startsWith("the engine ended unexpectedly while macOS ran"));
+        assertTrue(t, t.contains("Android ran out of memory") && t.contains("crashed"));
+        assertTrue(RootedReturn.endText(o, RootedReturn.cause("engine 1 notbooted"), mac).contains("before macOS drew anything"));
+        // shut down from inside the guest
+        assertEquals("macOS shut down; Android came back", RootedReturn.endText(o, RootedReturn.cause("guest 5 booted"), mac));
+        assertTrue(RootedReturn.endText(o, RootedReturn.cause("keys 5 booted"), mac).contains("volume keys"));
+        for (String w : RootedReturn.CAUSES) {
+            assertFalse(w, RootedReturn.endText(o, RootedReturn.cause(w + " 5 booted"), mac).isEmpty());
+        }
+        // no cause line: the outcome alone says what it can; the time falls back to it
+        assertEquals(1797252100000L, RootedReturn.endAtMs(o, null));
+        assertTrue(RootedReturn.endText(RootedReturn.outcome("reboot 9"), null, mac).contains("restarted"));
+        assertTrue(RootedReturn.endText(o, null, mac).contains("fail-safe"));
+        // nothing known: no line, no time (the home page keeps what it had)
+        assertEquals("", RootedReturn.endText(null, null, mac));
+        assertEquals(0, RootedReturn.endAtMs(null, null));
+        // and it reads as the home page's line
+        assertTrue(HostedData.lastRunLine(t, 1797254340000L, 1797254400000L, java.time.ZoneId.of("UTC")).startsWith("Last run, today "));
+    }
 }

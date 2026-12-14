@@ -10,8 +10,8 @@
   window, frame pacing and the lock to the panel's refresh (both off until you turn them on), the
   storage size of a new iPhone, the memory size, **Install apps from .ipa files…**, Erase the iPhone, Remove from
   this phone, and on a rooted phone the way into the rooted mode.
-- macOS's Details has its start settings (the keyboard on the screen, and with root the trackpad and its
-  pointer speed), erasing the Mac and **Remove macOS from this phone…**. Start asks each time whether to run
+- macOS's Details has erasing the Mac, **Remove macOS from this phone…** and the way into the rooted page, whose own Details link
+  has the rooted start settings (the keyboard on the screen, its look, the trackpad and its pointer speed). Start asks each time whether to run
   with root or without. In macOS a touch lands on what is under the finger; with root the screen can
   be a trackpad instead.
 - Not working yet: Apple ID sign-in, App Store downloads and purchases (iOS 27's App Store can be
