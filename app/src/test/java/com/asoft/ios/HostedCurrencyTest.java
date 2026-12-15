@@ -133,6 +133,40 @@ public class HostedCurrencyTest {
     }
 
     @Test
+    public void iosSixteensOlderKernelIsOldWhoeverMadeItAsIosTwentySevensIs() throws Exception {
+        HostedSetupPlan p16 = HostedSetupPlan.parse(new String(Files.readAllBytes(new File("../setup/hosted16.json").toPath()), StandardCharsets.UTF_8));
+        assertTrue(p16.system.ios16());
+        HostedSetupPlan.KernelKit k16 = p16.kernelKit;
+        // a set put there by a PC (or made by an older build) with the kernel that was pinned before: OLD, so the update is offered ...
+        HostedManifest.Facts old = with(thisBuilds(), null, fact("kernel.kc", 93_000_000, OTHER), fact("kernel.kc.hashes", 2900, OTHER2), null);
+        Part k = HostedCurrency.kernel(set(old), p16, null, null);
+        assertEquals(State.OLD, k.state);
+        assertTrue(k.stale());
+        // ... also with a record of a kernel this phone made that is another (the macOS rule would only compare that one)
+        assertEquals(State.OLD, HostedCurrency.kernel(set(old), p16, null, OTHER2).state);
+        // macOS's rule is unchanged: a kernel nobody here made is the user's own there
+        HostedSetupPlan mac = HostedSetupPlan.load(new File("../setup/hostedmac.json"));
+        assertEquals(State.OWN, HostedCurrency.kernel(set(old), mac, null, null).state);
+        // the kernel the user brought is still theirs
+        assertEquals(State.OWN, HostedCurrency.kernel(set(old), p16, OTHER, null).state);
+        assertNotNull(k16);
+    }
+
+    @Test
+    public void aSeedWithNoRecordIsSetAsideSoAnUpdateMakesTheKernelOnly() throws Exception {
+        HostedManifest.Facts f = with(thisBuilds(), null, fact("kernel.kc", 95_000_000, OTHER), fact("kernel.kc.hashes", 2944, OTHER2), null);
+        Result r = HostedCurrency.check(set(f), plan, null, null, null);
+        Result only = HostedCurrency.kernelOnly(r, "not compared");
+        assertEquals(r.kernel, only.kernel);
+        assertEquals(State.OWN, only.seed.state);
+        assertFalse(only.seed.stale());
+        HostedUpdate.Action a = HostedUpdate.decide(only, plan, false);
+        assertTrue(a.kernel);
+        assertFalse(a.seed);
+        assertFalse(a.seedHeld);
+    }
+
+    @Test
     public void aKernelWhoseHashListIsNotThePinnedOneIsOld() throws Exception {
         HostedManifest.Facts f = with(thisBuilds(), null, null, fact("kernel.kc.hashes", kk.hashes.size, OTHER), null);
         Part k = HostedCurrency.kernel(set(f), plan, null);

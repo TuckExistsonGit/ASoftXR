@@ -378,6 +378,20 @@ public class HostedUpdateTest {
     }
 
     @Test
+    public void iosSixteensUpdateWordsNameADownloadOnlyWhenOneIsNeeded() throws Exception {
+        HostedSetupPlan p16 = HostedSetupPlan.parse(new String(java.nio.file.Files.readAllBytes(new java.io.File("../setup/hosted16.json").toPath()),
+                java.nio.charset.StandardCharsets.UTF_8));
+        Action kernel = HostedUpdate.decide(result(State.OLD, State.OWN), p16, true);
+        assertTrue(kernel.kernel);
+        assertFalse(kernel.seed);
+        assertEquals(HostedSystem.IOS16, kernel.system);
+        assertEquals("About a minute. Your iPhone's data stays.", HostedUpdate.cardLine(kernel, p16, false));
+        assertTrue(HostedUpdate.cardLine(kernel, p16, true).contains("MB download"));
+        assertFalse(HostedUpdate.panelText(kernel, p16, null, false).contains("download"));
+        assertTrue(HostedUpdate.panelText(kernel, p16, null, true).startsWith("iOS 16 needs a short update before it starts"));
+    }
+
+    @Test
     public void aStartWaitsForTheUpdateUnlessTheUserChoseToStartWithoutIt() {
         Action kernel = HostedUpdate.decide(result(State.OLD, State.CURRENT), plan, true);
         String no = HostedUpdate.startRefusal(kernel, false);

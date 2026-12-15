@@ -93,19 +93,19 @@ public class HostedIos16Test {
     }
 
     @Test
-    public void metalIsTheUsersChoiceAndNeedsTheAddonInTheSet() throws IOException {
+    public void metalIsTheDefaultAndNeedsTheAddonInTheSet() throws IOException {
         File image = tmp.newFolder("withaddon");
         List<String> sets = HostedRun.ios16BootArgsAdd("Europe/Istanbul");
-        // no add-on: gpu=2d, with the choice either way
+        // no add-on: gpu=2d, whatever is asked
         List<String> twoD = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets);
         assertTrue(twoD.contains("gpu=2d"));
         assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true));
-        // the add-on next to kernel.kc is not enough: without the choice (the default) iOS 16 stays the 2D baseline, as the plain call
-        assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
-        assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets));
         assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, false));
-        // add-on and choice: no gpu setting at all, gpu stays auto and the engine opens the phone's KGSL; the rest of the line is the same
-        List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true);
+        // the add-on next to kernel.kc and no CPU drawing (the default call): no gpu setting at all, gpu stays auto and the engine opens
+        // the phone's KGSL; the rest of the line is the same
+        assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
+        List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets);
+        assertEquals(cmd, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, false));
         for (String x : cmd) {
             assertFalse(x, x.startsWith("gpu="));
         }
@@ -114,9 +114,37 @@ public class HostedIos16Test {
         expected.remove(at);
         expected.remove(at - 1);
         assertEquals(expected, cmd);
-        // taking the add-on out again is the 2D baseline again, whatever the choice
-        assertTrue(new File(image, HostedRun.WATCH_ADDON).delete());
-        assertTrue(HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true).contains("gpu=2d"));
+        // CPU drawing (the user's choice, a phone whose GPU cannot be used, an old kernel): gpu=2d once, the add-on stays in the set
+        assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true));
+    }
+
+    @Test
+    public void anIos16StartDrawsOnTheGpuOnlyWhenEverythingIsThere() {
+        // (gateCpu, wantMetal, kernelWaits, addonThere)
+        assertEquals(HostedAddon16.Draw.METAL, HostedAddon16.draw(false, true, false, true));
+        assertEquals(HostedAddon16.Draw.CPU_CHOSEN, HostedAddon16.draw(false, false, false, true));
+        assertEquals(HostedAddon16.Draw.CPU_CHOSEN, HostedAddon16.draw(true, false, true, false));
+        assertEquals(HostedAddon16.Draw.CPU_GATE, HostedAddon16.draw(true, true, true, false));
+        assertEquals(HostedAddon16.Draw.CPU_KERNEL, HostedAddon16.draw(false, true, true, true));
+        assertEquals(HostedAddon16.Draw.CPU_ADDON, HostedAddon16.draw(false, true, false, false));
+        // the two that the user did not choose are said in the words of CPU drawing (HostedGate.cpuDrawWarning), never silently
+        String why = "iOS 16's kernel is older than the one the phone's GPU needs in this version.";
+        assertEquals(why + " iOS 16 will be drawn by the CPU only, so it will open slower, and nothing that needs 3D will work.",
+                HostedAddon16.fallbackWarning(HostedAddon16.Draw.CPU_KERNEL, why));
+        String addon = HostedAddon16.fallbackWarning(HostedAddon16.Draw.CPU_ADDON, null);
+        assertTrue(addon, addon.startsWith("The phone's GPU plug-in for iOS 16 could not be had") && addon.contains("drawn by the CPU only"));
+        assertNull(HostedAddon16.fallbackWarning(HostedAddon16.Draw.METAL, why));
+        assertNull(HostedAddon16.fallbackWarning(HostedAddon16.Draw.CPU_CHOSEN, why));
+        assertNull(HostedAddon16.fallbackWarning(HostedAddon16.Draw.CPU_GATE, why));
+    }
+
+    @Test
+    public void thePickerNamesADownloadOnlyWhenOneIsNeeded() {
+        // (pinsWhole, inSet, carried)
+        assertTrue(HostedAddon16.downloadNeeded(true, false, false));
+        assertFalse(HostedAddon16.downloadNeeded(true, true, false));   // already laid in the set
+        assertFalse(HostedAddon16.downloadNeeded(true, false, true));   // the build carries it (a debug asset)
+        assertFalse(HostedAddon16.downloadNeeded(false, false, false)); // no usable pins: nothing to fetch
     }
 
     @Test
