@@ -559,6 +559,12 @@ final class RootedJob {
             if (held != null) {
                 throw new Failed(held);
             }
+            // the rooted mode draws on the GPU only (no gpu=2d): where the app's check says this phone's GPU cannot be used, CPU
+            // drawing is the mode without root
+            String noGpu = HostedDevice.rootedRefusal(app, sys);
+            if (noGpu != null) {
+                throw new Failed(noGpu);
+            }
             if (HostedService.running()) {
                 throw new Failed(HostedService.system().name + " is running in the app without root: turn it off first.");
             }

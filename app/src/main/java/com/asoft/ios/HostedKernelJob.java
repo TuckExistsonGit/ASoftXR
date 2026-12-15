@@ -330,6 +330,9 @@ final class HostedKernelJob {
 
     // -- the job --------------------------------------------------------------------------------------------
 
+    /** What the Refetch of a missing kernelcache begins with (HostedUpdate turns it into plain words). */
+    static final String NO_KERNELCACHE = "Apple's kernelcache is not there";
+
     /** The kernelcache's IM4P as the fetch step left it (inputs/<member>), or null when it is not there at its size. */
     static File kernelcache(File root, HostedSetupPlan plan) {
         HostedSetupPlan.Member m = plan.memberByRole("kernelcache");
@@ -355,7 +358,7 @@ final class HostedKernelJob {
                     HostedSetupCore.VERIFY_MARK}) {
                 e.clearDone.accept(m);
             }
-            throw new HostedSetupCore.Refetch("Apple's kernelcache is not there at its size any more: the earlier steps are run again");
+            throw new HostedSetupCore.Refetch(NO_KERNELCACHE + " at its size any more: the earlier steps are run again");
         }
         File jd = jobDir(e.root);
         HostedSetupCore.deleteTree(jd);

@@ -294,12 +294,29 @@ final class PhoneSetupHosted {
         final String unfinished;
         /** The user chose to start without the update that @action names. */
         final boolean waived;
+        /**
+         * The update would download the kernel kit: it makes the kernel again and this build does not carry the kit (kernelKitAsset), nor
+         * has import/ a copy (localKernelKit). The words name the download only then.
+         */
+        final boolean fetches;
+        /** The update would download Apple's kernelcache of this many bytes (HostedUpdate.inputFetchBytes); 0: inputs/ has it. */
+        final long inputBytes;
 
         UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived) {
+            this(action, plan, unfinished, waived, false);
+        }
+
+        UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived, boolean fetches) {
+            this(action, plan, unfinished, waived, fetches, 0);
+        }
+
+        UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived, boolean fetches, long inputBytes) {
+            this.inputBytes = inputBytes;
             this.action = action;
             this.plan = plan;
             this.unfinished = unfinished;
             this.waived = waived;
+            this.fetches = fetches;
         }
 
         /** An update is to run before a start. */
@@ -390,18 +407,43 @@ final class PhoneSetupHosted {
         }
         File root = root(c, system);
         HostedCurrency.SetFacts set = HostedCurrency.read(HostedRun.image(root));
-        if (!system.ios27()) {
+        if (system.ios16()) {
+            // iOS 16's rule is iOS 27's (HostedCurrency.kernel): a kernel that is not the pinned one and not the user's own (kernel.own)
+            // is old, whoever made it (the phone, or a PC that put the set there). A folder with no readable set has nothing to update.
+            if (plan == null || set.problem != null || set.kernel == null) {
+                return new UpdateState(null, plan, null, false);
+            }
+        } else if (!system.ios27()) {
             // macOS's set may have come whole from a PC, whatever its step markers say: only a set whose kernel is the one this phone
             // made (kernel.made) is compared and updated
             if (plan == null || !HostedSetupHome.madeHere(HostedSetupCore.madeKernel(root), set)) {
                 return new UpdateState(null, plan, null, false);
             }
         }
+        String madeRecipe = HostedSeedJob.madeRecipe(HostedSeedJob.keep(root));
         HostedCurrency.Result found = HostedCurrency.check(set, plan, HostedSetupCore.ownKernel(root),
-                system.ios27() ? null : HostedSetupCore.madeKernel(root), HostedSeedJob.madeRecipe(HostedSeedJob.keep(root)), recipeNow(c, plan));
-        HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)));
+                system.ios27() || system.ios16() ? null : HostedSetupCore.madeKernel(root), madeRecipe, recipeNow(c, plan));
+        if (system.ios16() && madeRecipe == null) {
+            // a set from a PC: its seed has no record to compare with, and the user's Data store is made from it; only the kernel is updated
+            found = HostedCurrency.kernelOnly(found, "not compared: no record that this phone made the seed");
+        }
+        HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)), system);
         String w = waived.get(system);
-        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()));
+        boolean fetches = a.kernel && plan.kernelKit != null && !kernelKitCarried(c, plan) && localKernelKit(root, plan) == null;
+        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()), fetches,
+                HostedUpdate.inputFetchBytes(root, plan, a));
+    }
+
+    /** Whether this build carries the kernel kit (kernelKitAsset), asked once per system: the assets do not change while the app runs. */
+    private static final java.util.Map<HostedSystem, Boolean> kernelKitCarried = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean kernelKitCarried(Context c, HostedSetupPlan plan) {
+        Boolean b = kernelKitCarried.get(plan.system);
+        if (b == null) {
+            b = kernelKitAsset(c, plan) != null;
+            kernelKitCarried.put(plan.system, b);
+        }
+        return b;
     }
 
     /**
@@ -424,6 +466,18 @@ final class PhoneSetupHosted {
         HostedStoreSeed.Finding f = HostedStoreSeed.check(root(c));
         AppLog.note(c, "hosted: the Data store against the set's seed: " + f.line());
         return f.passes() ? null : HostedStoreSeed.refusal(f);
+    }
+
+    /**
+     * Why iOS 16 cannot use the phone's GPU from the set as it is, in words (the "update the kernel" line), or null: the set waits for
+     * its kernel update. The Metal path needs this version's kernel (patch 0164 lifts the app's cover), so the start draws on the CPU
+     * with the warning of CPU drawing until it is updated (HostedAddon16.draw); a waived update does not change that.
+     */
+    static String metalNeedsKernel(Context c, HostedSystem system) {
+        UpdateState u = updateState(c, system);
+        AppLog.note(c, "hosted: " + system.name + "'s set against this version: " + (u.action == null ? "not compared"
+                : u.action.found.line()));
+        return u.needed() ? c.getString(R.string.ios16_metal_needs_kernel, system.name, HostedUpdate.menuUpdate(system)) : null;
     }
 
     /** The user's "Start without the update" for what @u found: it holds until the set or the build is another, or the app is started anew. */
@@ -484,6 +538,9 @@ final class PhoneSetupHosted {
             } catch (IOException e) {
                 return true;
             }
+        }
+        if (u.inputBytes > 0) {
+            return true;
         }
         if (u.action.seed && localKit(root, plan) == null && kitAsset(c, plan) == null) {
             try {

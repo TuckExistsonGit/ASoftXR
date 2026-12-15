@@ -106,8 +106,16 @@ final class HostedGate {
         final List<String> reasons = new ArrayList<>();
         /** A visible caution on a phone that passes every check; null when there is none. */
         String note;
-        /** iOS 27 will be drawn by the CPU only (the engine gets gpu=2d): a phone without an Adreno GPU, or the dev word. */
+        /**
+         * The system will be drawn by the CPU only (the engine gets gpu=2d): the phone's GPU cannot be used (no Adreno GPU, or an
+         * Adreno whose driver does not take the engine's memory), or the dev word asked for it.
+         */
         boolean cpuDraw;
+        /**
+         * The phone's GPU cannot be used (the same, without the dev word). What draws on the GPU only (the rooted mode, which has
+         * no CPU drawing) is refused where this is set.
+         */
+        boolean gpuUnusable;
 
         boolean ok() {
             return reasons.isEmpty();
@@ -146,35 +154,20 @@ final class HostedGate {
             // CPU and the kernel can do what it needs (on a phone that failed the first checks it was left out on purpose)
             v.reasons.add(s.name + "'s engine (" + HostedRun.ENGINE + ") is not in this build, so this phone cannot be checked.");
         }
-        // CPU drawing: iOS 27 only, on a phone without an Adreno GPU (or asked for by the dev word). Nothing in the app
-        // reaches another GPU, so the engine draws nothing in 3D (gpu=2d) and iOS uses its own software renderer.
+        // CPU drawing: the phone's GPU cannot be used, so the engine draws nothing in 3D (gpu=2d) and the guest uses its own
+        // software renderer. That is so when the phone has no Adreno GPU (nothing in the app reaches another GPU) or has one whose
+        // driver cannot take the engine's memory (the import probe says "none", or there is no probe line and the kernel is below
+        // the minimum or cannot be read). iOS 27, iOS 16 and watchOS are known to draw on the CPU; macOS only when MAC_CPU_DRAW says
+        // it was seen to. The dev word asks for it on an Adreno phone too.
         boolean noAdreno = f.gpu != GPU_ADRENO && !f.skip.contains("gpu");
-        v.cpuDraw = s.ios27() && (noAdreno || f.devCpuDraw);
-        if (noAdreno && !v.cpuDraw) {
-            // macOS was never tried without the GPU
-            v.reasons.add(s.name + " only runs on phones with a Qualcomm Adreno GPU for now; " + (f.gpu == GPU_MALI
-                    ? "this phone has a Mali GPU." : "this phone's GPU is another kind (it has no /dev/kgsl-3d0)."));
-        } else if (!v.cpuDraw && !f.skip.contains("kernel") && f.gpu == GPU_ADRENO) {
-            // (in CPU drawing nothing is imported into the GPU driver, so its kernel does not matter)
-            String probe = f.selftest == null ? null : f.selftest.kgslImport;
-            int[] k = kernelVersion(f.kernelRelease);
-            if ("direct".equals(probe) || "thread".equals(probe)) {
-                // the engine's own import worked here, in place (a driver that takes the memfd as it is) or from its helper thread (the old
-                // msm-5.4 driver): the kernel's number does not matter
-            } else if ("none".equals(probe)) {
-                v.reasons.add("This phone's GPU driver" + (k == null ? "" : " (Linux kernel " + k[0] + "." + k[1] + ")")
-                        + " does not take the guest's memory from iOS 27's engine, neither directly nor through its helper thread ("
-                        + f.selftest.kgslDirect + " / " + f.selftest.kgslThread + ").");
-            } else if (k == null) {
-                v.reasons.add("Could not tell this phone's Linux kernel version (\"" + f.kernelRelease + "\"), so its GPU driver cannot be judged.");
-            } else if (k[0] < MIN_KERNEL_MAJOR || k[0] == MIN_KERNEL_MAJOR && k[1] < MIN_KERNEL_MINOR) {
-                // no probe line: the number stands in for it
-                v.reasons.add("This phone's GPU driver is too old for " + s.name + " (Linux kernel " + k[0] + "." + k[1] + "; it needs "
-                        + MIN_KERNEL_MAJOR + "." + MIN_KERNEL_MINOR + " or newer; the engine's own test of the driver could not be read).");
-            }
-        }
+        String driver = noAdreno || f.gpu != GPU_ADRENO || f.skip.contains("kernel") ? null : driverProblem(f);
+        v.gpuUnusable = noAdreno || driver != null;
+        v.cpuDraw = noAdreno || driver != null || f.devCpuDraw;
         if (v.ok() && v.cpuDraw) {
-            v.note = cpuDrawWarning(f.gpu, f.devCpuDraw && f.gpu == GPU_ADRENO);
+            String why = f.devCpuDraw && f.gpu == GPU_ADRENO ? "CPU drawing was asked for in dev-gate.txt on this Adreno phone."
+                    : f.gpu != GPU_ADRENO ? "This phone's GPU" + (f.gpu == GPU_MALI ? " (Mali)" : "") + " has no GPU path in the app yet."
+                    : driver;
+            v.note = cpuDrawWarning(s, why);
         }
         if (v.ok() && !modelOk(f.model)) {
             String m = "Not tested on this phone model yet: " + s.name + " has only been run on the Galaxy S25 Ultra"
@@ -193,21 +186,81 @@ final class HostedGate {
         return v;
     }
 
-    /** The title of the one-time question before the first start in CPU drawing. */
+    /** The title of the one-time question before the first start in CPU drawing (iOS 27's words; see {@link #cpuDrawTitle}). */
     static final String CPU_DRAW_TITLE = "iOS 27 will be drawn by the CPU only";
     static final String CPU_DRAW_YES = "Start with CPU drawing";
 
+    /** {@link #CPU_DRAW_TITLE} in @s's words. */
+    static String cpuDrawTitle(HostedSystem s) {
+        return s.name + " will be drawn by the CPU only";
+    }
+
     /**
-     * The warning of CPU drawing, for the card and for the one-time question. What it says is what was measured: a Galaxy S25 Ultra
-     * with 3D unavailable (2026-11-20) showed its first picture after 34-54 s, the lock screen after about two minutes, the
-     * home screen after about two and a half, with a black wallpaper and slow icons; Settings was usable.
-     * @devAdreno the phone has Adreno and the dev word asked for this.
+     * What the rooted mode says where the phone's GPU cannot be used: it draws on the GPU only, and CPU drawing is the mode
+     * without root (gpu=2d is not passed by the rooted scripts).
      */
-    static String cpuDrawWarning(int gpu, boolean devAdreno) {
-        String why = devAdreno ? "CPU drawing was asked for in dev-gate.txt on this Adreno phone."
-                : "This phone's GPU" + (gpu == GPU_MALI ? " (Mali)" : "") + " has no GPU path in the app yet.";
-        return why + " iOS 27 will be drawn by the CPU only, and that is slow: even on the fastest phone tried, the lock screen"
-                + " took about two minutes. The wallpaper stays black, and games and 3D apps will not work.";
+    static String rootedRefusal(HostedSystem s) {
+        return "The rooted mode of " + s.name + " draws on the phone's GPU, and this phone's GPU cannot be used. "
+                + "Drawing by the CPU is available without root.";
+    }
+
+    /**
+     * The facts of an Adreno phone whose GPU driver cannot be used, as the start of the CPU drawing warning, or null when it can be
+     * used. (In CPU drawing nothing is imported into the driver, so the kernel matters only to decide this.)
+     */
+    private static String driverProblem(Facts f) {
+        String probe = f.selftest == null ? null : f.selftest.kgslImport;
+        int[] k = kernelVersion(f.kernelRelease);
+        if ("direct".equals(probe) || "thread".equals(probe)) {
+            // the engine's own import worked here, in place (a driver that takes the memfd as it is) or from its helper thread (the old
+            // msm-5.4 driver): the kernel's number does not matter
+            return null;
+        }
+        String adreno = "This phone has an Adreno GPU, but ";
+        if ("none".equals(probe)) {
+            String kern = k == null ? "" : " (Linux kernel " + k[0] + "." + k[1] + ")";
+            return adreno + "its GPU driver" + kern + " does not take the guest's memory from the engine, neither directly nor through its"
+                    + " helper thread (" + f.selftest.kgslDirect + " / " + f.selftest.kgslThread + ").";
+        }
+        if (k == null) {
+            return adreno + "its Linux kernel version could not be read (\"" + f.kernelRelease + "\"), so its GPU driver cannot be judged.";
+        }
+        if (k[0] < MIN_KERNEL_MAJOR || k[0] == MIN_KERNEL_MAJOR && k[1] < MIN_KERNEL_MINOR) {
+            // no probe line: the number stands in for it
+            String old = "(Linux kernel " + k[0] + "." + k[1] + "; it needs " + MIN_KERNEL_MAJOR + "." + MIN_KERNEL_MINOR
+                    + " or newer; the engine's own test of the driver could not be read).";
+            return adreno + "its GPU driver is too old " + old;
+        }
+        return null;
+    }
+
+    /**
+     * The warning of CPU drawing, for the card and for the one-time question: @why (what is wrong with the GPU), then what it means
+     * for @s. iOS 27's second sentence is what was measured: a Galaxy S25 Ultra with 3D unavailable (2026-11-20) showed its first
+     * picture after 34-54 s, the lock screen after about two minutes, the home screen after about two and a half, with a black
+     * wallpaper and slow icons; Settings was usable. Another system has no such measurement, so its sentence says only that it is
+     * drawn by the CPU, opens slower, and has no 3D.
+     */
+    static String cpuDrawWarning(HostedSystem s, String why) {
+        return why + (s.ios27()
+                ? " iOS 27 will be drawn by the CPU only, and that is slow: even on the fastest phone tried, the lock screen"
+                        + " took about two minutes. The wallpaper stays black, and games and 3D apps will not work."
+                : " " + s.name + " will be drawn by the CPU only, so it will open slower, and nothing that needs 3D will work."
+                        + (s == HostedSystem.MACOS ? " When macOS was last tried without the GPU, its window server kept restarting and the desktop did not come up." : ""));
+    }
+
+    /**
+     * The Metal add-on line of a guest panel (watchOS, iOS 16): iOS 16 draws on the CPU always; watchOS does when the set has no add-on
+     * or when @cpuDraw (the add-on stays in the set but the engine gets gpu=2d, so the guest is not offered 3D).
+     */
+    static String guestDrawLine(HostedSystem s, boolean addonInSet, boolean cpuDraw) {
+        if (s.ios16()) {
+            return s.name + " draws on the CPU (2D).";
+        }
+        if (cpuDraw) {
+            return (addonInSet ? "The Metal add-on is in the set, but this phone's GPU cannot be used: " : "") + "the watch draws on the CPU.";
+        }
+        return addonInSet ? "The Metal add-on is in the set: the watch gets the phone's GPU." : "No Metal add-on in the set: the watch draws on the CPU.";
     }
 
     /** The phone the mode ran on: the Galaxy S25 Ultra (SM-S938B, -S938U ...). */

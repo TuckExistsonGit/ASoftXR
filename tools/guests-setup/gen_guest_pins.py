@@ -248,6 +248,13 @@ def main():
     }
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup',
                                 'hosted-watch.json' if a.system == 'watch' else 'hosted16.json')
+    # the GPU plug-in's entry (iOS 16's gpuAddon: url, size, SHA-256 of a file that is not made here) is kept from the file being rewritten,
+    # in front of files[] where it stands
+    if os.path.isfile(out):
+        with open(out, encoding='utf-8') as f:
+            kept = json.load(f).get('gpuAddon')
+        if kept is not None:
+            doc = {k: v for k, v in doc.items() if k != 'files'} | {'gpuAddon': kept, 'files': doc['files']}
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(doc, f, indent=1, ensure_ascii=False)
         f.write('\n')

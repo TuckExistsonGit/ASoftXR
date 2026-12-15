@@ -48,6 +48,9 @@ final class HostedAddon {
     static final String NOUN = "iOS 27 GPU plug-in", NOT_PUBLISHED = "The iOS 27 GPU plug-in is not published yet",
             NOT_PUBLISHED_TAIL = " This build knows where it will be, but nobody has uploaded it yet.";
 
+    /** The runtime.json entries: iOS 27's plug-in and iOS 16's (HostedAddon16). */
+    static final String KEY = "gpu_addon", KEY_IOS16 = "gpu_addon_ios16";
+
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern CDHASH = Pattern.compile("[0-9a-f]{40}");
 
@@ -88,44 +91,49 @@ final class HostedAddon {
      * that trusts a hash nobody checked would make the engine trust whatever file has it.
      */
     static Pins parse(String runtimeJson) {
+        return parse(runtimeJson, KEY);
+    }
+
+    /** {@link #parse(String)} of another entry of runtime.json (@key: iOS 16's is {@link #KEY_IOS16}). */
+    static Pins parse(String runtimeJson, String key) {
         Object root = MiniJson.parse(runtimeJson);
-        Object e = root instanceof Map ? ((Map<?, ?>) root).get("gpu_addon") : null;
+        Object e = root instanceof Map ? ((Map<?, ?>) root).get(key) : null;
         if (e == null) {
             return null;
         }
         if (!(e instanceof Map)) {
-            return Pins.problem("gpu_addon is not an object");
+            return Pins.problem(key + " is not an object");
         }
         Map<?, ?> m = (Map<?, ?>) e;
         if (!ADDON.equals(MiniJson.str(m, "file"))) {
-            return Pins.problem("gpu_addon names the file \"" + MiniJson.str(m, "file") + "\", not " + ADDON);
+            return Pins.problem(key + " names the file \"" + MiniJson.str(m, "file") + "\", not " + ADDON);
         }
         Object sz = m.get("size");
         if (!(sz instanceof Double) || (Double) sz < 1 || (Double) sz != Math.rint((Double) sz) || (Double) sz > 1e15) {
-            return Pins.problem("gpu_addon's size is not a whole number of bytes, 1 or more");
+            return Pins.problem(key + "'s size is not a whole number of bytes, 1 or more");
         }
         String sha = MiniJson.str(m, "sha256");
         if (!SHA256.matcher(sha).matches()) {
-            return Pins.problem("gpu_addon's sha256 is not 64 lower-case hex digits");
+            return Pins.problem(key + "'s sha256 is not 64 lower-case hex digits");
         }
         Object list = m.get("cdhashes");
         if (!(list instanceof List) || ((List<?>) list).isEmpty()) {
-            return Pins.problem("gpu_addon lists no CDHash");
+            return Pins.problem(key + " lists no CDHash");
         }
         List<Entry> entries = new ArrayList<>();
         for (Object o : (List<?>) list) {
             if (!(o instanceof Map)) {
-                return Pins.problem("a gpu_addon cdhashes entry is not an object");
+                return Pins.problem("a " + key + " cdhashes entry is not an object");
             }
             Map<?, ?> c = (Map<?, ?>) o;
             String h = MiniJson.str(c, "cdhash");
             String name = MiniJson.str(c, "name");
             if (!CDHASH.matcher(h).matches()) {
-                return Pins.problem("a gpu_addon CDHash is not 40 lower-case hex digits");
+                return Pins.problem("a " + key + " CDHash is not 40 lower-case hex digits");
             }
             String bad = nameProblem(name);
             if (bad != null) {
-                return Pins.problem("a gpu_addon file name " + bad);
+                return Pins.problem("a " + key + " file name " + bad);
             }
             entries.add(new Entry(h, name));
         }
@@ -155,19 +163,24 @@ final class HostedAddon {
      * address, or pins another file than @p (then nothing is downloaded: the bytes would be refused anyway).
      */
     static String downloadUrl(String hostedJson, Pins p) throws IOException {
+        return downloadUrl(hostedJson, p, "setup/hosted27.json");
+    }
+
+    /** {@link #downloadUrl(String, Pins)} for another setup file (@name, in the words of the errors). */
+    static String downloadUrl(String hostedJson, Pins p, String name) throws IOException {
         Object root = MiniJson.parse(hostedJson);
         Object e = root instanceof Map ? ((Map<?, ?>) root).get("gpuAddon") : null;
         if (!(e instanceof Map)) {
-            throw new IOException("setup/hosted27.json has no \"gpuAddon\" entry");
+            throw new IOException(name + " has no \"gpuAddon\" entry");
         }
         Map<?, ?> m = (Map<?, ?>) e;
         String url = MiniJson.str(m, "url");
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            throw new IOException("hosted27.json's gpuAddon url \"" + url + "\" is not an http(s) address");
+            throw new IOException(name + "'s gpuAddon url \"" + url + "\" is not an http(s) address");
         }
         Object sz = m.get("size");
         if (!(sz instanceof Double) || (Double) sz != p.size || !p.sha256.equals(MiniJson.str(m, "sha256"))) {
-            throw new IOException("hosted27.json's gpuAddon pins another file than runtime.json's gpu_addon");
+            throw new IOException(name + "'s gpuAddon pins another file than runtime.json's entry");
         }
         return url;
     }

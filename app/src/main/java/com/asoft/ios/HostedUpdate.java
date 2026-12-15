@@ -101,10 +101,91 @@ final class HostedUpdate {
      * is there (@storeThere): with one, it is held.
      */
     static Action decide(HostedCurrency.Result found, HostedSetupPlan plan, boolean storeThere) {
+        return decide(found, plan, storeThere, plan == null ? HostedSystem.IOS27 : plan.system);
+    }
+
+    /** As above with the system the update is for: it decides which roles the updated set must list (HostedImage.requiredRoles), whatever the plan. */
+    static Action decide(HostedCurrency.Result found, HostedSetupPlan plan, boolean storeThere, HostedSystem system) {
         boolean can = plan != null && plan.manifest != null;
         boolean kernel = can && plan.kernelKit != null && found.kernel.stale();
         boolean seedStale = can && plan.seed != null && plan.kit != null && found.seed.stale();
-        return new Action(kernel, seedStale && !storeThere, seedStale && storeThere, found, plan == null ? HostedSystem.IOS27 : plan.system);
+        return new Action(kernel, seedStale && !storeThere, seedStale && storeThere, found, system);
+    }
+
+    /**
+     * The manifest an update made, against the set as the update will leave it (@si laid over @image), with the roles @system's set
+     * lists: a watch lists no systemos and no app (HostedImage.requiredRoles), so iOS's list is not asked of it.
+     */
+    static HostedImage.Check checkStaged(HostedSystem system, File image, File si, String text) {
+        return HostedImage.parse(image, si, text, HostedImage.requiredRoles(system));
+    }
+
+    /** An input an update is missing is fetched when it is smaller than this (the user's rule); a bigger one is a plain refusal. */
+    static final long FETCH_LIMIT = 500_000_000L;
+
+    /** The kernelcache member the kernel job needs when inputs/ does not have it at its size (a set a PC made has no inputs/), else null. */
+    static HostedSetupPlan.Member missingKernelcache(File root, HostedSetupPlan plan) {
+        if (plan == null) {
+            return null;
+        }
+        HostedSetupPlan.Member m = plan.memberByRole("kernelcache");
+        return m != null && HostedKernelJob.kernelcache(root, plan) == null ? m : null;
+    }
+
+    /** The bytes @a would fetch from Apple for its kernel job: the kernelcache when it is missing and smaller than FETCH_LIMIT, else 0. */
+    static long inputFetchBytes(File root, HostedSetupPlan plan, Action a) {
+        if (a == null || !a.kernel) {
+            return 0;
+        }
+        HostedSetupPlan.Member m = missingKernelcache(root, plan);
+        return m != null && m.bytes < FETCH_LIMIT ? m.bytes : 0;
+    }
+
+    /** "downloads about N MB from Apple", N from the plan's member bytes. */
+    static String inputDownload(long bytes) {
+        return "downloads about " + Math.round(bytes / 1e6) + " MB from Apple";
+    }
+
+    /**
+     * The words for an update whose kernel job needs an input of Apple's that is not on the phone and is too big to fetch in an
+     * update (FETCH_LIMIT). Nothing was changed: the kernel stays, so the guest still starts, on CPU drawing with its warning.
+     */
+    static String noKernelcache(HostedSetupPlan plan) {
+        String name = plan == null ? "it" : plan.system.name;
+        HostedSetupPlan.Member m = plan == null ? null : plan.memberByRole("kernelcache");
+        return "Apple's kernel is not on this phone and is too big to download in an update"
+                + (m == null ? "" : " (" + Math.round(m.bytes / 1e6) + " MB)") + ". Nothing was changed, and " + name
+                + " still starts, drawing on the CPU. To update its kernel, set " + name + " up again on this phone.";
+    }
+
+    /** The words when the kernel job found Apple's kernelcache gone after the update had looked for it. */
+    static String kernelcacheGone(HostedSetupPlan plan) {
+        String name = plan == null ? "it" : plan.system.name;
+        return "Apple's kernel went missing while the update ran. Nothing was changed, and " + name
+                + " still starts, drawing on the CPU. Tap Update again.";
+    }
+
+    /** The words when the download of Apple's kernel did not finish. */
+    static String kernelcacheFailed(HostedSetupPlan plan, String why) {
+        String name = plan == null ? "it" : plan.system.name;
+        return "Apple's kernel could not be downloaded" + (why == null || why.isEmpty() ? "" : " (" + why + ")")
+                + ". Nothing was changed, and " + name + " still starts, drawing on the CPU. Try the update again.";
+    }
+
+    /** Brings the kernelcache into inputs/ as the setup's fetch step does (partial read from the IPSW, size and digest checked). */
+    private static void fetchKernelcache(HostedSetupCore.Env e, HostedSetupPlan.Member m) throws IOException {
+        e.progress.step(HostedSetupCore.step(e.plan, "kernel"), 0, "Downloading Apple's kernel");
+        try {
+            HostedSetupCore.fetch(e, java.util.Collections.singletonList(m));
+        } catch (IOException x) {
+            if ("stopped".equals(x.getMessage())) {
+                throw x;
+            }
+            throw new IOException(kernelcacheFailed(e.plan, x.getMessage()));
+        }
+        if (HostedKernelJob.kernelcache(e.root, e.plan) == null) {
+            throw new IOException(kernelcacheFailed(e.plan, "it did not arrive whole"));
+        }
     }
 
     // -- where the new files wait --------------------------------------------------------------------------------
@@ -181,11 +262,19 @@ final class HostedUpdate {
                         throw new IOException("This build cannot make " + a.system.name + "'s kernel here");
                     }
                     HostedSetupCore.stopCheck(e);
+                    HostedSetupPlan.Member gone = missingKernelcache(root, e.plan);
+                    if (gone != null) {
+                        if (gone.bytes >= FETCH_LIMIT) {
+                            throw new IOException(noKernelcache(e.plan));
+                        }
+                        fetchKernelcache(e, gone);
+                    }
+                    HostedSetupCore.stopCheck(e);
                     HostedSetupCore.kernelFromKit(e, si, false);
                 }
                 HostedSetupCore.updateManifest(e, si, sk);
                 String text = new String(Files.readAllBytes(new File(si, HostedImage.MANIFEST).toPath()), StandardCharsets.UTF_8);
-                HostedImage.Check c = HostedImage.parse(image, si, text);
+                HostedImage.Check c = checkStaged(a.system, image, si, text);
                 if (!c.ok) {
                     throw new IOException("The updated set would not be whole (" + c.problem + "): nothing was changed");
                 }
@@ -199,6 +288,9 @@ final class HostedUpdate {
                 began = true;
                 apply(root);
             } catch (HostedSetupCore.Refetch r) {
+                if (r.getMessage() != null && r.getMessage().startsWith(HostedKernelJob.NO_KERNELCACHE)) {
+                    throw new IOException(kernelcacheGone(e.plan));
+                }
                 // (a step found a file of the set or of Apple's gone; in a setup it would go back and fetch, here nothing is cleared)
                 throw new IOException(a.system.name + "'s files are not all on this phone any more (" + r.getMessage()
                         + "). The update changed nothing; Remove and Set up make the set again.");
@@ -354,9 +446,24 @@ final class HostedUpdate {
                 : "this version of the app makes the files a new " + a.system.device + " starts from differently";
     }
 
-    private static String download(HostedSetupPlan plan) {
-        return plan == null || plan.kernelKit == null ? "" : ", with a " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB download";
+    /**
+     * @fetches: the kernel kit would be downloaded (the build does not carry it and import/ has none: PhoneSetupHosted.UpdateState.fetches);
+     * @inputBytes: Apple's kernelcache would be (inputFetchBytes, 0 when inputs/ has it).
+     */
+    private static String download(HostedSetupPlan plan, boolean fetches, long inputBytes) {
+        boolean kit = fetches && plan != null && plan.kernelKit != null;
+        if (inputBytes <= 0) {
+            return kit ? ", with a " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB download" : "";
+        }
+        if (!kit) {
+            return "; it " + inputDownload(inputBytes);
+        }
+        return "; it downloads about " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB, and about " + Math.round(inputBytes / 1e6)
+                + " MB from Apple";
     }
+
+    /** The card's line while the last try of an update did not finish (its words are in Details). */
+    static final String LAST_TRY_LINE = "The last try did not finish.";
 
     /** Why the seed stays, for the panel (with a Data store there and a seed that is not this build's). */
     static final String HELD = held(HostedSystem.IOS27);
@@ -373,18 +480,28 @@ final class HostedUpdate {
      * or null.
      */
     static String panelText(Action a, HostedSetupPlan plan, String unfinished) {
+        return panelText(a, plan, unfinished, true);
+    }
+
+    /** As above; @fetches: the kernel kit would be downloaded, else no download is named (the build carries the kit). */
+    static String panelText(Action a, HostedSetupPlan plan, String unfinished, boolean fetches) {
+        return panelText(a, plan, unfinished, fetches, 0);
+    }
+
+    /** As above; @inputBytes: Apple's kernelcache would be downloaded too. */
+    static String panelText(Action a, HostedSetupPlan plan, String unfinished, boolean fetches, long inputBytes) {
         StringBuilder b = new StringBuilder();
         String name = a.system.name, device = a.system.device;
         if (a.kernel && a.seed) {
             b.append(name).append(" needs an update before it starts: ").append(kernelWhy(a)).append(", and ").append(seedWhy(a))
-                    .append(". A few minutes").append(download(plan)).append(". There is no ").append(device)
+                    .append(". A few minutes").append(download(plan, fetches, inputBytes)).append(". There is no ").append(device)
                     .append(" data on this phone yet, so nothing is lost.");
         } else if (a.seed) {
             b.append(name).append(" needs an update before it starts: ").append(seedWhy(a))
                     .append(". A few minutes. There is no ").append(device).append(" data on this phone yet, so nothing is lost.");
         } else {
             b.append(name).append(" needs a short update before it starts: ").append(kernelWhy(a)).append(". About a minute")
-                    .append(download(plan)).append(". Your ").append(device).append("'s apps and data stay as they are.");
+                    .append(download(plan, fetches, inputBytes)).append(". Your ").append(device).append("'s apps and data stay as they are.");
             if (a.seedHeld) {
                 b.append("\nThis version also makes the files a new ").append(device).append(" starts from differently. ").append(held(a.system));
             }
@@ -400,10 +517,20 @@ final class HostedUpdate {
      * and what becomes of the iPhone's data.
      */
     static String cardLine(Action a, HostedSetupPlan plan) {
+        return cardLine(a, plan, true);
+    }
+
+    /** As above; @fetches as panelText's. */
+    static String cardLine(Action a, HostedSetupPlan plan, boolean fetches) {
+        return cardLine(a, plan, fetches, 0);
+    }
+
+    /** As above; @inputBytes as panelText's. */
+    static String cardLine(Action a, HostedSetupPlan plan, boolean fetches, long inputBytes) {
         if (a.seed) {
-            return "A few minutes" + (a.kernel ? download(plan) : "") + ". There is no " + a.system.device + " data yet.";
+            return "A few minutes" + (a.kernel ? download(plan, fetches, inputBytes) : "") + ". There is no " + a.system.device + " data yet.";
         }
-        return "About a minute" + download(plan) + ". Your " + a.system.device + "'s data stays.";
+        return "About a minute" + download(plan, fetches, inputBytes) + ". Your " + a.system.device + "'s data stays.";
     }
 
     /** The panel's line for a set that is ready and whose seed is held (nothing to update). */

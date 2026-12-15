@@ -174,6 +174,19 @@ final class HostedPrefs {
     }
 
     private static final String KEY_LAST_READY_S = "last-ready-s";
+    private static final String KEY_METAL_CACHE = "metal-cache-made";
+
+    /**
+     * Whether a Metal start of this system has reached its first picture, so the plug-in's shader cache (kept on the guest's Data store;
+     * no file name of it is known to the app) has been made. Set by HostedService, cleared when the Data store is erased.
+     */
+    static boolean metalCacheMade(Context c, HostedSystem s) {
+        return p(c, s).getBoolean(KEY_METAL_CACHE, false);
+    }
+
+    static void setMetalCacheMade(Context c, HostedSystem s, boolean made) {
+        p(c, s).edit().putBoolean(KEY_METAL_CACHE, made).apply();
+    }
 
     /** How long the last start in the app took to the guest's first picture, in seconds (HostedService), for the home card's line. */
     static void setLastReadyS(Context c, int seconds) {
@@ -249,6 +262,22 @@ final class HostedPrefs {
         p(c, s).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
     }
 
+    private static final String KEY_METAL = "metal";
+
+    /**
+     * iOS 16's graphics choice: true (the default) lets the guest use the phone's GPU through the Metal add-on (HostedAddon16), as
+     * iOS 27 and macOS do; false draws on the CPU (2D, slow). A phone whose GPU cannot be used, a kernel older than the Metal path
+     * needs and a missing add-on start on the CPU whatever the choice, with a warning (HostedAddon16.draw). Only iOS 16 has the
+     * choice (watchOS's add-on is its own switch); read when a run starts, so a change is for the next start.
+     */
+    static boolean ios16Metal(Context c) {
+        return p(c, HostedSystem.IOS16).getBoolean(KEY_METAL, true);
+    }
+
+    static void setIos16Metal(Context c, boolean on) {
+        p(c, HostedSystem.IOS16).edit().putBoolean(KEY_METAL, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */
@@ -278,7 +307,16 @@ final class HostedPrefs {
     }
 
     static void setCpuDrawConfirmed(Context c) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CPU_DRAW_OK, true).commit();
+        setCpuDrawConfirmed(c, HostedSystem.IOS27);
+    }
+
+    /** Each system is asked once (iOS 27's key is the one it always had; another system's has its id after it). */
+    static boolean cpuDrawConfirmed(Context c, HostedSystem s) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(s.keyed(KEY_CPU_DRAW_OK), false);
+    }
+
+    static void setCpuDrawConfirmed(Context c, HostedSystem s) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(s.keyed(KEY_CPU_DRAW_OK), true).commit();
     }
 
     static final String KEY_SMALL_WINDOW = "small-window", KEY_SMALL_WINDOW_TOLD = "small-window-told";

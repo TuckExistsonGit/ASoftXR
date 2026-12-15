@@ -106,8 +106,21 @@ final class HostedDevice {
 
     /** The last check says iOS 27 will be drawn by the CPU only (HostedGate.Verdict.cpuDraw); false when there was no check yet. */
     static boolean cpuDraw() {
+        return cpuDraw(HostedSystem.IOS27);
+    }
+
+    /** The same for @s (every system but macOS: HostedGate.MAC_CPU_DRAW). */
+    static boolean cpuDraw(HostedSystem s) {
         HostedGate.Facts f = last;
-        return f != null && HostedGate.decide(f, HostedSystem.IOS27).cpuDraw;
+        return f != null && HostedGate.decide(f, s).cpuDraw;
+    }
+
+    /**
+     * Why the rooted mode cannot start @s on this phone, or null: it draws on the GPU only, and the check says this phone's GPU
+     * cannot be used (CPU drawing is the mode without root). Blocking like {@link #check}.
+     */
+    static String rootedRefusal(Context c, HostedSystem s) {
+        return carried(c) && check(c, s).gpuUnusable ? HostedGate.rootedRefusal(s) : null;
     }
 
     /** The visible caution of the last check (a phone that passes but was not tried), or null. */

@@ -127,6 +127,8 @@ final class HostedSetupCore {
          * finished set. Null: this environment cannot (the setup's own seed step does not go through it).
          */
         volatile SeedJob seedJob;
+        /** Optional: brings @want (members of the IPSW at @url) into setup/ipsw in place of IpswFetch (the tests' fake; null: the network). */
+        volatile Downloader downloader;
 
         Env(File root, HostedSetupPlan plan, SetupProgress progress, BooleanSupplier cancelled, IpswFetch[] current,
                 Unpack.KeySource keys, Unpack.Hole hole, Consumer<String> clearDone, String url) {
@@ -231,6 +233,15 @@ final class HostedSetupCore {
         removeIfEmpty(new File(e.root, "setup"));
     }
 
+    /** The hex digest of @b under @algorithm. */
+    static String digestOf(byte[] b, String algorithm) {
+        try {
+            return HostedHashList.hex(MessageDigest.getInstance(algorithm).digest(b));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
     /** The hex digest of @f under @algorithm ("SHA-384", "SHA-256"). */
     static String digest(File f, String algorithm) throws IOException {
         try (FileInputStream in = new FileInputStream(f)) {
@@ -277,13 +288,23 @@ final class HostedSetupCore {
      * fetched, and what was placed by a stopped run is not fetched again.
      */
     static void fetch(Env e) throws IOException {
+        fetch(e, e.plan.members);
+    }
+
+    /** Where a download of members goes (Env.downloader). */
+    interface Downloader {
+        void get(Env e, List<Member> want, String url) throws IOException;
+    }
+
+    /** The fetch of only @members (an update fetches the one input its job needs): the same reads, checks and places as the setup's. */
+    static void fetch(Env e, List<Member> members) throws IOException {
         HostedSetupPlan plan = e.plan;
         File ipsw = ipsw(e.root);
         ipsw.mkdirs();
         image(e.root).mkdirs();
         inputs(e.root).mkdirs();
         List<Member> small = new ArrayList<>(), big = new ArrayList<>();
-        for (Member m : plan.members) {
+        for (Member m : members) {
             stopCheck(e);
             File out = new File(ipsw, m.leaf());
             if (m.converted() ? decrypted(e, m) : placed(e, m)) {
@@ -348,6 +369,10 @@ final class HostedSetupCore {
 
     /** IpswFetch of @want into setup/ipsw, as the iOS 26 setup fetches an IPSW's members. */
     private static void download(Env e, List<Member> want, String url) throws IOException {
+        if (e.downloader != null) {
+            e.downloader.get(e, want, url);
+            return;
+        }
         IpswFetch f = new IpswFetch(url, new IpswFetch.Listener() {
             @Override
             public void progress(IpswFetch.Item item) {

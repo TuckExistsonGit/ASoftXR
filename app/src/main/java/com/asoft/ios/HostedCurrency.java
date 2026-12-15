@@ -253,7 +253,9 @@ final class HostedCurrency {
         }
         HostedSetupPlan.KernelKit kk = plan.kernelKit;
         if (!same(set.kernel, kk.kernel)) {
-            if (!plan.system.ios27() && !set.kernel.sha256.equalsIgnoreCase(String.valueOf(madeKernelSha256))) {
+            // macOS and the watch tell a kernel this phone made from one that came with a set copied in; iOS 27 and iOS 16 do not:
+            // there only kernel.own (a kernel the user brought through the kernel step) is the user's, any other not pinned kernel is OLD
+            if (!plan.system.ios27() && !plan.system.ios16() && !set.kernel.sha256.equalsIgnoreCase(String.valueOf(madeKernelSha256))) {
                 return new Part(State.OWN, "a kernel this phone did not make, " + told(set.kernel));
             }
             return new Part(State.OLD, "the set's kernel is " + told(set.kernel) + "; this version makes " + kk.kernel.size + " bytes, SHA-256 "
@@ -323,6 +325,14 @@ final class HostedCurrency {
             why.append("; made by recipe ").append(shortHash(madeRecipe)).append(", this version's is ").append(shortHash(recipeNow));
         }
         return new Part(State.OLD, why.toString());
+    }
+
+    /**
+     * @r with its seed part set aside: the kernel is compared and nothing else (iOS 16's set may come whole from a PC, with no record of
+     * how its seed was made; an update must not make that seed again, only the kernel). The seed part is OWN, never stale.
+     */
+    static Result kernelOnly(Result r, String why) {
+        return new Result(r.kernel, new Part(State.OWN, why));
     }
 
     /** Both parts for a finished set. */

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "about": "iOS 16.7.16 (iPhone10,3, 20H392) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the reference set of the PC (20H392-phone: its manifest.json and files), OneiOS's profile ios-16.7.16-iPhone10,3.f197b2e3.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hostedmac.json, with these differences: the images are not AEA: os = a UDIF disk image of the IPSW (udif: true: LZFSE, stored and zero chunks) that the phone turns into the raw APFS os.img, systemos = a deflated member, app as is; arm64 only. members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache (24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for /private/var, hook the kit's file whose SHA-256 is tweaks.hook_sha256, commit and dirty what the reference manifest says; expect = the seed and the overlay files the job must give, byte for byte. kit = imagetool.py, make-identity.py and the hook; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc (place says which file of the kit becomes which file of the set; the Metal add-on is placed only when the kit has it: the reference set is 2D). NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh ios16). THE KERNEL KIT PINNED HERE IS A TEST KIT (ios16-k6-8974977f; -TESTONLY is in its name and address): the kernel in it is not the one to release (the watch's k6/k7 and iOS 16's next build are still coming). Run gen_guest_pins.py again with the real kernel's kit before this file goes into a build.",
+ "about": "iOS 16.7.16 (iPhone10,3, 20H392) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the reference set of the PC (20H392-phone: its manifest.json and files), OneiOS's profile ios-16.7.16-iPhone10,3.f197b2e3.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hostedmac.json, with these differences: the images are not AEA: os = a UDIF disk image of the IPSW (udif: true: LZFSE, stored and zero chunks) that the phone turns into the raw APFS os.img, systemos = a deflated member, app as is; arm64 only. members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache (24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for /private/var, hook the kit's file whose SHA-256 is tweaks.hook_sha256, commit and dirty what the reference manifest says; expect = the seed and the overlay files the job must give, byte for byte. kit = imagetool.py, make-identity.py and the hook; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc (place says which file of the kit becomes which file of the set; the Metal add-on is placed only when the kit has it: the reference set is 2D). NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh ios16). THE KERNEL KIT PINNED HERE IS A TEST KIT (ios16-k9: kernel 3daabd59 = asoft/ios16-metal-kernel d6bd8bf, patches 0140-0154, 0160-0162, 0164; its kit's xnu.macho is 63e3e51f; the kernel job of the native tool, asoft-setup kernel, gave 3daabd59 byte for byte, as the PC's own link did; -TESTONLY is in its name and address): the kernel in it is a phone-tested one (one S25 run, 2026-12-15: lock screen, 2D and Metal) but not yet named the one to release. Run gen_guest_pins.py again with the real kernel's kit before this file goes into a build.",
  "id": "ios-16.7.16-20H392-iPhone10-3-phone",
  "title": "iOS 16.7.16 (iPhone10,3, 20H392) for the hosted XNU mode",
  "system": "hosted16",
@@ -252,9 +252,9 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-kernel-kit-20H392-TESTONLY-a6482d04/hosted16-kernel-kit-20H392-TESTONLY.tar",
-  "size": 39669760,
-  "sha256": "a6482d042a8cd8e0acc0c01ac89296dd049c00113b5a4321b4ffa886a211cecd",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-kernel-kit-20H392-TESTONLY-9f174455/hosted16-kernel-kit-20H392-TESTONLY.tar",
+  "size": 39690240,
+  "sha256": "9f174455fc0a25a803296094ff1676679fd7f0d60c53c2db4831b49dd971b514",
   "files": [
    {
     "path": "bin/oneios-tool",
@@ -263,13 +263,13 @@
    },
    {
     "path": "ios16/xnuhost.conf",
-    "size": 2227,
-    "sha256": "f7af132664f69d6f6571eb8751a2f5ddf05881cfca67298601817fb7cdf52474"
+    "size": 4311,
+    "sha256": "4fe5c4fb61701b41ffbc6414e8aab81a3db66d905d23ffc9b81e4eb1e138cc19"
    },
    {
     "path": "kernel/xnu.macho",
-    "size": 24540280,
-    "sha256": "8974977f4cafcf8b36f44797af6d6938168c542d78ac6b588fdd6f62599d2e4d"
+    "size": 24560160,
+    "sha256": "63e3e51fb42d29f4a2d92aeccf0cf53687461339a81ec3051d918771c8e6a6af"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -334,12 +334,12 @@
   },
   "result": {
    "kernel": {
-    "size": 93700096,
-    "sha256": "8ede6c12f98debe0c2a0f3ca8f5cdf5cf4fbcc9d22faaf4b02d6535487218ba6"
+    "size": 93716480,
+    "sha256": "3daabd59713d67767d91c89691e37ef6ef8973be44675343cae00fbd74713d4e"
    },
    "hashes": {
     "size": 2912,
-    "sha256": "ca52643f7907a21e73b4f0a1e0c0b135f5bc20a628907abca236bdf7f71c456d"
+    "sha256": "48f0e1dba9f142b4f110447a9f47ffd9713c30fb3754dcfa1bf8a2a34f1f98b2"
    },
    "summary": {
     "size": 47,
@@ -353,6 +353,13 @@
     "role": "conf"
    }
   ]
+ },
+ "gpuAddon": {
+  "about": "iOS 16's GPU plug-in (the Metal add-on), the file the app lays beside the kernel as kernel.kc.gpuaddon with its CDHash list (HostedAddon16) when the user chooses Graphics: Phone GPU in iOS 16's details. One file, not a tar. runtime.json's gpu_addon_ios16 pins the same size and SHA-256 and holds the CDHashes: a mismatch downloads nothing. A release downloads it from url at the first Metal start, checks size and SHA-256, and only then lays it; a debug build carries it as the asset hosted/kernel.kc.gpuaddon.ios16 instead (pull-gpuaddon16.sh) and never downloads. A plug-in that cannot be fetched never stops a start: iOS 16 then draws on the CPU. NOTHING IS UPLOADED YET: the url follows the scheme of hosted27.json's gpuAddon (tag = the file's name without its extension, a dash and the first eight hex digits of the SHA-256) and answers 404 until the owner publishes the file. It holds GPL-2.0+ and LGPL-3.0+ code (Mesa's freedreno, metal2vulkan) and is in no release APK.",
+  "file": "kernel.kc.gpuaddon",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-gpu-addon-20H392-fb8766a5/hosted16-gpu-addon-20H392.bin",
+  "size": 9870600,
+  "sha256": "fb8766a51e5e9df1668f70595a75bfa1afc33c348a4f76d29dcde39649b1da55"
  },
  "files": [
   {
