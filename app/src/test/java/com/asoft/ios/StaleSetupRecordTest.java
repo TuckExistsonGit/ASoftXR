@@ -37,6 +37,15 @@ public class StaleSetupRecordTest {
     }
 
     @Test
+    public void aFailedUpdatesRecordIsStaleOnceAnUpdateOfThatSystemWorked() {
+        // a failed update writes a setup record of its system ("iOS 16 setup stopped at Make iOS 16's kernel collection"); the finished
+        // update (SetupService, like a finished setup) clears it for that system only
+        assertTrue(CrashReport.staleAfterSetup(record(CrashReport.SETUP, "iOS 16"), "iOS 16"));
+        assertFalse(CrashReport.staleAfterSetup(record(CrashReport.SETUP, "watchOS"), "iOS 16"));
+        assertFalse(CrashReport.staleAfterSetup(record(CrashReport.GUEST, "iOS 16"), "iOS 16"));
+    }
+
+    @Test
     public void markersAloneAreNotASetupToResume() {
         assertFalse(PhoneSetupHosted.resumable(true, false, false));
         assertTrue(PhoneSetupHosted.resumable(true, false, true));

@@ -247,21 +247,14 @@ final class HostedGuestPanel implements HomeSystem {
         f.freeBytes = freeBytes;
         PhoneSetupHosted.UpdateState us = update;
         boolean kernelWaits = sys.ios16() && us != null && us.needed();
-        if (f.setWhole && kernelWaits && !us.waived) {
-            f.updateLine = HostedUpdate.cardLine(us.action, us.plan, us.fetches);
-            f.updateText = HostedUpdate.panelText(us.action, us.plan,
-                    us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches);
-        }
         boolean gateCpu = verdict != null && verdict.cpuDraw;
-        f.extra = sys.ios16() && HostedPrefs.ios16Metal(activity) && !gateCpu
+        String extra = sys.ios16() && HostedPrefs.ios16Metal(activity) && !gateCpu
                 ? activity.getString(kernelWaits ? R.string.ios16_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal, sys.name)
                 : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16());
         boolean metalUsed = sys.ios16() ? HostedPrefs.ios16Metal(activity) && !gateCpu && !kernelWaits
                 : sys.watch() && !gateCpu && new File(imageDir, HostedRun.WATCH_ADDON).isFile();
-        int firstStart = HostedFirstStart.text(sys, metalUsed, HostedPrefs.metalCacheMade(activity, sys));
-        if (firstStart != 0) {
-            f.extra = f.extra + (f.extra.isEmpty() ? "" : " ") + activity.getString(firstStart);
-        }
+        HostedGuestFacts.fill(f, sys, f.setWhole, us, HostedPrefs.ios16Metal(activity), metalUsed,
+                HostedPrefs.metalCacheMade(activity, sys), extra, activity::getString);
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
