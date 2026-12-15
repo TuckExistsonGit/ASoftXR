@@ -198,4 +198,11 @@
     <string name="ios16_graphics_line_metal">%1$s uses the phone\'s GPU through Metal.</string>
     <string name="ios16_graphics_line_metal_kernel">%1$s is set to use the phone\'s GPU through Metal, but its kernel is older than this version needs for it. It starts on the CPU, which is slow, until the kernel is updated (Details).</string>
     <string name="ios16_metal_needs_kernel">%1$s\'s kernel is older than the one the phone\'s GPU needs in this version. Update it (Details: %2$s); until then %1$s starts on the CPU.</string>
+
+    <!-- the watch's graphics choice (the Details sheet of the watch; the row, the values and the choices are iOS 16's strings); %1$s: the system's name -->
+    <string name="watch_graphics_title">Graphics for the watch</string>
+    <string name="watch_graphics_next_start_toast">Saved. It takes effect when the watch is started again.</string>
+    <string name="watch_graphics_line_metal">The watch uses the phone\'s GPU through Metal.</string>
+    <string name="watch_graphics_line_metal_kernel">The watch is set to use the phone\'s GPU through Metal, but its kernel is older than this version needs for it. It starts on the CPU, which is slow, until the kernel is updated (Details).</string>
+    <string name="watch_metal_needs_kernel">The watch\'s kernel is older than the one the phone\'s GPU needs in this version. Update it (Details: %2$s); until then the watch starts on the CPU.</string>
 </resources>

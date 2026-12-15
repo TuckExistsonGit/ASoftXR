@@ -253,9 +253,9 @@ final class HostedCurrency {
         }
         HostedSetupPlan.KernelKit kk = plan.kernelKit;
         if (!same(set.kernel, kk.kernel)) {
-            // macOS and the watch tell a kernel this phone made from one that came with a set copied in; iOS 27 and iOS 16 do not:
+            // macOS tells a kernel this phone made from one that came with a set copied in; iOS 27, iOS 16 and the watch do not:
             // there only kernel.own (a kernel the user brought through the kernel step) is the user's, any other not pinned kernel is OLD
-            if (!plan.system.ios27() && !plan.system.ios16() && !set.kernel.sha256.equalsIgnoreCase(String.valueOf(madeKernelSha256))) {
+            if (!plan.system.ios27() && !plan.system.ios16() && !plan.system.watch() && !set.kernel.sha256.equalsIgnoreCase(String.valueOf(madeKernelSha256))) {
                 return new Part(State.OWN, "a kernel this phone did not make, " + told(set.kernel));
             }
             return new Part(State.OLD, "the set's kernel is " + told(set.kernel) + "; this version makes " + kk.kernel.size + " bytes, SHA-256 "

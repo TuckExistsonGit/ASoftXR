@@ -407,8 +407,8 @@ final class PhoneSetupHosted {
         }
         File root = root(c, system);
         HostedCurrency.SetFacts set = HostedCurrency.read(HostedRun.image(root));
-        if (system.ios16()) {
-            // iOS 16's rule is iOS 27's (HostedCurrency.kernel): a kernel that is not the pinned one and not the user's own (kernel.own)
+        if (system.ios16() || system.watch()) {
+            // iOS 16's and the watch's rule is iOS 27's (HostedCurrency.kernel): a kernel that is not the pinned one and not the user's own (kernel.own)
             // is old, whoever made it (the phone, or a PC that put the set there). A folder with no readable set has nothing to update.
             if (plan == null || set.problem != null || set.kernel == null) {
                 return new UpdateState(null, plan, null, false);
@@ -422,8 +422,8 @@ final class PhoneSetupHosted {
         }
         String madeRecipe = HostedSeedJob.madeRecipe(HostedSeedJob.keep(root));
         HostedCurrency.Result found = HostedCurrency.check(set, plan, HostedSetupCore.ownKernel(root),
-                system.ios27() || system.ios16() ? null : HostedSetupCore.madeKernel(root), madeRecipe, recipeNow(c, plan));
-        if (system.ios16() && madeRecipe == null) {
+                system.ios27() || system.ios16() || system.watch() ? null : HostedSetupCore.madeKernel(root), madeRecipe, recipeNow(c, plan));
+        if ((system.ios16() || system.watch()) && madeRecipe == null) {
             // a set from a PC: its seed has no record to compare with, and the user's Data store is made from it; only the kernel is updated
             found = HostedCurrency.kernelOnly(found, "not compared: no record that this phone made the seed");
         }
@@ -469,7 +469,7 @@ final class PhoneSetupHosted {
     }
 
     /**
-     * Why iOS 16 cannot use the phone's GPU from the set as it is, in words (the "update the kernel" line), or null: the set waits for
+     * Why iOS 16 or the watch cannot use the phone's GPU from the set as it is, in words (the "update the kernel" line), or null: the set waits for
      * its kernel update. The Metal path needs this version's kernel (patch 0164 lifts the app's cover), so the start draws on the CPU
      * with the warning of CPU drawing until it is updated (HostedAddon16.draw); a waived update does not change that.
      */
@@ -477,7 +477,8 @@ final class PhoneSetupHosted {
         UpdateState u = updateState(c, system);
         AppLog.note(c, "hosted: " + system.name + "'s set against this version: " + (u.action == null ? "not compared"
                 : u.action.found.line()));
-        return u.needed() ? c.getString(R.string.ios16_metal_needs_kernel, system.name, HostedUpdate.menuUpdate(system)) : null;
+        return u.needed() ? c.getString(system.watch() ? R.string.watch_metal_needs_kernel : R.string.ios16_metal_needs_kernel, system.name,
+                HostedUpdate.menuUpdate(system)) : null;
     }
 
     /** The user's "Start without the update" for what @u found: it holds until the set or the build is another, or the app is started anew. */

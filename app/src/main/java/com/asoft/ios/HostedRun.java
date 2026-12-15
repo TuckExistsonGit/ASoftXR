@@ -322,6 +322,19 @@ final class HostedRun {
     }
 
     /**
+     * The boot arguments only a watch start that draws on the phone's GPU adds, one "boot-args-add=WORD" setting each (joined like iOS
+     * 16's): asoft-display-ready=1 (kernel patch 0164: the display driver says the guest is ready at the first frame the CPU copied into
+     * the boot video, which lifts the app's cover; a Metal run never was ready without it). The rest of the Metal path's words
+     * (vgpu-3d=1, droidvm-gpu-metal=1, asoft-memlimit=backboardd:900) are in the set's conf line, which keeps the engine's default list
+     * (setup/phone/watch/xnuhost.conf says why); a CPU drawing start keeps the line as it is.
+     */
+    static List<String> watchMetalWords() {
+        List<String> a = new ArrayList<>();
+        a.add("boot-args-add=asoft-display-ready=1");
+        return a;
+    }
+
+    /**
      * The boot arguments iOS 16's start adds to the set's own (xnuhost.conf boot-args=: the PC runs' list; a conf cannot carry
      * boot-args-add, so they come here), one "boot-args-add=WORD" setting each (a setting's value has no space: joinBootArgsAdd makes
      * the one setting the engine keeps, in this order): the phone's zone (watchZoneSet, when it is a plain zone id), the diagnostic

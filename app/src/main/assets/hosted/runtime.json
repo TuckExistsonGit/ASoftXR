@@ -57,6 +57,22 @@
     ],
     "what": "iOS 16's Metal plug-in (HostedAddon16): metal2vulkan + NativeAdrenoMetal with the UChar3 constant fix (branches asoft/ios16-metal-next ecb431d, asoft/ios16-m2v-next 126c0c4; notes/IOS16-HOSTED-GPU.md), the file D:\\\\watchos-hosted\\\\image\\\\20H392-phone\\\\addon\\\\kernel.kc.gpuaddon. It needs the kernel with the display-ready patch 0164 (kernel 3daabd59) and the engine above (b0ae28d: no gpu=2d with the add-on, the Metal boot words). Only a run the user chose Metal for lays it (HostedPrefs.ios16Metal); it ran on a phone once (S25, 2026-12-15, kernel 3daabd59, add-on fb8766a5: lock screen, 8-9 fps idle)."
   },
+  "gpu_addon_watch": {
+    "file": "kernel.kc.gpuaddon",
+    "size": 9900336,
+    "sha256": "2018d0fedcf74164694d8cc1b4e7486821b8c025eef45f45d161d19d82d71dd8",
+    "cdhashes": [
+      {
+        "cdhash": "01248913d10309b4e3e3dce5b6e67596473a2f28",
+        "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"
+      },
+      {
+        "cdhash": "3f95fa65d94569b640f27cff5aec68fe1dfb82e2",
+        "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
+      }
+    ],
+    "what": "watchOS's Metal plug-in (HostedAddonWatch): the add-on 2018d0fe of the watch (branches asoft/watch-metal-next 1ea377c, build /root/asoft-watch/metal/out-next5; Turnip's sparse ir3_spill next-use sets, watch Mesa patch 0003; the file D:\\watchos-hosted\\image\\24S118-phone\\addon\\kernel.kc.gpuaddon). It needs kernel k11r (960b4664: patch 0164 asoft-display-ready lifts the cover in a Metal run; 0161 asoft-memlimit) and the Metal boot words HostedRun.watchMetalWords gives. It ran on a phone once (S25, 2026-12-15, kernel k10 bedb2caf, this add-on: the watch face on the second start, 20 s to guest ready; the first start was black up to 300 s while it compiled pipelines)."
+  },
   "depac_map": {
     "file": "depac.map",
     "size": 285068,

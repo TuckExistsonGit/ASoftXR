@@ -540,6 +540,11 @@ public class HostedService extends Service {
             } catch (IOException e) {
                 return "The GPU plug-in of this version could not be put beside the kernel: " + e.getMessage();
             }
+        } else if (system.watch() && HostedPrefs.watchMetal(this) && !HostedDevice.cpuDraw(system)) {
+            // the watch on the phone's GPU (the default): its add-on beside the kernel (HostedAddonWatch), as iOS 16's below
+            if (PhoneSetupHosted.metalNeedsKernel(this, system) == null) {
+                HostedAddonWatch.prepare(this);
+            }
         } else if (system.ios16() && HostedPrefs.ios16Metal(this) && !HostedDevice.cpuDraw(system)) {
             // iOS 16 on the phone's GPU (the default): its add-on beside the kernel (HostedAddon16). A set that waits for its kernel
             // update gets nothing laid and starts on the CPU with the warning (runGuest says why, in words: this version's Metal path
@@ -662,11 +667,26 @@ public class HostedService extends Service {
                         sets.add(zone);
                     }
                     note("watch: time zone " + java.util.TimeZone.getDefault().getID() + (zone == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
-                    boolean addon = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
-                    metalRun = addon && !ownCpuDraw;
-                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ownCpuDraw)) + (ownCpuDraw
-                            ? (addon ? " | the Metal add-on is in the set, but CPU drawing wins: 2D only" : " | CPU drawing: 2D only")
-                            : addon ? " | the Metal add-on is in the set: the guest is offered 3D" : " | no Metal add-on in the set: 2D only"));
+                    // The phone's GPU is the default (HostedPrefs.watchMetal), as iOS 16's. CPU drawing for the user's choice, for a phone
+                    // whose GPU cannot be used (ownCpuDraw, HostedGate), or, with its own warning and words, for a kernel older than the Metal
+                    // path needs or an add-on that could not be had: never a silent fallback (HostedAddonWatch.draw, fallbackWarning).
+                    // Only a Metal start gets the Metal boot words (HostedRun.watchMetalWords): the conf's own line is the CPU drawing one
+                    boolean wantMetal = HostedPrefs.watchMetal(this);
+                    String kernelWaits = wantMetal && !ownCpuDraw ? PhoneSetupHosted.metalNeedsKernel(this, sys) : null;
+                    boolean addonThere = HostedAddonWatch.usable(HostedRun.image(root), HostedAddonWatch.pins(HostedRun.runtimeJson(this)));
+                    HostedAddonWatch.Draw draw = HostedAddonWatch.draw(ownCpuDraw, wantMetal, kernelWaits != null, addonThere);
+                    ios16Cpu = draw != HostedAddonWatch.Draw.METAL;
+                    metalRun = !ios16Cpu;
+                    if (!ios16Cpu) {
+                        sets.addAll(HostedRun.watchMetalWords());
+                    }
+                    note("watch: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ios16Cpu)) + " | graphics: " + draw.line
+                            + (ios16Cpu ? "" : " | boot words " + String.join(" ", HostedRun.watchMetalWords())));
+                    String warning = HostedAddonWatch.fallbackWarning(draw, kernelWaits);
+                    if (warning != null) {
+                        note(warning);
+                        ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
+                    }
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot
@@ -691,7 +711,7 @@ public class HostedService extends Service {
                     }
                 }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
-                        HostedRun.session(root), ramMiB, sets, sys.ios16() ? ios16Cpu : ownCpuDraw);
+                        HostedRun.session(root), ramMiB, sets, sys.own() ? ios16Cpu : ownCpuDraw);
             } else {
                 if (display != null) {
                     note(display.note());
