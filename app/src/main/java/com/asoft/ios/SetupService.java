@@ -614,12 +614,11 @@ public class SetupService extends Service {
                         state.step = "done";
                         state.text = title(state, true);
                         AppLog.note(this, "setup: done in " + (System.currentTimeMillis() - t0) / 1000 + " s");
-                        if (!update) {
-                            // the home's "stopped at ..." line of an earlier try of this system is stale now
-                            int cleared = CrashReport.setupDone(this, hosted.name);
-                            if (cleared > 0) {
-                                AppLog.note(this, "setup: " + cleared + " earlier stopped-setup line(s) of " + hosted.name + " cleared");
-                            }
+                        // the home's "stopped at ..." line of an earlier try of this system is stale now: a finished update as well as a
+                        // finished setup (a failed update writes the same kind of record, and its banner stayed after a later one worked)
+                        int cleared = CrashReport.setupDone(this, hosted.name);
+                        if (cleared > 0) {
+                            AppLog.note(this, "setup: " + cleared + " earlier stopped-setup line(s) of " + hosted.name + " cleared");
                         }
                         times.finish(System.currentTimeMillis());
                         if (!update) {

@@ -420,7 +420,7 @@ final class PhoneSetupHosted {
             // a set from a PC: its seed has no record to compare with, and the user's Data store is made from it; only the kernel is updated
             found = HostedCurrency.kernelOnly(found, "not compared: no record that this phone made the seed");
         }
-        HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)));
+        HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)), system);
         String w = waived.get(system);
         boolean fetches = a.kernel && plan.kernelKit != null && !kernelKitCarried(c, plan) && localKernelKit(root, plan) == null;
         return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()), fetches);

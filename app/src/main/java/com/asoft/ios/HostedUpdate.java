@@ -101,10 +101,35 @@ final class HostedUpdate {
      * is there (@storeThere): with one, it is held.
      */
     static Action decide(HostedCurrency.Result found, HostedSetupPlan plan, boolean storeThere) {
+        return decide(found, plan, storeThere, plan == null ? HostedSystem.IOS27 : plan.system);
+    }
+
+    /** As above with the system the update is for: it decides which roles the updated set must list (HostedImage.requiredRoles), whatever the plan. */
+    static Action decide(HostedCurrency.Result found, HostedSetupPlan plan, boolean storeThere, HostedSystem system) {
         boolean can = plan != null && plan.manifest != null;
         boolean kernel = can && plan.kernelKit != null && found.kernel.stale();
         boolean seedStale = can && plan.seed != null && plan.kit != null && found.seed.stale();
-        return new Action(kernel, seedStale && !storeThere, seedStale && storeThere, found, plan == null ? HostedSystem.IOS27 : plan.system);
+        return new Action(kernel, seedStale && !storeThere, seedStale && storeThere, found, system);
+    }
+
+    /**
+     * The manifest an update made, against the set as the update will leave it (@si laid over @image), with the roles @system's set
+     * lists: a watch lists no systemos and no app (HostedImage.requiredRoles), so iOS's list is not asked of it.
+     */
+    static HostedImage.Check checkStaged(HostedSystem system, File image, File si, String text) {
+        return HostedImage.parse(image, si, text, HostedImage.requiredRoles(system));
+    }
+
+    /**
+     * The words for an update whose kernel job found no copy of Apple's kernelcache in inputs/ (a set a PC put there has none; a set
+     * Set up made here keeps it). Nothing was changed and nothing is downloaded by the update: the kernel stays, so the guest still
+     * starts, on CPU drawing with its warning.
+     */
+    static String noKernelcache(HostedSetupPlan plan) {
+        HostedSetupPlan.Member m = plan == null ? null : plan.memberByRole("kernelcache");
+        String size = m == null ? "" : " (about " + Math.round(m.bytes / 1e6) + " MB from Apple)";
+        return "This set has no copy of Apple's kernel: a set made on a PC does not carry one. Updating needs it once" + size
+                + ". Nothing was changed, and " + (plan == null ? "it" : plan.system.name) + " still starts, drawing on the CPU.";
     }
 
     // -- where the new files wait --------------------------------------------------------------------------------
@@ -185,7 +210,7 @@ final class HostedUpdate {
                 }
                 HostedSetupCore.updateManifest(e, si, sk);
                 String text = new String(Files.readAllBytes(new File(si, HostedImage.MANIFEST).toPath()), StandardCharsets.UTF_8);
-                HostedImage.Check c = HostedImage.parse(image, si, text);
+                HostedImage.Check c = checkStaged(a.system, image, si, text);
                 if (!c.ok) {
                     throw new IOException("The updated set would not be whole (" + c.problem + "): nothing was changed");
                 }
@@ -199,6 +224,9 @@ final class HostedUpdate {
                 began = true;
                 apply(root);
             } catch (HostedSetupCore.Refetch r) {
+                if (r.getMessage() != null && r.getMessage().startsWith(HostedKernelJob.NO_KERNELCACHE)) {
+                    throw new IOException(noKernelcache(e.plan));
+                }
                 // (a step found a file of the set or of Apple's gone; in a setup it would go back and fetch, here nothing is cleared)
                 throw new IOException(a.system.name + "'s files are not all on this phone any more (" + r.getMessage()
                         + "). The update changed nothing; Remove and Set up make the set again.");

@@ -58,6 +58,11 @@ final class HostedHomeState {
         long dataBytes = -1, freeBytes = -1;
         /** A sentence about how the system draws (watchOS, iOS 16), put before the RAM line of a ready set; "" for none. */
         String extra = "";
+        /**
+         * One sentence the card shows under the state while the set is ready (a guest's first-start note: HostedGuestFacts); null for none.
+         * An update line and a failed start come before it, the last run's line after it.
+         */
+        String cardNote;
     }
 
     /** What the entry shows and does. */
@@ -163,6 +168,8 @@ final class HostedHomeState {
             // a set this phone made whose kernel or seed is not this build's: said under the state; the update is in Details
             line = HostedCard.first(f.updateLine);
             all += "\n" + f.updateText;
+        } else if (f.cardNote != null && !f.cardNote.isEmpty()) {
+            line = HostedCard.first(f.cardNote);
         } else {
             line = f.lastRun.isEmpty() ? data : f.lastRun;
         }

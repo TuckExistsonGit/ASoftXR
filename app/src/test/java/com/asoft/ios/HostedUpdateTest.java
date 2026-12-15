@@ -581,7 +581,7 @@ public class HostedUpdateTest {
         };
         IOException ex = assertThrows(IOException.class, () -> HostedUpdate.run(e, a, () -> true));
         assertFalse(ex instanceof HostedSetupCore.Refetch);
-        assertTrue(ex.getMessage(), ex.getMessage().contains("Apple's kernelcache is not there") && ex.getMessage().contains("The update changed nothing"));
+        assertTrue(ex.getMessage(), ex.getMessage().contains("no copy of Apple's kernel") && ex.getMessage().contains("Nothing was changed"));
         assertTheSetIsAsItWas("refetch", before);
     }
 
