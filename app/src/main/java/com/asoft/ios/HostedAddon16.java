@@ -43,6 +43,36 @@ final class HostedAddon16 {
     }
 
     /**
+     * Whether choosing Metal means a download: the pins are whole, the add-on is not in the set as pinned and this build does not
+     * carry it (a debug build's asset). The picker names the download only then (UpdateState.fetches is the same idea for the kernel kit).
+     */
+    static boolean downloadNeeded(boolean pinsWhole, boolean inSet, boolean carried) {
+        return pinsWhole && !inSet && !carried;
+    }
+
+    /** {@link #downloadNeeded} for this phone now. Reads the add-on's files (12 MB hashed): not on the UI thread. */
+    static boolean downloadNeeded(Context c) {
+        HostedAddon.Pins p = pins(HostedRun.runtimeJson(c));
+        boolean whole = p != null && p.problem == null;
+        if (!whole) {
+            return false;
+        }
+        boolean carried;
+        try (InputStream ignored = c.getAssets().open(ASSET)) {
+            carried = true;
+        } catch (IOException e) {
+            carried = false;
+        }
+        return downloadNeeded(true, usable(HostedRun.image(HostedRun.root(c, HostedSystem.IOS16)), p), carried);
+    }
+
+    /** The add-on's size in whole megabytes for the picker's words (0 when the pins are not whole). */
+    static int sizeMB(Context c) {
+        HostedAddon.Pins p = pins(HostedRun.runtimeJson(c));
+        return p == null || p.problem != null ? 0 : (int) Math.round(p.size / 1e6);
+    }
+
+    /**
      * Makes the add-on ready for a Metal start of iOS 16: true when it is there as pinned afterwards. Not on the UI thread (12 MB
      * are read, copied or downloaded). Never an exception and never a refusal: every reason it is not ready goes to the app's
      * log and the start goes on as 2D.

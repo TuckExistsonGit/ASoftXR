@@ -539,8 +539,14 @@ public class HostedService extends Service {
                 return "The GPU plug-in of this version could not be put beside the kernel: " + e.getMessage();
             }
         } else if (system.ios16() && HostedPrefs.ios16Metal(this)) {
-            // iOS 16's graphics choice is Metal: its add-on beside the kernel (HostedAddon16). It never refuses a start: when the
-            // add-on is not there afterwards (no network, not published, an older kernel) the run line keeps gpu=2d
+            // iOS 16's graphics choice is Metal. First the kernel: the Metal path needs this version's kernel (patch 0164 lifts the cover),
+            // so a set that waits for its kernel update is refused here, in words, instead of booting 2D under a choice that says Metal
+            // (the user would measure the wrong path); CPU drawing is never refused for it. Then its add-on beside the kernel
+            // (HostedAddon16): when that is not there afterwards (no network, not published) the run line keeps gpu=2d and says so
+            String older = PhoneSetupHosted.metalNeedsKernel(this, system);
+            if (older != null) {
+                return older;
+            }
             HostedAddon16.prepare(this);
         }
         String engine = HostedRun.engineProblem(HostedRun.engineFile(this), HostedRun.runtimeJson(this));

@@ -185,10 +185,13 @@
     <string name="ios16_graphics_value_metal">Phone GPU (try-out)</string>
     <string name="ios16_graphics_title">Graphics for iOS 16</string>
     <string name="ios16_graphics_option_cpu">CPU drawing (the default, the most tested)</string>
-    <string name="ios16_graphics_option_metal">Phone GPU through Metal (try-out; downloads a 10 MB plug-in the first time)</string>
+    <string name="ios16_graphics_option_metal">Phone GPU through Metal (try-out)</string>
+    <string name="ios16_graphics_option_metal_fetch">Phone GPU through Metal (try-out; downloads a %1$d MB plug-in the first time)</string>
     <string name="ios16_graphics_cancel_button">Cancel</string>
     <string name="ios16_graphics_saved_toast">Saved. The next start uses it.</string>
     <string name="ios16_graphics_next_start_toast">Saved. It takes effect when iOS 16 is started again.</string>
     <string name="ios16_graphics_line_cpu">%1$s draws on the CPU (2D).</string>
     <string name="ios16_graphics_line_metal">%1$s is set to use the phone\'s GPU through Metal (a try-out); if the plug-in cannot be had it draws on the CPU.</string>
+    <string name="ios16_graphics_line_metal_kernel">%1$s is set to use the phone\'s GPU through Metal (a try-out), but its kernel is older than this version needs for it. It does not start in that mode until the kernel is updated (Details), or Graphics is set to CPU drawing.</string>
+    <string name="ios16_metal_needs_kernel">%1$s\'s Phone GPU (Metal) needs the newer kernel of this version, and this set has an older one. Nothing was started. Update the kernel first (Details: %2$s), or set Graphics to CPU drawing.</string>
 </resources>

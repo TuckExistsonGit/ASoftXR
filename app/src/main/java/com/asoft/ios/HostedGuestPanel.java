@@ -50,6 +50,8 @@ final class HostedGuestPanel implements HomeSystem {
     private HostedGate.Verdict verdict;
     private long dataBytes = -1, freeBytes = -1;
     private boolean dataThere;
+    /** iOS 16's set against this build's pins (PhoneSetupHosted.updateState); null for the watch and before the first check. */
+    private PhoneSetupHosted.UpdateState update;
     private static final HostedData.Sizer SIZER = FileTrees::allocated;
     private final Runnable poll = new Runnable() {
         @Override
@@ -136,6 +138,10 @@ final class HostedGuestPanel implements HomeSystem {
     @Override
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
+        PhoneSetupHosted.UpdateState us = update;
+        if (sys.ios16() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
+            rows.add(Row.of(HostedUpdate.menuUpdate(sys), "", this::startUpdate));
+        }
         rows.add(Row.of("Show the log", "", this::showLog));
         if (sys.ios16() && HostedDevice.adreno()) {
             // the choice is for the next start (HostedPrefs.ios16Metal); a phone without an Adreno GPU has no Metal path to offer
@@ -195,11 +201,13 @@ final class HostedGuestPanel implements HomeSystem {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
+            PhoneSetupHosted.UpdateState us = sys.ios16() && PhoneSetupHosted.hasPlan(activity, sys) ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
             ui.post(() -> {
                 checking = false;
+                update = us;
                 image = img;
                 verdict = gate;
                 dataBytes = data;
@@ -237,8 +245,16 @@ final class HostedGuestPanel implements HomeSystem {
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
+        PhoneSetupHosted.UpdateState us = update;
+        boolean kernelWaits = sys.ios16() && us != null && us.needed();
+        if (f.setWhole && kernelWaits && !us.waived) {
+            f.updateLine = HostedUpdate.cardLine(us.action, us.plan, us.fetches);
+            f.updateText = HostedUpdate.panelText(us.action, us.plan,
+                    us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches);
+        }
         f.extra = sys.ios16()
-                ? (HostedPrefs.ios16Metal(activity) ? activity.getString(R.string.ios16_graphics_line_metal, sys.name)
+                ? (HostedPrefs.ios16Metal(activity) ? activity.getString(kernelWaits ? R.string.ios16_graphics_line_metal_kernel
+                                : R.string.ios16_graphics_line_metal, sys.name)
                         : activity.getString(R.string.ios16_graphics_line_cpu, sys.name))
                 : new File(imageDir, HostedRun.WATCH_ADDON).isFile() ? "The Metal add-on is in the set: the watch gets the phone's GPU."
                 : "No Metal add-on in the set: the watch draws on the CPU.";
@@ -316,9 +332,40 @@ final class HostedGuestPanel implements HomeSystem {
 
     // -- the log of the boot
 
-    /** iOS 16's graphics: CPU drawing (the default) or the phone's GPU through the Metal add-on; read at the next start. */
+    /** The set's kernel update (PhoneSetupHosted.update in the setup's service), the way macOS's Details has it. */
+    private void startUpdate() {
+        if (HostedService.running() || SetupService.busy()) {
+            Toast.makeText(activity, HostedRules.onlyOne(sys, HostedService.running() ? HostedService.system() : null)
+                    + ": turn the other off first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            SetupService.startHostedUpdate(activity, sys);
+            activity.startActivity(SetupActivity.openAt(activity, sys));
+        } catch (RuntimeException e) {
+            Toast.makeText(activity, "The update could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /**
+     * iOS 16's graphics: CPU drawing (the default) or the phone's GPU through the Metal add-on; read at the next start. Whether the
+     * Metal line names a download is asked first (it hashes the add-on in the set: off the UI thread).
+     */
     private void chooseGraphics() {
-        final String[] items = {activity.getString(R.string.ios16_graphics_option_cpu), activity.getString(R.string.ios16_graphics_option_metal)};
+        new Thread(() -> {
+            final boolean fetch = HostedAddon16.downloadNeeded(activity);
+            final int mb = HostedAddon16.sizeMB(activity);
+            ui.post(() -> {
+                if (!activity.isFinishing()) {
+                    showGraphicsChoice(fetch ? activity.getString(R.string.ios16_graphics_option_metal_fetch, mb)
+                            : activity.getString(R.string.ios16_graphics_option_metal));
+                }
+            });
+        }, "guest-graphics").start();
+    }
+
+    private void showGraphicsChoice(String metalItem) {
+        final String[] items = {activity.getString(R.string.ios16_graphics_option_cpu), metalItem};
         final boolean metal = HostedPrefs.ios16Metal(activity);
         new AlertDialog.Builder(activity).setTitle(R.string.ios16_graphics_title)
                 .setSingleChoiceItems(items, metal ? 1 : 0, (d, which) -> {
