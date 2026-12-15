@@ -126,10 +126,10 @@ final class HostedUpdate {
      * starts, on CPU drawing with its warning.
      */
     static String noKernelcache(HostedSetupPlan plan) {
-        HostedSetupPlan.Member m = plan == null ? null : plan.memberByRole("kernelcache");
-        String size = m == null ? "" : " (about " + Math.round(m.bytes / 1e6) + " MB from Apple)";
-        return "This set has no copy of Apple's kernel: a set made on a PC does not carry one. Updating needs it once" + size
-                + ". Nothing was changed, and " + (plan == null ? "it" : plan.system.name) + " still starts, drawing on the CPU.";
+        String name = plan == null ? "it" : plan.system.name;
+        return "This set has no copy of Apple's kernel (a set made on a PC does not carry one), so its kernel cannot be updated here. "
+                + "Nothing was changed, and " + name + " still starts, drawing on the CPU. To use the phone's GPU, remove "
+                + name + " and set it up again on this phone: that brings Apple's kernel too.";
     }
 
     // -- where the new files wait --------------------------------------------------------------------------------

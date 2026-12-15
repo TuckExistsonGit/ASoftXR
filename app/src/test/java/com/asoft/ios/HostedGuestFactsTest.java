@@ -131,6 +131,7 @@ public class HostedGuestFactsTest {
         String s = HostedUpdate.noKernelcache(null);
         assertTrue(s, s.contains("no copy of Apple's kernel"));
         assertTrue(s, s.contains("Nothing was changed"));
+        assertTrue(s, s.contains("set it up again") && !s.contains("MB"));
         assertTrue(s, HostedKernelJob.NO_KERNELCACHE.startsWith("Apple's kernelcache"));
         assertEquals(StandardCharsets.UTF_8, StandardCharsets.UTF_8);
     }
