@@ -256,10 +256,12 @@ public class SetupService extends Service {
      * hosted screen's Remove): the setup screens stop saying it is set up, and so does the notification the run left.
      */
     static void forget(Context c, String target) {
-        if (worker != null || !target.equals(state.target) || !state.finished) {
+        if (worker != null || !target.equals(state.target) || !(state.finished || state.error != null || state.record != null)) {
             return;
         }
         state.finished = false;
+        state.error = null;
+        state.record = null;
         state.step = "";
         state.pct = -1;
         state.text = "";

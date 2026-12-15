@@ -50,6 +50,14 @@ final class WatchBox {
         return l;
     }
 
+    /**
+     * The room kept free on the left: the side bar's width (@barW, 0 when there is none) and a small @margin, never less than @min.
+     * The case is scaled to the room right of the bar, so the bar never covers it.
+     */
+    static float leftRoom(float barW, float margin, float min) {
+        return Math.max(min, Math.max(0f, barW) + margin);
+    }
+
     /** The small window shows the picture alone: the screen is the whole view. */
     static Layout plain(float w, float h) {
         Layout l = new Layout();

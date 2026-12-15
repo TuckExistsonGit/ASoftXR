@@ -54,6 +54,8 @@ final class HostedWatchCase extends ViewGroup {
     private float caseRadius, screenRadius;
     private int frameW, frameH;
     private boolean plain;
+    /** The width (px) of the side bar on the left, which the case keeps clear of. */
+    private int barWidth;
 
     private int target = WatchBox.NONE;
     private boolean holding;
@@ -92,6 +94,14 @@ final class HostedWatchCase extends ViewGroup {
         }
     }
 
+    /** The side bar's width in pixels (0 when none): the case is scaled to the room right of it. */
+    void setBarWidth(int px) {
+        if (px != barWidth) {
+            barWidth = px;
+            requestLayout();
+        }
+    }
+
     /** The small window: the screen alone, no case, no band, no buttons. */
     void setPlain(boolean plain) {
         if (this.plain != plain) {
@@ -105,7 +115,7 @@ final class HostedWatchCase extends ViewGroup {
     protected void onMeasure(int ws, int hs) {
         int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
         d = density * Math.max(0.3f, Math.min(1f, w / (FULL_WIDTH_DP * density)));
-        layout = plain ? WatchBox.plain(w, h) : WatchBox.of(w, h, frameW, frameH, dp(54), dp(18), dp(11), dp(72));
+        layout = plain ? WatchBox.plain(w, h) : WatchBox.of(w, h, frameW, frameH, dp(54), WatchBox.leftRoom(barWidth, dp(6), dp(18)), dp(11), dp(72));
         WatchBox.Layout l = layout;
         caseRect.set(l.caseL, l.caseT, l.caseR, l.caseB);
         screenRect.set(l.screenL, l.screenT, l.screenR, l.screenB);
