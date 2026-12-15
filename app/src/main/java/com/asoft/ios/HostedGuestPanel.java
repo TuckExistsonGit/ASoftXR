@@ -140,7 +140,7 @@ final class HostedGuestPanel implements HomeSystem {
         List<Row> rows = new ArrayList<>();
         PhoneSetupHosted.UpdateState us = update;
         if (sys.ios16() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
-            rows.add(Row.of(HostedUpdate.menuUpdate(sys), "", this::startUpdate));
+            rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
         }
         rows.add(Row.of("Show the log", "", this::showLog));
         if (sys.ios16() && HostedDevice.adreno()) {

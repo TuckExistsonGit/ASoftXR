@@ -299,12 +299,19 @@ final class PhoneSetupHosted {
          * has import/ a copy (localKernelKit). The words name the download only then.
          */
         final boolean fetches;
+        /** The update would download Apple's kernelcache of this many bytes (HostedUpdate.inputFetchBytes); 0: inputs/ has it. */
+        final long inputBytes;
 
         UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived) {
             this(action, plan, unfinished, waived, false);
         }
 
         UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived, boolean fetches) {
+            this(action, plan, unfinished, waived, fetches, 0);
+        }
+
+        UpdateState(HostedUpdate.Action action, HostedSetupPlan plan, String unfinished, boolean waived, boolean fetches, long inputBytes) {
+            this.inputBytes = inputBytes;
             this.action = action;
             this.plan = plan;
             this.unfinished = unfinished;
@@ -423,7 +430,8 @@ final class PhoneSetupHosted {
         HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)), system);
         String w = waived.get(system);
         boolean fetches = a.kernel && plan.kernelKit != null && !kernelKitCarried(c, plan) && localKernelKit(root, plan) == null;
-        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()), fetches);
+        return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()), fetches,
+                HostedUpdate.inputFetchBytes(root, plan, a));
     }
 
     /** Whether this build carries the kernel kit (kernelKitAsset), asked once per system: the assets do not change while the app runs. */
@@ -530,6 +538,9 @@ final class PhoneSetupHosted {
             } catch (IOException e) {
                 return true;
             }
+        }
+        if (u.inputBytes > 0) {
+            return true;
         }
         if (u.action.seed && localKit(root, plan) == null && kitAsset(c, plan) == null) {
             try {

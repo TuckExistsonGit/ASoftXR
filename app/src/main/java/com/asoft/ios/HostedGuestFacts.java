@@ -26,10 +26,10 @@ final class HostedGuestFacts {
         boolean kernelWaits = us != null && us.needed();
         if (setWhole && kernelWaits && !us.waived) {
             // (the card keeps the first sentence: it says that the kernel is what waits, and where the update is)
-            f.updateLine = us.action.seed ? HostedUpdate.cardLine(us.action, us.plan, us.fetches)
+            f.updateLine = us.action.seed ? HostedUpdate.cardLine(us.action, us.plan, us.fetches, us.inputBytes)
                     : w.get(metalChosen ? R.string.guest_card_update_kernel_metal : R.string.guest_card_update_kernel);
             f.updateText = HostedUpdate.panelText(us.action, us.plan,
-                    us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches);
+                    us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches, us.inputBytes);
         }
         f.extra = extra == null ? "" : extra;
         int firstStart = HostedFirstStart.text(sys, metalUsed, cacheMade);

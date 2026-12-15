@@ -246,9 +246,9 @@ final class MacHomeSystem implements HomeSystem {
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
         if (f.setWhole && update != null && update.needed() && !update.waived) {
-            f.updateLine = HostedUpdate.cardLine(update.action, update.plan);
+            f.updateLine = HostedUpdate.cardLine(update.action, update.plan, update.fetches, update.inputBytes);
             f.updateText = HostedUpdate.panelText(update.action, update.plan,
-                    update.unfinished == null ? null : HostedHomeState.firstLines(update.unfinished, 2));
+                    update.unfinished == null ? null : HostedHomeState.firstLines(update.unfinished, 2), update.fetches, update.inputBytes);
         }
         // the setup's own line, while the set is not whole or a setup runs
         HostedSetupHome.Facts sf = new HostedSetupHome.Facts();
