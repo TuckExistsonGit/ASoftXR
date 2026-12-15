@@ -17,9 +17,9 @@
       "device": "OP5D55L1",
       "soc": "SM8750",
       "android": ["16"],
-      "reports": 5,
+      "reports": 6,
       "status": {"boot": "ok", "touch": "ok", "gpu3d": "ok", "audio": "mixed", "wifi": "ok", "calls": "mixed", "sms": "mixed", "data": "no", "camera": "no", "return": "mixed"},
-      "note": "on crDroid; the reporter says one start in two crashed the phone; the reporter saw picture errors and then a freeze; a later report from the same person says the crashes at the start came from a Magisk module (Yet Another Bootloop Protector) and stopped with it off"
+      "note": "on crDroid; the reporter says one start in two crashed the phone; the reporter saw picture errors and then a freeze; a later report from the same person says the crashes at the start came from a Magisk module (Yet Another Bootloop Protector) and stopped with it off; one report: the way back ended in a restart and a black screen, then a cold boot"
     },
     {
       "maker": "Xiaomi",
@@ -84,9 +84,9 @@
       "device": "OP5D55L1",
       "soc": "SM8750",
       "android": ["16", "17"],
-      "reports": 2,
-      "status": {"boot": "ok", "touch": "ok", "gpu3d": "mixed", "audio": "mixed", "wifi": "ok", "calls": "partial", "sms": "untested", "data": "ok", "camera": "no", "return": "mixed"},
-      "note": "an outgoing call rings the other side but stays on calling with no voice, and an incoming call shows nothing"
+      "reports": 3,
+      "status": {"boot": "ok", "touch": "ok", "gpu3d": "mixed", "audio": "mixed", "wifi": "mixed", "calls": "partial", "sms": "untested", "data": "ok", "camera": "no", "return": "mixed"},
+      "note": "an outgoing call rings the other side but stays on calling with no voice, and an incoming call shows nothing; a Wi-Fi with a password would not join, an open one did"
     },
     {
       "maker": "OnePlus",
@@ -249,8 +249,8 @@
       "device": "q7q",
       "soc": "SM8750",
       "android": ["17"],
-      "reports": 1,
-      "status": {"boot": "ok", "touch": "ok", "gpu3d": "ok", "audio": "ok", "wifi": "untested", "calls": "untested", "sms": "untested", "data": "untested", "camera": "untested", "return": "ok"},
+      "reports": 2,
+      "status": {"boot": "ok", "touch": "mixed", "gpu3d": "mixed", "audio": "ok", "wifi": "untested", "calls": "untested", "sms": "untested", "data": "ok", "camera": "untested", "return": "ok"},
       "note": "on the Fold7 iOS showed on the inner screen while touch worked only on the outer one"
     },
     {
@@ -269,7 +269,36 @@
       "soc": "SM8850",
       "android": ["16"],
       "reports": 1,
-      "status": {"boot": "ok", "touch": "ok", "gpu3d": "untested", "audio": "ok", "wifi": "untested", "calls": "untested", "sms": "untested", "data": "untested", "camera": "no", "return": "partial"}
+      "status": {"boot": "ok", "touch": "ok", "gpu3d": "untested", "audio": "ok", "wifi": "untested", "calls": "untested", "sms": "untested", "data": "untested", "camera": "no", "return": "partial"},
+      "note": "the way back ended in the fail-safe restart: Android's audioserver did not come back in time (F-17)"
+    },
+    {
+      "maker": "Samsung",
+      "model": "SM-S928B",
+      "device": "e3q",
+      "soc": "SM8650",
+      "android": ["16"],
+      "reports": 1,
+      "status": {"boot": "ok", "touch": "ok", "gpu3d": "ok", "audio": "untested", "wifi": "untested", "calls": "no", "sms": "no", "data": "no", "camera": "no", "return": "ok"}
+    },
+    {
+      "maker": "Samsung",
+      "model": "SM-S948B",
+      "device": "m3q",
+      "soc": "SM8850",
+      "android": ["17"],
+      "reports": 1,
+      "status": {"boot": "ok", "touch": "ok", "gpu3d": "ok", "audio": "partial", "wifi": "ok", "calls": "ok", "sms": "untested", "data": "untested", "camera": "untested", "return": "untested"}
+    },
+    {
+      "maker": "Xiaomi",
+      "model": "24069PC21I",
+      "device": "peridot",
+      "soc": "SM8635",
+      "android": ["16"],
+      "reports": 1,
+      "status": {"boot": "ok", "touch": "ok", "gpu3d": "partial", "audio": "untested", "wifi": "partial", "calls": "untested", "sms": "untested", "data": "partial", "camera": "untested", "return": "partial"},
+      "note": "the way back needed a restart of the phone; Wi-Fi joined but had no internet"
     }
   ]
 }

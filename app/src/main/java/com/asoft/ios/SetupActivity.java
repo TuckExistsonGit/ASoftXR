@@ -111,7 +111,7 @@ public class SetupActivity extends Activity {
             msg.setOrientation(LinearLayout.VERTICAL);
             msg.setBackgroundColor(Color.BLACK);
             msg.setPadding(Ui.dp(this, 16), Ui.dp(this, 40), Ui.dp(this, 16), Ui.dp(this, 16));
-            Ui.text(this, msg, "Not an ARM phone", 20, Color.WHITE);
+            Ui.text(this, msg, getString(R.string.setup_not_arm_title), 20, Color.WHITE);
             Ui.text(this, msg, HostArch.MESSAGE, 15, Color.WHITE).setPadding(0, Ui.dp(this, 12), 0, 0);
             setContentView(msg);
             return;
@@ -509,7 +509,7 @@ public class SetupActivity extends Activity {
     private void showDone() {
         SetupService.State s = SetupService.state;
         String text = null;
-        String tail = " Start it from the home screen.";
+        String tail = getString(R.string.setup_start_tail_message);
         if (text == null && s.finished && !s.running && s.error == null) {
             HostedSystem done = SetupService.hostedTarget(s.target);
             if (SetupService.hostedUpdate()) {
@@ -536,15 +536,15 @@ public class SetupActivity extends Activity {
         LinearLayout navBar = new LinearLayout(this);
         navBar.setOrientation(LinearLayout.HORIZONTAL);
         navBar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = Ui.link(this, "‹  Home", Ui.LINK, v -> goHome());
+        TextView back = Ui.link(this, getString(R.string.setup_home_link), Ui.LINK, v -> goHome());
         back.setTextSize(16);
         back.setPadding(0, Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
-        back.setContentDescription("Back to the home screen");
+        back.setContentDescription(getString(R.string.setup_home_desc));
         navBar.addView(back, new LinearLayout.LayoutParams(0, -2, 1));
-        navBar.addView(Ui.link(this, "Activity", Ui.LINK, v -> startActivity(new Intent(this, LogsActivity.class))));
+        navBar.addView(Ui.link(this, getString(R.string.setup_logs_link), Ui.LINK, v -> startActivity(new Intent(this, LogsActivity.class))));
         box.addView(navBar);
         TextView title = new TextView(this);
-        title.setText("Set up");
+        title.setText(R.string.setup_title);
         title.setTextSize(26);
         title.setTextColor(Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -557,7 +557,7 @@ public class SetupActivity extends Activity {
         doneText.setTextSize(16);
         doneText.setTextColor(Ui.GREEN);
         doneBanner.addView(doneText);
-        TextView homeBtn = Ui.capsule(this, "Go to home", false, v -> goHome());
+        TextView homeBtn = Ui.capsule(this, getString(R.string.setup_go_home_button), false, v -> goHome());
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-2, -2);
         hlp.topMargin = Ui.dp(this, 12);
         hlp.bottomMargin = 28;

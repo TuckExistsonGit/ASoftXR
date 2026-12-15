@@ -165,4 +165,17 @@
     <string name="port_request_open_github_button">Open GitHub</string>
     <string name="port_request_saving_toast">Saving the facts to Downloads…</string>
     <string name="port_request_no_browser_toast">No browser to open GitHub with</string>
+
+    <!-- The setup page itself: its title, its way back, the banner of a finished run -->
+    <string name="setup_title">Set up</string>
+    <string name="setup_home_link">‹  Home</string>
+    <string name="setup_home_desc">Back to the home screen</string>
+    <string name="setup_logs_link">Activity</string>
+    <string name="setup_go_home_button">Go to home</string>
+    <string name="setup_not_arm_title">Not an ARM phone</string>
+    <string name="setup_start_tail_message">\u0020Start it from the home screen.</string>
+
+    <!-- A section's details link (SetupSection) -->
+    <string name="setup_details_link">Details</string>
+    <string name="setup_hide_details_link">Hide details</string>
 </resources>
