@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -92,16 +93,19 @@ public class HostedIos16Test {
     }
 
     @Test
-    public void withTheMetalAddonInTheSetTheGuestIsOfferedThreeD() throws IOException {
+    public void metalIsTheUsersChoiceAndNeedsTheAddonInTheSet() throws IOException {
         File image = tmp.newFolder("withaddon");
         List<String> sets = HostedRun.ios16BootArgsAdd("Europe/Istanbul");
-        // no add-on: gpu=2d, as before
+        // no add-on: gpu=2d, with the choice either way
         List<String> twoD = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets);
         assertTrue(twoD.contains("gpu=2d"));
-        // the add-on next to kernel.kc (tools/ios16/put-ios16-set.sh addon-in): no gpu setting at all, gpu stays auto and the engine opens the phone's KGSL;
-        // the rest of the line is the same
+        assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true));
+        // the add-on next to kernel.kc is not enough: without the choice (the default) iOS 16 stays the 2D baseline, as the plain call
         assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
-        List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets);
+        assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets));
+        assertEquals(twoD, HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, false));
+        // add-on and choice: no gpu setting at all, gpu stays auto and the engine opens the phone's KGSL; the rest of the line is the same
+        List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true);
         for (String x : cmd) {
             assertFalse(x, x.startsWith("gpu="));
         }
@@ -110,9 +114,53 @@ public class HostedIos16Test {
         expected.remove(at);
         expected.remove(at - 1);
         assertEquals(expected, cmd);
-        // taking the add-on out again (put-ios16-set.sh addon-out) is the 2D baseline again
+        // taking the add-on out again is the 2D baseline again, whatever the choice
         assertTrue(new File(image, HostedRun.WATCH_ADDON).delete());
-        assertTrue(HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets).contains("gpu=2d"));
+        assertTrue(HostedRun.command(HostedSystem.IOS16, "/e", image, DATA, SESSION, 3072, sets, true).contains("gpu=2d"));
+    }
+
+    @Test
+    public void theWatchKeepsItsAddonPresenceAsItsChoice() throws IOException {
+        File image = tmp.newFolder("watch");
+        assertTrue(HostedRun.watchSets(image).contains("gpu=2d"));
+        assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
+        assertFalse(HostedRun.watchSets(image).contains("gpu=2d"));
+        assertFalse(HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null).contains("gpu=2d"));
+    }
+
+    @Test
+    public void iosSixteensAddonIsPinnedAndItsKernelWordIsInTheConfs() throws IOException {
+        // runtime.json: its own entry, whole, a CDHash list the engine reads (one line per code file) and the file setup/hosted16.json pins
+        String runtime = read(repo("app/src/main/assets/hosted/runtime.json"));
+        HostedAddon.Pins p = HostedAddon16.pins(runtime);
+        assertNotNull(p);
+        assertNull(p.problem, p.problem);
+        assertEquals(9870600L, p.size);
+        assertTrue(p.sha256.startsWith("fb8766a5"));
+        assertEquals(2, p.entries.size());
+        assertEquals("4d7fd5077ab691da58099cee0078661579842cd0 NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
+                + "cba441ceb634fbb02a37372aacec1917af128911 NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-gpu-addon-20H392-fb8766a5/hosted16-gpu-addon-20H392.bin",
+                HostedAddon.downloadUrl(read(repo("setup/hosted16.json")), p, HostedAddon16.HOSTED_JSON));
+        // iOS 27's entry is still its own
+        HostedAddon.Pins p27 = HostedAddon.parse(runtime);
+        assertNotNull(p27);
+        assertFalse(p27.sha256.equals(p.sha256));
+        // the set's conf in the repository has the display-ready word (kernel 0164); the kit's copy is the same file
+        String conf = read(repo("tools/ios16/xnuhost.conf"));
+        assertTrue(conf.contains(" asoft-display-ready=1"));
+        assertEquals(conf, read(repo("setup/phone/ios16/xnuhost.conf")));
+    }
+
+    @Test
+    public void theAddonIsUsableOnlyAsPinned() throws IOException {
+        HostedAddon.Pins p = HostedAddon16.pins(read(repo("app/src/main/assets/hosted/runtime.json")));
+        File image = tmp.newFolder("laid");
+        assertFalse(HostedAddon16.usable(image, p));
+        assertFalse(HostedAddon16.usable(image, null));
+        // one file of the two, or other bytes, is not it (HostedAddon.state)
+        assertTrue(new File(image, HostedAddon.ADDON).createNewFile());
+        assertFalse(HostedAddon16.usable(image, p));
     }
 
     @Test
@@ -248,7 +296,8 @@ public class HostedIos16Test {
         assertEquals("60", kv.get("hz"));
         assertEquals("3", kv.get("scale"));
         assertEquals("off", kv.get("display2"));         // the one engine's defaults (a second scanout, the pressure bridge) are not this system's
-        assertEquals(I10_BASE, kv.get("boot-args"));
+        // kernel k9's patch 0164 (the display driver says ready at the first frame the CPU copied): inert in a 2D run, what a Metal run needs
+        assertEquals(I10_BASE + " asoft-display-ready=1", kv.get("boot-args"));
         // what the app adds is what i10 had after the base, in its order, and nothing else of its own
         String add = String.join(" ", HostedRun.ios16BootArgsAdd("Europe/Istanbul")).replace("boot-args-add=", "");
         assertEquals("asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458", add);

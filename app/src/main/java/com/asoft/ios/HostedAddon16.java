@@ -1,0 +1,113 @@
+package com.asoft.ios;
+
+import android.content.Context;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * iOS 16's GPU plug-in (the Metal add-on), laid beside the kernel of iOS 16's set the way iOS 27's is (HostedAddon: the same files,
+ * the same pins, checks and atomic laying; only the entry, the setup file and the folder differ). It is for the user's choice
+ * "Graphics: Phone GPU (Metal)" (HostedPrefs.ios16Metal, off by default): nothing is fetched or laid while the choice is off.
+ *
+ * Pins: runtime.json's "gpu_addon_ios16" (size, SHA-256, the CDHash list); where a release gets the bytes: setup/hosted16.json's
+ * "gpuAddon" (url, size, SHA-256: the same file). A debug build carries the file as the asset hosted/kernel.kc.gpuaddon.ios16
+ * (pull-gpuaddon16.sh) instead and never downloads. A plug-in that cannot be had never stops a start: iOS 16 then starts as the
+ * 2D baseline (HostedRun.watchSets leaves gpu=2d in unless {@link #usable}).
+ *
+ * The kernel must be the one this build pins (the kernel kit's: the display-ready patch 0164 is what lifts the cover in a Metal
+ * run), so nothing is laid while the set waits for its kernel update.
+ */
+final class HostedAddon16 {
+    private HostedAddon16() {}
+
+    static final String HOSTED_JSON = "setup/hosted16.json";
+    /** Where a debug build carries the add-on, as an asset (a release has none). */
+    static final String ASSET = "hosted/kernel.kc.gpuaddon.ios16";
+    static final String NOUN = "iOS 16 GPU plug-in", NOT_PUBLISHED = "The iOS 16 GPU plug-in is not published yet",
+            NOT_PUBLISHED_TAIL = " This build knows where it will be, but nobody has uploaded it yet; iOS 16 draws on the CPU meanwhile.";
+
+    /** runtime.json's iOS 16 pins; null when it has none. */
+    static HostedAddon.Pins pins(String runtimeJson) {
+        return HostedAddon.parse(runtimeJson, HostedAddon.KEY_IOS16);
+    }
+
+    /**
+     * Whether a Metal start may leave gpu=2d out: the pins are whole and the files beside the kernel are exactly the pinned ones
+     * (a stale add-on, or one without its list, never runs: the engine would trust a list nobody checked against it).
+     */
+    static boolean usable(File imageDir, HostedAddon.Pins p) {
+        return p != null && p.problem == null && HostedAddon.state(imageDir, p) == HostedAddon.State.CURRENT;
+    }
+
+    /**
+     * Makes the add-on ready for a Metal start of iOS 16: true when it is there as pinned afterwards. Not on the UI thread (12 MB
+     * are read, copied or downloaded). Never an exception and never a refusal: every reason it is not ready goes to the app's
+     * log and the start goes on as 2D.
+     */
+    static boolean prepare(Context c) {
+        HostedAddon.Pins pins = pins(HostedRun.runtimeJson(c));
+        if (pins == null) {
+            AppLog.note(c, "hosted: ios16 gpu add-on: runtime.json records none");
+            return false;
+        }
+        if (pins.problem != null) {
+            AppLog.note(c, "hosted: ios16 gpu add-on: not laid, the pins are malformed: " + pins.problem);
+            return false;
+        }
+        File root = HostedRun.root(c, HostedSystem.IOS16);
+        File image = HostedRun.image(root);
+        if (!new File(image, HostedKernelImport.KERNEL).isFile()) {
+            AppLog.note(c, "hosted: ios16 gpu add-on: no kernel in the image set, nothing laid");
+            return false;
+        }
+        if (PhoneSetupHosted.updateState(c, HostedSystem.IOS16).needed()) {
+            AppLog.note(c, "hosted: ios16 gpu add-on: the set waits for its kernel update (or starts without it): 2D");
+            return false;
+        }
+        if (usable(image, pins)) {
+            AppLog.note(c, "hosted: ios16 gpu add-on: already in place");
+            return true;
+        }
+        File tmp = HostedAddon.tmpDir(root);
+        HostedSetupCore.deleteTree(tmp);
+        InputStream asset = null;
+        try {
+            try {
+                asset = c.getAssets().open(ASSET);
+            } catch (IOException e) {
+                asset = null;
+            }
+            final InputStream own = asset;
+            HostedAddon.Source net = null;
+            if (own == null) {
+                try (InputStream s = c.getAssets().open(HOSTED_JSON)) {
+                    String url = HostedAddon.downloadUrl(new String(Io.readAll(s), StandardCharsets.UTF_8), pins, HOSTED_JSON);
+                    AppLog.note(c, "hosted: ios16 gpu add-on: this build carries none, fetching it (" + pins.size + " bytes) from " + url);
+                    net = () -> HostedKit.open(url, NOUN, NOT_PUBLISHED, NOT_PUBLISHED_TAIL);
+                } catch (IOException | RuntimeException e) {
+                    AppLog.note(c, "hosted: ios16 gpu add-on: not fetched: " + e.getMessage());
+                }
+            }
+            HostedAddon.Result r = HostedAddon.obtain(image, tmp, pins, own == null ? null : () -> own, net,
+                    why -> AppLog.note(c, "hosted: ios16 gpu add-on: not fetched, iOS 16 draws on the CPU: " + why));
+            AppLog.note(c, r == HostedAddon.Result.LAID ? "hosted: ios16 gpu add-on: laid beside the kernel (" + pins.size + " bytes, SHA-256 "
+                    + pins.sha256.substring(0, 8) + ", " + pins.entries.size() + " CDHashes)"
+                    : r == HostedAddon.Result.UNAVAILABLE ? "hosted: ios16 gpu add-on: not had, nothing laid" : "hosted: ios16 gpu add-on: already in place");
+        } catch (IOException | RuntimeException e) {
+            AppLog.note(c, "hosted: ios16 gpu add-on: could not be laid: " + e.getMessage());
+        } finally {
+            HostedSetupCore.deleteTree(tmp);
+            if (asset != null) {
+                try {
+                    asset.close();
+                } catch (IOException ignored) {
+                    // nothing left to do with it
+                }
+            }
+        }
+        return usable(image, pins);
+    }
+}

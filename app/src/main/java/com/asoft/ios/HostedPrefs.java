@@ -249,6 +249,21 @@ final class HostedPrefs {
         p(c, s).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
     }
 
+    private static final String KEY_METAL = "metal";
+
+    /**
+     * iOS 16's graphics choice: false (the default) draws on the CPU (2D, the baseline that was tested the most); true lets the
+     * guest use the phone's GPU through the Metal add-on (HostedAddon16). Only iOS 16 has the choice (watchOS's add-on is its own
+     * switch); read when a run starts, so a change is for the next start.
+     */
+    static boolean ios16Metal(Context c) {
+        return p(c, HostedSystem.IOS16).getBoolean(KEY_METAL, false);
+    }
+
+    static void setIos16Metal(Context c, boolean on) {
+        p(c, HostedSystem.IOS16).edit().putBoolean(KEY_METAL, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */

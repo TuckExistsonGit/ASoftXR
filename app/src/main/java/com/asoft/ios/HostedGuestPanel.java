@@ -137,6 +137,11 @@ final class HostedGuestPanel implements HomeSystem {
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
         rows.add(Row.of("Show the log", "", this::showLog));
+        if (sys.ios16() && HostedDevice.adreno()) {
+            // the choice is for the next start (HostedPrefs.ios16Metal); a phone without an Adreno GPU has no Metal path to offer
+            rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(HostedPrefs.ios16Metal(activity)
+                    ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
+        }
         if (dataThere && !erasing) {
             rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
         }
@@ -232,9 +237,11 @@ final class HostedGuestPanel implements HomeSystem {
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
-        f.extra = new File(imageDir, HostedRun.WATCH_ADDON).isFile()
-                ? "The Metal add-on is in the set: " + (sys.ios16() ? sys.name + " gets the phone's GPU (a first try)." : "the watch gets the phone's GPU.")
-                : sys.ios16() ? sys.name + " draws on the CPU (2D)." : "No Metal add-on in the set: the watch draws on the CPU.";
+        f.extra = sys.ios16()
+                ? (HostedPrefs.ios16Metal(activity) ? activity.getString(R.string.ios16_graphics_line_metal, sys.name)
+                        : activity.getString(R.string.ios16_graphics_line_cpu, sys.name))
+                : new File(imageDir, HostedRun.WATCH_ADDON).isFile() ? "The Metal add-on is in the set: the watch gets the phone's GPU."
+                : "No Metal add-on in the set: the watch draws on the CPU.";
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -308,6 +315,25 @@ final class HostedGuestPanel implements HomeSystem {
     }
 
     // -- the log of the boot
+
+    /** iOS 16's graphics: CPU drawing (the default) or the phone's GPU through the Metal add-on; read at the next start. */
+    private void chooseGraphics() {
+        final String[] items = {activity.getString(R.string.ios16_graphics_option_cpu), activity.getString(R.string.ios16_graphics_option_metal)};
+        final boolean metal = HostedPrefs.ios16Metal(activity);
+        new AlertDialog.Builder(activity).setTitle(R.string.ios16_graphics_title)
+                .setSingleChoiceItems(items, metal ? 1 : 0, (d, which) -> {
+                    boolean on = which == 1;
+                    if (on != metal) {
+                        HostedPrefs.setIos16Metal(activity, on);
+                        Toast.makeText(activity, HostedService.state(sys).equals(HostedService.IDLE) ? R.string.ios16_graphics_saved_toast
+                                : R.string.ios16_graphics_next_start_toast, Toast.LENGTH_LONG).show();
+                        check();
+                        changed();
+                    }
+                    d.dismiss();
+                })
+                .setNegativeButton(R.string.ios16_graphics_cancel_button, null).show();
+    }
 
     /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the dialog is open. */
     private void showLog() {

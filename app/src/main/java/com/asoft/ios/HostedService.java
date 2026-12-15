@@ -538,6 +538,10 @@ public class HostedService extends Service {
             } catch (IOException e) {
                 return "The GPU plug-in of this version could not be put beside the kernel: " + e.getMessage();
             }
+        } else if (system.ios16() && HostedPrefs.ios16Metal(this)) {
+            // iOS 16's graphics choice is Metal: its add-on beside the kernel (HostedAddon16). It never refuses a start: when the
+            // add-on is not there afterwards (no network, not published, an older kernel) the run line keeps gpu=2d
+            HostedAddon16.prepare(this);
         }
         String engine = HostedRun.engineProblem(HostedRun.engineFile(this), HostedRun.runtimeJson(this));
         if (engine != null) {
@@ -640,6 +644,7 @@ public class HostedService extends Service {
             List<String> cmd;
             if (sys.own()) {
                 List<String> sets;
+                boolean metal = true;
                 if (sys.watch()) {
                     // watchOS: the set's own settings (xnuhost.conf, HostedRun.watchSets); no Wi-Fi, no keyboard, no pointer, no render=fast
                     sets = new java.util.ArrayList<>();
@@ -658,11 +663,15 @@ public class HostedService extends Service {
                     String zoneId = java.util.TimeZone.getDefault().getID();
                     sets = new java.util.ArrayList<>(HostedRun.ios16BootArgsAdd(zoneId));
                     note("ios16: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
-                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root))) + (new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile()
-                            ? " | the Metal add-on is in the set: the guest is offered 3D (engine log: \"ios16: Metal add-on in the set\", gpuaddon lines)" : " | no Metal add-on in the set: 2D only"));
+                    boolean wantMetal = HostedPrefs.ios16Metal(this);
+                    metal = wantMetal && HostedAddon16.usable(HostedRun.image(root), HostedAddon16.pins(HostedRun.runtimeJson(this)));
+                    note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), metal))
+                            + (metal ? " | graphics: Metal (the user's choice), the pinned add-on is in the set: the guest is offered 3D (engine log: \"ios16: Metal add-on in the set\", gpuaddon lines)"
+                            : wantMetal ? " | graphics: Metal was chosen but the pinned add-on is not in the set: 2D only"
+                            : " | graphics: CPU drawing (the default): 2D only"));
                 }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
-                        HostedRun.session(root), ramMiB, sets);
+                        HostedRun.session(root), ramMiB, sets, sys.ios16() ? metal : true);
             } else {
                 if (display != null) {
                     note(display.note());

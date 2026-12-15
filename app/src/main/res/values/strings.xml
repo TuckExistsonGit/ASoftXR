@@ -178,4 +178,17 @@
     <!-- A section's details link (SetupSection) -->
     <string name="setup_details_link">Details</string>
     <string name="setup_hide_details_link">Hide details</string>
+
+    <!-- iOS 16's graphics choice (the Details sheet of the iOS 16 system); %1$s: the system's name -->
+    <string name="ios16_graphics_label">Graphics</string>
+    <string name="ios16_graphics_value_cpu">CPU drawing</string>
+    <string name="ios16_graphics_value_metal">Phone GPU (try-out)</string>
+    <string name="ios16_graphics_title">Graphics for iOS 16</string>
+    <string name="ios16_graphics_option_cpu">CPU drawing (the default, the most tested)</string>
+    <string name="ios16_graphics_option_metal">Phone GPU through Metal (try-out; downloads a 10 MB plug-in the first time)</string>
+    <string name="ios16_graphics_cancel_button">Cancel</string>
+    <string name="ios16_graphics_saved_toast">Saved. The next start uses it.</string>
+    <string name="ios16_graphics_next_start_toast">Saved. It takes effect when iOS 16 is started again.</string>
+    <string name="ios16_graphics_line_cpu">%1$s draws on the CPU (2D).</string>
+    <string name="ios16_graphics_line_metal">%1$s is set to use the phone\'s GPU through Metal (a try-out); if the plug-in cannot be had it draws on the CPU.</string>
 </resources>

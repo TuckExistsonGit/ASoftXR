@@ -41,6 +41,22 @@
     "source": "add-on ccd0fb3c with two more files, xpc/launchd.plist and xpc/asoft-jobs.txt (the list of services that start only when asked for, made by kernel/jobs/asoft-jobs.py of the kernel branch asoft-ram b495f6d; D:\\asoft-android\\tmp-ram\\addon-020-720): the other ten files are byte for byte ccd0fb3c's, so the code hashes and the pages of code are the same. The list is used only when the kernel reads asoft-jobs-cache=1, which this app does not give yet. This file has not run on a phone. ccd0fb3c: the plug-in's two files are those of add-on f5222228 (OneiOS branch asoft/oneios-next-020 31ad0b9 on asoft/oneios-next-merged 4f893fc, metal2vulkan d3a4b9270 = branch asoft/m2v-next, mesa-droidvm cecc0e96; the Turnip file is that tree's with one more Mesa patch, branch asoft/oneios-next-020-a720 b0d526b: it knows the Adreno 710, 720 and 825 and finds a chip by its model when the patch byte differs, #1056), joined without a rebuild to the sapd records of c9436ae8; D:\\asoft-android\\tmp-agents\\addon-020\\a720\\out-720. This file has not run on a phone. With the Turnip file before the patch (add-on 02618b1d) it ran rootless on the S25 (2026-12-14) with asoft-warm=0 given through dev-args, which replaced the app's other boot words; it has not run with the app's own boot words, and not in rooted mode",
     "shipped_in": "debug builds only (app/src/debug/assets/hosted, gitignored): pull-gpuaddon.sh puts it there and checks this hash; a release carries no plug-in bytes and downloads the file from the url setup/hosted27.json pins (gpuAddon, same size and SHA-256; not uploaded yet, so a release has no plug-in until the owner publishes it and iOS 27 starts with the plug-in of its seed)"
   },
+  "gpu_addon_ios16": {
+    "file": "kernel.kc.gpuaddon",
+    "size": 9870600,
+    "sha256": "fb8766a51e5e9df1668f70595a75bfa1afc33c348a4f76d29dcde39649b1da55",
+    "cdhashes": [
+      {
+        "cdhash": "4d7fd5077ab691da58099cee0078661579842cd0",
+        "name": "NativeAdrenoMetal.bundle/NativeAdrenoMetal"
+      },
+      {
+        "cdhash": "cba441ceb634fbb02a37372aacec1917af128911",
+        "name": "NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
+      }
+    ],
+    "what": "iOS 16's Metal plug-in (HostedAddon16): metal2vulkan + NativeAdrenoMetal with the UChar3 constant fix (branches asoft/ios16-metal-next ecb431d, asoft/ios16-m2v-next 126c0c4; notes/IOS16-HOSTED-GPU.md), the file D:\\\\watchos-hosted\\\\image\\\\20H392-phone\\\\addon\\\\kernel.kc.gpuaddon. It needs the kernel with the display-ready patch 0164 (kernel 3daabd59) and the engine above (b0ae28d: no gpu=2d with the add-on, the Metal boot words). Only a run the user chose Metal for lays it (HostedPrefs.ios16Metal); it ran on a phone once (S25, 2026-12-15, kernel 3daabd59, add-on fb8766a5: lock screen, 8-9 fps idle)."
+  },
   "depac_map": {
     "file": "depac.map",
     "size": 285068,

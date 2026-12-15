@@ -253,11 +253,20 @@ final class HostedRun {
      * gpu stays at auto: xnuhost opens the phone's KGSL (drm2kgsl) and the guest is offered 3D.
      */
     static List<String> watchSets(File image) {
+        return watchSets(image, true);
+    }
+
+    /**
+     * {@link #watchSets(File)} with the user's choice of the 3D path: @metal false (iOS 16 by default, see HostedPrefs.ios16Metal)
+     * is gpu=2d even when the add-on is in the set; the add-on alone never turns 3D on for iOS 16, the choice does. watchOS asks
+     * with true: its add-on's presence is its choice.
+     */
+    static List<String> watchSets(File image, boolean metal) {
         List<String> sets = new ArrayList<>();
         sets.add(WATCH_CPUS);
         sets.add(WATCH_CLUSTERS);
         sets.add(WATCH_BASEBAND);
-        if (!new File(image, WATCH_ADDON).isFile()) {
+        if (!metal || !new File(image, WATCH_ADDON).isFile()) {
             sets.add("gpu=2d");
         }
         // the one engine's pressure bridge (it asks the guest to give RAM back) is on unless told: these kernels have no 0093 to answer it,
@@ -340,6 +349,15 @@ final class HostedRun {
      * @extraSets.
      */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
+        return command(s, engine, image, data, session, ramMiB, extraSets, s.watch());
+    }
+
+    /**
+     * {@link #command(HostedSystem, String, File, File, File, int, List)} with @metal, whether the 3D path may be on (watchSets): the
+     * watch's is the add-on's presence, iOS 16's is HostedPrefs.ios16Metal (off unless the user turned it on) and the add-on.
+     */
+    static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            boolean metal) {
         if (!s.own()) {
             return command(engine, image, data, session, ramMiB, extraSets);
         }
@@ -365,7 +383,7 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
-        List<String> sets = new ArrayList<>(watchSets(image));
+        List<String> sets = new ArrayList<>(watchSets(image, metal));
         if (extraSets != null) {
             sets.addAll(extraSets);
         }
