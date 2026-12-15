@@ -63,6 +63,15 @@ public class HostedUpdateTest {
     private final AtomicInteger kernelRuns = new AtomicInteger(), seedRuns = new AtomicInteger();
     /** The step markers a step asked to be cleared: an update must clear none. */
     private final List<String> cleared = new ArrayList<>();
+    /** Apple's kernelcache as the tests have it (small), what the fake download brings, and the size the plan pins for it. */
+    private static final byte[] KC = new byte[5000];
+    private long kcPinned = KC.length;
+    private final List<String> fetched = new ArrayList<>();
+    private boolean noInputs;
+    private String failDownload;
+    static {
+        new Random(11).nextBytes(KC);
+    }
 
     @Before
     public void make() throws Exception {
@@ -95,6 +104,10 @@ public class HostedUpdateTest {
         for (Object m : (List<Object>) HostedK2Fixture.block(t, "source").get("members")) {
             if ("app".equals(((Map<String, Object>) m).get("role"))) {
                 ((Map<String, Object>) m).put("bytes", (double) (1 << 20));
+            }
+            if ("kernelcache".equals(((Map<String, Object>) m).get("role"))) {
+                ((Map<String, Object>) m).put("bytes", (double) kcPinned);
+                ((Map<String, Object>) m).put("sha384", HostedSetupCore.digestOf(KC, "SHA-384"));
             }
         }
         return HostedK2Fixture.plan(t);
@@ -140,6 +153,20 @@ public class HostedUpdateTest {
         e.kitUrl = helper.tar.getPath();
         e.kernelJob = kernelJob(made.kernelBytes, made.hashesBytes);
         e.seedJob = seedJob();
+        // Apple's kernelcache in inputs/ as a setup made on the phone leaves it (the tests of a PC-made set delete it); the download is a fake
+        File kc = new File(HostedSetupCore.inputs(root), plan.memberByRole("kernelcache").leaf());
+        if (!kc.isFile() && !noInputs) {
+            Files.write(prepare(kc).toPath(), KC);
+        }
+        e.downloader = (env, want, url) -> {
+            for (HostedSetupPlan.Member m : want) {
+                fetched.add(m.role);
+                if (failDownload != null) {
+                    throw new IOException(failDownload);
+                }
+                Files.write(prepare(new File(HostedSetupCore.ipsw(root), m.leaf())).toPath(), KC);
+            }
+        };
         return e;
     }
 
@@ -557,6 +584,71 @@ public class HostedUpdateTest {
     }
 
     @Test
+    public void anUpdateOfASetWithNoInputsFetchesOnlyTheKernelcacheThenRunsTheJob() throws Exception {
+        noInputs = true;
+        finishedSet(true);
+        Action a = HostedUpdate.decide(found(), plan, true);
+        Env e = env();
+        assertNull(HostedKernelJob.kernelcache(root, plan));
+        assertEquals(KC.length, HostedUpdate.inputFetchBytes(root, plan, a));
+        HostedUpdate.run(e, a, () -> true);
+        assertEquals(Arrays.asList("kernelcache"), fetched);
+        assertEquals(1, kernelRuns.get());
+        assertArrayEquals(KC, read(new File(HostedSetupCore.inputs(root), plan.memberByRole("kernelcache").leaf())));
+        assertEquals(State.CURRENT, found().kernel.state);
+        assertTrue(cleared.isEmpty());
+        // with the input there, nothing is named and nothing is fetched
+        assertEquals(0, HostedUpdate.inputFetchBytes(root, plan, a));
+    }
+
+    @Test
+    public void aFailedKernelcacheDownloadLeavesTheSetAsItWasWithPlainWords() throws Exception {
+        noInputs = true;
+        finishedSet(true);
+        failDownload = "the network went away";
+        Map<String, String> before = snapshot(image);
+        Action a = HostedUpdate.decide(found(), plan, true);
+        IOException ex = assertThrows(IOException.class, () -> HostedUpdate.run(env(), a, () -> true));
+        assertTrue(ex.getMessage(), ex.getMessage().contains("could not be downloaded") && ex.getMessage().contains("Nothing was changed")
+                && ex.getMessage().contains("drawing on the CPU"));
+        assertEquals(0, kernelRuns.get());
+        assertTheSetIsAsItWas("failed download", before);
+        assertEquals(State.OLD, found().kernel.state);
+    }
+
+    @Test
+    public void theDownloadIsNamedWithTheMembersSizeOnlyWhileInputsLacksIt() throws Exception {
+        finishedSet(true);
+        Action a = HostedUpdate.decide(found(), plan, true);
+        assertEquals(0, HostedUpdate.inputFetchBytes(root, plan, a));
+        String with = HostedUpdate.panelText(a, plan, null, false, 23_390_449L), without = HostedUpdate.panelText(a, plan, null, false, 0);
+        assertTrue(with, with.contains("downloads about 23 MB from Apple"));
+        assertFalse(without, without.contains("MB"));
+        assertTrue(HostedUpdate.cardLine(a, plan, false, 23_390_449L).contains("downloads about 23 MB from Apple"));
+        assertFalse(HostedUpdate.cardLine(a, plan, false, 0).contains("MB"));
+        noInputs = true;
+        env();
+        new File(HostedSetupCore.inputs(root), plan.memberByRole("kernelcache").leaf()).delete();
+        assertEquals(KC.length, HostedUpdate.inputFetchBytes(root, plan, a));
+    }
+
+    @Test
+    public void aMissingInputOf500MBOrMoreIsAPlainRefusalNotAFetch() throws Exception {
+        kcPinned = HostedUpdate.FETCH_LIMIT;
+        plan = planFor(helper);
+        noInputs = true;
+        finishedSet(true);
+        Map<String, String> before = snapshot(image);
+        Action a = HostedUpdate.decide(found(), plan, true);
+        assertEquals(0, HostedUpdate.inputFetchBytes(root, plan, a));
+        IOException ex = assertThrows(IOException.class, () -> HostedUpdate.run(env(), a, () -> true));
+        assertTrue(ex.getMessage(), ex.getMessage().contains("set") && ex.getMessage().contains("up again"));
+        assertTrue(fetched.isEmpty());
+        assertEquals(0, kernelRuns.get());
+        assertTheSetIsAsItWas("too big", before);
+    }
+
+    @Test
     public void aKernelThatIsNotThePinnedOneIsNeverPutInPlace() throws Exception {
         finishedSet(true);
         Map<String, String> before = snapshot(image);
@@ -581,7 +673,7 @@ public class HostedUpdateTest {
         };
         IOException ex = assertThrows(IOException.class, () -> HostedUpdate.run(e, a, () -> true));
         assertFalse(ex instanceof HostedSetupCore.Refetch);
-        assertTrue(ex.getMessage(), ex.getMessage().contains("no copy of Apple's kernel") && ex.getMessage().contains("Nothing was changed"));
+        assertTrue(ex.getMessage(), ex.getMessage().contains("went missing") && ex.getMessage().contains("Nothing was changed"));
         assertTheSetIsAsItWas("refetch", before);
     }
 

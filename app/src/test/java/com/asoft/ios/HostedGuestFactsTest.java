@@ -127,12 +127,26 @@ public class HostedGuestFactsTest {
     }
 
     @Test
-    public void theMissingKernelcacheHasPlainWords() {
+    public void theTooBigKernelcacheHasPlainWords() {
         String s = HostedUpdate.noKernelcache(null);
-        assertTrue(s, s.contains("no copy of Apple's kernel"));
+        assertTrue(s, s.contains("too big to download in an update"));
         assertTrue(s, s.contains("Nothing was changed"));
-        assertTrue(s, s.contains("set it up again") && !s.contains("MB"));
-        assertTrue(s, HostedKernelJob.NO_KERNELCACHE.startsWith("Apple's kernelcache"));
-        assertEquals(StandardCharsets.UTF_8, StandardCharsets.UTF_8);
+        assertTrue(s, s.contains("up again") && !s.contains("remove"));
+        assertTrue(HostedUpdate.inputDownload(23_390_449L), HostedUpdate.inputDownload(23_390_449L).equals("downloads about 23 MB from Apple"));
+        assertEquals(500_000_000L, HostedUpdate.FETCH_LIMIT);
+    }
+
+    @Test
+    public void theGuestCardDetailsNameTheKernelcacheDownloadOnlyWhenItIsFetched() {
+        Result r = new Result(new Part(State.OLD, "the kernel"), new Part(State.CURRENT, "the seed"));
+        HostedUpdate.Action a = new HostedUpdate.Action(true, false, false, r, HostedSystem.IOS16);
+        HostedHomeState.Facts f = base(HostedSystem.IOS16);
+        HostedGuestFacts.fill(f, HostedSystem.IOS16, true, new PhoneSetupHosted.UpdateState(a, null, null, false, false, 23_390_449L),
+                true, false, false, "x", WORDS);
+        assertTrue(f.updateText, f.updateText.contains("downloads about 23 MB from Apple"));
+        HostedHomeState.Facts g = base(HostedSystem.IOS16);
+        HostedGuestFacts.fill(g, HostedSystem.IOS16, true, new PhoneSetupHosted.UpdateState(a, null, null, false, false, 0),
+                true, false, false, "x", WORDS);
+        assertFalse(g.updateText, g.updateText.contains("MB"));
     }
 }

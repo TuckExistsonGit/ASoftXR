@@ -368,7 +368,7 @@ final class HostedPanel implements HomeSystem {
             PhoneSetupHosted.UpdateState us = update;
             boolean needsUpdate = why == null && us != null && us.needed() && !us.waived;
             if (needsUpdate) {
-                why = HostedUpdate.panelText(us.action, us.plan, us.unfinished == null ? null : firstLines(us.unfinished, 2));
+                why = HostedUpdate.panelText(us.action, us.plan, us.unfinished == null ? null : firstLines(us.unfinished, 2), us.fetches, us.inputBytes);
             }
             ready = why == null;
             opensSetup = needsSet;
@@ -392,7 +392,7 @@ final class HostedPanel implements HomeSystem {
                     + (last.isEmpty() ? "" : "\n" + last);
             String line;
             if (needsUpdate) {
-                line = us.unfinished != null ? "The last try did not finish." : HostedUpdate.cardLine(us.action, us.plan);
+                line = us.unfinished != null ? "The last try did not finish." : HostedUpdate.cardLine(us.action, us.plan, us.fetches, us.inputBytes);
             } else if (why != null) {
                 line = HostedCard.first(why);
             } else if (err != null) {
