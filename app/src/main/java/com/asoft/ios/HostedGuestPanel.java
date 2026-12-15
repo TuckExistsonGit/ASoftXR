@@ -256,6 +256,12 @@ final class HostedGuestPanel implements HomeSystem {
         f.extra = sys.ios16() && HostedPrefs.ios16Metal(activity) && !gateCpu
                 ? activity.getString(kernelWaits ? R.string.ios16_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal, sys.name)
                 : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16());
+        boolean metalUsed = sys.ios16() ? HostedPrefs.ios16Metal(activity) && !gateCpu && !kernelWaits
+                : sys.watch() && !gateCpu && new File(imageDir, HostedRun.WATCH_ADDON).isFile();
+        int firstStart = HostedFirstStart.text(sys, metalUsed, HostedPrefs.metalCacheMade(activity, sys));
+        if (firstStart != 0) {
+            f.extra = f.extra + (f.extra.isEmpty() ? "" : " ") + activity.getString(firstStart);
+        }
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -451,6 +457,7 @@ final class HostedGuestPanel implements HomeSystem {
                         String said;
                         try {
                             said = "Erased: " + HostedData.size(HostedData.erase(dataDir, SIZER)) + " back";
+                            HostedPrefs.setMetalCacheMade(activity, sys, false);  // the shader cache lived on that store
                         } catch (IOException e) {
                             said = "Not erased: " + e.getMessage();
                         }
