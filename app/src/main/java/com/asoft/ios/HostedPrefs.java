@@ -265,6 +265,19 @@ final class HostedPrefs {
         p(c, HostedSystem.IOS16).edit().putBoolean(KEY_METAL, on).apply();
     }
 
+    /**
+     * The watch's graphics choice, as iOS 16's (ios16Metal): true (the default) lets the watch use the phone's GPU through the Metal
+     * add-on (HostedAddonWatch), as iOS 27 and macOS do; false draws on the CPU (slow). A phone whose GPU cannot be used, a kernel older
+     * than the Metal path needs and a missing add-on start on the CPU whatever the choice, with a warning (HostedAddonWatch.draw).
+     */
+    static boolean watchMetal(Context c) {
+        return p(c, HostedSystem.WATCHOS).getBoolean(KEY_METAL, true);
+    }
+
+    static void setWatchMetal(Context c, boolean on) {
+        p(c, HostedSystem.WATCHOS).edit().putBoolean(KEY_METAL, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */

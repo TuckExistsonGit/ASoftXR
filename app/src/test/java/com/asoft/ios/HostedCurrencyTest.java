@@ -120,6 +120,19 @@ public class HostedCurrencyTest {
     }
 
     @Test
+    public void theWatchsOlderKernelIsOldWhoeverMadeItToo() throws Exception {
+        HostedSetupPlan pw = HostedSetupPlan.load(new File("../setup/hosted-watch.json"));
+        assertTrue(pw.system.watch());
+        // a set put there by a PC (or made by an older build) with the kernel that was pinned before: OLD, so the update is offered
+        HostedManifest.Facts old = with(thisBuilds(), null, fact("kernel.kc", 93_000_000, OTHER), fact("kernel.kc.hashes", 2900, OTHER2), null);
+        Part k = HostedCurrency.kernel(set(old), pw, null, null);
+        assertEquals(State.OLD, k.state);
+        assertTrue(k.stale());
+        // the kernel the user brought is still theirs
+        assertEquals(State.OWN, HostedCurrency.kernel(set(old), pw, OTHER, null).state);
+    }
+
+    @Test
     public void aKernelWhoseHashListIsNotThePinnedOneIsOld() throws Exception {
         HostedManifest.Facts f = with(thisBuilds(), null, null, fact("kernel.kc.hashes", kk.hashes.size, OTHER), null);
         Part k = HostedCurrency.kernel(set(f), plan, null);

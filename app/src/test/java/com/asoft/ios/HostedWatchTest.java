@@ -3,6 +3,7 @@ package com.asoft.ios;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -252,5 +253,76 @@ public class HostedWatchTest {
                 + "sched_preemption_disable_debug_mode=0 wdt=-1 native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1").split(" ")) {
             assertTrue(w, words.contains(w));
         }
+    }
+
+    // -- the Graphics choice: the phone's GPU is the default (release 0.2.0)
+
+    @Test
+    public void aWatchStartDrawsOnTheGpuOnlyWhenEverythingIsThere() {
+        // (gateCpu, wantMetal, kernelWaits, addonThere)
+        assertEquals(HostedAddonWatch.Draw.METAL, HostedAddonWatch.draw(false, true, false, true));
+        assertEquals(HostedAddonWatch.Draw.CPU_CHOSEN, HostedAddonWatch.draw(false, false, false, true));
+        assertEquals(HostedAddonWatch.Draw.CPU_CHOSEN, HostedAddonWatch.draw(true, false, true, false));
+        assertEquals(HostedAddonWatch.Draw.CPU_GATE, HostedAddonWatch.draw(true, true, true, false));
+        assertEquals(HostedAddonWatch.Draw.CPU_KERNEL, HostedAddonWatch.draw(false, true, true, true));
+        assertEquals(HostedAddonWatch.Draw.CPU_ADDON, HostedAddonWatch.draw(false, true, false, false));
+        // the two the user did not choose are said in the words of CPU drawing, never silently; the user's own choice and the gate's case need none
+        String why = "The watch's kernel is older than the one the phone's GPU needs in this version.";
+        assertEquals(why + " watchOS will be drawn by the CPU only, so it will open slower, and nothing that needs 3D will work.",
+                HostedAddonWatch.fallbackWarning(HostedAddonWatch.Draw.CPU_KERNEL, why));
+        String addon = HostedAddonWatch.fallbackWarning(HostedAddonWatch.Draw.CPU_ADDON, null);
+        assertTrue(addon, addon.startsWith("The phone's GPU plug-in for the watch could not be had") && addon.contains("drawn by the CPU only"));
+        assertNull(HostedAddonWatch.fallbackWarning(HostedAddonWatch.Draw.METAL, why));
+        assertNull(HostedAddonWatch.fallbackWarning(HostedAddonWatch.Draw.CPU_CHOSEN, why));
+        assertNull(HostedAddonWatch.fallbackWarning(HostedAddonWatch.Draw.CPU_GATE, why));
+    }
+
+    @Test
+    public void theAddonIsInTheSetOrTheLineSaysCpuDrawing() throws IOException {
+        File image = tmp.newFolder("graphics");
+        List<String> twoD = HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null, true);
+        assertTrue(twoD.contains("gpu=2d"));
+        assertEquals(twoD, HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null, false)); // no add-on: 2D whatever
+        assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
+        assertFalse(HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null, false).contains("gpu=2d"));
+        assertEquals(twoD, HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null, true));       // CPU drawing wins
+    }
+
+    @Test
+    public void onlyAMetalStartGetsTheDisplayReadyWord() throws IOException {
+        assertEquals(Collections.singletonList("boot-args-add=asoft-display-ready=1"), HostedRun.watchMetalWords());
+        // the set's own line (the CPU drawing start's) does not have it, and keeps the words of the engine's default list
+        String conf = read(repo("setup/phone/watch/xnuhost.conf"));
+        String line = "";
+        for (String l : conf.split("\n")) {
+            if (l.startsWith("boot-args=")) {
+                line = l;
+            }
+        }
+        assertFalse(line.contains("asoft-display-ready"));
+        assertFalse(line.contains("bigalloc"));
+        assertEquals(conf, read(repo("tools/watch/xnuhost.conf")));
+    }
+
+    @Test
+    public void theWatchAddonIsPinnedAndItsKernelIsTheKernelKitOnes() throws IOException {
+        String runtime = read(repo("app/src/main/assets/hosted/runtime.json"));
+        HostedAddon.Pins p = HostedAddonWatch.pins(runtime);
+        assertNotNull(p);
+        assertNull(p.problem, p.problem);
+        assertEquals(9900336L, p.size);
+        assertTrue(p.sha256.startsWith("2018d0fe"));
+        assertEquals("01248913d10309b4e3e3dce5b6e67596473a2f28 addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
+                + "3f95fa65d94569b640f27cff5aec68fe1dfb82e2 addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-2018d0fe/hostedwatch-gpu-addon-24S118.bin",
+                HostedAddon.downloadUrl(read(repo("setup/hosted-watch.json")), p, HostedAddonWatch.HOSTED_JSON));
+        // the other systems' entries are their own
+        assertFalse(HostedAddon.parse(runtime).sha256.equals(p.sha256));
+        assertFalse(HostedAddon16.pins(runtime).sha256.equals(p.sha256));
+        // the kernel kit pins kernel k11r (960b4664), and carries the set's conf as the repository has it
+        HostedSetupPlan plan = HostedSetupPlan.load(repo("setup/hosted-watch.json"));
+        assertTrue(plan.system.watch());
+        assertTrue(plan.kernelKit.kernel.sha256.startsWith("960b4664"));
+        assertTrue(plan.kernelKit.kit.sha256.startsWith("a4f653ef"));
     }
 }

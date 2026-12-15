@@ -139,13 +139,13 @@ final class HostedGuestPanel implements HomeSystem {
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
         PhoneSetupHosted.UpdateState us = update;
-        if (sys.ios16() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
+        if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), "", this::startUpdate));
         }
         rows.add(Row.of("Show the log", "", this::showLog));
-        if (sys.ios16() && HostedDevice.adreno()) {
-            // the choice is for the next start (HostedPrefs.ios16Metal); a phone without an Adreno GPU has no Metal path to offer
-            rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(HostedPrefs.ios16Metal(activity)
+        if (hasGraphics() && HostedDevice.adreno()) {
+            // the choice is for the next start (HostedPrefs.ios16Metal, watchMetal); a phone without an Adreno GPU has no Metal path to offer
+            rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
         if (dataThere && !erasing) {
@@ -201,7 +201,7 @@ final class HostedGuestPanel implements HomeSystem {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
-            PhoneSetupHosted.UpdateState us = sys.ios16() && PhoneSetupHosted.hasPlan(activity, sys) ? PhoneSetupHosted.updateState(activity, sys) : null;
+            PhoneSetupHosted.UpdateState us = hasGraphics() && PhoneSetupHosted.hasPlan(activity, sys) ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
@@ -246,16 +246,17 @@ final class HostedGuestPanel implements HomeSystem {
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
         PhoneSetupHosted.UpdateState us = update;
-        boolean kernelWaits = sys.ios16() && us != null && us.needed();
+        boolean kernelWaits = hasGraphics() && us != null && us.needed();
         if (f.setWhole && kernelWaits && !us.waived) {
             f.updateLine = HostedUpdate.cardLine(us.action, us.plan, us.fetches);
             f.updateText = HostedUpdate.panelText(us.action, us.plan,
                     us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches);
         }
         boolean gateCpu = verdict != null && verdict.cpuDraw;
-        f.extra = sys.ios16() && HostedPrefs.ios16Metal(activity) && !gateCpu
-                ? activity.getString(kernelWaits ? R.string.ios16_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal, sys.name)
-                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16());
+        f.extra = hasGraphics() && metalChosen() && !gateCpu
+                ? activity.getString(kernelWaits ? (sys.watch() ? R.string.watch_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal_kernel)
+                        : (sys.watch() ? R.string.watch_graphics_line_metal : R.string.ios16_graphics_line_metal), sys.name)
+                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !metalChosen());
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -336,13 +337,23 @@ final class HostedGuestPanel implements HomeSystem {
         }, "guest-limit").start();
     }
 
+    /** The system has the Graphics choice and the kernel update row (iOS 16 and the watch). */
+    private boolean hasGraphics() {
+        return sys.ios16() || sys.watch();
+    }
+
+    /** The user's graphics choice: true (the default) is the phone's GPU through Metal. */
+    private boolean metalChosen() {
+        return sys.watch() ? HostedPrefs.watchMetal(activity) : HostedPrefs.ios16Metal(activity);
+    }
+
     /** The warning of a start that falls to CPU drawing for the kernel (the choice is the phone's GPU, the GPU is usable, the kernel waits), or null. */
     private String kernelWarning() {
         PhoneSetupHosted.UpdateState us = update;
-        if (!sys.ios16() || !HostedPrefs.ios16Metal(activity) || HostedDevice.cpuDraw(sys) || us == null || !us.needed()) {
+        if (!hasGraphics() || !metalChosen() || HostedDevice.cpuDraw(sys) || us == null || !us.needed()) {
             return null;
         }
-        return HostedGate.cpuDrawWarning(sys, activity.getString(R.string.ios16_metal_needs_kernel, sys.name, HostedUpdate.menuUpdate(sys)));
+        return HostedGate.cpuDrawWarning(sys, activity.getString(sys.watch() ? R.string.watch_metal_needs_kernel : R.string.ios16_metal_needs_kernel, sys.name, HostedUpdate.menuUpdate(sys)));
     }
 
     // -- the log of the boot
@@ -368,8 +379,8 @@ final class HostedGuestPanel implements HomeSystem {
      */
     private void chooseGraphics() {
         new Thread(() -> {
-            final boolean fetch = HostedAddon16.downloadNeeded(activity);
-            final int mb = HostedAddon16.sizeMB(activity);
+            final boolean fetch = sys.watch() ? HostedAddonWatch.downloadNeeded(activity) : HostedAddon16.downloadNeeded(activity);
+            final int mb = sys.watch() ? HostedAddonWatch.sizeMB(activity) : HostedAddon16.sizeMB(activity);
             ui.post(() -> {
                 if (!activity.isFinishing()) {
                     showGraphicsChoice(fetch ? activity.getString(R.string.ios16_graphics_option_metal_fetch, mb)
@@ -381,14 +392,18 @@ final class HostedGuestPanel implements HomeSystem {
 
     private void showGraphicsChoice(String metalItem) {
         final String[] items = {activity.getString(R.string.ios16_graphics_option_cpu), metalItem};
-        final boolean metal = HostedPrefs.ios16Metal(activity);
-        new AlertDialog.Builder(activity).setTitle(R.string.ios16_graphics_title)
+        final boolean metal = metalChosen();
+        new AlertDialog.Builder(activity).setTitle(sys.watch() ? R.string.watch_graphics_title : R.string.ios16_graphics_title)
                 .setSingleChoiceItems(items, metal ? 1 : 0, (d, which) -> {
                     boolean on = which == 1;
                     if (on != metal) {
-                        HostedPrefs.setIos16Metal(activity, on);
+                        if (sys.watch()) {
+                            HostedPrefs.setWatchMetal(activity, on);
+                        } else {
+                            HostedPrefs.setIos16Metal(activity, on);
+                        }
                         Toast.makeText(activity, HostedService.state(sys).equals(HostedService.IDLE) ? R.string.ios16_graphics_saved_toast
-                                : R.string.ios16_graphics_next_start_toast, Toast.LENGTH_LONG).show();
+                                : sys.watch() ? R.string.watch_graphics_next_start_toast : R.string.ios16_graphics_next_start_toast, Toast.LENGTH_LONG).show();
                         check();
                         changed();
                     }
