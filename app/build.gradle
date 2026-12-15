@@ -184,6 +184,76 @@ androidComponents {
     }
 }
 
+// The engine, the helpers, the setup's tool and the setup's plans are git-ignored (src/oneios, src/main/assets/setup): a new
+// worktree does not have them, and a package made without them installs and then cannot start or set anything up. So no APK
+// is packaged unless each is there and is the file its pin names (runtime.json, setup-tool.json) or the copy of the tracked
+// plan (../setup). The tests do not need them and are not held up.
+abstract class CheckBuildInputs extends DefaultTask {
+    @Internal
+    abstract DirectoryProperty getAppDir()
+
+    @Internal
+    abstract DirectoryProperty getRepoDir()
+
+    static String sha256(File f) {
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        f.withInputStream { is ->
+            byte[] buf = new byte[1 << 16]
+            int n
+            while ((n = is.read(buf)) > 0) {
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().encodeHex().toString()
+    }
+
+    static void pinned(List<String> wrong, File libs, String file, Long size, String sha, String how) {
+        File f = new File(libs, file)
+        if (!f.isFile()) {
+            wrong.add(file + ' is missing (' + how + ')')
+        } else if (f.length() != size.longValue() || sha256(f) != sha) {
+            wrong.add(file + ' is not the pinned file: ' + f.length() + ' bytes, SHA-256 ' + sha256(f).take(8) + ', pin ' + size + ' bytes, ' + sha.take(8) + ' (' + how + ')')
+        }
+    }
+
+    @TaskAction
+    void check() {
+        File app = appDir.get().asFile, repo = repoDir.get().asFile
+        File libs = new File(app, 'src/oneios/jniLibs/arm64-v8a')
+        List<String> wrong = []
+        def runtime = new groovy.json.JsonSlurper().parse(new File(app, 'src/main/assets/hosted/runtime.json'))
+        ['engine': 'pull-xnuhost.sh', 'audio_helper': 'pull-xnuhost.sh', 'ioslog': 'copied by hand, see runtime.json'].each { key, how ->
+            def e = runtime[key]
+            if (e != null && e.file != null) {
+                pinned(wrong, libs, e.file as String, (e.size as Number).longValue(), e.sha256 as String, how as String)
+            }
+        }
+        def tool = new groovy.json.JsonSlurper().parse(new File(app, 'src/main/assets/hosted/setup-tool.json'))
+        pinned(wrong, libs, tool.file as String, (tool.size as Number).longValue(), tool.sha256 as String, 'tools/build-setup-native.sh')
+        File plans = new File(repo, 'setup'), copy = new File(app, 'src/main/assets/setup')
+        List<File> tracked = (plans.listFiles() as List).findAll { it.name.endsWith('.json') } +
+                ((new File(plans, 'phone/jobs').listFiles() ?: []) as List).findAll { it.name.endsWith('.sh') }
+        tracked.each { File f ->
+            String rel = plans.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+            File c = new File(copy, rel)
+            if (!c.isFile()) {
+                wrong << "assets/setup/${rel} is missing (pull-setup.sh)".toString()
+            } else if (c.bytes != f.bytes) {
+                wrong << "assets/setup/${rel} is not the copy of setup/${rel} (pull-setup.sh)".toString()
+            }
+        }
+        if (!wrong.isEmpty()) {
+            throw new GradleException("This tree cannot make a working APK: " + wrong.size() + " git-ignored input(s) are missing or stale:\n  - " + wrong.join("\n  - "))
+        }
+    }
+}
+
+def checkBuildInputs = tasks.register('checkBuildInputs', CheckBuildInputs) {
+    appDir = layout.projectDirectory
+    repoDir = rootProject.layout.projectDirectory
+}
+tasks.matching { it.name ==~ /package(Debug|Release)/ }.configureEach { dependsOn checkBuildInputs }
+
 // The rooted mode's script tests read the scripts from src/main/assets/rooted and their own suite from src/test/sh at
 // run time, not from the class path. Both are declared here, or a change of a script alone would leave the tests
 // "up to date" and not run.
