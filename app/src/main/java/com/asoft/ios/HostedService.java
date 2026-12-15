@@ -126,6 +126,8 @@ public class HostedService extends Service {
     private HostedOverlay overlay;
     /** onDestroy has run (under LOCK): an overlay made after it is stopped at once. */
     private boolean destroyed;
+    /** This run draws on the phone GPU through Metal (watchOS, iOS 16): its first picture means the shader cache is made. */
+    private volatile boolean metalRun;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override
@@ -653,6 +655,7 @@ public class HostedService extends Service {
             if (sys.own()) {
                 // CPU drawing (HostedGate): gpu=2d wins over a Metal add-on in the set
                 final boolean ownCpuDraw = HostedDevice.cpuDraw(sys);
+                metalRun = false;
                 List<String> sets;
                 boolean ios16Cpu = ownCpuDraw;
                 if (sys.watch()) {
@@ -673,6 +676,7 @@ public class HostedService extends Service {
                     boolean addonThere = HostedAddonWatch.usable(HostedRun.image(root), HostedAddonWatch.pins(HostedRun.runtimeJson(this)));
                     HostedAddonWatch.Draw draw = HostedAddonWatch.draw(ownCpuDraw, wantMetal, kernelWaits != null, addonThere);
                     ios16Cpu = draw != HostedAddonWatch.Draw.METAL;
+                    metalRun = !ios16Cpu;
                     if (!ios16Cpu) {
                         sets.addAll(HostedRun.watchMetalWords());
                     }
@@ -698,6 +702,7 @@ public class HostedService extends Service {
                     boolean addonThere = HostedAddon16.usable(HostedRun.image(root), HostedAddon16.pins(HostedRun.runtimeJson(this)));
                     HostedAddon16.Draw draw = HostedAddon16.draw(ownCpuDraw, wantMetal, kernelWaits != null, addonThere);
                     ios16Cpu = draw != HostedAddon16.Draw.METAL;
+                    metalRun = !ios16Cpu;
                     note("ios16: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ios16Cpu)) + " | graphics: " + draw.line);
                     String warning = HostedAddon16.fallbackWarning(draw, kernelWaits);
                     if (warning != null) {
@@ -837,6 +842,9 @@ public class HostedService extends Service {
                     note(gpu);
                 }
                 HostedPrefs.setLastReadyS(this, sys, readyS);  // the home card's "last start N s"
+                if (metalRun) {
+                    HostedPrefs.setMetalCacheMade(this, sys, true);  // the first-start note (HostedFirstStart) goes
+                }
             }
             long now = SystemClock.elapsedRealtime();
             if (HostedRules.countsAsRunning(sys, sawReady, STARTING.equals(state), now - t0)) {

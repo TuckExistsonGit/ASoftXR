@@ -174,6 +174,19 @@ final class HostedPrefs {
     }
 
     private static final String KEY_LAST_READY_S = "last-ready-s";
+    private static final String KEY_METAL_CACHE = "metal-cache-made";
+
+    /**
+     * Whether a Metal start of this system has reached its first picture, so the plug-in's shader cache (kept on the guest's Data store;
+     * no file name of it is known to the app) has been made. Set by HostedService, cleared when the Data store is erased.
+     */
+    static boolean metalCacheMade(Context c, HostedSystem s) {
+        return p(c, s).getBoolean(KEY_METAL_CACHE, false);
+    }
+
+    static void setMetalCacheMade(Context c, HostedSystem s, boolean made) {
+        p(c, s).edit().putBoolean(KEY_METAL_CACHE, made).apply();
+    }
 
     /** How long the last start in the app took to the guest's first picture, in seconds (HostedService), for the home card's line. */
     static void setLastReadyS(Context c, int seconds) {
