@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * The question of a system's guest RAM, the one dialog for every hosted system (iOS 27's in HostedPanel, the others' in their
- * Details): the sizes it offers (HostedRam), the ones this phone cannot take shown dimmed with the reason, the one it starts with
+ * Details): the sizes it offers (HostedRam), the ones this phone cannot take shown dimmed with the reason (a size that stays open there says its warning and can be picked), the one it starts with
  * marked. The start reads the choice (HostedService), so a run that is on keeps its own until the next start.
  */
 final class HostedRamChoice {
@@ -22,7 +22,7 @@ final class HostedRamChoice {
         int pick = 0;
         for (int i = 0; i < ch.length; i++) {
             labels[i] = HostedRam.label(s, ch[i], def, total);
-            off[i] = !HostedRam.fits(total, ch[i]);
+            off[i] = !HostedRam.selectable(s, ch[i], total);
             if (ch[i] == now) {
                 pick = i;
             }

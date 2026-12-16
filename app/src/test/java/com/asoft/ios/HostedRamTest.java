@@ -87,7 +87,10 @@ public class HostedRamTest {
         }
         String why = HostedRam.reason(6144, 10_513 * MIB);
         assertTrue(why, why.startsWith("does not fit this phone."));
-        assertTrue(HostedRam.label(HostedSystem.IOS27, 6144, 4096, 10_513 * MIB), HostedRam.label(HostedSystem.IOS27, 6144, 4096, 10_513 * MIB).startsWith("6 GB: does not fit"));
+        // iOS 27's 6 GB stays open on the S25 with the warning; macOS's 6 GB is closed there with the reason
+        String open = HostedRam.label(HostedSystem.IOS27, 6144, 4096, 10_513 * MIB);
+        assertTrue(open, open.startsWith("6 GB: more than this phone has room for.") && open.endsWith("Android may close iOS."));
+        assertTrue(HostedRam.label(HostedSystem.MACOS, 6144, 4096, 10_513 * MIB), HostedRam.label(HostedSystem.MACOS, 6144, 4096, 10_513 * MIB).startsWith("6 GB: does not fit"));
     }
 
     @Test
@@ -124,8 +127,14 @@ public class HostedRamTest {
         assertEquals(4096, HostedRam.resolve(HostedSystem.MACOS, 3072, s25));
         assertEquals(4096, HostedRam.resolve(HostedSystem.IOS27, 5000, s25));
         assertEquals(4096, HostedRam.resolve(HostedSystem.IOS27, 0, s25));
-        // 6144 was valid for iOS 27 but does not fit this phone
-        assertEquals(4096, HostedRam.resolve(HostedSystem.IOS27, 6144, s25));
+        // iOS 27's 6144 does not fit this phone but stays open with the warning (it was a choice before the fit rule)
+        assertEquals(6144, HostedRam.resolve(HostedSystem.IOS27, 6144, s25));
+        assertTrue(HostedRam.selectable(HostedSystem.IOS27, 6144, s25));
+        assertEquals(4096, HostedRam.defaultFor(HostedSystem.IOS27, s25));
+        // macOS's 6144 came with the rule: closed where it does not fit
+        assertFalse(HostedRam.selectable(HostedSystem.MACOS, 6144, s25));
+        assertEquals(4096, HostedRam.resolve(HostedSystem.MACOS, 6144, s25));
+        assertFalse(HostedRam.selectable(HostedSystem.IOS16, 6144, 15 * GIB));
         assertEquals(6144, HostedRam.resolve(HostedSystem.IOS27, 6144, 15 * GIB));
         assertEquals(1024, HostedRam.resolve(HostedSystem.WATCHOS, 1024, s25));
     }

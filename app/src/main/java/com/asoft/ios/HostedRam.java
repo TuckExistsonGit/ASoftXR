@@ -33,6 +33,30 @@ final class HostedRam {
             {HostedSystem.WATCHOS, 3072},
     };
 
+    /**
+     * The sizes that stay open on a phone they do not fit, with a warning in place of the reason: what the app offered before
+     * the fit rule and a user may have chosen (iOS 27's 6 GB was a choice on every phone up to 0.1.9.x). The sizes this rule
+     * came with stay closed where they do not fit.
+     */
+    private static final Object[][] OPEN_ANYWAY = {
+            {HostedSystem.IOS27, 6144},
+    };
+
+    /** Whether @mib stays a choice of @s on a phone it does not fit ({@link #OPEN_ANYWAY}). */
+    static boolean openAnyway(HostedSystem s, int mib) {
+        for (Object[] t : OPEN_ANYWAY) {
+            if (t[0] == s && (Integer) t[1] == mib) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether @mib can be picked for @s on a phone of @totalBytes: it fits, or it stays open with the warning. */
+    static boolean selectable(HostedSystem s, int mib, long totalBytes) {
+        return offers(s, mib) && (fits(totalBytes, mib) || openAnyway(s, mib));
+    }
+
     /** What @s offers, smallest first (a copy). */
     static int[] choices(HostedSystem s) {
         return (s.ios27() ? IOS27 : s.mac() ? MACOS : s.ios16() ? IOS16 : WATCHOS).clone();
@@ -129,9 +153,9 @@ final class HostedRam {
         return ch[0];
     }
 
-    /** The size to use: @stored (0 for none) when @s offers it and it fits this phone, else {@link #defaultFor}. */
+    /** The size to use: @stored (0 for none) when it can be picked on this phone ({@link #selectable}), else {@link #defaultFor}. */
     static int resolve(HostedSystem s, int stored, long totalBytes) {
-        return stored > 0 && offers(s, stored) && fits(totalBytes, stored) ? stored : defaultFor(s, totalBytes);
+        return stored > 0 && selectable(s, stored, totalBytes) ? stored : defaultFor(s, totalBytes);
     }
 
     private static String gb(int mib) {
@@ -154,7 +178,7 @@ final class HostedRam {
      */
     static String label(HostedSystem s, int mib, int defaultMiB, long totalBytes) {
         if (!fits(totalBytes, mib)) {
-            return gb(mib) + ": " + reason(mib, totalBytes);
+            return gb(mib) + (openAnyway(s, mib) ? ": " + warning(s, mib, totalBytes) : ": " + reason(mib, totalBytes));
         }
         return gb(mib) + " (" + relation(s.shortName, mib, defaultMiB) + (triedOnPhone(s, mib) ? "" : ", not tried on a phone yet") + ")";
     }
@@ -163,6 +187,13 @@ final class HostedRam {
     static String reason(int mib, long totalBytes) {
         return String.format(Locale.ROOT, "does not fit this phone. Android keeps about %.1f GB of its %.1f GB, and %d GB here takes about %.1f GB more.",
                 androidShareBytes(totalBytes) / 1e9, totalBytes / 1e9, mib / 1024, HostedPrefs.needBytes(mib) / 1e9);
+    }
+
+    /** What a size that stays open says on a phone it does not fit ({@link #OPEN_ANYWAY}). */
+    static String warning(HostedSystem s, int mib, long totalBytes) {
+        return String.format(Locale.ROOT, "more than this phone has room for. Android keeps about %.1f GB of its %.1f GB, and %d GB here takes about"
+                        + " %.1f GB more: Android may close %s.", androidShareBytes(totalBytes) / 1e9, totalBytes / 1e9, mib / 1024,
+                HostedPrefs.needBytes(mib) / 1e9, s.shortName);
     }
 
     /** The gate's caution for a phone where none of @s's sizes fits (the smallest is used, and Android may close it). */
