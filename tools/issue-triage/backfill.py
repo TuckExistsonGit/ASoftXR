@@ -7,10 +7,9 @@
   python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO --plan close --apply
 
 The two plans are applied independently. Plan labels (the default) is labels only: it never comments on, closes or
-reopens an issue. Plan close lists, and with --apply does, what the event workflow does for new issues: a works report
-gets one comment and is closed as completed (one that says it works only in part gets the label works:partial and stays
-open), a setup that stopped for lack of storage room gets one comment and is closed as not planned, and the device
-limits (no pointer authentication, GPU) only get a label. The two closings apply only to an OPEN issue with no comment by
+reopens an issue. Plan close lists, and with --apply does, what the event workflow does for new issues: a setup that
+stopped for lack of storage room gets one comment and is closed as not planned, and works:partial and the device limits
+(no pointer authentication, GPU) only get a label. A works report is never commented on or closed. The closing applies only to an OPEN issue with no comment by
 anyone but its author and no label that the helper did not make (a person's label means a person looked at it), that was
 never reopened. Neither plan touches an issue that has a marker (the workflow does those). The rules are conservative:
 generated text of the app is recognised by its fixed lines; an issue written by hand gets at most a system label, and
@@ -183,7 +182,6 @@ def plan_issue(issue):
 
 
 # the actions of plan close
-CLOSE_COMPLETED = "comment+close completed"
 CLOSE_NOT_PLANNED = "comment+close not planned"
 LABEL_ONLY = "label only"
 
@@ -225,9 +223,7 @@ def plan_close(issue):
     if WORKS_RE.match(first):
         if extra:
             return (LABEL_ONLY, rule, labels, None, None) if labels else None
-        if close_eligible(issue):
-            return (CLOSE_COMPLETED, "works-report", [], "closed-works", "completed")
-        return None
+        return None  # a works report is only labelled (by plan labels), never commented on or closed
     if extra and extra[0][0] == "device:no-room":
         if close_eligible(issue):
             return (CLOSE_NOT_PLANNED, rule, labels, "closed-no-room", "not_planned")

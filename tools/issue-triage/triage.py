@@ -8,10 +8,11 @@ The only code that talks to GitHub is class Gh, which calls the `gh` CLI (GH_TOK
   python3 -I tools/issue-triage/triage.py schedule --repo OWNER/REPO [--dry-run]
 
 An issue is closed only by these rules, each with one comment written once and each at most once per issue ever:
-a works report (completed), a setup that stopped for lack of storage room (not planned), a requested log zip that never
-came (three days after the reminder), and a needs-info question that stayed unanswered (14 days). Nobody having written
-after the helper is a condition of every one of them. Device limits without storage (no pointer authentication, GPU) are
-only labelled. Everything else is labels and one comment per kind, written once.
+a setup that stopped for lack of storage room, a requested log zip that never came (three days after the reminder), and a
+needs-info question that stayed unanswered (14 days). Nobody having written after the helper is a condition of every one
+of them. Works reports are never commented on or closed (they are the intake queue of the tested-phones list), and device
+limits without storage (no pointer authentication, GPU) are only labelled. Everything else is labels and one comment per
+kind, written once.
 """
 import argparse
 import datetime as dt
@@ -330,10 +331,6 @@ TEXTS = {
                  "this issue closes in 3 days.",
     "closed-no-zip": INTRO + "The log zip did not arrive, so this issue is closed as not planned. "
                      "It can be reopened at any time by attaching the zip in a comment.",
-    "closed-works": INTRO + "Thank you for the report. It is recorded, and it helps to know which phones can run this. "
-                    "This issue is closed only because a report that something works is not a problem to fix. "
-                    "Writing a reply here does not reopen it by itself, but if you run into a problem, "
-                    "you are welcome to open a new issue and describe it.",
     "closed-no-room": INTRO + "The setup stopped because this phone does not have enough free storage. "
                       "How much room each system needs is shown in the app. Please free some space and run the setup again. "
                       "This issue is closed as not planned because the app has already said what to do. "
@@ -343,7 +340,7 @@ TEXTS = {
 }
 
 # the comments that go with a close: once one of them exists, the helper never closes that issue again
-CLOSE_TAGS = ("closed-no-zip", "closed-works", "closed-no-room", "closed-no-info")
+CLOSE_TAGS = ("closed-no-zip", "closed-no-room", "closed-no-info")
 
 
 def with_tag(name, **kw):
@@ -357,7 +354,7 @@ class Plan:
         self.add = []        # label names
         self.remove = []
         self.comments = []   # (tag name, text)
-        self.close = None    # None, "not_planned" or "completed"
+        self.close = None    # None or "not_planned"
 
     def add_label(self, name, have):
         if name not in have and name not in self.add:
@@ -514,10 +511,9 @@ def plan_event(issue, comments, latest, open_issues, now=None):
     body = issue.get("body")
     close_text = None
     if m["kind"] == "works":
+        # labels only: a works report is never commented on or closed
         if works_partial(title, body):
             plan.add_label("works:partial", have)
-        else:
-            close_text = ("closed-works", "completed")
     elif m["kind"] in ("setup", "app", "describe"):
         kind = refusal_kind(title, body)
         if kind:
