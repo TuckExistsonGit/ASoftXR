@@ -26,8 +26,8 @@ public class HostedBootWordsTest {
     private static final String WORDS = "asoft-jobs-cache=1 launchd_unsecure_cache=1";
     private static final String KIT_KERNEL = "7a36846d979fef456648eaecc3e2cdd884fe36cc78a6d9024641b7f8c8d2d874";
     private static final String OLD_KERNEL = "ce25df67668dc0f51ec3142ab428df209279f7b892f7b4f13620693a2eacf3b6";
-    private static final String ADDON = "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c";
-    private static final String OTHER_ADDON = "ccd0fb3ca5485da419b7cdfe1f772c5cb3bae6cb8edf8b0d54d78e968fcbfcd3";
+    private static final String ADDON = "08cefd43acc00b8c7e81e0b83a465e7a58431f420fe93d8a1c98d7d04517b3a4";
+    private static final String OTHER_ADDON = "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c";
 
     private static HostedSetupPlan real() throws IOException {
         return HostedSetupPlan.load(HostedK2Fixture.PINS);

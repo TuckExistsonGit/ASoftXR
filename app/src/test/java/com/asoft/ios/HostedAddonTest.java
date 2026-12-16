@@ -180,9 +180,12 @@ public class HostedAddonTest {
         HostedAddon.Pins p = HostedAddon.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
         assertNotNull(p);
         assertNull(p.problem);
-        assertEquals(11981936L, p.size);
-        assertEquals("9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c", p.sha256);
-        assertEquals(SHIPPED_LIST, HostedAddon.listText(p));
+        // 08cefd43: 9062a8d3's records and list, then reims-graphics.bundle (drawing through the phone's own Vulkan driver)
+        assertEquals(12779360L, p.size);
+        assertEquals("08cefd43acc00b8c7e81e0b83a465e7a58431f420fe93d8a1c98d7d04517b3a4", p.sha256);
+        assertEquals(SHIPPED_LIST + "28d3ef4f373ea583ff3c21065489e788f55b383e " + HostedAddon.VULKAN_DRIVER + "\n", HostedAddon.listText(p));
+        // the driver is listed; no kernel is pinned for it until setup/hosted27.json's kernel kit is one built with its kext
+        assertTrue(HostedAddon.listText(p).contains(" " + HostedAddon.VULKAN_DRIVER + "\n"));
     }
 
     @Test
