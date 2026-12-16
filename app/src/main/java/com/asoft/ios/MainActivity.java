@@ -35,11 +35,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The home screen (DESIGN.md, home B): a top bar (the small logo, the name, the overflow "\u22ef" with the app's own entries), the
+ * The home screen (DESIGN.md, home B): a top bar (the small logo, the name, the gear with the app's own entries), the
  * stage with ONE device, the selected system (iOS 27, macOS, watchOS, iOS 16: the ones the build lists), drawn with its real last
  * screen; a swipe on the stage changes the system. Under it the system's name, one state line, one primary button and one link
  * (SystemPage). What the old cards held beyond that is in each system's Details sheet. At the bottom a strip with one small
- * device per system selects the same way (SystemStrip); the engine test and the app's few settings are in the overflow.
+ * device per system selects the same way (SystemStrip); the engine test and the app's few settings are behind the gear.
  */
 public class MainActivity extends Activity {
     /** The crash notification's extra (CrashReport): the record's id, whose report this screen opens. */
@@ -193,7 +193,7 @@ public class MainActivity extends Activity {
     /** The stage's height range (SystemPage gives it the page's free height inside it): a device up to about 330 dp tall when there is room. */
     private static final int MIN_STAGE_DP = 220, MAX_STAGE_DP = 400;
 
-    /** The top bar: the small logo and the name, and at the right the overflow "⋯". */
+    /** The top bar: the small logo and the name, and at the right the gear (the app's own entries). */
     private LinearLayout topBar(String title) {
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -204,11 +204,10 @@ public class MainActivity extends Activity {
         name.setTypeface(Ui.SEMI);
         name.setPadding(dp(10), 0, 0, 0);
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView more = new TextView(this);
-        more.setText("⋯");       // the overflow: the app's own entries
-        more.setTextSize(24);
-        more.setTextColor(DIM);
-        more.setGravity(Gravity.CENTER);
+        ImageView more = new ImageView(this);
+        more.setImageResource(R.drawable.ic_home_settings);     // the gear: the app's own entries
+        more.setColorFilter(DIM);
+        more.setScaleType(ImageView.ScaleType.CENTER);
         more.setContentDescription(getString(R.string.home_menu_desc));
         more.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff), null, round(Color.WHITE, 22)));
         more.setOnClickListener(v -> openMenu());
@@ -292,7 +291,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The overflow "⋯": the app's own entries (today's settings rows, Logs, Credits, Set up a system), same handlers. */
+    /** The gear: the app's own entries (today's settings rows, Logs, Credits, Set up a system), same handlers. */
     private void openMenu() {
         boolean can = MemoryCleaner.supported(this);
         String on = getString(R.string.settings_toggle_on), off = getString(R.string.settings_toggle_off);
@@ -354,7 +353,7 @@ public class MainActivity extends Activity {
 
     /**
      * Every system the page lists, in order: iOS 27 (a build that carries its engine), macOS beside it while the build shows it
-     * (Brand.MACOS_ON_HOME), then watchOS and iOS 16 once their folder is on the phone. The stage shows one at a time; the strip at the
+     * (Brand.MACOS_ON_HOME), then watchOS and iOS 16 (HostedGuestPanel.shown: whenever the build carries the engine, set up or not). The stage shows one at a time; the strip at the
      * bottom has one small device each.
      */
     private List<HomeSystem> systems() {
