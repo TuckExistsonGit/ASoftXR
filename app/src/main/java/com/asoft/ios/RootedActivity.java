@@ -198,6 +198,13 @@ public class RootedActivity extends Activity {
     }
 
     /** Quiet links in one centred line, a dot between them; null entries are left out. */
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        if (!SaveAs.result(this, request, result, data)) {
+            super.onActivityResult(request, result, data);
+        }
+    }
+
     private void linkRow(View... links) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1191,6 +1198,7 @@ public class RootedActivity extends Activity {
         final String all = String.join("\n", lines);
         // a file to share, and the way back to the page: quiet, the text is what this page is for
         linkRow(quiet("Share as a file", Ui.DIM, () -> CrashReport.shareFile(this, heading, all)),
+                quiet("Save as a file", Ui.DIM, () -> CrashReport.saveFile(this, all)),
                 quiet("Close", Ui.DIM, RootedJob::closeLog));
         if (s.busy()) {
             busyLine(s, 14);

@@ -30,8 +30,15 @@ final class RunLogs {
         final File file;
         final Charset charset;
         final boolean live;
+        /** The LogsFilter id of the system it belongs to; null when none does (the logs of QEMU's guests, which this version no longer runs). */
+        final String system;
 
         Item(String key, String title, String meta, File file, Charset charset, boolean live) {
+            this(key, title, meta, file, charset, live, null);
+        }
+
+        Item(String key, String title, String meta, File file, Charset charset, boolean live, String system) {
+            this.system = system;
             this.key = key;
             this.title = title;
             this.meta = meta;
@@ -65,7 +72,35 @@ final class RunLogs {
                 new File(log, "last-serial.txt"), LATIN1, false);
         item(out, "last-stderr", "Previous run: QEMU stderr", "The end of the boot before this one",
                 new File(log, "last-qemu-stderr.txt"), LATIN1, false);
+        // the engine's own log of each hosted system: this run's, and the two runs before
+        for (HostedSystem s : HostedSystem.EVERY) {
+            File o = HostedRun.out(HostedRun.root(c, s));
+            String id = LogsFilter.of(s);
+            item(out, "xnu:" + id, s.name + ": engine log", "xnuhost's log of this run, or of the last one",
+                    new File(o, HostedRun.LOG), StandardCharsets.UTF_8, true, id);
+            item(out, "xnu-prev:" + id, s.name + ": engine log, run before", "xnuhost's log of the run before",
+                    new File(o, HostedRun.LOG_PREV), StandardCharsets.UTF_8, false, id);
+            item(out, "xnu-prev2:" + id, s.name + ": engine log, two runs before", "xnuhost's log of the run before that",
+                    new File(o, HostedRun.LOG_PREV2), StandardCharsets.UTF_8, false, id);
+        }
         return out;
+    }
+
+    /** all() for the Logs page's choice: the logs of that system only; every log under All (null). */
+    static List<Item> all(Context c, String filter) {
+        List<Item> out = new ArrayList<>();
+        for (Item i : all(c)) {
+            if (filter == null || filter.equals(i.system)) {
+                out.add(i);
+            }
+        }
+        return out;
+    }
+
+    private static void item(List<Item> out, String key, String title, String meta, File f, Charset cs, boolean live, String system) {
+        if (f.isFile() && f.length() > 0) {
+            out.add(new Item(key, title, meta, f, cs, live, system));
+        }
     }
 
     private static void item(List<Item> out, String key, String title, String meta, File f, Charset cs, boolean live) {

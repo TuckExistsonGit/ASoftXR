@@ -35,6 +35,8 @@ public class LogsActivity extends Activity {
     /** Which log to show: RECORD + its id, APP_LOG, GPU or RUN + a key of RunLogs; none: the list. */
     static final String EXTRA_ITEM = "item";
     static final String RECORD = "record:", APP_LOG = "applog", GPU = "gpucheck", RUN = "run:";
+    /** A LogsFilter id: only that system's records and logs are listed (the Details sheets' "Show logs" sets it). */
+    static final String EXTRA_SYSTEM = "system";
 
     private static final int BG = Color.BLACK, LINE = 0xff26262a, TEXT = 0xfff5f5f7, DIM = 0xff8e8e93, FAINT = 0xff636366,
             LINK = 0xff6cb2ff, RED = 0xffff5a50;
@@ -44,6 +46,8 @@ public class LogsActivity extends Activity {
 
     private LinearLayout box;
     private String item;
+    /** The page's choice of system (a LogsFilter id); null: All. */
+    private String filter;
 
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -142,8 +146,24 @@ public class LogsActivity extends Activity {
         scroll.addView(box);
         setContentView(scroll);
         item = getIntent().getStringExtra(EXTRA_ITEM);
+        filter = LogsFilter.valid(saved != null ? saved.getString(EXTRA_SYSTEM) : getIntent().getStringExtra(EXTRA_SYSTEM));
         if (item != null) {
             showItem();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (filter != null) {
+            out.putString(EXTRA_SYSTEM, filter);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (!SaveAs.result(this, request, result, data)) {
+            super.onActivityResult(request, result, data);
         }
     }
 
@@ -161,7 +181,7 @@ public class LogsActivity extends Activity {
     }
 
     private void open(String what) {
-        startActivity(new Intent(this, LogsActivity.class).putExtra(EXTRA_ITEM, what));
+        startActivity(new Intent(this, LogsActivity.class).putExtra(EXTRA_ITEM, what).putExtra(EXTRA_SYSTEM, filter));
     }
 
     // -- the list
@@ -171,13 +191,14 @@ public class LogsActivity extends Activity {
             List<CrashReport.Record> recs = new ArrayList<>();
             for (File f : CrashReport.files(this)) {
                 CrashReport.Record r = CrashReport.parse(f, false);
-                if (r != null) {
+                if (r != null && LogsFilter.shows(filter, CrashReport.systemOf(r))) {
                     recs.add(r);
                 }
             }
             Set<String> unseen = CrashReport.unseen(this);
-            long appLog = new File(AppFiles.runDir(this), "app.txt").length();
-            List<RunLogs.Item> running = RunLogs.all(this);
+            long appLog = filter == null ? new File(AppFiles.runDir(this), "app.txt").length()
+                    : LogsZipFlow.appLogPart(this, filter, APP_LOG_BYTES * 4).length();
+            List<RunLogs.Item> running = RunLogs.all(this, filter);
             runOnUiThread(() -> {
                 if (!isDestroyed()) {
                     list(recs, unseen, appLog, running);
@@ -193,6 +214,22 @@ public class LogsActivity extends Activity {
         head.setLetterSpacing(-0.02f);
         TextView sub = text(box, getString(R.string.logs_intro_body), 13.5f, Ui.DIM);
         sub.setPadding(0, dp(8), 0, dp(6));
+        // the choice of system: a plain row, its value on the right, a hairline each side
+        Ui.line(this, box, 6, 0);
+        box.addView(Ui.listRow(this, getString(R.string.logs_system_label), LogsFilter.choiceLabels()[LogsFilter.indexOf(filter)], true,
+                Ui.TEXT, v -> new Ask(this)
+                        .setTitle(R.string.logs_system_title)
+                        .setSingleChoiceItems(LogsFilter.choiceLabels(), LogsFilter.indexOf(filter), (d, which) -> {
+                            filter = LogsFilter.idAt(which);
+                            d.dismiss();
+                            showList();
+                        })
+                        .setNegativeButton(R.string.common_cancel, null)
+                        .show()), new LinearLayout.LayoutParams(-1, -2));
+        Ui.line(this, box, 0, 0);
+        TextView zip = Ui.link(this, getString(R.string.logs_zip_button), Ui.LINK, v -> LogsZipFlow.start(this, filter));
+        zip.setPadding(0, dp(12), dp(12), dp(4));
+        box.addView(zip);
         if (recs.isEmpty()) {
             text(box, getString(R.string.logs_empty_body), 15, Ui.DIM).setPadding(0, dp(22), 0, 0);
         } else {
@@ -206,12 +243,16 @@ public class LogsActivity extends Activity {
         }
         TextView h = Ui.sectionLabel(this, getString(R.string.logs_app_logs_title));
         box.addView(h, Ui.top(dp(26)));
-        activityRow(Ui.FAINT, 1f, getString(R.string.logs_app_log_title), getString(R.string.logs_app_log_body)
+        activityRow(Ui.FAINT, 1f, getString(R.string.logs_app_log_title), (filter == null ? getString(R.string.logs_app_log_body)
+                : getString(R.string.logs_app_log_system_body, LogsFilter.nameOf(filter)))
                 + " \u00b7 " + (appLog > 0 ? size(appLog) : getString(R.string.logs_app_log_empty_message)), v -> open(APP_LOG));
         // iOS 27's own log, read from its Data store: a row only where there is a store and this build has the reader
-        if (IosLogShare.offered(this)) {
+        if ((filter == null || LogsFilter.IDS[0].equals(filter)) && IosLogShare.offered(this)) {
             activityRow(Ui.FAINT, 1f, IosLogShare.TITLE, "From the iPhone's data, as a .zip for a GitHub issue. iOS 27 must be off.",
                     v -> IosLogShare.ask(this));
+        }
+        if (running.isEmpty() && filter != null) {
+            text(box, getString(R.string.logs_no_system_logs_body, LogsFilter.nameOf(filter)), 13.5f, Ui.DIM).setPadding(0, dp(10), 0, 0);
         }
         if (!running.isEmpty()) {
             box.addView(Ui.sectionLabel(this, getString(R.string.logs_system_logs_title)), Ui.top(dp(26)));
@@ -287,6 +328,8 @@ public class LogsActivity extends Activity {
         String title = "", meta = "", text = "";
         CrashReport.Record record;
         RunLogs.Item run;
+        /** The system the log belongs to (a LogsFilter id), null for none. */
+        String system;
     }
 
     private void showItem() {
@@ -306,14 +349,23 @@ public class LogsActivity extends Activity {
                             : CrashReport.SETUP.equals(s.record.kind) ? getString(R.string.logs_record_kind_setup_body)
                             : getString(R.string.logs_record_kind_app_body));
                     s.text = CrashReport.shareText(this, s.record);
+                    s.system = CrashReport.systemOf(s.record);
                 }
             } else if (APP_LOG.equals(item)) {
                 s.title = getString(R.string.logs_app_log_title);
-                s.meta = getString(R.string.logs_app_log_meta_body);
-                s.text = CrashText.scrub(CrashReport.tailText(new File(AppFiles.runDir(this), "app.txt"), APP_LOG_BYTES), pre);
+                s.system = filter;
+                if (filter == null) {
+                    s.meta = getString(R.string.logs_app_log_meta_body);
+                    s.text = CrashText.scrub(CrashReport.tailText(new File(AppFiles.runDir(this), "app.txt"), APP_LOG_BYTES), pre);
+                } else {
+                    s.meta = getString(R.string.logs_app_log_system_body, LogsFilter.nameOf(filter));
+                    String part = LogsZipFlow.appLogPart(this, filter, APP_LOG_BYTES * 4);
+                    s.text = CrashText.scrub(part.length() > APP_LOG_BYTES ? part.substring(part.length() - APP_LOG_BYTES) : part, pre);
+                }
             } else if (item.startsWith(RUN)) {
                 s.run = RunLogs.find(this, item.substring(RUN.length()));
                 if (s.run != null) {
+                    s.system = s.run.system;
                     long len = s.run.length();
                     s.title = s.run.title;
                     s.meta = s.run.meta + "  ·  " + (len > RunLogs.VIEW_BYTES
@@ -356,23 +408,8 @@ public class LogsActivity extends Activity {
                 CrashReport.share(this, s.title, s.text);
             }
         });
-        link(actions, getString(R.string.logs_share_file_button), LINK, v -> {
-            if (s.record != null) {
-                new Thread(() -> {
-                    String all = CrashReport.shareText(this, s.record);
-                    runOnUiThread(() -> CrashReport.shareFile(this, s.record.summary(), all));
-                }, "share-log").start();
-            } else if (s.run != null) {
-                // more than the viewer shows, still the end: a live console's whole file can be tens of MB
-                new Thread(() -> {
-                    String all = CrashText.scrub(RunLogs.tail(s.run.file, RunLogs.SHARE_BYTES, s.run.charset),
-                            CrashReport.prefixes(this));
-                    runOnUiThread(() -> CrashReport.shareFile(this, s.run.title, all));
-                }, "share-log").start();
-            } else {
-                CrashReport.shareFile(this, s.title, s.text);
-            }
-        });
+        link(actions, getString(R.string.logs_share_file_button), LINK, v -> fileOf(s, (title, all) -> CrashReport.shareFile(this, title, all)));
+        link(actions, getString(R.string.logs_save_file_button), LINK, v -> fileOf(s, (title, all) -> CrashReport.saveFile(this, all)));
         if (s.run != null) {
             link(actions, getString(R.string.logs_refresh_button), LINK, v -> showItem());     // the file goes on being written
         }
@@ -398,6 +435,24 @@ public class LogsActivity extends Activity {
         body.setLayoutParams(lp);
     }
 
+    /** What Share as a file and Save as a file send: the same text, read off the UI thread, then given to @then there. */
+    private void fileOf(Shown s, java.util.function.BiConsumer<String, String> then) {
+        if (s.record != null) {
+            new Thread(() -> {
+                String all = CrashReport.shareText(this, s.record);
+                runOnUiThread(() -> then.accept(s.record.summary(), all));
+            }, "share-log").start();
+        } else if (s.run != null) {
+            // more than the viewer shows, still the end: a live console's whole file can be tens of MB
+            new Thread(() -> {
+                String all = CrashText.scrub(RunLogs.tail(s.run.file, RunLogs.SHARE_BYTES, s.run.charset), CrashReport.prefixes(this));
+                runOnUiThread(() -> then.accept(s.run.title, all));
+            }, "share-log").start();
+        } else {
+            then.accept(s.title, s.text);
+        }
+    }
+
     /** The GitHub issue of what @s shows: a record's own report, else the log under the app's and phone's facts. */
     private void report(Shown s) {
         if (s.record != null) {
@@ -413,14 +468,14 @@ public class LogsActivity extends Activity {
             new Ask(this)
                     .setTitle(getString(R.string.logs_nothing_title))
                     .setMessage(getString(R.string.logs_nothing_message))
-                    .setPositiveButton(getString(R.string.logs_describe_button), (d, w) -> CrashReport.openInWords(this, facts))
+                    .setPositiveButton(getString(R.string.logs_describe_button), (d, w) -> CrashReport.openInWords(this, facts, s.system))
                     .setNegativeButton(getString(R.string.common_close), null)
                     .show();
             return;
         }
         List<CrashText.Block> blocks = new ArrayList<>();
         blocks.add(new CrashText.Block(s.title, lines, 1));
-        CrashReport.openIssue(this, CrashText.logTitle(line), s.title + ", from Logs", line, facts, blocks);
+        CrashReport.openIssue(this, CrashText.logTitle(line), s.title + ", from Logs", line, facts, blocks, s.system);
     }
 
 }

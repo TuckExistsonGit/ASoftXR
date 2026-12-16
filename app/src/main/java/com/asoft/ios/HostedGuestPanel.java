@@ -142,7 +142,7 @@ final class HostedGuestPanel implements HomeSystem {
         if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
         }
-        rows.add(Row.of("Show the log", "", this::showLog));
+        rows.add(Row.of("Show logs", "", () -> showLogs(activity, sys)));
         if (hasGraphics() && HostedDevice.adreno()) {
             // the choice is for the next start (HostedPrefs.ios16Metal, watchMetal); a phone without an Adreno GPU has no Metal path to offer
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
@@ -410,39 +410,9 @@ final class HostedGuestPanel implements HomeSystem {
                 .setNegativeButton(R.string.ios16_graphics_cancel_button, null).show();
     }
 
-    /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the dialog is open. */
-    private void showLog() {
-        final File f = new File(HostedRun.out(HostedRun.root(activity, sys)), HostedRun.LOG);
-        final TextView t = new TextView(activity);
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setTextSize(10.5f);
-        t.setTextColor(Ui.TEXT);
-        t.setTextIsSelectable(true);
-        t.setPadding(dp(14), dp(8), dp(14), dp(8));
-        final ScrollView sv = new ScrollView(activity);
-        sv.addView(t);
-        final AlertDialog d = new AlertDialog.Builder(activity).setTitle(sys.name + ": xnuhost's log").setView(sv)
-                .setPositiveButton("Close", null).create();
-        final Runnable[] tick = new Runnable[1];
-        tick[0] = () -> {
-            if (!d.isShowing()) {
-                return;
-            }
-            new Thread(() -> {
-                String text = RunLogs.tail(f, 24_000, StandardCharsets.UTF_8);
-                ui.post(() -> {
-                    boolean atEnd = sv.getChildAt(0).getBottom() - (sv.getHeight() + sv.getScrollY()) < dp(40);
-                    t.setText(text.isEmpty() ? "(no log yet)" : text);
-                    if (atEnd) {
-                        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
-                    }
-                });
-            }, "guest-log").start();
-            ui.postDelayed(tick[0], 2000);
-        };
-        d.setOnShowListener(x -> ui.post(tick[0]));
-        d.setOnDismissListener(x -> ui.removeCallbacks(tick[0]));
-        d.show();
+    /** Logs, with @system's records and logs only (the Details row "Show logs"). */
+    static void showLogs(Activity activity, HostedSystem system) {
+        activity.startActivity(new Intent(activity, LogsActivity.class).putExtra(LogsActivity.EXTRA_SYSTEM, LogsFilter.of(system)));
     }
 
     // -- erase
