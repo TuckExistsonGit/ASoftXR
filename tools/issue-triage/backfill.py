@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Labels for the issues that have no asoft-report marker (older app versions and hand-written ones).
+
+  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO [--dry-run]     (default: a table, nothing changes)
+  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO --apply
+
+Labels only. This never comments on, closes or reopens an issue, and never touches one that has a marker (the workflow
+does those) or that already has the label. The rules are conservative: generated text of the app is recognised by its
+fixed lines; an issue written by hand gets at most a system label, and only when its title names one system.
+"""
+import argparse
+import collections
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import triage  # noqa: E402
+
+SYSTEM_PATTERNS = (
+    ("sys:ios27", re.compile(r"\bios\s?27\b", re.I)),
+    ("sys:ios26", re.compile(r"\bios\s?26\b", re.I)),
+    ("sys:ios16", re.compile(r"\bios\s?16\b", re.I)),
+    ("sys:watchos", re.compile(r"\bwatch\s?os\b", re.I)),
+    ("sys:macos", re.compile(r"\bmac\s?os\b", re.I)),
+)
+
+# fixed first lines of the app's generated bodies
+GEN_TEMPLATE_RE = re.compile(r"^\s*\*\*What were you doing(?:, and what went wrong| when it happened)\?\*\*")
+WORKS_RE = re.compile(r"^This comes from the app's \"works\" report")
+ROOTED_REPORT_RE = re.compile(r"^This comes from the app's \"how did it go\" report")
+PORT_REQUEST_RE = re.compile(r"^.*\(\w+\), .*Android \d+ \(SDK \d+\)\. Floors: ", re.M)
+GPU_CHECK_RE = re.compile(r"^\s*ASoftware iOS GPU check", re.I)
+WHAT_HAPPENED_RE = re.compile(r"\*\*What happened:\*\*[ \t]*(.*)")
+CRASH_RE = re.compile(r"crashed after|kernel panicked|panicked|was ended by signal|ended with (?:signal|exit code)|QEMU ended", re.I)
+APP_VERSION_RE = re.compile(r"(?:^App: |\| App \| )(\d+(?:\.\d+)*(?:-[\w.]+)?) \(\d+\)", re.M)
+GUEST_RE = re.compile(r"(?:^Guest: |\| Guest \| |\| Build \| )(.+)", re.M)
+MODE_RE = re.compile(r"^Mode: (.+)$", re.M)
+
+
+def systems_in(text):
+    return [name for name, rx in SYSTEM_PATTERNS if rx.search(text or "")]
+
+
+def classify(title, body):
+    """[(label, rule name)] for one issue without a marker. Empty when nothing is certain."""
+    title = title or ""
+    body = body or ""
+    out = []
+    first = body.lstrip()[:200]
+    generated = bool(GEN_TEMPLATE_RE.match(body))
+
+    def put(label, rule):
+        if label not in [l for l, _ in out]:
+            out.append((label, rule))
+
+    def app_label(rule):
+        m = APP_VERSION_RE.search(body)
+        if m:
+            put("app:" + m.group(1), rule)
+
+    titled_port = re.match(r"^Rooted mode port (request|update)\b", title) and "asoft-port-1:" in body
+    if PORT_REQUEST_RE.search(body.split("\n", 1)[0]) or titled_port:
+        put("port-request", "port-request-body")
+        put("mode:rooted", "port-request-body")
+        return out
+    if ROOTED_REPORT_RE.match(first):
+        put("rooted-report", "rooted-report-body")
+        put("mode:rooted", "rooted-report-body")
+        app_label("rooted-report-body")
+        return out
+    if WORKS_RE.match(first):
+        put("report:works", "works-body")
+        g = GUEST_RE.search(body)
+        for s in systems_in(g.group(1).split("(")[0] if g else title)[:1]:
+            put(s, "works-guest-line")
+        m = MODE_RE.search(body)
+        if m:
+            low = m.group(1).lower()
+            if low.startswith("rooted"):
+                put("mode:rooted", "works-mode-line")
+            elif low.startswith("without root") or low.startswith("rootless"):
+                put("mode:rootless", "works-mode-line")
+        app_label("works-body")
+        return out
+    if GPU_CHECK_RE.match(first) or (generated and re.match(r"^GPU check:", title)):
+        put("gpu-check", "gpu-check")
+        app_label("gpu-check")
+        return out
+
+    if generated:
+        wh = WHAT_HAPPENED_RE.search(body)
+        happened = wh.group(1) if wh else ""
+        m_closed = re.match(r"^The app was closed by Android while (?:the )?(.+?)( setup)? was running", title)
+        kind = None
+        if m_closed:
+            kind = ("report:setup", "closed-by-android-setup") if m_closed.group(2) or "setup" in m_closed.group(1) \
+                else ("report:crash", "closed-by-android-guest")
+        elif re.match(r"^Setup record\b", title):
+            kind = ("report:app", "setup-record")
+        elif re.match(r"^(?:(?:iOS|watchOS|macOS)\b[^:]{0,40}\bsetup:|Setup:|Setup stopped|Import setup|Import stopped)", title, re.I):
+            kind = ("report:setup", "setup-title")
+        elif CRASH_RE.search(happened):
+            kind = ("report:crash", "crash-what-happened")
+        elif re.match(r"The app crashed|The app stopped responding", title):
+            kind = ("report:crash", "app-crash-title")
+        elif re.match(r"(?:The )?app's log|App log|[^\n]{1,40}, from Logs\s*$", happened, re.I):
+            kind = ("report:app", "app-log-what-happened")
+        if kind:
+            put(*kind)
+        # system: the title first, then the "What happened" line, then the guest line of the table
+        sysl = systems_in(title) or systems_in(happened)
+        if not sysl:
+            g = GUEST_RE.search(body)
+            sysl = systems_in(g.group(1).split(",")[0] if g else "")
+        if kind:
+            for s in sysl[:2]:
+                put(s, "system-title-or-guest")
+        if kind and re.match(r"^Rooted mode\b", title):
+            put("mode:rooted", "title-rooted")
+        m = MODE_RE.search(body)
+        if kind and m:
+            low = m.group(1).lower()
+            if low.startswith("rooted"):
+                put("mode:rooted", "mode-line")
+            elif low.startswith("without root"):
+                put("mode:rootless", "mode-line")
+        if kind:
+            app_label(kind[1])
+            return out
+
+    # written by hand: a system label from the title, and only when the title names exactly one
+    sysl = systems_in(title)
+    if len(sysl) == 1:
+        put(sysl[0], "title-names-one-system")
+    return out
+
+
+def drop_present(candidates, present):
+    """Removes what the issue has already: the same label, and a second value of a single-valued group."""
+    groups = ("report:", "mode:", "app:")
+    out = []
+    for label, rule in candidates:
+        if label in present:
+            continue
+        if any(label.startswith(g) and any(p.startswith(g) for p in present) for g in groups):
+            continue
+        out.append((label, rule))
+    return out
+
+
+def plan_issue(issue):
+    """[(label, rule)] to add to one issue (REST- or `gh issue list`-shaped dict); [] for one with a marker."""
+    if triage.parse_marker(issue.get("body")):
+        return []
+    return drop_present(classify(issue.get("title"), issue.get("body")), triage.label_names(issue))
+
+
+def fetch_issues(repo):
+    r = subprocess.run(
+        ["gh", "issue", "list", "-R", repo, "--state", "all", "--limit", "5000",
+         "--json", "number,title,body,labels,state"],
+        capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(r.stdout)
+
+
+def report(rows, out):
+    out.write("%-6s %-6s %-44s %-34s %s\n" % ("number", "state", "title", "labels it would add", "rule"))
+    counts = collections.Counter()
+    for issue, adds in rows:
+        if not adds:
+            continue
+        for l, _ in adds:
+            counts[l] += 1
+        out.write("%-6s %-6s %-44s %-34s %s\n" % (
+            "#%d" % issue["number"], issue["state"].lower(), (issue["title"] or "")[:42].replace("\n", " "),
+            ", ".join(l for l, _ in adds), ",".join(sorted({r for _, r in adds}))))
+    out.write("\nissues scanned: %d, with at least one label to add: %d, without: %d\n" % (
+        len(rows), sum(1 for _, a in rows if a), sum(1 for _, a in rows if not a)))
+    out.write("labels to add, by label:\n")
+    for l, n in sorted(counts.items()):
+        out.write("  %-22s %d\n" % (l, n))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--repo", required=True)
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="print the table (default)")
+    mode.add_argument("--apply", action="store_true", help="add the labels (labels only)")
+    args = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    rows = [(i, plan_issue(i)) for i in fetch_issues(args.repo)]
+    report(rows, sys.stdout)
+    if args.apply:
+        gh = triage.Gh(args.repo)
+        existing = gh.existing_labels()
+        for issue, adds in rows:
+            if adds:
+                names = [l for l, _ in adds]
+                gh.ensure_labels(names, existing)
+                gh.add_labels(issue["number"], names)
+                print("labelled #%d" % issue["number"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
