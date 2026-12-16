@@ -232,6 +232,9 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (Onboarding.shouldShow(this)) {
             startActivity(new Intent(this, OnboardingActivity.class));
+        } else if (saved == null && WhatsNew.shouldShow(this)) {
+            // someone who had an older version: what changed, once (a fresh install is only marked)
+            startActivity(new Intent(this, WhatsNewActivity.class));
         }
 
         home = new LinearLayout(this);
@@ -345,6 +348,8 @@ public class MainActivity extends Activity {
         s.row(getString(R.string.settings_logs_title), records == 0 ? ""
                 : getResources().getQuantityString(R.plurals.settings_logs_records, records, records),
                 () -> startActivity(new Intent(this, LogsActivity.class)));
+        s.row(getString(R.string.settings_whats_new_title), WhatsNewText.VERSION,
+                () -> startActivity(new Intent(this, WhatsNewActivity.class).putExtra(WhatsNewActivity.EXTRA_AGAIN, true)));
         s.row(getString(R.string.settings_credits_title), "", () -> startActivity(new Intent(this, CreditsActivity.class)));
         s.show();
     }
