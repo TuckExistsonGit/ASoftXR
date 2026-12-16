@@ -47,6 +47,12 @@ final class HostedCrash {
         String limitAtStart = "", limitAtEnd = "";
         /** the lowest MemAvailable sampled during the run, kB; -1 = none */
         long lowestAvailKb = -1;
+        /** how the run drew, as HostedService decided at the start (HostedReportFacts.METAL, CPU); "" = not known */
+        String draw = "";
+        /** the first 8 digits of the SHA-256 of the GPU add-on beside the kernel when the run drew with Metal; "" = no such file */
+        String addonSha8 = "";
+        /** what xnuhost's log said (HostedReportFacts.Scan), read up to the end of the run; null = not read */
+        HostedReportFacts.Scan scan;
     }
 
     /** The phone's and the app's facts, as the QEMU guests' records have them (CrashReport: appVersion, engine, phone ...). */
@@ -54,6 +60,8 @@ final class HostedCrash {
         String app = "", engine = "", phone = "", phantom = "", memory = "", thermal = "";
         /** HostedExitLine's line about the app's process that ended during an iOS 27 run (AppExit.hostedExitLine); "" when none */
         String appExit = "";
+        /** HostedReportFacts' four texts; "" = the source was not there, and the header then has no such field */
+        String gpu = "", graphics = "", gpuFaults = "", pressure = "";
     }
 
     /** A record is written for a run that ended without a stop asked for. */
@@ -183,6 +191,12 @@ final class HostedCrash {
                 : start + "; " + WorksText.limitWords(e.limitAtEnd) + " when it ended";
     }
 
+    private static void putIf(LinkedHashMap<String, String> h, String key, String value) {
+        if (value != null && !value.isEmpty()) {
+            h.put(key, value);
+        }
+    }
+
     /**
      * The record's header, in the QEMU guests' order (CrashReport.capture) with iOS 27's own facts after them: the child process
      * limit, the first picture and the lowest MemAvailable. @os: HostedService.OS.
@@ -209,6 +223,11 @@ final class HostedCrash {
         h.put("first_picture", e.firstFrameS >= 0 ? CrashReport.duration(e.firstFrameS * 1000L) + " after xnuhost started"
                 : "none (iOS drew no picture)");
         h.put("lowest_memavailable", e.lowestAvailKb >= 0 ? e.lowestAvailKb / 1024 + " MB" : "no sample");
+        // GPU, graphics, GPU faults and pressure (HostedReportFacts): each one only when its source was there
+        putIf(h, "gpu", p.gpu);
+        putIf(h, "graphics", p.graphics);
+        putIf(h, "gpu_faults", p.gpuFaults);
+        putIf(h, "pressure", p.pressure);
         if (p.appExit != null && !p.appExit.isEmpty()) {
             h.put("last_app_exit", p.appExit);
         }

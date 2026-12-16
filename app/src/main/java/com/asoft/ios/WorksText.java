@@ -164,7 +164,18 @@ final class WorksText {
         if (r.lowestAvailMb >= 0) {
             f.add("MemAvailable: " + r.lowestAvailMb + " MB at the lowest");
         }
+        // HostedReportFacts: a line only where the run kept its source (a rooted run keeps none)
+        addIf(f, "GPU (run)", r.gpu);
+        addIf(f, "Graphics", r.graphics);
+        addIf(f, "GPU faults", r.gpuFaults);
+        addIf(f, "Pressure", r.pressure);
         return cut(f);
+    }
+
+    private static void addIf(List<String> f, String label, String value) {
+        if (value != null && !value.isEmpty()) {
+            f.add(label + ": " + value);
+        }
     }
 
     /** How iOS 27 ran (WorksRun.mode), in words; what was not kept is said so, not guessed. */

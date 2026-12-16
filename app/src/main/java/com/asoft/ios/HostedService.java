@@ -128,6 +128,13 @@ public class HostedService extends Service {
     private boolean destroyed;
     /** This run draws on the phone GPU through Metal (watchOS, iOS 16): its first picture means the shader cache is made. */
     private volatile boolean metalRun;
+    /**
+     * This run's GPU facts (HostedReportFacts): how it draws (METAL or CPU) and the short SHA-256 of the add-on beside the kernel,
+     * decided at the start; what xnuhost's log said of the GPU, read as the run goes (the works report) and at its end (the record).
+     */
+    private volatile String drawKind = "", addonSha8 = "";
+    private volatile HostedReportFacts.Scan scan = new HostedReportFacts.Scan();
+    private volatile File runLog;
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override
@@ -623,6 +630,10 @@ public class HostedService extends Service {
         // what was drawn, not what was set: a UI size under 100 % is two pixels a point whatever the quality says
         String screen = HostedPrefs.renderLabel(display != null ? display.scale == 2 : HostedPrefs.renderFast(this, sys));
         endedByDestroy = false;
+        drawKind = "";
+        addonSha8 = "";
+        scan = new HostedReportFacts.Scan();
+        runLog = new File(HostedRun.out(root), HostedRun.LOG);
         try {
             // the logs move aside only now that the start goes ahead; a run that was cut or lived under 10 s keeps one more generation
             // this system's own run marker and last run length: its logs are the ones rotated here
@@ -712,6 +723,7 @@ public class HostedService extends Service {
                 }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
                         HostedRun.session(root), ramMiB, sets, sys.own() ? ios16Cpu : ownCpuDraw);
+                noteDraw(ios16Cpu, root);
             } else {
                 if (display != null) {
                     note(display.note());
@@ -766,6 +778,9 @@ public class HostedService extends Service {
                         HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
                         : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
+            }
+            if (!sys.own()) {
+                noteDraw(HostedDevice.cpuDraw(sys), root);
             }
             note(HostedRun.audioNote(HostedRun.engineFile(this), HostedRun.runtimeJson(this), sys));
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -979,6 +994,9 @@ public class HostedService extends Service {
         end.limitAtStart = atStart.name();
         end.limitAtEnd = atKill.name();
         end.lowestAvailKb = lowestAvailKb;
+        end.draw = drawKind;
+        end.addonSha8 = addonSha8;
+        end.scan = scan;
         if (!inUse && !guestHalted) {
             Quiet.run(this, "hosted crash record", () -> CrashReport.captureHosted(this, end, new File(HostedRun.out(root), HostedRun.LOG),
                     HostedRun.engineFile(this).getPath(), appLogAt));
@@ -988,11 +1006,27 @@ public class HostedService extends Service {
         finishRun();
     }
 
+    /** Keeps how the run draws and, for Metal, the short hash of the add-on that is beside the kernel (what the reports say). */
+    private void noteDraw(boolean cpu, File root) {
+        drawKind = cpu ? HostedReportFacts.CPU : HostedReportFacts.METAL;
+        File addon = new File(HostedRun.image(root), HostedAddon.ADDON);
+        addonSha8 = cpu || !addon.isFile() ? "" : HostedReportFacts.short8(HostedRun.sha256(addon));
+    }
+
+    /** HostedReportFacts' texts for the run so far: the log is read up to its last whole line first. */
+    private HostedReportFacts.Facts reportFacts() {
+        HostedReportFacts.Scan s = scan;
+        if (runLog != null) {
+            s.read(runLog);
+        }
+        return HostedReportFacts.of(s, HostedDevice.gpuFamily(), HostedDevice.kernelRelease(), drawKind, addonSha8);
+    }
+
     /** WorksReport.keepHosted with the limit's state at the start; a failure there costs the report only, never the run. */
     private void keepWorks(int readyS, int aliveS, int ramMiB, String screen, int thermalMax, long lowestAvailKb) {
         String limit = limitState.name();
         Quiet.run(this, "hosted works report", () -> WorksReport.keepHosted(this, readyS, aliveS, ramMiB, screen, thermalMax,
-                lowestAvailKb < 0 ? -1 : lowestAvailKb / 1024, limit));
+                lowestAvailKb < 0 ? -1 : lowestAvailKb / 1024, limit, reportFacts()));
     }
 
     /** The run is over, however it went: the state goes back to idle and the service lets go of its notification and wake lock. */

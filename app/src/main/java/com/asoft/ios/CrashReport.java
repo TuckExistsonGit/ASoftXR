@@ -438,6 +438,14 @@ final class CrashReport {
         p.memory = memory(c);
         p.thermal = thermal(c);
         p.appExit = AppExit.hostedExitLine(c);
+        // the GPU facts: the engine's own log (read whole, not only the lines kept above) and what the app decided at the start
+        HostedReportFacts.Scan scan = e.scan != null ? e.scan : new HostedReportFacts.Scan();
+        scan.read(log);
+        HostedReportFacts.Facts rf = HostedReportFacts.of(scan, HostedDevice.gpuFamily(), HostedDevice.kernelRelease(), e.draw, e.addonSha8);
+        p.gpu = rf.gpu;
+        p.graphics = rf.graphics;
+        p.gpuFaults = rf.gpuFaults;
+        p.pressure = rf.pressure;
         int os = HostedService.OS;
         LinkedHashMap<String, String> h = HostedCrash.header(os, e, cause, fatal, p);
         LinkedHashMap<String, List<String>> s = new LinkedHashMap<>();
@@ -889,6 +897,12 @@ final class CrashReport {
     private static final Set<String> INTERNAL = new HashSet<>(Arrays.asList("id", "kind", "os", "guest", "crash", "cause",
             "fatal", "what", "test"));
 
+    private static void putFact(Map<String, String> facts, String label, String value) {
+        if (!value.isEmpty()) {
+            facts.put(label, value);
+        }
+    }
+
     /** "free space" as the table says it: "Free space"; the time as "When". */
     private static String label(String key) {
         if ("time".equals(key)) {
@@ -921,6 +935,11 @@ final class CrashReport {
                 facts.put("Child process limit", r.fact("limit"));
                 facts.put("First picture", r.fact("first_picture"));
                 facts.put("Lowest MemAvailable", r.fact("lowest_memavailable"));
+                // only when the record has them (HostedReportFacts): an older record and a run without the source have none
+                putFact(facts, "GPU", r.fact("gpu"));
+                putFact(facts, "Graphics", r.fact("graphics"));
+                putFact(facts, "GPU faults", r.fact("gpu_faults"));
+                putFact(facts, "Pressure", r.fact("pressure"));
             }
             for (Map.Entry<String, String> f : facts.entrySet()) {
                 f.setValue(CrashText.scrub(f.getValue(), pre));

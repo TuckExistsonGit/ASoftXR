@@ -139,12 +139,13 @@ final class WorksReport {
      * xnuhost's start) and the run has lived GOOD_ALIVE_S, and updated after that.
      */
     static synchronized void keepHosted(Context c, int firstFrameS, int aliveS, int ramMiB, String screen, int thermalMax,
-            long lowestAvailMb, String limit) {
+            long lowestAvailMb, String limit, HostedReportFacts.Facts facts) {
         String app = version(c);
         WorksRun r = WorksRun.hosted(app, firstFrameS, aliveS, ramMiB, screen, thermalMax, lowestAvailMb, limit);
         if (r == null) {
             return;
         }
+        r.withReportFacts(facts);
         WorksRun old = run(c, TestedPhones.IOS27);
         write(c, TestedPhones.IOS27, r);
         if (old == null || !old.good(app)) {

@@ -41,6 +41,23 @@ final class WorksRun {
     /** iOS 27 only: how it ran, {@link #ROOTLESS} (inside the app, HostedService) or {@link #ROOTED} (Android's UI stopped); "" = not kept */
     String mode = "";
     static final String ROOTLESS = "rootless", ROOTED = "rooted";
+    /**
+     * iOS 27 only, rootless runs (HostedReportFacts): the GPU and kernel, how it drew (Metal with the add-on's short hash, or the
+     * CPU), the GPU resets and fence timeouts, the pressure bridge's last line. "" = the source was not there (a rooted run, an
+     * older file): the report has no line for it.
+     */
+    String gpu = "", graphics = "", gpuFaults = "", pressure = "";
+
+    /** Keeps @f's texts (null = none). */
+    WorksRun withReportFacts(HostedReportFacts.Facts f) {
+        if (f != null) {
+            gpu = f.gpu;
+            graphics = f.graphics;
+            gpuFaults = f.gpuFaults;
+            pressure = f.pressure;
+        }
+        return this;
+    }
 
     /**
      * iOS 27's run as HostedService keeps it (WorksReport.keepHosted): null while it does not count yet (no first picture, or
@@ -132,6 +149,10 @@ final class WorksRun {
         b.append(",\"lowestAvailMb\":").append(lowestAvailMb);
         b.append(",\"limit\":").append(MiniJson.quote(limit));
         b.append(",\"mode\":").append(MiniJson.quote(mode));
+        b.append(",\"gpu\":").append(MiniJson.quote(gpu));
+        b.append(",\"graphics\":").append(MiniJson.quote(graphics));
+        b.append(",\"gpuFaults\":").append(MiniJson.quote(gpuFaults));
+        b.append(",\"pressure\":").append(MiniJson.quote(pressure));
         return b.append('}').toString();
     }
 
@@ -163,6 +184,10 @@ final class WorksRun {
         r.lowestAvailMb = (long) MiniJson.num(m, "lowestAvailMb", -1);
         r.limit = MiniJson.str(m, "limit");
         r.mode = MiniJson.str(m, "mode");
+        r.gpu = MiniJson.str(m, "gpu");
+        r.graphics = MiniJson.str(m, "graphics");
+        r.gpuFaults = MiniJson.str(m, "gpuFaults");
+        r.pressure = MiniJson.str(m, "pressure");
         return r.guest.isEmpty() ? null : r;
     }
 }

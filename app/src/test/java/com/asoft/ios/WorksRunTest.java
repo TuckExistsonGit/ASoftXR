@@ -19,6 +19,24 @@ public class WorksRunTest {
     }
 
     @Test
+    public void reportFactsSurviveTheFileAndOlderFilesHaveNone() {
+        WorksRun r = WorksRun.hosted("0.1.8", 65, WorksRun.GOOD_ALIVE_S, 4096, "Fast", 2, 1200, "LIFTED");
+        assertEquals("", r.gpu);
+        assertEquals("", WorksRun.fromJson(r.toJson()).graphics);
+        HostedReportFacts.Facts f = new HostedReportFacts.Facts();
+        f.gpu = "Adreno, kernel 6.6.30";
+        f.graphics = "CPU drawing";
+        f.gpuFaults = "0 GPU resets, 0 fence timeouts, 0 refusals";
+        f.pressure = "pressure: level 1";
+        WorksRun back = WorksRun.fromJson(r.withReportFacts(f).toJson());
+        assertEquals(f.gpu, back.gpu);
+        assertEquals(f.graphics, back.graphics);
+        assertEquals(f.gpuFaults, back.gpuFaults);
+        assertEquals(f.pressure, back.pressure);
+        assertEquals("", WorksRun.fromJson("{\"guest\":\"ios27\"}").gpuFaults);
+    }
+
+    @Test
     public void goodNeedsThisAppVersionAFirstFrameTenMinutesAndNoCrash() {
         assertTrue(run().good("0.1.6"));
         assertFalse(run().good("0.1.7"));
