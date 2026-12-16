@@ -66,7 +66,7 @@ public class HostedBeforeGuestsTest {
     public void foldersPrefsAndNames() {
         assertEquals("hosted27", HostedSystem.IOS27.id);
         assertEquals("hosted27", HostedSystem.IOS27.prefs);
-        assertEquals(0, HostedSystem.IOS27.ramMiB);
+        assertEquals(4096, HostedSystem.IOS27.ramMiB);
         assertEquals("iOS 27", HostedSystem.IOS27.name);
         assertEquals("iPhone", HostedSystem.IOS27.device);
         assertEquals("about 250", HostedSystem.IOS27.taskProcesses);

@@ -24,7 +24,7 @@ final class HostedSystem {
     final String taskProcesses;
     /** The preference file of its run lines (HostedPrefs: the last end, the run marker, the last start's first picture). */
     final String prefs;
-    /** Its guest RAM in MiB when the system fixes it (0: the user's choice, HostedPrefs.ramMiB). */
+    /** Its guest RAM in MiB on a phone where that fits and nothing else is chosen: the top of its default (HostedRam, HostedPrefs.ramMiB). */
     final int ramMiB;
 
     private HostedSystem(String id, String name, String shortName, String device, String taskProcesses, String prefs, int ramMiB) {
@@ -37,7 +37,7 @@ final class HostedSystem {
         this.ramMiB = ramMiB;
     }
 
-    static final HostedSystem IOS27 = new HostedSystem("hosted27", "iOS 27", "iOS", "iPhone", "about 250", "hosted27", 0);
+    static final HostedSystem IOS27 = new HostedSystem("hosted27", "iOS 27", "iOS", "iPhone", "about 250", "hosted27", 4096);
     /**
      * macOS 27 (VirtualMac2,1): 4 GiB as its first runs on the S25 had (2026-11-30). It draws its desktop on the host GPU like
      * iOS 27 does (since 2026-12-01), without root and with it; the panel's Log is for the boot before that.

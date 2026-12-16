@@ -246,7 +246,7 @@ final class HostedRun {
         a.add("--session");
         a.add(session.getPath());
         a.add("--ram");
-        a.add(HostedPrefs.clampRam(ramMiB) + "M");
+        a.add(HostedRam.clampEngine(ramMiB) + "M");
         a.add("--display");
         a.add("shm");
         a.add("--no-input");
@@ -413,7 +413,7 @@ final class HostedRun {
         a.add("--session");
         a.add(session.getPath());
         a.add("--ram");
-        a.add(HostedPrefs.clampRam(ramMiB) + "M");
+        a.add(HostedRam.clamp(s, ramMiB) + "M");
         a.add("--display");
         a.add("shm");
         a.add("--no-input");

@@ -24,6 +24,7 @@ final class Ask {
     private CharSequence[] items;
     private int checked = -1;
     private boolean single;
+    private boolean[] disabled;
     private DialogInterface.OnClickListener itemL;
     private DialogInterface.OnCancelListener cancelL;
     private DialogInterface.OnDismissListener dismissL;
@@ -102,6 +103,12 @@ final class Ask {
         single = true;
         checked = checkedItem;
         itemL = l;
+        return this;
+    }
+
+    /** The rows of the list that cannot be chosen (the same order as the items): shown dimmed, with no tap. */
+    Ask setDisabledItems(boolean[] off) {
+        disabled = off;
         return this;
     }
 
@@ -191,6 +198,10 @@ final class Ask {
             if (items != null) {
                 for (int i = 0; i < items.length; i++) {
                     final int which = i;
+                    if (disabled != null && i < disabled.length && disabled[i]) {
+                        sheet.row(items[i].toString(), "", null, Ui.FAINT);
+                        continue;
+                    }
                     sheet.row(items[i].toString(), single && i == checked ? "✓" : "", () -> {
                         answered = true;
                         if (itemL != null) {

@@ -152,7 +152,7 @@ final class OnboardingProbe {
         long t = begin(1);
         f.ramBytes = HostedDevice.ramBytes(app);
         settle(t);
-        post(1, String.format(Locale.ROOT, "%.1f GB", f.ramBytes / 1e9), f.ramBytes < HostedGate.ramFloorBytes() ? CAUTION : OK);
+        post(1, String.format(Locale.ROOT, "%.1f GB", f.ramBytes / 1e9), f.ramBytes <= 0 || !HostedRam.fitsAny(HostedSystem.IOS27, f.ramBytes) ? CAUTION : OK);
     }
 
     private void hosted(OnboardingPick.Facts f) {

@@ -29,7 +29,7 @@ public class HostedSystemTest {
     public void iosKeepsItsOwnPlaces() {
         // iOS 27's folder and preference file are the ones from before macOS: nothing of an installed iOS 27 moves
         assertEquals("hosted27", HostedSystem.IOS27.prefs);
-        assertEquals(0, HostedSystem.IOS27.ramMiB);
+        assertEquals(4096, HostedSystem.IOS27.ramMiB);
         assertNotEquals(HostedSystem.IOS27.prefs, HostedSystem.MACOS.prefs);
         assertNotEquals(HostedSystem.IOS27.id, HostedSystem.MACOS.id);
     }

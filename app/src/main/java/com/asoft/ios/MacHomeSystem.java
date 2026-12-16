@@ -225,6 +225,7 @@ final class MacHomeSystem implements HomeSystem {
         String state = HostedService.state(SYS);
         HostedHomeState.Facts f = new HostedHomeState.Facts();
         f.system = SYS;
+        f.ramMiB = HostedPrefs.ramMiB(activity, SYS);
         f.up = !HostedService.IDLE.equals(state);
         f.starting = HostedService.STARTING.equals(state);
         f.stopping = HostedService.STOPPING.equals(state);
@@ -359,7 +360,7 @@ final class MacHomeSystem implements HomeSystem {
                     return;
                 }
                 apply();
-                HostedCpuDraw.askThen(activity, SYS, () -> LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(SYS.ramMiB), () -> {
+                HostedCpuDraw.askThen(activity, SYS, () -> LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, SYS)), () -> {
                     try {
                         HostedService.start(activity, SYS, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -453,6 +454,7 @@ final class MacHomeSystem implements HomeSystem {
         if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
             rows.add(Row.of("Show the log", "", this::showLog));
         }
+        rows.add(Row.of(HostedRam.menu(SYS, HostedPrefs.ramMiB(activity, SYS)), "", () -> HostedRamChoice.ask(activity, SYS, this::check)));
         rows.add(Row.of("Rooted mode for macOS", "", () -> openRooted(false)));
         if (dataThere && !removingAll) {
             rows.add(Row.danger("Erase the Mac…", this::askErase));
