@@ -17,3 +17,4 @@ app/src/oneios/
 app/src/debug/jniLibs/
 # the hosted XNU setup's two kits (pull-hosted-kit.sh): debug builds only, a release downloads them
 app/src/debug/assets/
+app/src/main/cpp/bootvideo/dav1d/

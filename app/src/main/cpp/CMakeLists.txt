@@ -16,3 +16,14 @@ target_compile_options(unpack PRIVATE -O3 -Wall -Wno-unused-variable -Wno-unused
 add_library(xhscreen SHARED xhscreen.c xhd.c)
 target_compile_options(xhscreen PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(xhscreen android nativewindow log)
+
+# the boot video's AV1 decoder (BootVideo.java): dav1d as a static library from tools/build-dav1d.sh (git-ignored, bootvideo/dav1d/arm64-v8a),
+# so this library is built only where that was run. Nothing in the app uses it yet.
+set(BV_DAV1D ${CMAKE_CURRENT_SOURCE_DIR}/bootvideo/dav1d/${ANDROID_ABI})
+if(EXISTS ${BV_DAV1D}/libdav1d.a)
+    add_library(bootvideo SHARED bootvideo/bootvideo_core.c bootvideo/bootvideo_jni.c)
+    target_include_directories(bootvideo PRIVATE ${BV_DAV1D}/include)
+    target_compile_options(bootvideo PRIVATE -O3 -Wall)
+    target_link_libraries(bootvideo ${BV_DAV1D}/libdav1d.a jnigraphics log)
+    target_link_options(bootvideo PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+endif()
