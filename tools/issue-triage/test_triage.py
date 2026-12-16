@@ -738,12 +738,16 @@ class DeviceRuleTests(unittest.TestCase):
 
     def test_gpu_only_a_label(self):
         for t in ("GPU check: This phone's GPU (Mali-G78 MC14) is not supported yet.",
-                  "GPU check: iOS 26 and watchOS will not run on this phone (Mali-G57)",
-                  "GPU check: Your GPU (Turnip Adreno (TM) 640) can run iOS 26 and watchOS."):
+                  "GPU check: iOS 26 and watchOS will not run on this phone (Mali-G57)"):
             p = ev(refusal_issue(t, "the GPU lacks sparseBinding", kind="describe"))
             self.assertIn("device:gpu", p.add, t)
             self.assertIsNone(p.close, t)
             self.assertEqual(p.comments, [], t)
+
+    def test_gpu_check_that_passed_is_no_limit(self):
+        p = ev(refusal_issue("GPU check: Your GPU (Turnip Adreno (TM) 640) can run iOS 26 and watchOS.",
+                             "the GPU has sparseBinding", kind="describe"))
+        self.assertNotIn("device:gpu", p.add)
 
     def test_gpu_needs_a_generated_title(self):
         self.assertNotIn("device:gpu", ev(refusal_issue("my GPU is bad", "GPU lacks x")).add)
