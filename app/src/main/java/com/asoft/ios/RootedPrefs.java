@@ -187,7 +187,7 @@ final class RootedPrefs {
      * macOS's takes its input switches too (RootedLauncher.macInput).
      */
     String render(HostedSystem s) {
-        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s));
+        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s));
         return s == HostedSystem.MACOS ? screen + RootedLauncher.macInput(macTrackpad(), macSpeed(), macKeyboard(), macKeyboardLook())
                 : screen;
     }
@@ -305,6 +305,20 @@ final class RootedPrefs {
 
     void setCell(HostedSystem s, boolean v) {
         p.edit().putBoolean(key("cell", s), v).apply();
+    }
+
+    /**
+     * The engine keeps the guest's RAM out of the phone's swap (the session script's ASOFT_RAM_LOCK=1; the engine takes the lock
+     * only while the phone's free memory covers it and gives it up for good under 200 MiB). On until it is switched off, as
+     * every session had it before there was a switch; off for a guest the lock starves: a 6 GiB macOS with the lock was ended
+     * by the kernel for want of memory about 2 minutes in (S25 Ultra, 2026-12-14). Each system has its own.
+     */
+    boolean ramLock(HostedSystem s) {
+        return p.getBoolean(key("ram_lock", s), true);
+    }
+
+    void setRamLock(HostedSystem s, boolean v) {
+        p.edit().putBoolean(key("ram_lock", s), v).apply();
     }
 
     /** The marker of the image set root last listed ({@link RootedRuntime#imageStamp}); "" = never kept. */

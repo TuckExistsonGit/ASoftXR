@@ -993,6 +993,8 @@ public class RootedActivity extends Activity {
                 () -> prefs.fps(sys) ? "On" : "Off", () -> prefs.setFps(sys, !prefs.fps(sys)));
         toggleRow(list, "Mobile network", "Gives " + os + " the phone's modem and SIM; Wi-Fi is not affected", sessionOpen,
                 () -> prefs.cell(sys) ? "On" : "Off", () -> prefs.setCell(sys, !prefs.cell(sys)));
+        toggleRow(list, "Keep memory out of swap", "Smoother while the phone has room; turn off if " + os + " is closed for memory", sessionOpen,
+                () -> prefs.ramLock(sys) ? "On" : "Off", () -> prefs.setRamLock(sys, !prefs.ramLock(sys)));
         if (sys == HostedSystem.MACOS) {
             macInputRows(list, sessionOpen);
         }
