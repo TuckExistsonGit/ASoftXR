@@ -62,7 +62,7 @@ public class HomePreviewActivity extends Activity {
                 true, SystemLine.Kind.READY, "on this phone's own chip", "Start"));
         all.add(new Fake("macOS", HomeSystem.Device.MAC, MacHomeSystem.TINT, null, true, SystemLine.Kind.READY, "on this phone's own chip", "Start"));
         all.add(new Fake("watchOS", HomeSystem.Device.WATCH, HostedGuestPanel.TINT_WATCH, null, true, SystemLine.Kind.RUNNING, "", "Open"));
-        all.add(new Fake("iOS 16", HomeSystem.Device.IPHONE_HOME, HostedGuestPanel.TINT_16, null, false, SystemLine.Kind.NOT_THERE, "from Apple", "Set up"));
+        all.add(new Fake("iOS 16", HomeSystem.Device.IPHONE_NOTCH, HostedGuestPanel.TINT_16, null, false, SystemLine.Kind.NOT_THERE, "from Apple", "Set up"));
         int n = Math.max(1, Math.min(4, getIntent().getIntExtra("n", 4)));
         List<HomeSystem> list = new ArrayList<>(all.subList(0, n));
         // the n=1 case keeps the first system; a way to see just the macOS or the watch: --ei only 1

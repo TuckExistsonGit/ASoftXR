@@ -10,7 +10,7 @@ import android.view.View;
  * A small drawn device for the home's strip of systems (SystemStrip), in the hand of the big ones: a metal frame with a dark
  * screen, filled at two or three grey levels. A phone with the island pill (iOS 27), a notebook with its lid and a solid base
  * wider than it (macOS), a watch with a rounded-square case, filled bands narrower than it and a crown nub (watchOS), a phone
- * with a Home button circle (iOS 16). The brightness says the system's place: full when selected, dimmer when not, fainter with a
+ * with the iPhone X's wide notch (iOS 16). The brightness says the system's place: full when selected, dimmer when not, fainter with a
  * small plus when it is not set up. A green dot at the top-right corner says it runs or starts.
  */
 final class MiniDevice extends View {
@@ -93,20 +93,15 @@ final class MiniDevice extends View {
             float f = 2 * d;
             round(l + f, t + f, l + cw - f, t + ch - f, cw * 0.24f, SCREEN);
         } else {
-            boolean home = kind == HomeSystem.Device.IPHONE_HOME;
+            boolean notch = kind == HomeSystem.Device.IPHONE_NOTCH;
             float bw = Math.min(dw, dh * 0.56f), l = cx - bw / 2, f = 2 * d;
-            round(l, y0, l + bw, y1, bw * (home ? 0.18f : 0.26f), FRAME);
-            if (home) {
-                // a Home button's circle below a shorter screen, an earpiece slot above it
-                round(l + f, y0 + 6 * d, l + bw - f, y1 - 9 * d, 1.2f * d, SCREEN);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.3f * d);
-                p.setColor(FRAME_DARK);
-                p.setAlpha(Math.round(255 * bright));
-                c.drawCircle(cx, y1 - 4.5f * d, 2.7f * d, p);
-                round(cx - 3 * d, y0 + 2.4f * d, cx + 3 * d, y0 + 3.6f * d, 0.6f * d, FRAME_DARK);
+            round(l, y0, l + bw, y1, bw * 0.26f, FRAME);
+            round(l + f, y0 + f, l + bw - f, y1 - f, bw * 0.2f, SCREEN);
+            if (notch) {
+                // the wide notch: the frame's colour comes down from the top edge over most of the screen's width
+                float nw = (bw - 2 * f) * 0.62f;
+                round(cx - nw / 2, y0 + f - 1.2f * d, cx + nw / 2, y0 + f + 3.2f * d, 1.4f * d, FRAME);
             } else {
-                round(l + f, y0 + f, l + bw - f, y1 - f, bw * 0.2f, SCREEN);
                 round(cx - bw * 0.22f, y0 + f + 1.6f * d, cx + bw * 0.22f, y0 + f + 4.6f * d, 1.5f * d, 0xff000000);
             }
         }

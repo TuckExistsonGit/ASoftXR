@@ -14,13 +14,14 @@ import android.view.View;
 /**
  * One of the home screen's devices, drawn the way the app's logo draws its iPhone: a metal frame, a black
  * front, and on its screen what the system last showed (ScreenActivity keeps a small picture, Guest.thumbFile).
- * iOS 27 is an iPhone with the island, iOS 16 the iPhone with a Home button its 750x1334 screen belongs to, and
+ * iOS 27 is an iPhone with the island, iOS 16 the iPhone X its 1125x2436 screen belongs to (iPhone10,3: the wide notch, no
+ * Home button), and
  * watchOS a watch with its crown and band (macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
  * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings); a system that is
  * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View implements ShotDevice {
-    static final int ISLAND = 0, HOME = 1, WATCH = 2, MAC = 3;
+    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
     private static final int FRONT = 0xff0a0c11;
@@ -118,7 +119,7 @@ final class DeviceView extends View implements ShotDevice {
             bw = bh * 0.488f;
         }
         float x = (w - bw) / 2, y = (h - bh) / 2;
-        float rad = bw * (kind == HOME ? 0.15f : 0.19f);
+        float rad = bw * 0.19f;
         // the buttons: volume on the left, the side button on the right
         flat(0xff4b505c);
         float t = dp(1.5f);
@@ -133,28 +134,22 @@ final class DeviceView extends View implements ShotDevice {
         flat(FRONT);
         r.inset(f, f);
         c.drawRoundRect(r, rad - f, rad - f, p);
-        float sr;
-        if (kind == HOME) {
-            // a 750x1334 screen between the earpiece and the Home button
-            float sw = bw * 0.885f, sh = sw * 1334f / 750f;
-            s.set(x + (bw - sw) / 2, y + (bh - sh) / 2, x + (bw + sw) / 2, y + (bh + sh) / 2);
-            sr = dp(1);
-            flat(0xff1b1e26);
-            float ew = bw * 0.16f, eh = Math.max(dp(1.2f), bw * 0.018f), ey = y + (s.top - y) * 0.55f;
-            c.drawRoundRect(x + (bw - ew) / 2, ey - eh / 2, x + (bw + ew) / 2, ey + eh / 2, eh, eh, p);
-            float hy = s.bottom + (y + bh - s.bottom) * 0.5f, hr = bw * 0.07f;
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(dp(0.9f), bw * 0.012f));
-            flat(0xff2f3440);
-            c.drawCircle(x + bw / 2, hy, hr, p);
-            p.setStyle(Paint.Style.FILL);
-        } else {
-            float b = Math.max(dp(2f), bw * 0.034f);
-            s.set(r);
-            s.inset(b, b);
-            sr = rad - f - b;
-        }
+        float b = Math.max(dp(2f), bw * 0.034f);
+        s.set(r);
+        s.inset(b, b);
+        float sr = rad - f - b;
         screen(c, sr);
+        if (kind == NOTCH) {
+            // the iPhone X's notch: the front's black comes down from the top edge over the middle half of the screen
+            flat(FRONT);
+            float nw = s.width() * 0.52f, nh = s.width() * 0.085f, cx = s.centerX(), nr = nh * 0.55f;
+            c.drawRect(cx - nw / 2, s.top - 1, cx + nw / 2, s.top + nh - nr, p);
+            c.drawRoundRect(cx - nw / 2, s.top, cx + nw / 2, s.top + nh, nr, nr, p);
+            // the speaker slot in it
+            flat(0xff1b1e26);
+            float ew = nw * 0.26f, eh = Math.max(dp(1f), nh * 0.16f), ey = s.top + nh * 0.42f;
+            c.drawRoundRect(cx - ew / 2, ey - eh / 2, cx + ew / 2, ey + eh / 2, eh, eh, p);
+        }
         if (kind == ISLAND && present) {
             p.setShader(null);
             p.setColor(0xff04050a);
