@@ -2,7 +2,7 @@
 # iOS 16's GPU plug-in (the Metal add-on laid beside the kernel when the user chooses Graphics: Phone GPU, HostedAddon16) into a debug
 # build's assets (app/src/debug/assets/hosted), beside the files pull-hosted-kit.sh and pull-gpuaddon.sh put there:
 #   bash pull-gpuaddon16.sh [path of kernel.kc.gpuaddon]
-# The default is the add-on of the PC set (D:\watchos-hosted\image\20H392-phone\addon, fb8766a5). Its SHA-256 must be the one
+# The default is the add-on of the PC set (D:\watchos-hosted\image\20H392-phone\addon, c103cc00). Its SHA-256 must be the one
 # app/src/main/assets/hosted/runtime.json records (gpu_addon_ios16) and setup/hosted16.json pins (gpuAddon). The file is gitignored and goes
 # into debug builds only: a release does not carry it, it downloads it from the url setup/hosted16.json pins.
 set -eu
