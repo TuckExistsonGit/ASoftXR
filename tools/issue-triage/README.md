@@ -14,19 +14,31 @@ reminder for 3 days. Every comment of the helper ends with a hidden tag `<!-- as
 
 ## What the app must write
 
-The last line of the body of every issue the app opens:
+The last non-empty line of the body of every issue the app opens (every link, whatever its kind):
 
-    <!-- asoft-report v1 kind=<crash|setup|app|describe|works> system=<ios27|macos|ios16|watchos|none> mode=<rooted|rootless|none> app=<versionName> sig=<12 lowercase hex or -> [zip-req] -->
+    <!-- asoft-report v1 kind=<crash|setup|app|describe|works|port|port-status|rooted> system=<ios27|macos|ios16|watchos|none> mode=<rooted|rootless|none> app=<versionName> sig=<12 lowercase hex or -> [zip-req] -->
 
-`zip-req` only when the person was told to attach a log zip. Unknown keys are ignored; a value outside the lists, a `sig`
-that is not 12 lowercase hex digits or `-`, or a missing `kind` makes the marker malformed (the issue is then handled as
-one without a marker).
+`zip-req` only when the person was told to attach a log zip. `app` is letters, digits and `. _ + -` (`0.1.9.3-dev`), or
+`unknown`. Unknown keys are ignored; a value outside the lists, a `sig` that is not 12 lowercase hex digits or `-`, or a
+missing `kind` makes the marker malformed (the issue is then handled as one without a marker).
 
-The body outside the marker, for the needs-info check (not for `kind=works`):
+Only the last non-empty line of the body counts, and only when it is not quoted (does not start with `>`): a marker
+anywhere else, in the person's description above all, is text. The kinds `port` (a port request), `port-status` (the status of
+a port the phone has, from the rooted mode's "how did it go" report) and `rooted` (the same report for a phone with no port)
+always have `mode=rooted`, `system=none` and `sig=-`; they get the labels `report:port`, `report:port-status` and
+`report:rooted`, and never `needs-info` (nor does `works`).
+
+`fixtures/markers.txt` lists marker lines both sides must agree on: `test_triage.py` parses them, and the app's
+`ReportMarkerTest` rebuilds each one with `ReportMarker.line`.
+
+The body outside the marker, for the needs-info check (not for `kind=works`, `port`, `port-status`, `rooted`):
 
 - A line `Description` (also accepted: `## Description`, `**Description**`, `**Description:**`), and under it what the
-  person wrote, until the next heading, bold line, table, `<details>` or rule. Nothing there (or only an HTML comment, a
-  placeholder like `_No response_`) counts as empty. A body with no such heading is not judged.
+  person wrote. The app writes it as a blockquote (every line `> text`, an empty one `>`; `<!--`, `-->`, tags and the words
+  `asoft-report` / `asoft-triage` are made harmless), so nothing in it can be a heading, bold line, table, `<details>` or rule:
+  the description is the quoted lines up to the first unquoted non-empty line. The older form, unquoted text up to the next
+  heading, bold line, table, `<details>` or rule, is still read. Nothing there (or only an HTML comment, a placeholder like
+  `_No response_`, or empty quote lines) counts as empty. A body with no such heading is not judged.
 - A heading `Error lines` (also accepted: `Errors`, `Cause`) with the error lines below it (a code fence with something in it).
   If this section has content, the issue is not marked needs-info even when the description is empty.
 
@@ -41,6 +53,6 @@ launcher with its own tag naming) are not taken. Versions compare as numbers par
 
 ## Labels
 
-`report:crash|setup|app|describe|works`, `sys:ios27|ios26|ios16|watchos|macos`, `mode:rooted|rootless`, `app:<version>`,
+`report:crash|setup|app|describe|works|port|port-status|rooted`, `sys:ios27|ios26|ios16|watchos|macos`, `mode:rooted|rootless`, `app:<version>`,
 `old-version`, `duplicate?`, `needs-info`, `needs-zip`; the backfill also uses `port-request`, `rooted-report`, `gpu-check`.
 Missing labels are created with the colours of the table in `triage.py`.

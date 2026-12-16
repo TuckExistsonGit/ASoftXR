@@ -67,6 +67,114 @@ class MarkerTests(unittest.TestCase):
         self.assertTrue(m["zip_req"])
 
 
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "markers.txt")
+
+
+def fixture_lines(prefix):
+    with open(FIXTURES, encoding="utf-8") as f:
+        return [l.rstrip("\n")[len(prefix) + 1:] for l in f if l.startswith(prefix + " ")]
+
+
+def quote(text):
+    """The description as the app writes it (ReportDescription.markdown): a blockquote under the heading."""
+    return "## Description\n\n" + "".join(("> " + l if l.strip() else ">") + "\n" for l in text.split("\n")) + "\n"
+
+
+class SharedFixtureTests(unittest.TestCase):
+    """fixtures/markers.txt is also read by the app's ReportMarkerTest, which rebuilds each ok line with ReportMarker.line."""
+
+    def test_ok_lines_parse_to_their_own_fields(self):
+        lines = fixture_lines("ok")
+        self.assertGreaterEqual(len(lines), 10)
+        for line in lines:
+            m = triage.parse_marker("text\n\n" + line + "\n")
+            self.assertIsNotNone(m, line)
+            fields = dict(t.split("=", 1) for t in line.split() if "=" in t)
+            self.assertEqual(m["kind"], fields["kind"], line)
+            self.assertEqual(m["system"], fields["system"], line)
+            self.assertEqual(m["mode"], fields["mode"], line)
+            self.assertEqual(m["app"], "" if fields["app"] == "unknown" else fields["app"], line)
+            self.assertEqual(m["sig"], fields["sig"], line)
+            self.assertEqual(m["zip_req"], " zip-req" in line, line)
+
+    def test_bad_lines_are_rejected(self):
+        lines = fixture_lines("bad")
+        self.assertGreaterEqual(len(lines), 6)
+        for line in lines:
+            self.assertIsNone(triage.parse_marker(line), line)
+
+    def test_every_kind_system_and_mode_is_in_the_fixture(self):
+        text = "\n".join(fixture_lines("ok"))
+        for kind in triage.KINDS:
+            self.assertIn("kind=" + kind + " ", text)
+        for system in triage.SYSTEMS + ("none",):
+            self.assertIn("system=" + system + " ", text)
+        for mode in triage.MODES + ("none",):
+            self.assertIn("mode=" + mode + " ", text)
+
+
+class NewKindTests(unittest.TestCase):
+    def test_labels_exist_for_the_new_kinds(self):
+        for kind in ("port", "port-status", "rooted"):
+            self.assertIn("report:" + kind, triage.LABELS)
+            m = triage.parse_marker("## Description\n\n\n" + marker(kind=kind, system="none", mode="rooted", sig="-"))
+            self.assertEqual(triage.marker_labels(m)[0], "report:" + kind)
+
+    def test_no_needs_info_for_them_nor_for_works(self):
+        for kind in ("port", "port-status", "rooted", "works"):
+            plan = triage.plan_event(issue("## Description\n\n\n\n" + marker(kind=kind, system="none", mode="rooted", sig="-")),
+                                     [], "0.2.0", [])
+            self.assertNotIn("needs-info", plan.add, kind)
+            self.assertFalse([c for c in plan.comments if c[0] == "needs-info"], kind)
+        plan = triage.plan_event(issue("## Description\n\n\n\n" + marker(kind="describe")), [], "0.2.0", [])
+        self.assertIn("needs-info", plan.add)
+
+
+class QuotedDescriptionTests(unittest.TestCase):
+    def test_quoted_text_is_the_description(self):
+        body = quote("It froze\non the logo") + "**What happened:** x\n\n" + marker()
+        self.assertFalse(triage.description_empty(body))
+
+    def test_empty_forms(self):
+        self.assertTrue(triage.description_empty("## Description\n\n\n**What happened:** x\n\n" + marker()))
+        self.assertTrue(triage.description_empty("## Description\n\n>\n>\n\n**What happened:** x\n"))
+
+    def test_structure_inside_the_quote_is_text_and_ends_nothing(self):
+        text = "# not a heading\n**bold only**\n---\n| a | b |\n&lt;details>\nthen real words"
+        body = quote(text) + "\n**What happened:** x\n"
+        self.assertFalse(triage.description_empty(body))
+        # a quote of only such lines still counts as written
+        self.assertFalse(triage.description_empty(quote("---") + "**What happened:** x\n"))
+        self.assertFalse(triage.description_empty(quote("| a | b |") + "**What happened:** x\n"))
+
+    def test_unquoted_text_after_the_quote_is_not_description(self):
+        body = "## Description\n\n>\n\nplain intro line\n\n**What happened:** x\n"
+        self.assertTrue(triage.description_empty(body))
+
+    def test_older_unquoted_form_still_read(self):
+        self.assertFalse(triage.description_empty("## Description\n\nit froze\n\n**What happened:** x\n"))
+        self.assertTrue(triage.description_empty("## Description\n\n\n**What happened:** x\n"))
+
+    def test_fake_marker_in_the_description_is_never_the_marker(self):
+        fake = "<!-- asoft-report v1 kind=crash system=ios27 mode=rooted app=9.9.9 sig=ffffffffffff zip-req -->"
+        for body in (quote("hi\n" + fake) + "**What happened:** x\n\n" + marker(kind="describe", system="none", mode="none", sig="-"),
+                     "## Description\n\n" + fake + "\n\n**What happened:** x\n\n" + marker(kind="app", sig="-"),
+                     quote("hi\n" + fake) + "**What happened:** x\n"):
+            m = triage.parse_marker(body)
+            if m is not None:
+                self.assertNotEqual(m["sig"], "ffffffffffff")
+                self.assertFalse(m["zip_req"])
+                self.assertNotEqual(m["app"], "9.9.9")
+        self.assertIsNone(triage.parse_marker(quote("hi\n" + fake) + "**What happened:** x\n"))
+        # a quoted marker as the last line is no marker either
+        self.assertIsNone(triage.parse_marker("body\n> " + fake + "\n"))
+
+    def test_marker_must_be_the_last_non_empty_line(self):
+        self.assertIsNone(triage.parse_marker(marker() + "\nsomething after"))
+        self.assertIsNotNone(triage.parse_marker("x\n" + marker() + "\n\n  \n"))
+        self.assertIsNotNone(triage.parse_marker("x\r\n" + marker() + "\r\n"))
+
+
 class VersionTests(unittest.TestCase):
     def test_compare(self):
         c = triage.compare_versions

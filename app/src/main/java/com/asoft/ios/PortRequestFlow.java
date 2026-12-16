@@ -119,7 +119,7 @@ final class PortRequestFlow {
             try {
                 PortFacts facts = PortProbe.collect(rootReader(), appFacts(a), requestLines(kind, port, why));
                 blocked = kind == PortRequest.Kind.NEW_PORT ? PortRequest.blockedText(PortRequest.floors(facts)) : null;
-                draft = PortRequest.build(facts, kind, why);
+                draft = PortRequest.build(facts, kind, why, CrashReport.appVersion(a));
             } catch (RuntimeException e) {
                 a.runOnUiThread(() -> {
                     if (reading.isShowing()) {

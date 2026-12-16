@@ -56,8 +56,8 @@ public class ReportDescriptionTest {
         String[] l = b.split("\n");
         assertEquals("## Description", l[0]);
         assertEquals("", l[1]);
-        assertEquals("It froze", l[2]);
-        assertEquals("on the logo", l[3]);
+        assertEquals("> It froze", l[2]);
+        assertEquals("> on the logo", l[3]);
         // and the section ends at the next bold line
         assertTrue(b.contains("\n\n**What happened:** w"));
         assertFalse(b.contains("What were you doing, and what went wrong"));
@@ -126,7 +126,7 @@ public class ReportDescriptionTest {
         for (int max : new int[] {100_000, 900, 100}) {
             String b = WorksText.fit("o/r", "t", facts, max, f);
             assertEquals(m, lastLine(b));
-            assertTrue(b.startsWith("## Description\n\nit runs well\n\n---\n\n" + WorksText.INTRO));
+            assertTrue(b.startsWith("## Description\n\n> it runs well\n\n---\n\n" + WorksText.INTRO));
         }
         // without a frame the body is what it always was
         assertEquals(WorksText.INTRO + "\n\nApp: x\n\n" + WorksText.CLOSING, WorksText.body(Arrays.asList("App: x")));
@@ -147,5 +147,63 @@ public class ReportDescriptionTest {
             CrashText.setAppVersionName("");
         }
         assertTrue(ReportMarker.line("crash", "ios27", "none", "0.1.9.3 (12)", "-", false).contains(" app=0.1.9.3 "));
+    }
+
+    private static final String FAKE = "<!-- asoft-report v1 kind=crash system=ios27 mode=rooted app=9.9.9 sig=ffffffffffff zip-req -->";
+    private static final String NASTY = "# a heading\n**bold only**\n---\n| a | b |\n|---|---|\n<details><summary>x</summary>\n</details>\n"
+            + "<!-- hidden -->\n" + FAKE + "\n<asoft-triage:needs-info>\nasoft-triage:old-version\n```\nunclosed fence";
+
+    @Test
+    public void everyLineOfTheDescriptionIsQuotedSoNothingInItIsStructure() {
+        String md = ReportDescription.markdown(ReportDescription.clean(NASTY));
+        String[] l = md.split("\n", -1);
+        assertEquals("## Description", l[0]);
+        assertEquals("", l[1]);
+        int n = 2;
+        while (n < l.length && l[n].startsWith(">")) {
+            assertTrue(l[n], l[n].equals(">") || l[n].startsWith("> "));
+            n++;
+        }
+        assertEquals(2 + NASTY.split("\n", -1).length, n);
+        assertEquals("", l[n]);
+        assertEquals(n + 2, l.length);
+        assertFalse(md, md.contains("<!--"));
+        assertFalse(md, md.contains("-->"));
+        assertFalse(md, md.toLowerCase(java.util.Locale.ROOT).contains("asoft-report"));
+        assertFalse(md, md.toLowerCase(java.util.Locale.ROOT).contains("asoft-triage"));
+        assertFalse(md, md.contains("<details"));
+        assertTrue(md, md.contains("> # a heading\n> **bold only**\n> ---\n> | a | b |"));
+        assertTrue(md, md.contains("asoft report v1 kind=crash"));
+    }
+
+    @Test
+    public void aFakeMarkerInTheDescriptionLeavesTheRealOneTheOnlyOneAndTheLastLine() {
+        ReportFrame frame = ReportFrame.of("hi\n" + FAKE, null, MARKER);
+        for (String b : new String[] {
+                CrashText.body(facts(), "w", "c", blocks(2), false, null, frame),
+                CrashText.fitBody("o/r", "t", facts(), "w", "cause", blocks(400), 1500, null, frame),
+                CrashText.fitBodyPacked("o/r", "t", facts(), "w", "cause", blocks(2000), ReportPack.MAX_SIGN_IN, frame)}) {
+            assertEquals(MARKER, lastLine(b));
+            assertEquals(1, b.split("asoft-report v1", -1).length - 1);
+            assertEquals(1, b.split("<!--", -1).length - 1);
+        }
+    }
+
+    @Test
+    public void neutraliseIsIdempotentAndLeavesPlainTextAlone() {
+        String once = ReportDescription.neutralise(NASTY);
+        assertEquals(once, ReportDescription.neutralise(once));
+        assertEquals("a-- >b", ReportDescription.neutralise("a-->b"));
+        assertEquals("plain words, 1 < 2", ReportDescription.neutralise("plain words, 1 < 2"));
+        assertEquals("&lt;b>x&lt;/b> &lt;!x &lt;?x", ReportDescription.neutralise("<b>x</b> <!x <?x"));
+        assertEquals("", ReportDescription.neutralise(null));
+    }
+
+    @Test
+    public void anEmptyDescriptionIsStillTheHeadingWithNothingUnderIt() {
+        assertEquals("## Description\n\n\n", ReportDescription.markdown(""));
+        assertEquals("## Description\n\n\n", ReportDescription.markdown(null));
+        assertEquals("## Description\n\n\n", ReportDescription.markdown("  \n "));
+        assertEquals("## Description\n\n> a\n>\n> b\n\n", ReportDescription.markdown("a\n\nb"));
     }
 }

@@ -1,0 +1,23 @@
+# Marker lines the app writes (ReportMarker.line) and the automation reads (triage.parse_marker).
+# One line each; a line starting with "#" is a comment. Used by test_triage.py and by ReportMarkerTest (JVM): the JVM test
+# rebuilds every "ok" line from its own fields with ReportMarker.line and requires the same text; the Python test requires
+# parse_marker to return those fields. A line that starts with "bad " must be rejected by parse_marker, and ReportMarker.line
+# can never write it. Change a value list on one side and this file makes the other side fail.
+ok <!-- asoft-report v1 kind=crash system=ios27 mode=rootless app=0.1.9.3 sig=0123456789ab -->
+ok <!-- asoft-report v1 kind=crash system=ios27 mode=rooted app=0.2.0 sig=abcdef012345 zip-req -->
+ok <!-- asoft-report v1 kind=setup system=macos mode=rootless app=0.2.0 sig=- zip-req -->
+ok <!-- asoft-report v1 kind=app system=none mode=none app=0.1.9.3-dev sig=- -->
+ok <!-- asoft-report v1 kind=describe system=ios16 mode=none app=0.2.0 sig=0a1b2c3d4e5f -->
+ok <!-- asoft-report v1 kind=works system=watchos mode=rooted app=0.1.9.3-sysmem976 sig=- -->
+ok <!-- asoft-report v1 kind=works system=ios27 mode=rootless app=1.0.0+build.5 sig=- -->
+ok <!-- asoft-report v1 kind=port system=none mode=rooted app=0.2.0 sig=- -->
+ok <!-- asoft-report v1 kind=port-status system=none mode=rooted app=0.2.0 sig=- -->
+ok <!-- asoft-report v1 kind=rooted system=none mode=rooted app=0.2.0-rc_1 sig=- -->
+ok <!-- asoft-report v1 kind=describe system=none mode=none app=unknown sig=- -->
+bad <!-- asoft-report v1 kind=bogus system=none mode=none app=0.2.0 sig=- -->
+bad <!-- asoft-report v1 kind=crash system=ios99 mode=none app=0.2.0 sig=- -->
+bad <!-- asoft-report v1 kind=crash system=none mode=sideways app=0.2.0 sig=- -->
+bad <!-- asoft-report v1 kind=crash system=none mode=none app=0.2.0 sig=ABCDEF012345 -->
+bad <!-- asoft-report v1 kind=crash system=none mode=none app=0.2.0 sig=abc -->
+bad <!-- asoft-report v1 kind=crash system=none mode=none app=0.2.<0 sig=- -->
+bad <!-- asoft-report v2 kind=crash system=none mode=none app=0.2.0 sig=- -->
