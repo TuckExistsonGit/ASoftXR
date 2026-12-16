@@ -251,9 +251,7 @@ final class HostedPanel implements HomeSystem {
         final long hadShotTime = shotTime;
         new Thread(() -> {
             // the record is read again only when the notice changed (it is up to 200 KB)
-            String pending = CrashReport.pendingId(activity, HostedService.OS);
-            CrashReport.Record rec = pending == null ? null : had != null && pending.equals(had.id) ? had
-                    : CrashReport.pendingFor(activity, HostedService.OS);
+            CrashReport.Record rec = CrashReport.pendingCached(activity, HostedService.OS, had);
             // the set against this build's pins; first, because it also finishes what a kill left of an update before the set is read
             PhoneSetupHosted.UpdateState us = PhoneSetupHosted.updateState(activity);
             // the store against the set's seed: one manifest, one record, two file times
@@ -439,7 +437,7 @@ final class HostedPanel implements HomeSystem {
             } else if (crash != null) {
                 // it ended by itself and has not started again (the old "Report this crash" line)
                 kind = SystemLine.Kind.STOPPED;
-                line = CrashText.shortCause(crash.cause);
+                line = HostedHomeState.crashLine(crash.cause);
             } else if (err != null) {
                 kind = SystemLine.Kind.FAILED;
             } else {
@@ -952,7 +950,7 @@ final class HostedPanel implements HomeSystem {
         }
         // the crash of its own (the old "Report this crash" line), while it stands
         if (crash != null) {
-            rows.add(Row.of("Report this crash", "", () -> CrashReport.show(activity, crash)));
+            rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
         }
         if (menuShown) {
             rows.add(Row.of(StartChoice.switchLabel(kept), HostedCard.modeWord(kept), () -> switchMode(kept)));

@@ -836,6 +836,24 @@ final class CrashReport {
         return r != null && id.equals(r.id) ? r : null;
     }
 
+    /**
+     * The same as pendingFor for a screen that asks every few seconds: @had (what the screen holds) is kept while it is still the
+     * pending one, so the record (up to 200 KB) is read again only when the notice changed.
+     */
+    static Record pendingCached(Context c, int os, Record had) {
+        String pending = pendingId(c, os);
+        return pending == null ? null : had != null && pending.equals(had.id) ? had : pendingFor(c, os);
+    }
+
+    /**
+     * A rooted session's record (RootedEndRecord) stands for its system's card like a hosted one: the card's "Report this crash"
+     * until that system starts again (startedAgain, from the rooted start too). No notification is raised here and none is marked as
+     * showing: RootedReturnReceiver has posted the session's own notice.
+     */
+    static void keepPending(Context c, int os, String id) {
+        prefs(c).edit().putString("pending." + os, id).commit();
+    }
+
     /** @os starts again: its notice goes from the screens, and its notification if that is the one showing. */
     static void startedAgain(Context c, int os) {
         SharedPreferences p = prefs(c);
