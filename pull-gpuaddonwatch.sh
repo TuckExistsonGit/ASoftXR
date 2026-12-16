@@ -2,7 +2,7 @@
 # watchOS's GPU plug-in (the Metal add-on laid beside the kernel when the watch draws on the phone's GPU, HostedAddonWatch) into a debug
 # build's assets (app/src/debug/assets/hosted), beside the files pull-hosted-kit.sh and pull-gpuaddon.sh put there:
 #   bash pull-gpuaddonwatch.sh [path of kernel.kc.gpuaddon]
-# The default is the add-on of the PC set (D:\watchos-hosted\image\24S118-phone\addon, 2018d0fe). Its SHA-256 must be the one
+# The default is the add-on of the PC set (D:\watchos-hosted\image\24S118-phone\addon, 5afbb4c7). Its SHA-256 must be the one
 # app/src/main/assets/hosted/runtime.json records (gpu_addon_watch) and setup/hosted-watch.json pins (gpuAddon). The file is gitignored and
 # goes into debug builds only: a release does not carry it, it downloads it from the url setup/hosted-watch.json pins.
 set -eu

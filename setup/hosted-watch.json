@@ -279,9 +279,9 @@
  "gpuAddon": {
   "about": "watchOS's GPU plug-in (the Metal add-on), the file the app lays beside the kernel as kernel.kc.gpuaddon with its CDHash list (HostedAddonWatch) when the watch draws on the phone's GPU, which is its default (Details: Graphics). One file, not a tar. runtime.json's gpu_addon_watch pins the same size and SHA-256 and holds the CDHashes: a mismatch downloads nothing. A release downloads it from url at the first Metal start, checks size and SHA-256, and only then lays it; a debug build carries it as the asset hosted/kernel.kc.gpuaddon.watch instead (pull-gpuaddonwatch.sh) and never downloads. A plug-in that cannot be fetched never stops a start: the watch then draws on the CPU, with the warning of CPU drawing. NOTHING IS UPLOADED YET: the url follows the scheme of hosted27.json's gpuAddon (tag = the file's name without its extension, a dash and the first eight hex digits of the SHA-256) and answers 404 until the owner publishes the file. It holds GPL-2.0+ and LGPL-3.0+ code (Mesa's freedreno, metal2vulkan) and is in no release APK.",
   "file": "kernel.kc.gpuaddon",
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-2018d0fe/hostedwatch-gpu-addon-24S118.bin",
-  "size": 9900336,
-  "sha256": "2018d0fedcf74164694d8cc1b4e7486821b8c025eef45f45d161d19d82d71dd8"
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-5afbb4c7/hostedwatch-gpu-addon-24S118.bin",
+  "size": 9902336,
+  "sha256": "5afbb4c713343b128a2a61d28739c79d25a1f01a761c09ec81babb624b115a4e"
  },
  "files": [
   {
