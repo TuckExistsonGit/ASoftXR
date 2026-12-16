@@ -448,7 +448,8 @@ def refusal_kind(title, body):
         return "no-pac"
     if NO_ROOM_RE.search(title) and NO_ROOM_RE.search(body):
         return "no-room"
-    if GPU_TITLE_RE.match(title) and "GPU" in body:
+    # a GPU check that passed ("... can run ...") is no device limit
+    if GPU_TITLE_RE.match(title) and "GPU" in body and not re.search(r"\bcan run\b", title):
         return "gpu"
     return None
 
