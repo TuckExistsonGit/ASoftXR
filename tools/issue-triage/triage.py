@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -450,6 +451,12 @@ class Gh:
             for v in vs:
                 cmd += ["-f", "%s[]=%s" % (k, v)]
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+        # a label made a moment ago is sometimes not known yet where it is used (HTTP 422): wait and ask again
+        for wait in (2, 5, 10):
+            if r.returncode == 0 or "HTTP 422" not in (r.stderr or "") or not check:
+                break
+            time.sleep(wait)
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
         if r.returncode != 0:
             if check:
                 raise RuntimeError("gh api %s %s failed: %s" % (method, path, r.stderr.strip()))
