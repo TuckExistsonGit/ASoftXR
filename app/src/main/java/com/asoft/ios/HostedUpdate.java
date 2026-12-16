@@ -120,9 +120,6 @@ final class HostedUpdate {
         return HostedImage.parse(image, si, text, HostedImage.requiredRoles(system));
     }
 
-    /** An input an update is missing is fetched when it is smaller than this (the user's rule); a bigger one is a plain refusal. */
-    static final long FETCH_LIMIT = 500_000_000L;
-
     /** The kernelcache member the kernel job needs when inputs/ does not have it at its size (a set a PC made has no inputs/), else null. */
     static HostedSetupPlan.Member missingKernelcache(File root, HostedSetupPlan plan) {
         if (plan == null) {
@@ -132,30 +129,18 @@ final class HostedUpdate {
         return m != null && HostedKernelJob.kernelcache(root, plan) == null ? m : null;
     }
 
-    /** The bytes @a would fetch from Apple for its kernel job: the kernelcache when it is missing and smaller than FETCH_LIMIT, else 0. */
+    /** The bytes @a would fetch from Apple for its kernel job: the kernelcache when it is missing (whatever its size: the card names it), else 0. */
     static long inputFetchBytes(File root, HostedSetupPlan plan, Action a) {
         if (a == null || !a.kernel) {
             return 0;
         }
         HostedSetupPlan.Member m = missingKernelcache(root, plan);
-        return m != null && m.bytes < FETCH_LIMIT ? m.bytes : 0;
+        return m != null ? m.bytes : 0;
     }
 
     /** "downloads about N MB from Apple", N from the plan's member bytes. */
     static String inputDownload(long bytes) {
         return "downloads about " + Math.round(bytes / 1e6) + " MB from Apple";
-    }
-
-    /**
-     * The words for an update whose kernel job needs an input of Apple's that is not on the phone and is too big to fetch in an
-     * update (FETCH_LIMIT). Nothing was changed: the kernel stays, and Details offers the start without the update (CPU drawing with its warning).
-     */
-    static String noKernelcache(HostedSetupPlan plan) {
-        String name = plan == null ? "it" : plan.system.name;
-        HostedSetupPlan.Member m = plan == null ? null : plan.memberByRole("kernelcache");
-        return "Apple's kernel is not on this phone and is too big to download in an update"
-                + (m == null ? "" : " (" + Math.round(m.bytes / 1e6) + " MB)") + ". Nothing was changed. To update its kernel, set " + name
-                + " up again on this phone; to start " + name + " as it is, use " + WAIVE_ITEM + " in Details.";
     }
 
     /** The words when the kernel job found Apple's kernelcache gone after the update had looked for it. */
@@ -264,9 +249,6 @@ final class HostedUpdate {
                     HostedSetupCore.stopCheck(e);
                     HostedSetupPlan.Member gone = missingKernelcache(root, e.plan);
                     if (gone != null) {
-                        if (gone.bytes >= FETCH_LIMIT) {
-                            throw new IOException(noKernelcache(e.plan));
-                        }
                         fetchKernelcache(e, gone);
                     }
                     HostedSetupCore.stopCheck(e);

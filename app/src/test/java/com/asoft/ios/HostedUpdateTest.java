@@ -651,19 +651,18 @@ public class HostedUpdateTest {
     }
 
     @Test
-    public void aMissingInputOf500MBOrMoreIsAPlainRefusalNotAFetch() throws Exception {
-        kcPinned = HostedUpdate.FETCH_LIMIT;
+    public void aMissingKernelcacheIsFetchedWhateverItsSizeAndTheRoomCheckCountsIt() throws Exception {
+        kcPinned = 2_000_000_000L;
         plan = planFor(helper);
         noInputs = true;
         finishedSet(true);
-        Map<String, String> before = snapshot(image);
         Action a = HostedUpdate.decide(found(), plan, true);
-        assertEquals(0, HostedUpdate.inputFetchBytes(root, plan, a));
-        IOException ex = assertThrows(IOException.class, () -> HostedUpdate.run(env(), a, () -> true));
-        assertTrue(ex.getMessage(), ex.getMessage().contains("set") && ex.getMessage().contains("up again"));
-        assertTrue(fetched.isEmpty());
-        assertEquals(0, kernelRuns.get());
-        assertTheSetIsAsItWas("too big", before);
+        // no size refusal: the card and Details name the real size, the user decides
+        assertEquals(2_000_000_000L, HostedUpdate.inputFetchBytes(root, plan, a));
+        assertTrue(HostedUpdate.cardLine(a, plan, false, 2_000_000_000L).contains("downloads about 2000 MB from Apple"));
+        // and the free-room check before the update counts those bytes
+        assertEquals(PhoneSetupHosted.updateNeedBytes(a) + 2_000_000_000L, PhoneSetupHosted.updateNeedBytes(a, 2_000_000_000L));
+        assertEquals(0, PhoneSetupHosted.updateNeedBytes((Action) null, 2_000_000_000L));
     }
 
     @Test

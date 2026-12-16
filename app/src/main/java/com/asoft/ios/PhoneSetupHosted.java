@@ -520,13 +520,21 @@ final class PhoneSetupHosted {
         settle(c, system);
     }
 
-    /** Bytes the update needs free: the most any of its steps does (addGB and the margin); 0 when none is needed. */
+    /** Bytes the update needs free: the most any of its steps does (addGB and the margin) and Apple's kernelcache it would fetch; 0 when none is needed. */
     static long updateNeedBytes(Context c) {
-        return updateNeedBytes(updateState(c).action);
+        UpdateState u = updateState(c);
+        return updateNeedBytes(u.action, u.inputBytes);
     }
 
     static long updateNeedBytes(Context c, HostedSystem system) {
-        return updateNeedBytes(updateState(c, system).action);
+        UpdateState u = updateState(c, system);
+        return updateNeedBytes(u.action, u.inputBytes);
+    }
+
+    /** As updateNeedBytes(Action), plus @inputBytes the update downloads into inputs/ (HostedUpdate.inputFetchBytes, any size). */
+    static long updateNeedBytes(HostedUpdate.Action a, long inputBytes) {
+        long steps = updateNeedBytes(a);
+        return steps == 0 ? 0 : steps + Math.max(0, inputBytes);
     }
 
     static long updateNeedBytes(HostedUpdate.Action a) {
@@ -612,7 +620,7 @@ final class PhoneSetupHosted {
                 p.step(HostedSetupCore.step(plan, "manifest"), 100, HostedUpdate.done(system));
                 return;
             }
-            long need = updateNeedBytes(a), free = c.getFilesDir().getUsableSpace();
+            long need = updateNeedBytes(a, u.inputBytes), free = c.getFilesDir().getUsableSpace();
             if (free < need) {
                 throw new IOException(OwnAnswer.noRoom(free, need));
             }

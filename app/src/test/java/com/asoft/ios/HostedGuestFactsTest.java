@@ -155,13 +155,8 @@ public class HostedGuestFactsTest {
     }
 
     @Test
-    public void theTooBigKernelcacheHasPlainWords() {
-        String s = HostedUpdate.noKernelcache(null);
-        assertTrue(s, s.contains("too big to download in an update"));
-        assertTrue(s, s.contains("Nothing was changed"));
-        assertTrue(s, s.contains("up again") && !s.contains("remove"));
+    public void theKernelcacheDownloadWordsNameTheSize() {
         assertTrue(HostedUpdate.inputDownload(23_390_449L), HostedUpdate.inputDownload(23_390_449L).equals("downloads about 23 MB from Apple"));
-        assertEquals(500_000_000L, HostedUpdate.FETCH_LIMIT);
     }
 
     @Test
