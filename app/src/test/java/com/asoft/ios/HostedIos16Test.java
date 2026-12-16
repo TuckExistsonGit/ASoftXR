@@ -163,12 +163,12 @@ public class HostedIos16Test {
         HostedAddon.Pins p = HostedAddon16.pins(runtime);
         assertNotNull(p);
         assertNull(p.problem, p.problem);
-        assertEquals(9873696L, p.size);
-        assertTrue(p.sha256.startsWith("c103cc00"));
+        assertEquals(9873240L, p.size);
+        assertTrue(p.sha256.startsWith("2ba06bb6"));
         assertEquals(2, p.entries.size());
-        assertEquals("d573dcdd8bf48016900e3ecc0b4484d10db81238 NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
+        assertEquals("0f115160bea6112a5bf7ae855478be5fea168fd0 NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
                 + "cba441ceb634fbb02a37372aacec1917af128911 NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
-        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-gpu-addon-20H392-c103cc00/hosted16-gpu-addon-20H392.bin",
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-gpu-addon-20H392-2ba06bb6/hosted16-gpu-addon-20H392.bin",
                 HostedAddon.downloadUrl(read(repo("setup/hosted16.json")), p, HostedAddon16.HOSTED_JSON));
         // iOS 27's entry is still its own
         HostedAddon.Pins p27 = HostedAddon.parse(runtime);
