@@ -25,7 +25,9 @@ TAG_PREFIX = "asoft-triage:"
 ZIP_WAIT = dt.timedelta(minutes=10)
 CLOSE_WAIT = dt.timedelta(days=3)
 
-KINDS = ("crash", "setup", "app", "describe", "works")
+KINDS = ("crash", "setup", "app", "describe", "works", "port", "port-status", "rooted")
+# the kinds whose body is not a free description of a problem: the needs-info rule does not apply to them
+NO_NEEDS_INFO = ("works", "port", "port-status", "rooted")
 SYSTEMS = ("ios27", "macos", "ios16", "watchos")
 MODES = ("rooted", "rootless")
 
@@ -36,6 +38,9 @@ LABELS = {
     "report:app": ("c5def5", "The app's own log or a test log"),
     "report:describe": ("bfd4f2", "The person described a problem"),
     "report:works": ("0e8a16", "A guest ran on this phone"),
+    "report:port": ("006b75", "A port request from the app"),
+    "report:port-status": ("006b75", "A port status report from the app"),
+    "report:rooted": ("006b75", "A rooted-mode report from the app"),
     "sys:ios27": ("5319e7", "iOS 27"),
     "sys:ios26": ("5319e7", "iOS 26 (older versions of the app)"),
     "sys:ios16": ("5319e7", "iOS 16"),
@@ -65,37 +70,56 @@ def label_spec(name):
 # ---------------------------------------------------------------- the marker
 
 MARKER_RE = re.compile(r"<!--\s*asoft-report\s+v1\b(.*?)-->", re.S)
+# the marker is a whole line of its own, not quoted, and the last non-empty line of the body
+MARKER_LINE_RE = re.compile(r"^\s*<!--\s*asoft-report\s+v1\b(.*?)-->\s*$")
 SIG_RE = re.compile(r"^(?:[0-9a-f]{12}|-)$")
-APP_RE = re.compile(r"^\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.+-]+)?$")
+# what ReportMarker.word() writes: letters, digits and . _ + -, and "unknown" when the app did not know its version
+APP_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
+
+
+def split_marker(body):
+    """(body without its marker line, the regex match of the marker line or None). Only the last non-empty line of the body
+    can be the marker, and only unquoted: a marker inside the person's description (a quote, or anywhere else) is text."""
+    lines = (body or "").splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if not lines[i].strip():
+            continue
+        m = MARKER_LINE_RE.match(lines[i])
+        if m:
+            return "\n".join(lines[:i]), m
+        break
+    return "\n".join(lines), None
 
 
 def parse_marker(body):
-    """The marker of the newest (last) well-formed asoft-report v1 comment in body, or None.
+    """The marker of the body (its last non-empty line, unquoted), or None.
 
     Returns {"kind", "system", "mode", "app", "sig", "zip_req"}. Unknown keys and tokens are ignored; a marker with an
     unknown kind, system or mode value, or a sig that is not 12 lowercase hex digits or "-", is malformed (None).
     A missing key defaults to "none" (system, mode), "" (app) or "-" (sig); kind is required."""
-    found = None
-    for m in MARKER_RE.finditer(body or ""):
-        fields = {}
-        zip_req = False
-        for tok in m.group(1).split():
-            if tok == "zip-req":
-                zip_req = True
-            elif "=" in tok:
-                k, v = tok.split("=", 1)
-                fields.setdefault(k, v)
-        kind = fields.get("kind")
-        system = fields.get("system", "none")
-        mode = fields.get("mode", "none")
-        app = fields.get("app", "")
-        sig = fields.get("sig", "-")
-        if kind not in KINDS or system not in SYSTEMS + ("none",) or mode not in MODES + ("none",):
-            continue
-        if not SIG_RE.match(sig) or (app and not APP_RE.match(app)):
-            continue
-        found = {"kind": kind, "system": system, "mode": mode, "app": app, "sig": sig, "zip_req": zip_req}
-    return found
+    m = split_marker(body)[1]
+    if m is None:
+        return None
+    fields = {}
+    zip_req = False
+    for tok in m.group(1).split():
+        if tok == "zip-req":
+            zip_req = True
+        elif "=" in tok:
+            k, v = tok.split("=", 1)
+            fields.setdefault(k, v)
+    kind = fields.get("kind")
+    system = fields.get("system", "none")
+    mode = fields.get("mode", "none")
+    app = fields.get("app", "")
+    sig = fields.get("sig", "-")
+    if kind not in KINDS or system not in SYSTEMS + ("none",) or mode not in MODES + ("none",):
+        return None
+    if not SIG_RE.match(sig) or (app and not APP_RE.match(app)):
+        return None
+    if app == "unknown":
+        app = ""
+    return {"kind": kind, "system": system, "mode": mode, "app": app, "sig": sig, "zip_req": zip_req}
 
 
 # ------------------------------------------------------------------ versions
@@ -185,7 +209,7 @@ _SECTION_RE = re.compile(
 
 def _sections(body):
     """[(heading line, [content lines])] after the marker is taken out. A code fence belongs to the section it is in."""
-    text = MARKER_RE.sub("", body or "")
+    text = split_marker(body)[0]
     out = []
     cur = None
     in_fence = False
@@ -211,6 +235,29 @@ def _meaningful(lines):
     return False
 
 
+_QUOTE_RE = re.compile(r"^\s{0,3}>")
+
+
+def _quoted_part(lines):
+    """The lines of a description section as the person wrote them. The app puts the description in a blockquote (each line
+    "> text"): then it is the quoted lines up to the first unquoted non-empty line, with the quote marks taken off. Lines that
+    do not start with a quote (the older form) are returned as they are."""
+    first = next((l for l in lines if l.strip()), None)
+    if first is None or not _QUOTE_RE.match(first):
+        return lines
+    out = []
+    for l in lines:
+        if not l.strip():
+            out.append("")
+        elif _QUOTE_RE.match(l):
+            while _QUOTE_RE.match(l):
+                l = re.sub(r"^\s{0,3}>\s?", "", l)
+            out.append(l)
+        else:
+            break
+    return out
+
+
 def description_empty(body):
     """True when the body has a "Description" section (a heading line "Description", or the app's older prompt line
     "What were you doing...") and nothing the person wrote is under it. False when there is text, and also False when
@@ -222,7 +269,7 @@ def description_empty(body):
         same_line = m.group(1).strip().strip("*_ ")
         if same_line and not _PLACEHOLDER_RE.match(same_line):
             return False
-        return not _meaningful(lines)
+        return not _meaningful(_quoted_part(lines))
     # a bare prompt line without any heading style, followed by text
     return False
 
@@ -349,7 +396,7 @@ def plan_event(issue, comments, latest, open_issues, now=None):
             if "duplicate" not in done:
                 plan.comments.append(("duplicate", with_tag("duplicate", other=same[0]["number"])))
 
-    if m["kind"] != "works":
+    if m["kind"] not in NO_NEEDS_INFO:
         body = issue.get("body")
         if description_empty(body) and not has_error_lines(body):
             plan.add_label("needs-info", have)
