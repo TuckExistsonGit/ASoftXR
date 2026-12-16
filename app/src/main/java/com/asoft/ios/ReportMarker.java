@@ -17,6 +17,8 @@ final class ReportMarker {
     private ReportMarker() {}
 
     static final String CRASH = "crash", SETUP = "setup", APP = "app", DESCRIBE = "describe", WORKS = "works";
+    /** The kinds of the rooted mode's own reports: a port request, a port status report, the "how did it go" report. */
+    static final String PORT = "port", PORT_STATUS = "port-status", ROOTED_REPORT = "rooted";
     static final String ROOTED = "rooted", ROOTLESS = "rootless", NONE = "none";
     /** The marker's first words; a reader looks for this at the start of the last line. */
     static final String PREFIX = "<!-- asoft-report v1 ";
@@ -43,8 +45,8 @@ final class ReportMarker {
      * (else none), @app the version name, @sig signature() (null or empty: "-"), @zipReq the zip flow.
      */
     static String line(String kind, String system, String mode, String app, String sig, boolean zipReq) {
-        String k = CRASH.equals(kind) || SETUP.equals(kind) || APP.equals(kind) || DESCRIBE.equals(kind) || WORKS.equals(kind) ? kind
-                : DESCRIBE;
+        String k = CRASH.equals(kind) || SETUP.equals(kind) || APP.equals(kind) || DESCRIBE.equals(kind) || WORKS.equals(kind)
+                || PORT.equals(kind) || PORT_STATUS.equals(kind) || ROOTED_REPORT.equals(kind) ? kind : DESCRIBE;
         String s = LogsFilter.valid(system) == null ? NONE : system;
         String m = ROOTED.equals(mode) || ROOTLESS.equals(mode) ? mode : NONE;
         String g = sig != null && sig.matches("[0-9a-f]{12}") ? sig : "-";

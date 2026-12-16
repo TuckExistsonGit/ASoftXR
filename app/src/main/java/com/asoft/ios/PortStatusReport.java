@@ -227,6 +227,15 @@ final class PortStatusReport {
         return t;
     }
 
+    /**
+     * The marker line the report ends with (ReportMarker): kind port-status for the status of a port the phone has, kind rooted
+     * for the report of a phone with no port; no one system, the rooted mode, no signature. In every body, whatever is cut.
+     */
+    static String marker(In in) {
+        return ReportMarker.line(in.port == null ? ReportMarker.ROOTED_REPORT : ReportMarker.PORT_STATUS, null, ReportMarker.ROOTED,
+                in.app, "-", false);
+    }
+
     /** The body with @note (already clean; "" for none) and, when @withTable, the table. */
     static String body(In in, String note, boolean withTable) {
         StringBuilder b = new StringBuilder(INTRO).append("\n\n");
@@ -250,7 +259,7 @@ final class PortStatusReport {
                 b.append(l).append('\n');
             }
         }
-        return b.append('\n').append(machineLine(in.answers)).append('\n').toString();
+        return b.append('\n').append(machineLine(in.answers)).append('\n').append('\n').append(marker(in)).append('\n').toString();
     }
 
     /**

@@ -125,7 +125,8 @@ public class PortStatusReportTest {
         assertTrue(body, body.contains("- App: 0.1.8 (118)"));
         assertTrue(body, body.contains("- Port: samsung/pa3q, tier works, revision 1, came with the app"));
         assertEquals(1, machineLines(body));
-        assertTrue(body, body.trim().endsWith(PortStatusReport.machineLine(in.answers)));
+        assertTrue(body, body.trim().endsWith(PortStatusReport.marker(in)));
+        assertTrue(body, body.contains(PortStatusReport.machineLine(in.answers) + "\n\n<!-- asoft-report v1 "));
         assertEquals("Rooted mode report: SM-S938B", PortStatusReport.title(in.model));
         assertEquals("Rooted mode report: unknown phone", PortStatusReport.title(" "));
     }
@@ -194,7 +195,8 @@ public class PortStatusReportTest {
         assertFalse(small, small.contains("Anything else"));
         assertTrue(small, small.contains("- Port: samsung/pa3q"));
         assertEquals(1, machineLines(small));
-        assertEquals(PortStatusReport.machineLine(in.answers), small.trim().substring(small.trim().lastIndexOf("asoft-port-status-1:")));
+        assertEquals(PortStatusReport.machineLine(in.answers) + "\n\n" + PortStatusReport.marker(in),
+                small.trim().substring(small.trim().lastIndexOf("asoft-port-status-1:")));
         // a limit in between: the note is shortened first, the table stays
         int mid = CrashText.issueUrl(CrashReport.REPO, title, PortStatusReport.body(in, "", true)).length() + 30;
         String middle = PortStatusReport.fit(CrashReport.REPO, in, mid);
@@ -223,5 +225,22 @@ public class PortStatusReportTest {
         assertFalse("reported since", PortStatusReport.quietLine(100, 200, false));
         assertTrue("a new session after the report", PortStatusReport.quietLine(300, 200, false));
         assertEquals("Report how it went", PortStatusReport.MENU_ITEM);
+    }
+
+    @Test
+    public void theMarkerEndsEveryBodyWhateverIsCutAndNamesTheKind() {
+        PortStatusReport.In in = in();
+        in.note = "x";
+        String title = PortStatusReport.title(in.model);
+        String tight = PortStatusReport.fit(CrashReport.REPO, in,
+                CrashText.issueUrl(CrashReport.REPO, title, PortStatusReport.body(in, "", false)).length());
+        for (String b : new String[] {PortStatusReport.fit(CrashReport.REPO, in, CrashReport.MAX_URL), tight}) {
+            String[] lines = b.trim().split("\n");
+            assertEquals("<!-- asoft-report v1 kind=port-status system=none mode=rooted app=0.1.8 sig=- -->", lines[lines.length - 1]);
+            assertEquals(1, b.split("asoft-report v1", -1).length - 1);
+        }
+        in.port = null;
+        String b = PortStatusReport.body(in, "", true);
+        assertTrue(b, b.trim().endsWith("<!-- asoft-report v1 kind=rooted system=none mode=rooted app=0.1.8 sig=- -->"));
     }
 }
