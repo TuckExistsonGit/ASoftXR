@@ -185,6 +185,92 @@ public class HostedAddonTest {
         assertEquals(SHIPPED_LIST, HostedAddon.listText(p));
     }
 
+    @Test
+    public void theVulkanDriversKernelIsTheKernelKitsResult() throws Exception {
+        // the add-on is laid only beside the kernel the build pins (ensure): a vulkan_kernel that is not that kernel would never draw
+        File rt = find("src/main/assets/hosted/runtime.json", "app/src/main/assets/hosted/runtime.json");
+        File hp = find("../setup/hosted27.json", "setup/hosted27.json");
+        HostedAddon.Pins p = HostedAddon.parse(new String(Files.readAllBytes(rt.toPath()), StandardCharsets.UTF_8));
+        assertNull(p.problem);
+        if (p.vulkanKernel != null) {
+            assertEquals(HostedSetupPlan.load(hp).kernelKit.kernel.sha256, p.vulkanKernel);
+        }
+    }
+
+    // -- the guest's Metal driver of drawing through the phone's Vulkan driver (G1)
+
+    private static final String H3 = "28d3ef4f373ea583ff3c21065489e788f55b383e";
+
+    /** The kernel collection the driver works with (a90660d8: G1-C's prelinked kernel with the ReimsGraphics kext). */
+    private static final String VK = "a90660d8".repeat(8), OTHER_KERNEL = "7a36846d".repeat(8);
+
+    private String vulkanEntry(String extra) {
+        String e = entry(Integer.toString(bytes.length), sha, GOOD_HASHES.replace("}]",
+                "}, {\"cdhash\": \"" + H3 + "\", \"name\": \"" + HostedAddon.VULKAN_DRIVER + "\"}]"));
+        return e.substring(0, e.length() - 1) + extra + "}";
+    }
+
+    private HostedAddon.Pins vulkanPins() {
+        HostedAddon.Pins p = HostedAddon.parse(json(vulkanEntry(", \"vulkan_kernel\": \"" + VK + "\"")));
+        assertNotNull(p);
+        assertNull(p.problem);
+        assertEquals(VK, p.vulkanKernel);
+        return p;
+    }
+
+    private void manifest(String kernelSha) throws IOException {
+        Files.write(new File(image, "manifest.json").toPath(), ("{\"format\":1,\"files\":[{\"path\":\"kernel.kc\",\"size\":96010240,\"sha256\":\""
+                + kernelSha + "\",\"role\":\"kernel\",\"hashes\":\"kernel.kc.hashes\"}]}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void anAddonCarriesTheVulkanDriverOnlyWhenItsListNamesIt() {
+        assertTrue(HostedAddon.carriesVulkanDriver(vulkanPins()));
+        assertFalse(HostedAddon.carriesVulkanDriver(pins()));
+        assertFalse(HostedAddon.carriesVulkanDriver(null));
+        assertFalse(HostedAddon.carriesVulkanDriver(HostedAddon.Pins.problem("bad")));
+        // another file of the same bundle is not the driver
+        HostedAddon.Pins plist = HostedAddon.parse(json(entry(Integer.toString(bytes.length), sha, "[{\"cdhash\": \"" + H3
+                + "\", \"name\": \"addons/reims-graphics.bundle/Info.plist\"}]")));
+        assertFalse(HostedAddon.carriesVulkanDriver(plist));
+        // the driver listed, but no kernel pinned for it: a kernel without the ReimsGraphics kext would leave the guest without Metal
+        HostedAddon.Pins noKernel = HostedAddon.parse(json(vulkanEntry("")));
+        assertNull(noKernel.problem);
+        assertNull(noKernel.vulkanKernel);
+        assertFalse(HostedAddon.carriesVulkanDriver(noKernel));
+        // a kernel pin that is no SHA-256 makes the whole entry unusable
+        for (String bad : new String[] {"\"a90660d8\"", "\"" + VK.toUpperCase(java.util.Locale.ROOT) + "\"", "12"}) {
+            HostedAddon.Pins p = HostedAddon.parse(json(vulkanEntry(", \"vulkan_kernel\": " + bad)));
+            assertNotNull(bad, p.problem);
+            assertFalse(HostedAddon.carriesVulkanDriver(p));
+        }
+    }
+
+    @Test
+    public void theVulkanDriverIsReadyOnlyWhenThePinnedAddonThatCarriesItIsBesideTheKernel() throws Exception {
+        HostedAddon.Pins p = vulkanPins();
+        manifest(VK);
+        assertEquals(HostedAddon.VulkanDriver.NOT_LAID, HostedAddon.vulkanDriver(image, p));     // a release whose download failed
+        assertFalse(HostedAddon.vulkanDriverReady(image, p));
+        Files.write(addon().toPath(), bytes);
+        Files.write(list().toPath(), HostedAddon.listText(p).getBytes(StandardCharsets.UTF_8));
+        assertEquals(HostedAddon.VulkanDriver.READY, HostedAddon.vulkanDriver(image, p));
+        assertTrue(HostedAddon.vulkanDriverReady(image, p));
+        // the set's kernel is an older one (its update not made yet), or the set has no manifest: not that kernel
+        manifest(OTHER_KERNEL);
+        assertEquals(HostedAddon.VulkanDriver.OTHER_KERNEL, HostedAddon.vulkanDriver(image, p));
+        assertFalse(HostedAddon.vulkanDriverReady(image, p));
+        assertTrue(new File(image, "manifest.json").delete());
+        assertEquals(HostedAddon.VulkanDriver.OTHER_KERNEL, HostedAddon.vulkanDriver(image, p));
+        manifest(VK);
+        // the older add-on's list beside it: the bytes are the same here, the list is not
+        Files.write(list().toPath(), CAND0_LIST.getBytes(StandardCharsets.UTF_8));
+        assertFalse(HostedAddon.vulkanDriverReady(image, p));
+        // laid as pinned, but the pins carry no driver
+        assertFalse(HostedAddon.vulkanDriverReady(image, pins()));
+        assertEquals(HostedAddon.VulkanDriver.NOT_CARRIED, HostedAddon.vulkanDriver(image, pins()));
+    }
+
     // -- state
 
     @Test

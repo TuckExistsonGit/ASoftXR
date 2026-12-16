@@ -190,11 +190,17 @@ public class HostedRunTest {
     }
 
     @Test
-    public void theVulkanWayIsCarriedWithBothFilesBesideTheEngineAndAnEngineThatKnowsIt() throws IOException {
+    public void theVulkanWayIsCarriedWithBothFilesBesideTheEngineAnEngineThatKnowsItAndTheGuestsDriverAndItsKernelPinned() throws IOException {
         File dir = Files.createTempDirectory("libdir").toFile();
         try {
             File engine = new File(dir, HostedRun.ENGINE);
-            String lists = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}}", not = "{\"engine\":{\"settings\":[\"gpu\"]}}";
+            String addon = "\"gpu_addon\":{\"file\":\"kernel.kc.gpuaddon\",\"size\":12779360,\"sha256\":\"" + "08cefd43".repeat(8) + "\",\"cdhashes\":["
+                    + "{\"cdhash\":\"" + "788d93b8".repeat(5) + "\",\"name\":\"addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\"}";
+            String reims = ",{\"cdhash\":\"" + "28d3ef4f".repeat(5) + "\",\"name\":\"" + HostedAddon.VULKAN_DRIVER + "\"}";
+            String kernel = "],\"vulkan_kernel\":\"" + "a90660d8".repeat(8) + "\"}}";
+            String lists = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + addon + reims + kernel, not = "{\"engine\":{\"settings\":[\"gpu\"]}," + addon + reims + kernel;
+            String noDriver = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + addon + kernel, noAddon = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}}";
+            String noKernel = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + addon + reims + "]}}";
             assertTrue(engine.createNewFile());
             assertFalse(HostedRun.vulkanCarried(engine, lists));
             assertTrue(new File(dir, HostedRun.GPU_HOST).createNewFile());
@@ -202,6 +208,10 @@ public class HostedRunTest {
             assertTrue(new File(dir, HostedRun.VULKAN_LAYER).createNewFile());
             assertTrue(HostedRun.vulkanCarried(engine, lists));
             assertFalse(HostedRun.vulkanCarried(engine, not));            // an engine that would refuse asoft-gpu
+            assertFalse(HostedRun.vulkanCarried(engine, noDriver));       // an add-on without the guest's Metal driver for it
+            assertFalse(HostedRun.vulkanCarried(engine, noAddon));
+            assertFalse(HostedRun.vulkanCarried(engine, noKernel));       // no kernel pinned for the driver (one without its kext has no Metal)
+            assertFalse(HostedRun.vulkanCarried(engine, null));
         } finally {
             for (File f : dir.listFiles()) {
                 f.delete();

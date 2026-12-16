@@ -773,15 +773,24 @@ public class HostedService extends Service {
                 boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                         knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
                 sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+                // the phone's own Vulkan driver (HostedGate, G1): the engine starts the GPU process; its failure is watched below. Only
+                // with the add-on that carries the guest's Metal driver for it beside the kernel (laid above; a release has it once the
+                // download worked): without it this start draws on the CPU, with the warning, never silently
+                boolean vulkanWanted = HostedDevice.vulkanDraw(sys);
+                HostedAddon.VulkanDriver driver = vulkanWanted ? HostedAddon.vulkanDriver(HostedRun.image(root), HostedAddon.parse(runtime)) : null;
+                vulkanRun = driver == HostedAddon.VulkanDriver.READY;
                 // CPU drawing (a phone whose GPU cannot be used, HostedGate): the engine makes no 3D half and no GPU pool
-                boolean cpuDraw = HostedDevice.cpuDraw(sys);
+                boolean cpuDraw = HostedDevice.cpuDraw(sys) || vulkanWanted && !vulkanRun;
                 sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
-                if (cpuDraw) {
+                if (vulkanWanted && !vulkanRun) {
+                    String warning = HostedGate.cpuDrawWarning(sys, driver == HostedAddon.VulkanDriver.OTHER_KERNEL
+                            ? HostedGate.VULKAN_KERNEL_OLD : HostedGate.VULKAN_DRIVER_MISSING);
+                    note("Vulkan drawing: " + HostedAddon.VULKAN_DRIVER + " is not beside the kernel it works with (" + driver + "): " + warning);
+                    ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
+                } else if (cpuDraw) {
                     note("CPU drawing: this phone's GPU cannot be used by the app (or dev-gate.txt asks for it): " + sys.name + " is drawn by the CPU only"
                             + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
                 }
-                // the phone's own Vulkan driver (HostedGate, G1): the engine starts the GPU process; its failure is watched below
-                vulkanRun = HostedDevice.vulkanDraw(sys);
                 sets.addAll(HostedRun.vulkanDrawSets(vulkanRun, runtime));
                 if (vulkanRun) {
                     note("Vulkan drawing: " + sys.name + " is drawn through the phone's Vulkan driver (" + HostedRun.VULKAN_DRAW + ", "
@@ -804,7 +813,8 @@ public class HostedService extends Service {
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }
             if (!sys.own()) {
-                noteDraw(HostedDevice.cpuDraw(sys) ? HostedReportFacts.CPU : vulkanRun ? HostedReportFacts.VULKAN : HostedReportFacts.METAL, root);
+                noteDraw(HostedDevice.cpuDraw(sys) || HostedDevice.vulkanDraw(sys) && !vulkanRun ? HostedReportFacts.CPU
+                        : vulkanRun ? HostedReportFacts.VULKAN : HostedReportFacts.METAL, root);
             }
             note(HostedRun.audioNote(HostedRun.engineFile(this), HostedRun.runtimeJson(this), sys));
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {

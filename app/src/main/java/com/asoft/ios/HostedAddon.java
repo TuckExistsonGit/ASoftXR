@@ -50,6 +50,11 @@ final class HostedAddon {
 
     /** The runtime.json entries: iOS 27's plug-in and iOS 16's (HostedAddon16). */
     static final String KEY = "gpu_addon", KEY_IOS16 = "gpu_addon_ios16";
+    /**
+     * The code file of the Metal driver that draws through the phone's own Vulkan driver (G1, HostedGate): the kernel publishes
+     * reims-graphics as the Metal plug-in when the engine runs that way, so an add-on without it leaves iOS 27 with no Metal at all.
+     */
+    static final String VULKAN_DRIVER = "addons/reims-graphics.bundle/reims-graphics";
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern CDHASH = Pattern.compile("[0-9a-f]{40}");
@@ -72,12 +77,23 @@ final class HostedAddon {
         final long size;
         final String sha256;
         final List<Entry> entries;
+        /**
+         * The SHA-256 of the kernel collection the add-on's Vulkan driver ({@link #VULKAN_DRIVER}) works with ("vulkan_kernel": a
+         * kernel built with the ReimsGraphics kext); null when none is pinned. A kernel without that kext never publishes the
+         * driver, so a guest drawn that way would have no Metal.
+         */
+        final String vulkanKernel;
 
         Pins(String problem, long size, String sha256, List<Entry> entries) {
+            this(problem, size, sha256, entries, null);
+        }
+
+        Pins(String problem, long size, String sha256, List<Entry> entries, String vulkanKernel) {
             this.problem = problem;
             this.size = size;
             this.sha256 = sha256;
             this.entries = entries;
+            this.vulkanKernel = vulkanKernel;
         }
 
         static Pins problem(String why) {
@@ -137,7 +153,62 @@ final class HostedAddon {
             }
             entries.add(new Entry(h, name));
         }
-        return new Pins(null, (long) (double) (Double) sz, sha, Collections.unmodifiableList(entries));
+        String vulkanKernel = null;
+        if (m.get("vulkan_kernel") != null) {
+            vulkanKernel = MiniJson.str(m, "vulkan_kernel");
+            if (!SHA256.matcher(vulkanKernel).matches()) {
+                return Pins.problem(key + "'s vulkan_kernel is not 64 lower-case hex digits");
+            }
+        }
+        return new Pins(null, (long) (double) (Double) sz, sha, Collections.unmodifiableList(entries), vulkanKernel);
+    }
+
+    /**
+     * The pinned add-on (@p, whole) carries the Metal driver of drawing through the phone's Vulkan driver: its list names it, and
+     * the kernel that driver works with is pinned beside it.
+     */
+    static boolean carriesVulkanDriver(Pins p) {
+        if (p == null || p.problem != null || p.vulkanKernel == null) {
+            return false;
+        }
+        for (Entry e : p.entries) {
+            if (VULKAN_DRIVER.equals(e.name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * That driver is beside the kernel of @imageDir now: the pinned add-on carries it, both files are as pinned (laid by ensure(),
+     * which a release can do only once the download worked) and the set's manifest names the kernel the driver works with (a set
+     * whose kernel update is not made yet has the older one). Hashes the add-on: not on the UI thread.
+     */
+    static boolean vulkanDriverReady(File imageDir, Pins p) {
+        return vulkanDriver(imageDir, p) == VulkanDriver.READY;
+    }
+
+    /** Where the Vulkan driver of @imageDir stands (see {@link #vulkanDriverReady}). */
+    enum VulkanDriver {
+        /** Beside the kernel it works with, as pinned. */
+        READY,
+        /** The pinned add-on does not carry it, or names no kernel for it. */
+        NOT_CARRIED,
+        /** The set's kernel is not the one it works with (the set's kernel update is not made yet, or the manifest names none). */
+        OTHER_KERNEL,
+        /** The pinned add-on is not beside the kernel as pinned (a release whose download failed). */
+        NOT_LAID
+    }
+
+    static VulkanDriver vulkanDriver(File imageDir, Pins p) {
+        if (!carriesVulkanDriver(p)) {
+            return VulkanDriver.NOT_CARRIED;
+        }
+        HostedCurrency.SetFacts set = HostedCurrency.read(imageDir);
+        if (set.kernel == null || !p.vulkanKernel.equalsIgnoreCase(set.kernel.sha256)) {
+            return VulkanDriver.OTHER_KERNEL;
+        }
+        return state(imageDir, p) == State.CURRENT ? VulkanDriver.READY : VulkanDriver.NOT_LAID;
     }
 
     /** Why @name cannot go on a line of the list (the engine reads it up to the line's end); null when it can. */

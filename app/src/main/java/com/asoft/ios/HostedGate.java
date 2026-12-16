@@ -303,6 +303,18 @@ final class HostedGate {
                 + " GPU fails, " + s.name + " is turned off with the reason and the next start draws on the CPU.";
     }
 
+    /**
+     * Why a start that was to draw through the phone's Vulkan driver draws on the CPU instead: the GPU plug-in with the guest's half
+     * of that way (HostedAddon.VULKAN_DRIVER) is not beside the kernel yet (a release downloads it; the app's log says why it is not
+     * there). Only that start: the next one tries again. For cpuDrawWarning.
+     */
+    static final String VULKAN_DRIVER_MISSING = "The GPU plug-in that lets this phone's Vulkan driver draw could not be had this time"
+            + " (the app's log says why); the next start tries again.";
+
+    /** Why a start drew on the CPU when the set's kernel is older than the one the Vulkan way needs (HostedAddon.VulkanDriver). */
+    static final String VULKAN_KERNEL_OLD = "This set's kernel is older than the one drawing through this phone's Vulkan driver needs;"
+            + " it is drawn by the CPU until the set's update is made.";
+
     /** What the end of a run says when its drawing through the phone's Vulkan driver failed (@why: the GPU process's words). */
     static String vulkanFailedText(HostedSystem s, String why) {
         return "Drawing on this phone's GPU failed (" + why + "), so " + s.name + " was turned off. The next start draws on the CPU,"

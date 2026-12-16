@@ -561,10 +561,15 @@ final class HostedRun {
     /** The engine's key and value for it (config.c: asoft-gpu = kgsl|remote); the engine adds the half-float boot words itself. */
     static final String KEY_ASOFT_GPU = "asoft-gpu", VULKAN_DRAW = "asoft-gpu=remote";
 
-    /** The build can draw that way: both files beside @engine, and the pinned engine lists asoft-gpu (an older one would refuse it). */
+    /**
+     * The build can draw that way: both files beside @engine, the pinned engine lists asoft-gpu (an older one would refuse it), and
+     * the pinned GPU add-on carries the guest's half of it and names the kernel that half works with (HostedAddon.carriesVulkanDriver:
+     * without either iOS 27 would have no Metal).
+     */
     static boolean vulkanCarried(File engine, String runtimeJson) {
         File dir = engine.getAbsoluteFile().getParentFile();
-        return dir != null && new File(dir, GPU_HOST).isFile() && new File(dir, VULKAN_LAYER).isFile() && engineKnows(runtimeJson, KEY_ASOFT_GPU);
+        return dir != null && new File(dir, GPU_HOST).isFile() && new File(dir, VULKAN_LAYER).isFile() && engineKnows(runtimeJson, KEY_ASOFT_GPU)
+                && runtimeJson != null && HostedAddon.carriesVulkanDriver(HostedAddon.parse(runtimeJson));
     }
 
     /** The --set values of drawing through the phone's Vulkan driver: asoft-gpu=remote in that mode, when the pinned engine knows it. */
