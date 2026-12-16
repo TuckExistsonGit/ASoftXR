@@ -242,7 +242,7 @@ final class HostedRun {
     }
 
     /** watchOS's guest: 4 vCPUs in the layout of the PC runs that boot it (clusters EEPPPP, the first four count). */
-    static final String WATCH_CPUS = "cpus=4", WATCH_CLUSTERS = "clusters=EEPPPP", WATCH_BASEBAND = "baseband=off", WATCH_PRESSURE_OFF = "asoft-pressure=0";
+    static final String WATCH_CPUS = "cpus=4", WATCH_CLUSTERS = "clusters=EEPPPP", WATCH_BASEBAND = "baseband=off";
     /** The Metal add-on next to the kernel: its presence in the set is what turns the guest's 3D path on (watchSets). */
     static final String WATCH_ADDON = "kernel.kc.gpuaddon";
 
@@ -268,9 +268,8 @@ final class HostedRun {
         if (cpuDraw || !new File(image, WATCH_ADDON).isFile()) {
             sets.add(GPU_2D);
         }
-        // the one engine's pressure bridge (it asks the guest to give RAM back) is on unless told: these kernels have no 0093 to answer it,
-        // and the engine takes the switch from the command line only
-        sets.add(WATCH_PRESSURE_OFF);
+        // the one engine's pressure bridge (it asks the guest to give RAM back) stays at its default, on, as for iOS 27: the kernels with
+        // asoft hosted 0171/0173 (the balloon) answer it; one without them never asks and the bridge does nothing
         return sets;
     }
 
