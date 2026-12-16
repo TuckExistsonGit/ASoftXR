@@ -3,6 +3,8 @@ package com.asoft.ios;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 
 /**
@@ -12,10 +14,12 @@ import android.graphics.RectF;
  *
  * <p>A pack of the box kind (BootPack version 2: watchOS, iOS 16, macOS) is not a square: its frames fill the box the pack
  * names, in 1/1000 of the ring's radius from the ring's middle, and carry alpha, so the painter draws them over the ring.
- * Frames with alpha are drawn as they are (A, then B over it at its share): the two neighbours differ by a frame's step,
- * so the difference to a true lerp is not seen.
+ * Frames with alpha are added in a layer (A at its share plus B at its share), which is the true lerp of the two: "A, then
+ * B over it" makes every half-clear part (the robot's glass body) denser as B comes in and clear again at the next frame,
+ * a pulse that is plain to see when a boot stage is slow and one pair of frames stays for long.
  */
 final class BootScene implements BootPainter.Scene {
+    private static final PorterDuffXfermode ADD = new PorterDuffXfermode(PorterDuff.Mode.ADD);
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF square = new RectF();
     private final RectF boxRect = new RectF();
@@ -86,6 +90,20 @@ final class BootScene implements BootPainter.Scene {
             float radius = side / BootPainter.SCENE_SIDE / 1000f;
             boxRect.set(centreX + box[0] * radius, centreY + box[1] * radius, centreX + box[2] * radius, centreY + box[3] * radius);
             target = boxRect;
+        }
+        if (overRing && b != null && fraction > 0f) {
+            int layer = canvas.saveLayer(target, null);
+            paint.setAlpha(Math.round(255f * share * (1f - fraction)));
+            canvas.drawBitmap(a, null, target, paint);
+            paint.setXfermode(ADD);
+            paint.setAlpha(Math.round(255f * share * fraction));
+            canvas.drawBitmap(b, null, target, paint);
+            paint.setXfermode(null);
+            canvas.restoreToCount(layer);
+            if (sleeping) {
+                BootZ.draw(canvas, square.left, square.top, side, share, sleepMs, sleepLid);
+            }
+            return;
         }
         float alphaB = share * fraction;
         float alphaA = alphaB >= 1f ? 0f : share * (1f - fraction) / (1f - alphaB);
