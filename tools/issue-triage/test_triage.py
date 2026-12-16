@@ -612,7 +612,6 @@ def refusal_issue(title, cause, kind="setup", **kw):
 
 NO_ROOM = "Not enough room: 4.5 GB free, about 12.9 GB needed. Free some space, then tap Resume."
 NO_PAC = "This phone's CPU has no pointer authentication (Armv8.3 and newer cores have it); iOS 27 needs it."
-BOT_WORKS = comment(triage.with_tag("closed-works"), author="github-actions[bot]")
 
 
 def ev(i, comments=()):
@@ -620,40 +619,62 @@ def ev(i, comments=()):
 
 
 class WorksRuleTests(unittest.TestCase):
-    def test_works_report_is_labelled_commented_and_closed_completed(self):
+    def assertLabelsOnly(self, p, msg=None):
+        self.assertIsNone(p.close, msg)
+        self.assertEqual(p.comments, [], msg)
+
+    def test_works_report_gets_labels_only(self):
         p = ev(works_issue(), [])
-        self.assertEqual(p.close, "completed")
-        self.assertEqual([n for n, _ in p.comments], ["closed-works"])
-        self.assertIn("report:works", p.add)
+        self.assertLabelsOnly(p)
+        self.assertEqual(p.add[:3], ["report:works", "sys:ios27", "mode:rootless"])
+        self.assertIn("app:0.1.9.3", p.add)
         self.assertNotIn("needs-info", p.add)
 
-    def test_comment_text_is_tagged_and_plain(self):
-        text = ev(works_issue()).comments[0][1]
-        self.assertTrue(text.endswith(triage.tag_of("closed-works")))
-        self.assertNotIn("!", text.split("<!--")[0])
+    def test_works_report_stays_untouched_whatever_the_comments(self):
+        bot = comment(triage.with_tag("old-version", app="0.1", latest="0.2"), author="bot")
+        for comments in ([], [comment("thanks")], [bot], [comment("hello"), bot], [bot, comment("hello")]):
+            self.assertLabelsOnly(ev(works_issue(), comments))
 
-    def test_written_once(self):
-        self.assertEqual(ev(works_issue(), [BOT_WORKS]).close, None)
-        self.assertEqual(ev(works_issue(), [BOT_WORKS]).comments, [])
+    def test_works_report_with_an_empty_description_is_not_needs_info(self):
+        i = titled("Works: X: iOS 27", "## Description\n\n---\n\n" + (WORKS_BODY % "").split("---\n\n", 1)[1]
+                   + marker(kind="works", sig="-") + "\n", labels=["report:works"])
+        self.assertNotIn("needs-info", ev(i).add)
+        self.assertLabelsOnly(ev(i))
+
+    def test_stale_works_report_is_never_closed(self):
+        old = NOW - dt.timedelta(days=90)
+        i = works_issue(created=old, labels=["report:works", "sys:ios27", "mode:rootless", "app:0.1.9.3"])
+        self.assertTrue(ev(i).empty())
+        self.assertTrue(triage.plan_stale_info(i, [], NOW).empty())
+        # even with the label and the question a stale needs-info close would need
+        j = works_issue(created=old, labels=["needs-info"])
+        ask = comment(triage.with_tag("needs-info"), author="bot", at=old)
+        self.assertTrue(triage.plan_stale_info(j, [ask], NOW).empty())
+        self.assertTrue(triage.plan_schedule(j, [ask], NOW).empty())
+
+    def test_no_works_text_or_tag_remains(self):
+        self.assertNotIn("closed-works", triage.TEXTS)
+        self.assertNotIn("closed-works", triage.CLOSE_TAGS)
 
     def test_partial_title_keeps_it_open_and_labels_it(self):
         for t in ("Partially Works: Samsung SM-S948B: iOS 26 /W Lot of Issues", "not working Nothing A065: iOS 16",
                   "Works: X: iOS 27 does not work", "Works: X (it doesn't work)", "PARTLY works: X"):
             p = ev(works_issue(title=t))
-            self.assertIsNone(p.close, t)
-            self.assertEqual(p.comments, [], t)
+            self.assertLabelsOnly(p, t)
             self.assertIn("works:partial", p.add, t)
 
     def test_partial_in_the_persons_text(self):
         for t in ("It partially works, apps crash", "stuck on the apple logo for 30 min", "it does not work at all",
                   "never booted"):
             p = ev(works_issue(text=t))
-            self.assertIsNone(p.close, t)
+            self.assertLabelsOnly(p, t)
             self.assertIn("works:partial", p.add, t)
 
-    def test_list_of_broken_parts_is_still_a_works_report(self):
+    def test_list_of_broken_parts_is_not_partial(self):
         for t in ("Camera, sound, wifi", "slow but fine", "the camera does not work", "Wifi is not working"):
-            self.assertEqual(ev(works_issue(text=t)).close, "completed", t)
+            p = ev(works_issue(text=t))
+            self.assertLabelsOnly(p, t)
+            self.assertNotIn("works:partial", p.add, t)
 
     def test_the_apps_own_closing_line_is_not_a_partial_statement(self):
         self.assertNotIn("works:partial", ev(works_issue()).add)
@@ -664,20 +685,7 @@ class WorksRuleTests(unittest.TestCase):
         self.assertIn("works:partial", p.add)
         self.assertIsNone(p.close)
 
-    def test_not_closed_when_a_person_wrote(self):
-        self.assertIsNone(ev(works_issue(), [comment("wait")]).close)
-        bot = comment(triage.with_tag("old-version", app="0.1", latest="0.2"), author="bot", at=NOW - dt.timedelta(hours=2))
-        self.assertIsNone(ev(works_issue(), [bot, comment("hello")]).close)
-        # a person wrote before the helper's last comment: the helper's comment answers it, nothing is after
-        self.assertEqual(ev(works_issue(), [comment("hello", at=NOW - dt.timedelta(hours=3)), bot]).close, "completed")
-
-    def test_not_closed_when_old_version_or_duplicate(self):
-        i = works_issue()
-        i["body"] = i["body"].replace("app=0.1.9.3", "app=0.1.0")
-        p = ev(i)
-        self.assertIn("old-version", p.add)
-        self.assertIsNone(p.close)
-        self.assertNotIn("closed-works", [n for n, _ in p.comments])
+    def test_not_closed_when_duplicate(self):
         sig = lambda i: dict(i, body=i["body"].replace("sig=-", "sig=0123456789ab"))
         a = sig(refusal_issue("iOS 16 setup: " + NO_ROOM, NO_ROOM))
         other = dict(a, number=3)
@@ -687,9 +695,9 @@ class WorksRuleTests(unittest.TestCase):
         self.assertNotIn("closed-no-room", [n for n, _ in p.comments])
 
     def test_not_closed_when_already_closed_or_closed_once_before(self):
-        self.assertIsNone(ev(works_issue(state="closed")).close)
+        self.assertIsNone(ev(refusal_issue("iOS 16 setup: " + NO_ROOM, NO_ROOM, state="closed")).close)
         again = comment(triage.with_tag("closed-no-info"), author="bot")
-        self.assertIsNone(ev(works_issue(), [again]).close)
+        self.assertIsNone(ev(refusal_issue("iOS 16 setup: " + NO_ROOM, NO_ROOM), [again]).close)
 
     def test_pull_request_and_no_marker_are_left_alone(self):
         i = works_issue()
@@ -831,7 +839,7 @@ class StaleInfoTests(unittest.TestCase):
         i = issue(body, labels=["needs-zip"], created=NOW - dt.timedelta(days=10))
         rem = comment(triage.with_tag("needs-zip"), author="bot", at=NOW - dt.timedelta(days=4))
         self.assertEqual(triage.plan_schedule(i, [rem], NOW).close, "not_planned")
-        done = comment(triage.with_tag("closed-works"), author="bot", at=NOW - dt.timedelta(days=3))
+        done = comment(triage.with_tag("closed-no-room"), author="bot", at=NOW - dt.timedelta(days=3))
         self.assertIsNone(triage.plan_schedule(i, [rem, done], NOW).close)
 
     def test_drop_close_removes_the_comment_too(self):
@@ -840,7 +848,7 @@ class StaleInfoTests(unittest.TestCase):
         self.assertTrue(p.empty())
 
     def test_describe_says_the_reason(self):
-        self.assertIn("close as completed", ev(works_issue()).describe())
+        self.assertIn("close as not planned", ev(refusal_issue("iOS 16 setup: " + NO_ROOM, NO_ROOM)).describe())
         self.assertIn("close as not planned", self.plan().describe())
 
 
@@ -853,10 +861,14 @@ OLD_WORKS = "This comes from the app's \"works\" report: x\n\nApp: 0.1.7 (9)\nGu
 
 
 class BackfillCloseTests(unittest.TestCase):
-    def test_works_open_is_closed_completed(self):
-        p = backfill.plan_close(old_issue("Works: X: iOS 26", OLD_WORKS % ""))
-        self.assertEqual(p[0], backfill.CLOSE_COMPLETED)
-        self.assertEqual((p[3], p[4]), ("closed-works", "completed"))
+    def test_works_open_is_never_closed_or_commented(self):
+        for kw in ({}, {"comments": ["alice"]}, {"state": "CLOSED"}, {"labels": ["report:works", "app:0.1.7"]}):
+            self.assertIsNone(backfill.plan_close(old_issue("Works: X: iOS 26", OLD_WORKS % "", **kw)), kw)
+
+    def test_no_plan_ever_closes_completed_or_comments_on_works(self):
+        for t, b in (("Works: X: iOS 26", OLD_WORKS % ""), ("Partially Works: X", OLD_WORKS % "")):
+            p = backfill.plan_close(old_issue(t, b))
+            self.assertTrue(p is None or (p[3], p[4]) == (None, None))
 
     def test_works_closed_already_is_left_alone(self):
         self.assertIsNone(backfill.plan_close(old_issue("Works: X", OLD_WORKS % "", state="CLOSED")))
@@ -873,14 +885,14 @@ class BackfillCloseTests(unittest.TestCase):
         self.assertIn("device:no-room", got)
 
     def test_eligibility(self):
-        w = OLD_WORKS % ""
-        ok = lambda **kw: backfill.plan_close(old_issue("Works: X: iOS 26", w, **kw)) is not None
+        t, b = "iOS 16 setup: " + NO_ROOM, gen("x", cause=NO_ROOM)
+        ok = lambda **kw: backfill.plan_close(old_issue(t, b, **kw))[0] == backfill.CLOSE_NOT_PLANNED
         self.assertTrue(ok())
         self.assertTrue(ok(comments=["alice"]))
-        self.assertTrue(ok(labels=["report:works", "app:0.1.7", "sys:ios26"]))
+        self.assertTrue(ok(labels=["report:setup", "app:0.1.9.3", "sys:ios16"]))
         self.assertFalse(ok(comments=["alice", "maintainer"]))
         self.assertFalse(ok(comments=["github-actions[bot]"]))
-        self.assertFalse(ok(labels=["report:works", "bug"]))
+        self.assertFalse(ok(labels=["report:setup", "bug"]))
         self.assertFalse(ok(labels=["duplicate?"]))
         self.assertFalse(ok(state="CLOSED"))
 
@@ -914,10 +926,10 @@ class BackfillCloseTests(unittest.TestCase):
     def test_report_table(self):
         import io
         out = io.StringIO()
-        rows = [(old_issue("Works: X", OLD_WORKS % ""), backfill.plan_close(old_issue("Works: X", OLD_WORKS % "")))]
-        backfill.report_close(rows, out)
-        self.assertIn("comment+close completed", out.getvalue())
-        self.assertIn("works-report", out.getvalue())
+        i = old_issue("iOS 16 setup: " + NO_ROOM, gen("x", cause=NO_ROOM))
+        backfill.report_close([(i, backfill.plan_close(i))], out)
+        self.assertIn("comment+close not planned", out.getvalue())
+        self.assertIn("device-no-room", out.getvalue())
         self.assertIn("#5", out.getvalue())
 
     def test_plan_argument(self):
@@ -927,7 +939,7 @@ class BackfillCloseTests(unittest.TestCase):
             backfill.main(["--repo", "a/b", "--plan", "bogus"])
 
     def test_all_comment_texts_are_plain(self):
-        for name in ("closed-works", "closed-no-room", "closed-no-info", "closed-no-zip"):
+        for name in ("closed-no-room", "closed-no-info", "closed-no-zip"):
             t = triage.TEXTS[name]
             self.assertTrue(t.startswith("This is the project's helper"), name)
             self.assertNotIn("!", t)

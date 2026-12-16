@@ -1,8 +1,8 @@
 # The older issues that have no marker (tools/issue-triage/backfill.py). Two plans, applied separately: "labels" adds labels
 # only (by the generated text of older app versions, a system label from a title that names one, the device labels); it never
-# comments on, closes or reopens an issue. "close" lists, and with apply does, the comment and close of an open works report
-# (completed) and of an open setup that stopped for lack of room (not planned), and the labels works:partial, device:no-pac
-# and device:gpu. Started by hand; with apply false (the default) it only writes the table of what it would do to this run's page.
+# comments on, closes or reopens an issue. "close" lists, and with apply does, the comment and close of an open setup that
+# stopped for lack of room (not planned), and the labels works:partial, device:no-pac and device:gpu. Works reports are never
+# commented on or closed. Started by hand; with apply false (the default) it only writes the table of what it would do to this run's page.
 name: Issue backfill
 
 on:

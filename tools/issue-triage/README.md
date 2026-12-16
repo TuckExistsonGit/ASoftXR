@@ -14,26 +14,25 @@ Every comment of the helper ends with a hidden tag `<!-- asoft-triage:NAME -->` 
 ## What is closed
 
 The helper closes an issue only by these rules, and at most once per issue ever (once one of its closing comments, tags
-`closed-no-zip`, `closed-works`, `closed-no-room`, `closed-no-info`, exists, it never closes that issue again, also not after a
+`closed-no-zip`, `closed-no-room`, `closed-no-info`, exists, it never closes that issue again, also not after a
 person reopened it; it also asks the issue's events and leaves an issue alone that a person reopened). It never closes a
 pull request, a hand-written issue, a crash, an issue labelled `duplicate?` or `old-version`, or one with a comment by a
 person after the helper's last comment.
 
 | Rule | Where | What it does |
 |---|---|---|
-| Works report | event; backfill close | `kind=works` (old issues: the body starts with the app's "works" report line). Labels, one comment (`closed-works`: thanks, recorded, closed only because it is not a problem to fix, a new issue for a problem), closed as **completed**. A title or text that says it works only in part (`Partially Works`, `not working`, `does not work`, `partly`, `stuck on the logo`, `does not work at all`, `never booted`) gets the label `works:partial` and stays open. The list of broken parts the app asks for (`Anything that does not work:`) does not count as partial on its own. |
+| Works report | event; backfill labels | `kind=works` (old issues: the body starts with the app's "works" report line). Labels only (`report:works`, system, mode, app), never a comment and never a close: open works reports are the intake queue of the tested-phones list. A title or text that says it works only in part (`Partially Works`, `not working`, `does not work`, `partly`, `stuck on the logo`, `does not work at all`, `never booted`) also gets the label `works:partial`. The list of broken parts the app asks for (`Anything that does not work:`) does not count as partial on its own. |
 | Not enough room | event; backfill close | A setup whose generated title and cause say `Not enough room`. Label `device:no-room`, one comment (`closed-no-room`: free space, run the setup again; the room each system needs is shown in the app), closed as **not planned**. |
 | No pointer authentication | event; backfill labels | The generated title and cause say `This phone's CPU has no pointer authentication`. Label `device:no-pac` only: no comment, no close (data for a later port). |
 | GPU | event; backfill labels | A generated title `GPU check: ...`, `Your GPU (...)` or `This phone's GPU (...)`, or the body of the older GPU check. Label `device:gpu` only. |
 | Zip never came | schedule | `zip-req`, reminder written, no comment after the reminder for 3 days: comment `closed-no-zip`, closed as not planned. |
 | Stale needs-info | schedule | The helper set `needs-info` (label and its comment), the body still has no description, the comment is 14 days old and the last comment is the helper's: comment `closed-no-info`, closed as not planned. Anyone writing after the helper cancels it. |
 
-Old issues (no marker, `backfill.py --plan close`): the two closings (works, no room) apply only to an issue that is OPEN, has
+Old issues (no marker, `backfill.py --plan close`): the one closing (no room) applies only to an issue that is OPEN, has
 no comment by anyone but its author, and carries no label outside the helper's own set (`LABELS` and `app:<version>`): a label
 by a person means a person looked at it. The stale needs-info rule never applies to them. `works:partial`, `device:no-pac` and
 `device:gpu` are labels only and apply to old issues in any state; the label plan (`--plan labels`) adds the same labels.
-`--plan close` without `--apply` prints per issue the number, state, title, action (`comment+close completed`,
-`comment+close not planned`, `label only`) and rule, and the counts.
+`--plan close` without `--apply` prints per issue the number, state, title, action (`comment+close not planned`, `label only`) and rule, and the counts.
 
 ## What the app must write
 
