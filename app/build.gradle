@@ -242,6 +242,11 @@ abstract class CheckBuildInputs extends DefaultTask {
                 wrong << "assets/setup/${rel} is not the copy of setup/${rel} (pull-setup.sh)".toString()
             }
         }
+        // the boot pictures are AV1 video: without the decoder CMake leaves libbootvideo.so out and every boot screen falls
+        // back to the logo
+        if (!new File(app, 'src/main/cpp/bootvideo/dav1d/arm64-v8a/libdav1d.a').isFile()) {
+            wrong.add('src/main/cpp/bootvideo/dav1d/arm64-v8a/libdav1d.a is missing (bash tools/build-dav1d.sh)')
+        }
         if (!wrong.isEmpty()) {
             throw new GradleException("This tree cannot make a working APK: " + wrong.size() + " git-ignored input(s) are missing or stale:\n  - " + wrong.join("\n  - "))
         }
