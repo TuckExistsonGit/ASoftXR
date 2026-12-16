@@ -1,0 +1,34 @@
+# Labels for the older issues that have no marker (tools/issue-triage/backfill.py): by the generated text of older app
+# versions, and a system label from a title that names one. Labels only: it never comments on, closes or reopens an
+# issue. Started by hand; with apply false (the default) it only writes the table of what it would add to this run's page.
+name: Issue backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Add the labels (false: only show the table)'
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Label the older issues
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          mode="--dry-run"
+          if [ "$APPLY" = "true" ]; then mode="--apply"; fi
+          python3 -I tools/issue-triage/backfill.py --repo "$REPO" $mode | tee -a "$GITHUB_STEP_SUMMARY"
