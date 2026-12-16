@@ -1,13 +1,22 @@
-# Labels for the older issues that have no marker (tools/issue-triage/backfill.py): by the generated text of older app
-# versions, and a system label from a title that names one. Labels only: it never comments on, closes or reopens an
-# issue. Started by hand; with apply false (the default) it only writes the table of what it would add to this run's page.
+# The older issues that have no marker (tools/issue-triage/backfill.py). Two plans, applied separately: "labels" adds labels
+# only (by the generated text of older app versions, a system label from a title that names one, the device labels); it never
+# comments on, closes or reopens an issue. "close" lists, and with apply does, the comment and close of an open works report
+# (completed) and of an open setup that stopped for lack of room (not planned), and the labels works:partial, device:no-pac
+# and device:gpu. Started by hand; with apply false (the default) it only writes the table of what it would do to this run's page.
 name: Issue backfill
 
 on:
   workflow_dispatch:
     inputs:
+      plan:
+        description: 'labels: only labels; close: comments, closings and the device labels'
+        type: choice
+        options:
+          - labels
+          - close
+        default: labels
       apply:
-        description: 'Add the labels (false: only show the table)'
+        description: 'Do what the plan lists (false: only show the table)'
         type: boolean
         default: false
 
@@ -23,12 +32,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Label the older issues
+      - name: Plan or apply for the older issues
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           APPLY: ${{ inputs.apply }}
+          PLAN: ${{ inputs.plan }}
         run: |
           mode="--dry-run"
           if [ "$APPLY" = "true" ]; then mode="--apply"; fi
-          python3 -I tools/issue-triage/backfill.py --repo "$REPO" $mode | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I tools/issue-triage/backfill.py --repo "$REPO" --plan "$PLAN" $mode | tee -a "$GITHUB_STEP_SUMMARY"

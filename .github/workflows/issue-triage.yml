@@ -1,7 +1,9 @@
 # Labels and short comments for the issues the app opens (they end with an "asoft-report" marker line): kind, system, mode
 # and app version as labels, a hint for an old app version, for a duplicate (same signature) and for a report that says
-# nothing. It never closes anything (tools/issue-triage/triage.py event). The log-zip reminders and the one close are in
-# issue-triage-zip.yml.
+# nothing. A works report is recorded and closed as completed (one that says it works only in part is labelled and stays
+# open); a setup that stopped for lack of room gets one comment and is closed as not planned; no pointer authentication and
+# GPU limits only get a label (tools/issue-triage/triage.py event). Nothing else is closed here. The log-zip reminders and
+# the stale needs-info close are in issue-triage-zip.yml.
 #
 # The script is taken from the default branch, never from an issue, and an issue's text only reaches it through the
 # GitHub API. The run's own token is used: issues write, nothing else.
