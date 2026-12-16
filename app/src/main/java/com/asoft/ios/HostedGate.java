@@ -33,7 +33,10 @@ import java.util.regex.Pattern;
  *   is not the kernel's number but whether either way works on this phone: the engine's --selftest tries both on a memfd of its own and
  *   prints which one worked ({@link HostedSelftest.Result#kgslImport}). The kernel number (5.10) is the answer only when that line is
  *   missing (an engine without the probe, or a node the probe could not open), as it was before.
- * - Adreno: drm2kgsl, the guest's GPU layer, speaks KGSL only. Mali and Xclipse have no path.
+ * - Adreno: drm2kgsl, the guest's GPU layer, speaks KGSL only. A phone without Adreno (Mali, Xclipse, ...) draws iOS 27 through
+ *   its own Vulkan driver instead (G1: the engine's asoft-gpu=remote, a GPU process of the app that turns the guest's Metal into
+ *   Vulkan) when the build carries that process and the phone has Vulkan 1.3 (the floor of the Metal-to-Vulkan layer); otherwise,
+ *   or after that way failed on this phone, it draws on the CPU. The other systems have no Vulkan way yet.
  * - Memory: the S25 Ultra (12 GB, MemTotal 10,513 MiB) ran a 4096 MiB guest with MemAvailable 1.0-1.8 GB; One UI and the system
  *   took MemTotal - MemAvailable = 4,969 MiB before the guest started. An 8 GB phone is not tried, so less memory than that
  *   estimate is a caution on the card and its smallest memory (HostedRam.defaultFor), not a refusal: nothing was measured that says
@@ -66,6 +69,15 @@ final class HostedGate {
      */
     static final String DEV_CPU_DRAW = "cpu-draw";
 
+    /**
+     * Another line of a dev build's dev-gate.txt: iOS 27 draws through the phone's Vulkan driver (G1) on an Adreno phone too, as it
+     * does on a phone without Adreno; the Galaxy S25 Ultra's own Vulkan driver stands in for a Mali one. {@link #DEV_CPU_DRAW} wins.
+     */
+    static final String DEV_VULKAN_DRAW = "vulkan-draw";
+
+    /** The lowest Vulkan the Metal-to-Vulkan layer runs on: 1.3 (VK_MAKE_VERSION packing, as Android's feature version has it). */
+    static final int VULKAN_MIN = (1 << 22) | (3 << 12);
+
     /** What the phone showed; the checks read these and nothing else. */
     static final class Facts {
         /** Build.SUPPORTED_ABIS[0] ("" when none). */
@@ -90,6 +102,20 @@ final class HostedGate {
         Set<String> skip = new HashSet<>();
         /** The dev word {@link #DEV_CPU_DRAW} was found (set only in a dev build). */
         boolean devCpuDraw;
+        /** The dev word {@link #DEV_VULKAN_DRAW} was found (set only in a dev build). */
+        boolean devVulkanDraw;
+        /**
+         * The build can draw through the phone's Vulkan driver: the GPU process and its Metal-to-Vulkan layer are beside the engine,
+         * and the pinned engine knows asoft-gpu (HostedRun.vulkanCarried).
+         */
+        boolean vulkanCarried;
+        /** The phone's Vulkan as Android reports it (FEATURE_VULKAN_HARDWARE_VERSION, VK_MAKE_VERSION packing); 0 when none. */
+        int vulkanVersion;
+        /**
+         * Why drawing through the phone's Vulkan driver failed at an earlier start of this app version, engine and OS build (the GPU
+         * process's own words); null when it did not fail.
+         */
+        String vulkanFailed;
     }
 
     /** The answer: the reasons a phone is out (empty: it is in) and a note for a phone that is in. */
@@ -103,8 +129,13 @@ final class HostedGate {
          */
         boolean cpuDraw;
         /**
-         * The phone's GPU cannot be used (the same, without the dev word). What draws on the GPU only (the rooted mode, which has
-         * no CPU drawing) is refused where this is set.
+         * The system is drawn through the phone's own Vulkan driver (G1: the engine gets asoft-gpu=remote); cpuDraw is false then.
+         * iOS 27 only, on a phone without Adreno (or with the dev word).
+         */
+        boolean vulkanDraw;
+        /**
+         * The phone's Adreno path cannot be used (no Adreno, or a driver that does not take the engine's memory; the dev words aside).
+         * What draws on it only (the rooted mode, which has neither CPU drawing nor the Vulkan way) is refused where this is set.
          */
         boolean gpuUnusable;
 
@@ -153,10 +184,19 @@ final class HostedGate {
         boolean noAdreno = f.gpu != GPU_ADRENO && !f.skip.contains("gpu");
         String driver = noAdreno || f.gpu != GPU_ADRENO || f.skip.contains("kernel") ? null : driverProblem(f);
         v.gpuUnusable = noAdreno || driver != null;
-        v.cpuDraw = noAdreno || driver != null || f.devCpuDraw;
+        // the phone's own Vulkan driver (G1): iOS 27 on a phone without Adreno, or the dev word on one with it; CPU drawing when the
+        // build does not carry it, the phone's Vulkan is too old, or it failed here before (vulkanProblem says which)
+        boolean wantVulkan = s.ios27() && !f.devCpuDraw && (noAdreno || f.devVulkanDraw);
+        String vulkan = wantVulkan ? vulkanProblem(f) : null;
+        v.vulkanDraw = wantVulkan && vulkan == null;
+        v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw);
+        if (v.ok() && v.vulkanDraw) {
+            v.note = vulkanNote(s, f);
+        }
         if (v.ok() && v.cpuDraw) {
             String why = f.devCpuDraw && f.gpu == GPU_ADRENO ? "CPU drawing was asked for in dev-gate.txt on this Adreno phone."
-                    : f.gpu != GPU_ADRENO ? "This phone's GPU" + (f.gpu == GPU_MALI ? " (Mali)" : "") + " has no GPU path in the app yet."
+                    : vulkan != null ? vulkan
+                    : f.gpu != GPU_ADRENO ? gpuName(f) + " has no GPU path in the app yet."
                     : driver;
             v.note = cpuDrawWarning(s, why);
         }
@@ -219,6 +259,54 @@ final class HostedGate {
             return adreno + "its GPU driver is too old " + old;
         }
         return null;
+    }
+
+    /** "This phone's GPU (Mali)", "This phone's GPU" (a GPU the app does not tell by name), "This phone's GPU (Adreno)" (the dev word). */
+    private static String gpuName(Facts f) {
+        return "This phone's GPU" + (f.gpu == GPU_MALI ? " (Mali)" : f.gpu == GPU_ADRENO ? " (Adreno)" : "");
+    }
+
+    /**
+     * Why iOS 27 cannot be drawn through this phone's Vulkan driver, as the start of the CPU drawing warning; null when it can. The
+     * build without the GPU process keeps the words it had before the Vulkan way existed.
+     */
+    private static String vulkanProblem(Facts f) {
+        if (!f.vulkanCarried) {
+            return gpuName(f) + " has no GPU path in the app yet.";
+        }
+        if (f.vulkanVersion < VULKAN_MIN) {
+            return gpuName(f) + (f.vulkanVersion <= 0 ? " reports no Vulkan" : " has Vulkan " + vulkanText(f.vulkanVersion))
+                    + "; drawing on it needs Vulkan " + vulkanText(VULKAN_MIN) + " or newer.";
+        }
+        if (f.vulkanFailed != null) {
+            return "Drawing on " + "t" + gpuName(f).substring(1) + " failed at an earlier start (" + f.vulkanFailed
+                    + "). The app tries it again after its next update.";
+        }
+        return null;
+    }
+
+    /** "1.3" of a VK_MAKE_VERSION number (the patch level left out). */
+    static String vulkanText(int version) {
+        return (version >>> 22) + "." + ((version >>> 12) & 0x3ff);
+    }
+
+    /**
+     * The card's caution where @s is drawn through the phone's Vulkan driver: what it is, that it is new, and what happens when it
+     * fails. Nothing here was run on a Mali phone: the Galaxy S25 Ultra's Vulkan driver stood in for one.
+     */
+    static String vulkanNote(HostedSystem s, Facts f) {
+        String who = f.devVulkanDraw && f.gpu == GPU_ADRENO ? "Drawing through the Vulkan driver was asked for in dev-gate.txt on this Adreno phone. "
+                : "";
+        return who + s.name + " is drawn on " + "t" + gpuName(f).substring(1) + " through its Vulkan driver"
+                + (f.vulkanVersion > 0 ? " (Vulkan " + vulkanText(f.vulkanVersion) + ")" : "") + ". This way is new: it has only run on a"
+                + " Galaxy S25 Ultra standing in for such a phone. The first start prepares its shaders and is slower. If drawing on the"
+                + " GPU fails, " + s.name + " is turned off with the reason and the next start draws on the CPU.";
+    }
+
+    /** What the end of a run says when its drawing through the phone's Vulkan driver failed (@why: the GPU process's words). */
+    static String vulkanFailedText(HostedSystem s, String why) {
+        return "Drawing on this phone's GPU failed (" + why + "), so " + s.name + " was turned off. The next start draws on the CPU,"
+                + " which is slow; the app tries the GPU again after its next update.";
     }
 
     /**

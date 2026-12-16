@@ -120,6 +120,53 @@ final class HostedDevice {
         return f != null && HostedGate.decide(f, s).cpuDraw;
     }
 
+    /** The last check says @s is drawn through the phone's Vulkan driver (HostedGate.Verdict.vulkanDraw); false when there was no check yet. */
+    static boolean vulkanDraw(HostedSystem s) {
+        HostedGate.Facts f = last;
+        return f != null && HostedGate.decide(f, s).vulkanDraw;
+    }
+
+    /** Where the failure of the Vulkan way is kept (the shared file, HostedShared: it is the phone's, whichever system asks). */
+    static final String VULKAN_FAILED_KEY = "vulkan-failed-key", VULKAN_FAILED_WHY = "vulkan-failed-why";
+
+    /**
+     * Why drawing through the phone's Vulkan driver failed at an earlier start, or null: kept for the app version, the engine and the
+     * OS build it failed with (the selftest's key), so an update of any of them tries it again.
+     */
+    static String vulkanFailed(Context c) {
+        SharedPreferences p = HostedShared.prefs(c);
+        String why = p.getString(VULKAN_FAILED_WHY, null);
+        return why != null && vulkanKey(c).equals(p.getString(VULKAN_FAILED_KEY, "")) ? why : null;
+    }
+
+    /** Keeps @why (a run's GPU process failed): from now on the checks say CPU drawing, until an update (see {@link #vulkanFailed}). */
+    static void setVulkanFailed(Context c, String why) {
+        HostedShared.prefs(c).edit().putString(VULKAN_FAILED_KEY, vulkanKey(c)).putString(VULKAN_FAILED_WHY, why).commit();
+        HostedGate.Facts f = last;
+        if (f != null) {
+            f.vulkanFailed = why;              // what the panel shows before its next check says so already
+        }
+    }
+
+    private static String vulkanKey(Context c) {
+        File engine = HostedRun.engineFile(c);
+        return HostedSelftest.cacheKey(appVersion(c), engine.isFile() ? engineSha(engine) : "", Build.FINGERPRINT, kernelRelease());
+    }
+
+    /** The highest Vulkan version the phone reports (PackageManager's FEATURE_VULKAN_HARDWARE_VERSION); 0 when it reports none. */
+    static int vulkanVersion(Context c) {
+        int best = 0;
+        android.content.pm.FeatureInfo[] all = c.getPackageManager().getSystemAvailableFeatures();
+        if (all != null) {
+            for (android.content.pm.FeatureInfo fi : all) {
+                if (fi != null && PackageManager.FEATURE_VULKAN_HARDWARE_VERSION.equals(fi.name)) {
+                    best = Math.max(best, fi.version);
+                }
+            }
+        }
+        return best;
+    }
+
     /**
      * Why the rooted mode cannot start @s on this phone, or null: it draws on the GPU only, and the check says this phone's GPU
      * cannot be used (CPU drawing is the mode without root). Blocking like {@link #check}.
@@ -168,6 +215,10 @@ final class HostedDevice {
         boolean dev = debuggable(c);
         f.skip = dev ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
         f.devCpuDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_CPU_DRAW);
+        f.devVulkanDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_VULKAN_DRAW);
+        f.vulkanCarried = HostedRun.vulkanCarried(HostedRun.engineFile(c), HostedRun.runtimeJson(c));
+        f.vulkanVersion = vulkanVersion(c);
+        f.vulkanFailed = vulkanFailed(c);
         if ("arm64-v8a".equals(f.abi) && f.sdk >= HostedGate.MIN_SDK) {
             f.selftest = selftest(c);
             // a CPU without PAC runs iOS 27 only with a code map made for this build's set and plug-in (HostedDepac)

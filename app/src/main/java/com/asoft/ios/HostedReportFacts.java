@@ -32,7 +32,7 @@ final class HostedReportFacts {
     static final int MAX_PRESSURE = 200;
 
     /** How the run drew, as HostedService decided at the start (HostedCrash.End.draw). */
-    static final String METAL = "metal", CPU = "cpu";
+    static final String METAL = "metal", CPU = "cpu", VULKAN = "vulkan";
 
     private static final Pattern PREFIX = Pattern.compile("^\\[[ 0-9.]+\\]\\s+(?:xnuhost\\s+)?[A-Z]\\s+");
     private static final Pattern CHIP = Pattern.compile("chip (0x[0-9a-fA-F]+) \\(gpu id (\\d+)\\)");
@@ -41,7 +41,7 @@ final class HostedReportFacts {
     private static final Pattern CLIENT = Pattern.compile(
             "([A-Za-z_][\\w.-]*) \\d+\\+\\d+ MiB \\((\\d+) refusals?, (\\d+) fence timeouts?\\)");
     private static final String GPU_ON = "gpu: drm2kgsl on ", GPU_OFF = "gpu: 2D only: ", CLIENTS = "oneios-gpu-clients:",
-            PRESSURE = "memory: asoft-pressure:";
+            PRESSURE = "memory: asoft-pressure:", GPU_VULKAN = "gpu: asoft-gpu=remote: ", HOST_THERE = "gpu-host: there ";
 
     /** What xnuhost's log said, read in steps while the run lives (read) and once more at its end. */
     static final class Scan {
@@ -49,6 +49,12 @@ final class HostedReportFacts {
         String gpuOn = "";
         /** why the engine drew on the CPU only ("gpu: 2D only: WHY"); "" = not said */
         String gpuOff = "";
+        /** the engine made the guest's GPU for its GPU process ("gpu: asoft-gpu=remote: /arm-io/reims-gpu: ..."); "" = not seen */
+        String gpuVulkan = "";
+        /** the GPU process made its Vulkan device ("gpu-host: there ...") */
+        boolean hostThere;
+        /** its first failure or end, in HostedRun.vulkanFailure's words; "" = none seen */
+        String hostEnd = "";
         int guilty, involved, highestFault = -1;
         /** per GPU client: {refusals, fence timeouts} as of its last line */
         final Map<String, int[]> clients = new LinkedHashMap<>();
@@ -65,6 +71,12 @@ final class HostedReportFacts {
                 gpuOn = body.substring("gpu: ".length()).trim();
             } else if (body.startsWith(GPU_OFF)) {
                 gpuOff = body.substring(GPU_OFF.length()).trim();
+            } else if (body.startsWith(GPU_VULKAN) && body.contains("/arm-io/reims-gpu")) {
+                gpuVulkan = body.substring("gpu: ".length()).trim();
+            } else if (body.startsWith(HOST_THERE)) {
+                hostThere = true;
+            } else if (body.startsWith("gpu") && hostEnd.isEmpty() && HostedRun.vulkanFailure(body) != null) {
+                hostEnd = HostedRun.vulkanFailure(body);
             } else if (body.startsWith(PRESSURE)) {
                 pressure = body.length() > MAX_PRESSURE ? body.substring(0, MAX_PRESSURE).trim() : body.trim();
             }
@@ -124,6 +136,9 @@ final class HostedReportFacts {
         private void reset() {
             gpuOn = "";
             gpuOff = "";
+            gpuVulkan = "";
+            hostThere = false;
+            hostEnd = "";
             guilty = 0;
             involved = 0;
             highestFault = -1;
@@ -177,6 +192,12 @@ final class HostedReportFacts {
      */
     static String graphics(String draw, String addonSha8, Scan s) {
         boolean engineOn = s != null && !s.gpuOn.isEmpty(), engineOff = s != null && !s.gpuOff.isEmpty();
+        if (VULKAN.equals(draw)) {
+            String add = addonSha8 == null || addonSha8.isEmpty() ? "add-on SHA-256 not known" : "add-on SHA-256 " + addonSha8;
+            String host = s == null ? "" : s.hostThere ? " (the GPU process made its device" + (s.hostEnd.isEmpty() ? ")" : "; later " + s.hostEnd + ")")
+                    : !s.hostEnd.isEmpty() ? " (" + s.hostEnd + ")" : "";
+            return "Metal through the phone's Vulkan driver" + host + ", " + add;
+        }
         if (METAL.equals(draw)) {
             String add = addonSha8 == null || addonSha8.isEmpty() ? "add-on SHA-256 not known" : "add-on SHA-256 " + addonSha8;
             return engineOff ? "Metal was asked for, the engine drew 2D only (" + s.gpuOff + "); " + add

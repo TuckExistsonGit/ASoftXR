@@ -52,6 +52,25 @@ public class HostedReportFactsTest {
     }
 
     @Test
+    public void graphicsSaysVulkanWithWhatTheGpuProcessDid() {
+        String made = "[     0.3] xnuhost I gpu: asoft-gpu=remote: /arm-io/reims-gpu: registers 0x2a0000000 + 0x10000",
+                there = "[     0.9] xnuhost I gpu-host: there (pid 42, the device is made)",
+                gone = "[    40.0] xnuhost I gpu-host: gone (pid 42, signal 11)",
+                refused = "[     0.9] xnuhost I gpu-host: pid 42 refused the device (status 3): no shaderInt64";
+        HostedReportFacts.Scan s = scan(made, there);
+        assertTrue(s.gpuVulkan, s.gpuVulkan.startsWith("asoft-gpu=remote: /arm-io/reims-gpu"));
+        assertEquals("Metal through the phone's Vulkan driver (the GPU process made its device), add-on SHA-256 1a2b3c4d",
+                HostedReportFacts.graphics(HostedReportFacts.VULKAN, "1a2b3c4d", s));
+        assertEquals("Metal through the phone's Vulkan driver (the GPU process made its device; later the GPU process ended (signal 11)), add-on SHA-256 1a2b3c4d",
+                HostedReportFacts.graphics(HostedReportFacts.VULKAN, "1a2b3c4d", scan(made, there, gone)));
+        assertEquals("Metal through the phone's Vulkan driver (the phone's Vulkan driver refused the GPU device: no shaderInt64), add-on SHA-256 not known",
+                HostedReportFacts.graphics(HostedReportFacts.VULKAN, "", scan(made, refused, gone)));
+        assertEquals("Metal through the phone's Vulkan driver, add-on SHA-256 not known", HostedReportFacts.graphics(HostedReportFacts.VULKAN, "", null));
+        // the first failure stays (the end's "gone" after a refusal does not replace it)
+        assertEquals("the phone's Vulkan driver refused the GPU device: no shaderInt64", scan(made, refused, gone).hostEnd);
+    }
+
+    @Test
     public void faultsCountResetsAndTakeTheClientsLastValues() {
         HostedReportFacts.Scan s = scan(GPU,
                 "[ 10.0] xnuhost E drm2kgsl: queue 3: the GPU was reset with this context guilty (fault 1 of the context)",

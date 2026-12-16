@@ -128,8 +128,12 @@ public class HostedService extends Service {
     private boolean destroyed;
     /** This run draws on the phone GPU through Metal (watchOS, iOS 16): its first picture means the shader cache is made. */
     private volatile boolean metalRun;
+    /** This run draws through the phone's Vulkan driver (iOS 27, HostedGate.Verdict.vulkanDraw): its GPU process is watched. */
+    private volatile boolean vulkanRun;
+    /** How long a failure line of the GPU process waits before the run is stopped: an engine that ends by itself meanwhile was not cut by it. */
+    private static final long VULKAN_GRACE_MS = 2000;
     /**
-     * This run's GPU facts (HostedReportFacts): how it draws (METAL or CPU) and the short SHA-256 of the add-on beside the kernel,
+     * This run's GPU facts (HostedReportFacts): how it draws (METAL, VULKAN or CPU) and the short SHA-256 of the add-on beside the kernel,
      * decided at the start; what xnuhost's log said of the GPU, read as the run goes (the works report) and at its end (the record).
      */
     private volatile String drawKind = "", addonSha8 = "";
@@ -629,6 +633,7 @@ public class HostedService extends Service {
         // what was drawn, not what was set: a UI size under 100 % is two pixels a point whatever the quality says
         String screen = HostedPrefs.renderLabel(display != null ? display.scale == 2 : HostedPrefs.renderFast(this, sys));
         endedByDestroy = false;
+        vulkanRun = false;
         drawKind = "";
         addonSha8 = "";
         scan = new HostedReportFacts.Scan();
@@ -775,6 +780,13 @@ public class HostedService extends Service {
                     note("CPU drawing: this phone's GPU cannot be used by the app (or dev-gate.txt asks for it): " + sys.name + " is drawn by the CPU only"
                             + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
                 }
+                // the phone's own Vulkan driver (HostedGate, G1): the engine starts the GPU process; its failure is watched below
+                vulkanRun = HostedDevice.vulkanDraw(sys);
+                sets.addAll(HostedRun.vulkanDrawSets(vulkanRun, runtime));
+                if (vulkanRun) {
+                    note("Vulkan drawing: " + sys.name + " is drawn through the phone's Vulkan driver (" + HostedRun.VULKAN_DRAW + ", "
+                            + HostedRun.GPU_HOST + " + " + HostedRun.VULKAN_LAYER + "); a failure of the GPU process turns it off and the next start draws on the CPU");
+                }
                 note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
                 // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
                 String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
@@ -792,7 +804,7 @@ public class HostedService extends Service {
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }
             if (!sys.own()) {
-                noteDraw(HostedDevice.cpuDraw(sys), root);
+                noteDraw(HostedDevice.cpuDraw(sys) ? HostedReportFacts.CPU : vulkanRun ? HostedReportFacts.VULKAN : HostedReportFacts.METAL, root);
             }
             note(HostedRun.audioNote(HostedRun.engineFile(this), HostedRun.runtimeJson(this), sys));
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -849,9 +861,35 @@ public class HostedService extends Service {
         // the .ipa installer's lines, as the guest's console writes them into xnuhost.log (Ipa27)
         Ipa27.Follower ipaLog = new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG));
         Ipa27.LIVE.reset();
+        // drawing through the phone's Vulkan driver: the engine's lines about its GPU process (HostedRun.vulkanFailure), followed
+        // like the installer's; a failure stops the run (the guest's GPU reads all ones after it) and is kept, so the next start
+        // draws on the CPU (HostedDevice.setVulkanFailed)
+        Ipa27.Follower gpuLog = vulkanRun ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG)) : null;
+        String vulkanLost = null;
+        long vulkanLostAt = 0;
+        boolean vulkanStopped = false;
         while (Render.alive(pid)) {
             AppExit.heartbeat(this);           // every 5 s: when the app's process goes, the record says how long before it was last here
             followIpa(root, ipaLog);
+            if (gpuLog != null && vulkanLost == null) {
+                for (String line : gpuLog.poll()) {
+                    String lost = HostedRun.vulkanFailure(line);
+                    if (lost != null && vulkanLost == null) {
+                        vulkanLost = lost;
+                        vulkanLostAt = SystemClock.elapsedRealtime();
+                        note("vulkan: " + line.trim());
+                    }
+                }
+            }
+            if (vulkanLost != null && !vulkanStopped && !STOPPING.equals(state)
+                    && SystemClock.elapsedRealtime() - vulkanLostAt >= VULKAN_GRACE_MS) {
+                vulkanStopped = true;
+                HostedDevice.setVulkanFailed(this, vulkanLost);
+                note("vulkan: drawing through the phone's Vulkan driver failed (" + vulkanLost + "): turning " + sys.name
+                        + " off; the next start draws on the CPU");
+                foreground("Turning " + sys.name + " off: drawing on the GPU failed");
+                stopGuest();
+            }
             if (!sawReady && ready.exists()) {
                 sawReady = true;
                 if (STARTING.equals(state)) {
@@ -942,6 +980,24 @@ public class HostedService extends Service {
             }
         }
         final boolean guestHalted = halt != GuestHalt.Kind.NONE;
+        // the engine ended by itself with its GPU process's failure in its log (it could not be started: the engine ends at once;
+        // or it failed just before the end): kept as the loop's stop keeps it. Not after a stop asked for, a guest's own halt or a
+        // clean end, whose last lines say "gone" too.
+        if (gpuLog != null && vulkanLost == null) {
+            for (String line : gpuLog.poll()) {
+                String lost = HostedRun.vulkanFailure(line);
+                if (lost != null && vulkanLost == null) {
+                    vulkanLost = lost;
+                    note("vulkan: " + line.trim());
+                }
+            }
+        }
+        if (vulkanLost != null && !vulkanStopped && !asked && !guestHalted && !HostedRun.cleanExit(status)) {
+            vulkanStopped = true;
+            HostedDevice.setVulkanFailed(this, vulkanLost);
+            note("vulkan: the engine ended after its GPU process failed (" + vulkanLost + "); the next start draws on the CPU");
+        }
+        final String vulkanEnd = vulkanStopped ? HostedGate.vulkanFailedText(sys, vulkanLost) : null;
         followIpa(root, ipaLog);
         if (Ipa27.LIVE.busy) {
             // cut in the middle: what did not end waits for the next start (the guest marks only what ended)
@@ -961,18 +1017,21 @@ public class HostedService extends Service {
         // the engine met a live xnuhost although the app looked first (exit 2): not a crash, and said as that
         boolean inUse = HostedRun.inUseByAnother(status, HostedRun.lastLine(
                 RunLogs.tail(new File(HostedRun.out(root), HostedRun.LOG), 600, StandardCharsets.UTF_8)));
-        String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom, sys) : inUse ? HostedLeftover.IN_USE
+        String how = outOfRoom >= 0 ? HostedData.stopText(outOfRoom, sys) : vulkanEnd != null ? vulkanEnd : inUse ? HostedLeftover.IN_USE
                 : guestHalted ? GuestHalt.endText(halt, sys.name) : exit;
         setLastEnd(how);
         HostedPrefs.setLastRunMs(this, sys, SystemClock.elapsedRealtime() - t0);
         note("xnuhost " + pid + " ended after " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s: " + how
-                + (outOfRoom >= 0 ? " (" + exit + ")" : "") + (asked ? " (the stop was asked for)" : ""));
+                + (outOfRoom >= 0 || vulkanEnd != null ? " (" + exit + ")" : "") + (asked ? " (the stop was asked for)" : ""));
         if (outOfRoom >= 0) {
             long had = outOfRoom;
             ui.post(() -> Toast.makeText(this, HostedData.stopToast(had, sys), Toast.LENGTH_LONG).show());
             tellOutOfRoom(HostedData.stopNotice(outOfRoom, sys));
         }
-        if (inUse) {
+        if (vulkanEnd != null) {
+            startError(vulkanEnd);
+            ui.post(() -> Toast.makeText(this, vulkanEnd, Toast.LENGTH_LONG).show());
+        } else if (inUse) {
             note("exit 2: " + HostedLeftover.IN_USE_MARK + ": no crash record");
             startError(HostedLeftover.IN_USE);
             ui.post(() -> Toast.makeText(this, HostedLeftover.IN_USE, Toast.LENGTH_LONG).show());
@@ -994,7 +1053,7 @@ public class HostedService extends Service {
         end.word = sys.shortName;
         end.os = HostedCrash.osOf(sys);
         end.rawStatus = status;
-        end.asked = asked;
+        end.asked = asked && !vulkanStopped;   // the app's own stop after the GPU process failed is recorded like a crash
         end.serviceGone = endedByDestroy;
         end.how = how;
         end.startedMs = startedMs;
@@ -1019,9 +1078,14 @@ public class HostedService extends Service {
 
     /** Keeps how the run draws and, for Metal, the short hash of the add-on that is beside the kernel (what the reports say). */
     private void noteDraw(boolean cpu, File root) {
-        drawKind = cpu ? HostedReportFacts.CPU : HostedReportFacts.METAL;
+        noteDraw(cpu ? HostedReportFacts.CPU : HostedReportFacts.METAL, root);
+    }
+
+    /** The same with the kind (HostedReportFacts.CPU, METAL or VULKAN). */
+    private void noteDraw(String kind, File root) {
+        drawKind = kind;
         File addon = new File(HostedRun.image(root), HostedAddon.ADDON);
-        addonSha8 = cpu || !addon.isFile() ? "" : HostedReportFacts.short8(HostedRun.sha256(addon));
+        addonSha8 = HostedReportFacts.CPU.equals(kind) || !addon.isFile() ? "" : HostedReportFacts.short8(HostedRun.sha256(addon));
     }
 
     /** HostedReportFacts' texts for the run so far: the log is read up to its last whole line first. */

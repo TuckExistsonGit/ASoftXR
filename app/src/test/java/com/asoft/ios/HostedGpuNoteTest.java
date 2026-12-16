@@ -28,6 +28,16 @@ public class HostedGpuNoteTest {
     }
 
     @Test
+    public void theVulkanLineSaysThreeDThroughTheVulkanDriver() {
+        assertEquals("gpu: 3D on the phone's GPU through its Vulkan driver (asoft-gpu=remote: /arm-io/reims-gpu: registers 0x2a0000000 + 0x10000,"
+                + " region 0x9c0000000 + 1024 MiB (memfd offset 0x100000000), SPIs 300..303)",
+                HostedRun.gpuNote("[     0.300] I gpu-host: started libasoftgpuhost.so (pid 9)\n[     0.301] I gpu: asoft-gpu=remote: /arm-io/reims-gpu:"
+                        + " registers 0x2a0000000 + 0x10000, region 0x9c0000000 + 1024 MiB (memfd offset 0x100000000), SPIs 300..303\n"));
+        // its failure line is not it
+        assertNull(HostedRun.gpuNote("[     0.300] E gpu: asoft-gpu=remote: the GPU process could not be started\n"));
+    }
+
+    @Test
     public void laterGpuLinesAreNotTheStartsLine() {
         // the 60 s counters and the blob table also start with "gpu: ": only the start's line answers
         assertNull(HostedRun.gpuNote("[    60.000] I gpu: blob table: 64 slots (12 blobs live)\n[    61.000] I gpu: 60 s host: backboardd fences 9\n"));

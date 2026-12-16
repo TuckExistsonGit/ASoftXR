@@ -550,6 +550,68 @@ final class HostedRun {
         return cpuDraw && engineKnows(runtimeJson, KEY_GPU) ? java.util.Collections.singletonList(GPU_2D) : java.util.Collections.<String>emptyList();
     }
 
+    // -- drawing through the phone's own Vulkan driver (G1): the engine starts the app's GPU process, which turns the guest's Metal
+    // into Vulkan (the reims layer) on whatever driver the phone has (gpuhost.c, main.c)
+
+    /**
+     * The GPU process and the Metal-to-Vulkan layer it loads, beside the engine (the native library folder: ELF programs named like
+     * libraries, as the audio helper is). The engine finds the process there by this name (xh_gpuhost_resolve).
+     */
+    static final String GPU_HOST = "libasoftgpuhost.so", VULKAN_LAYER = "libreims_vgpu.so";
+    /** The engine's key and value for it (config.c: asoft-gpu = kgsl|remote); the engine adds the half-float boot words itself. */
+    static final String KEY_ASOFT_GPU = "asoft-gpu", VULKAN_DRAW = "asoft-gpu=remote";
+
+    /** The build can draw that way: both files beside @engine, and the pinned engine lists asoft-gpu (an older one would refuse it). */
+    static boolean vulkanCarried(File engine, String runtimeJson) {
+        File dir = engine.getAbsoluteFile().getParentFile();
+        return dir != null && new File(dir, GPU_HOST).isFile() && new File(dir, VULKAN_LAYER).isFile() && engineKnows(runtimeJson, KEY_ASOFT_GPU);
+    }
+
+    /** The --set values of drawing through the phone's Vulkan driver: asoft-gpu=remote in that mode, when the pinned engine knows it. */
+    static List<String> vulkanDrawSets(boolean vulkanDraw, String runtimeJson) {
+        return vulkanDraw && engineKnows(runtimeJson, KEY_ASOFT_GPU) ? java.util.Collections.singletonList(VULKAN_DRAW)
+                : java.util.Collections.<String>emptyList();
+    }
+
+    private static final String VK_NO_START = "gpu: asoft-gpu=remote: the GPU process could not be started", VK_PID = "gpu-host: pid ",
+            VK_REFUSED = " refused the device", VK_DEAD = "gpu-host: the register block is dead (", VK_GONE = "gpu-host: gone (";
+
+    /**
+     * What a line of xnuhost's log says when its GPU process failed, in words for the end of the run; null for any other line. The
+     * engine's lines: "gpu: asoft-gpu=remote: the GPU process could not be started" (it ends at once), "gpu-host: pid N refused the
+     * device (status S): WHY" (the phone's Vulkan driver could not make what the layer needs), "gpu-host: the register block is
+     * dead (WHY): ..." and "gpu-host: gone (pid N, exit E | signal S | the wire closed)". After any of them the guest's GPU reads
+     * all ones, so the run cannot go on drawing. "gone" is also said when the run ends; the service tells the two apart.
+     */
+    static String vulkanFailure(String line) {
+        if (line == null) {
+            return null;
+        }
+        if (line.contains(VK_NO_START)) {
+            return "the GPU process could not be started";
+        }
+        int i = line.indexOf(VK_PID);
+        if (i >= 0 && line.indexOf(VK_REFUSED, i) > 0) {
+            int colon = line.indexOf("): ", i);
+            String why = colon > 0 ? line.substring(colon + 3).trim() : "";
+            return "the phone's Vulkan driver refused the GPU device" + (why.isEmpty() ? "" : ": " + why);
+        }
+        i = line.indexOf(VK_DEAD);
+        if (i >= 0) {
+            int end = line.indexOf(')', i + VK_DEAD.length());
+            return "the GPU process stopped answering" + (end > 0 ? " (" + line.substring(i + VK_DEAD.length(), end) + ")" : "");
+        }
+        i = line.indexOf(VK_GONE);
+        if (i >= 0) {
+            int end = line.lastIndexOf(')');
+            String how = end > i ? line.substring(i + VK_GONE.length(), end) : "";
+            int comma = how.startsWith("pid ") ? how.indexOf(", ") : -1;
+            how = comma > 0 ? how.substring(comma + 2) : how.startsWith("pid ") ? "" : how;
+            return "the GPU process ended" + (how.isEmpty() ? "" : " (" + how + ")");
+        }
+        return null;
+    }
+
     /** The helper's file beside the engine (the native library folder). */
     static File audioHelperFile(File engine) {
         return new File(engine.getAbsoluteFile().getParentFile(), AUDIO_HELPER);
@@ -804,7 +866,7 @@ final class HostedRun {
 
     // -- what the GPU does: xnuhost says it once, before iOS boots (main.c, gpu3d_kgsl.c)
 
-    private static final String GPU_ON = "gpu: drm2kgsl on ", GPU_OFF = "gpu: 2D only: ";
+    private static final String GPU_ON = "gpu: drm2kgsl on ", GPU_OFF = "gpu: 2D only: ", GPU_VULKAN = "gpu: asoft-gpu=remote: /arm-io/reims-gpu";
 
     /** The most of xnuhost.log that is read for its GPU line: the line comes before the guest's first instruction. */
     static final int GPU_HEAD_BYTES = 256 * 1024;
@@ -820,9 +882,12 @@ final class HostedRun {
             return null;
         }
         for (String line : head.split("\n")) {
-            int on = line.indexOf(GPU_ON), off = line.indexOf(GPU_OFF);
+            int on = line.indexOf(GPU_ON), off = line.indexOf(GPU_OFF), vk = line.indexOf(GPU_VULKAN);
             if (on >= 0) {
                 return "gpu: 3D on the phone's GPU (" + line.substring(on + "gpu: ".length()).trim() + ")";
+            }
+            if (vk >= 0) {
+                return "gpu: 3D on the phone's GPU through its Vulkan driver (" + line.substring(vk + "gpu: ".length()).trim() + ")";
             }
             if (off >= 0) {
                 return "gpu: 2D only, iOS draws on the CPU: " + line.substring(off + GPU_OFF.length()).trim();

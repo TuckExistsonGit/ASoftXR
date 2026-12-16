@@ -179,6 +179,60 @@ public class HostedRunTest {
     }
 
     @Test
+    public void asoftGpuRemoteReachesTheCommandOnlyInVulkanDrawingAndOnlyWhenRuntimeJsonListsIt() {
+        String lists = "{\"engine\":{\"settings\":[\"gpu\",\"asoft-gpu\"]}}", not = "{\"engine\":{\"settings\":[\"gpu\"]}}";
+        assertEquals(Collections.singletonList("asoft-gpu=remote"), HostedRun.vulkanDrawSets(true, lists));
+        assertTrue(HostedRun.vulkanDrawSets(false, lists).isEmpty());
+        assertTrue(HostedRun.vulkanDrawSets(true, not).isEmpty());
+        assertTrue(HostedRun.vulkanDrawSets(true, "not json").isEmpty());
+        List<String> on = HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.vulkanDrawSets(true, lists));
+        assertEquals("--set", on.get(on.indexOf("asoft-gpu=remote") - 1));
+    }
+
+    @Test
+    public void theVulkanWayIsCarriedWithBothFilesBesideTheEngineAndAnEngineThatKnowsIt() throws IOException {
+        File dir = Files.createTempDirectory("libdir").toFile();
+        try {
+            File engine = new File(dir, HostedRun.ENGINE);
+            String lists = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}}", not = "{\"engine\":{\"settings\":[\"gpu\"]}}";
+            assertTrue(engine.createNewFile());
+            assertFalse(HostedRun.vulkanCarried(engine, lists));
+            assertTrue(new File(dir, HostedRun.GPU_HOST).createNewFile());
+            assertFalse(HostedRun.vulkanCarried(engine, lists));          // the layer is missing
+            assertTrue(new File(dir, HostedRun.VULKAN_LAYER).createNewFile());
+            assertTrue(HostedRun.vulkanCarried(engine, lists));
+            assertFalse(HostedRun.vulkanCarried(engine, not));            // an engine that would refuse asoft-gpu
+        } finally {
+            for (File f : dir.listFiles()) {
+                f.delete();
+            }
+            dir.delete();
+        }
+    }
+
+    @Test
+    public void theGpuProcessFailureLinesOfTheEngineAreToldInWords() {
+        assertEquals("the GPU process could not be started",
+                HostedRun.vulkanFailure("[     0.210] xnuhost E gpu: asoft-gpu=remote: the GPU process could not be started"));
+        assertEquals("the phone's Vulkan driver refused the GPU device: vkCreateDevice: VK_ERROR_FEATURE_NOT_PRESENT",
+                HostedRun.vulkanFailure("[     0.900] xnuhost I gpu-host: pid 4242 refused the device (status 3): vkCreateDevice: VK_ERROR_FEATURE_NOT_PRESENT"));
+        assertEquals("the phone's Vulkan driver refused the GPU device",
+                HostedRun.vulkanFailure("[     0.900] xnuhost I gpu-host: pid 4242 refused the device (status 3): "));
+        assertEquals("the GPU process stopped answering (a read timed out)",
+                HostedRun.vulkanFailure("[    12.000] xnuhost E gpu-host: the register block is dead (a read timed out): reads give all ones, writes are dropped"));
+        assertEquals("the GPU process ended (signal 11)", HostedRun.vulkanFailure("[    30.100] xnuhost I gpu-host: gone (pid 4242, signal 11)"));
+        assertEquals("the GPU process ended (exit 1)", HostedRun.vulkanFailure("gpu-host: gone (pid 4242, exit 1)"));
+        assertEquals("the GPU process ended (the wire closed)", HostedRun.vulkanFailure("gpu-host: gone (pid 4242, the wire closed)"));
+        assertEquals("the GPU process ended", HostedRun.vulkanFailure("gpu-host: gone (pid 4242)"));
+        // what is not a failure
+        assertNull(HostedRun.vulkanFailure("[     0.950] xnuhost I gpu-host: there (pid 4242, the device is made)"));
+        assertNull(HostedRun.vulkanFailure("[     0.200] xnuhost I gpu-host: started /data/app/x/lib/arm64/libasoftgpuhost.so (pid 4242), wire fd 9"));
+        assertNull(HostedRun.vulkanFailure("[     0.200] xnuhost I gpu: asoft-gpu=remote: /arm-io/reims-gpu: registers 0x2000 + 0x1000"));
+        assertNull(HostedRun.vulkanFailure("gpu: 2D only: /dev/kgsl-3d0: No such file or directory"));
+        assertNull(HostedRun.vulkanFailure(null));
+    }
+
+    @Test
     public void theRepositoryRuntimeJsonListsGpuForTheEngine() throws IOException {
         File f = new File("src/main/assets/hosted/runtime.json");
         if (!f.isFile()) {

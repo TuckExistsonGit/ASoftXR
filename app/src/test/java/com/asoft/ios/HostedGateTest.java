@@ -391,6 +391,111 @@ public class HostedGateTest {
         assertTrue(n, n.startsWith(MALI_NOTE + "\nNot tested on this phone model yet") && n.contains("\nThis phone has 7.8 GB"));
     }
 
+    /** A Mali phone whose build carries the Vulkan way, with Vulkan 1.3. */
+    private static HostedGate.Facts maliWithVulkan() {
+        HostedGate.Facts f = s25();
+        f.gpu = HostedGate.GPU_MALI;
+        f.vulkanCarried = true;
+        f.vulkanVersion = HostedGate.VULKAN_MIN | 255;       // 1.3.255
+        return f;
+    }
+
+    @Test
+    public void aMaliPhoneWithVulkan13DrawsIos27ThroughItsVulkanDriverWithAnHonestNote() {
+        HostedGate.Verdict v = HostedGate.decide(maliWithVulkan(), HostedSystem.IOS27);
+        assertTrue(v.reasons.toString(), v.ok());
+        assertTrue(v.vulkanDraw);
+        assertFalse(v.cpuDraw);
+        // the rooted mode still has only the Adreno path
+        assertTrue(v.gpuUnusable);
+        assertEquals("iOS 27 is drawn on this phone's GPU (Mali) through its Vulkan driver (Vulkan 1.3). This way is new: it has only run on"
+                + " a Galaxy S25 Ultra standing in for such a phone. The first start prepares its shaders and is slower. If drawing on the GPU"
+                + " fails, iOS 27 is turned off with the reason and the next start draws on the CPU.", v.note);
+        // a GPU the app does not name (Xclipse ...) is the same way
+        HostedGate.Facts other = maliWithVulkan();
+        other.gpu = HostedGate.GPU_OTHER;
+        HostedGate.Verdict o = HostedGate.decide(other, HostedSystem.IOS27);
+        assertTrue(o.vulkanDraw && !o.cpuDraw);
+        assertTrue(o.note, o.note.startsWith("iOS 27 is drawn on this phone's GPU through its Vulkan driver (Vulkan 1.3)."));
+        // the model note comes after it
+        HostedGate.Facts m = maliWithVulkan();
+        m.model = "SM-S928B";
+        assertTrue(HostedGate.decide(m, HostedSystem.IOS27).note.contains("slower. If drawing on the GPU fails, iOS 27 is turned off with the"
+                + " reason and the next start draws on the CPU.\nNot tested on this phone model yet"));
+    }
+
+    @Test
+    public void onlyIos27HasTheVulkanWay() {
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS}) {
+            HostedGate.Verdict v = HostedGate.decide(maliWithVulkan(), s);
+            assertFalse(s.name, v.vulkanDraw);
+            assertTrue(s.name, v.cpuDraw);
+            assertTrue(s.name, v.note.startsWith("This phone's GPU (Mali) has no GPU path in the app yet. "));
+        }
+    }
+
+    @Test
+    public void withoutTheVulkanWayAMaliPhoneDrawsOnTheCpuAndSaysWhy() {
+        // a build without the GPU process: the words of before
+        HostedGate.Facts f = maliWithVulkan();
+        f.vulkanCarried = false;
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok() && v.cpuDraw && !v.vulkanDraw);
+        assertEquals(MALI_NOTE, v.note);
+        // an older Vulkan
+        f = maliWithVulkan();
+        f.vulkanVersion = (1 << 22) | (1 << 12) | 128;   // 1.1.128
+        v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok() && v.cpuDraw && !v.vulkanDraw);
+        assertTrue(v.note, v.note.startsWith("This phone's GPU (Mali) has Vulkan 1.1; drawing on it needs Vulkan 1.3 or newer. iOS 27 will be drawn by the CPU only"));
+        f.vulkanVersion = 0;
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).note.startsWith("This phone's GPU (Mali) reports no Vulkan; drawing on it needs Vulkan 1.3 or newer."));
+        // it failed here before
+        f = maliWithVulkan();
+        f.vulkanFailed = "the phone's Vulkan driver refused the GPU device: no shaderInt64";
+        v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok() && v.cpuDraw && !v.vulkanDraw);
+        assertTrue(v.note, v.note.startsWith("Drawing on this phone's GPU (Mali) failed at an earlier start (the phone's Vulkan driver refused the"
+                + " GPU device: no shaderInt64). The app tries it again after its next update. iOS 27 will be drawn by the CPU only"));
+        // the CPU dev word wins
+        f = maliWithVulkan();
+        f.devCpuDraw = true;
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS27).vulkanDraw);
+    }
+
+    @Test
+    public void theVulkanDevWordDrawsAnAdrenoPhoneThroughItsVulkanDriver() {
+        HostedGate.Facts f = s25();
+        f.devVulkanDraw = true;
+        f.vulkanCarried = true;
+        f.vulkanVersion = HostedGate.VULKAN_MIN;
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok() && v.vulkanDraw && !v.cpuDraw && !v.gpuUnusable);
+        assertTrue(v.note, v.note.startsWith("Drawing through the Vulkan driver was asked for in dev-gate.txt on this Adreno phone. iOS 27 is drawn"
+                + " on this phone's GPU (Adreno) through its Vulkan driver (Vulkan 1.3)."));
+        // not a skip; with cpu-draw too, the CPU wins
+        assertTrue(HostedGate.skips(Arrays.asList(HostedGate.DEV_VULKAN_DRAW)).isEmpty());
+        f.devCpuDraw = true;
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);
+        // without the word an Adreno phone is unchanged
+        f = s25();
+        f.vulkanCarried = true;
+        f.vulkanVersion = HostedGate.VULKAN_MIN;
+        v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertFalse(v.vulkanDraw || v.cpuDraw);
+        assertNull(v.note);
+    }
+
+    @Test
+    public void theEndOfARunWhoseGpuProcessFailedSaysWhatComesNext() {
+        assertEquals("Drawing on this phone's GPU failed (the GPU process ended (signal 11)), so iOS 27 was turned off. The next start draws"
+                + " on the CPU, which is slow; the app tries the GPU again after its next update.",
+                HostedGate.vulkanFailedText(HostedSystem.IOS27, "the GPU process ended (signal 11)"));
+        assertEquals("1.3", HostedGate.vulkanText(HostedGate.VULKAN_MIN));
+        assertEquals("1.4", HostedGate.vulkanText((1 << 22) | (4 << 12) | 309));
+    }
+
     @Test
     public void cpuDrawingChangesNoOtherCheck() {
         // ABI, Android, the engine's self-check, the depac map: all still refuse a Mali phone
