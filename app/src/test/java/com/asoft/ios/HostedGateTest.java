@@ -475,29 +475,28 @@ public class HostedGateTest {
     }
 
     @Test
-    public void theMemoryFloorIsTheGuestPlusWhatAndroidKeeps() {
-        // 4096 MiB guest: needBytes = three quarters of it + 1.5 GiB (4608 MiB); Android keeps about 5000 MiB beside it
-        assertEquals((4608L + 5000L) * MIB, HostedGate.ramFloorBytes());
-        assertEquals(HostedPrefs.needBytes(HostedPrefs.DEFAULT_RAM_MIB) + (HostedGate.ANDROID_BASELINE_MIB << 20), HostedGate.ramFloorBytes());
-        // the S25 Ultra's 10,513 MiB is above it by about 900 MiB; an 8 GB phone (7.4 GB) and a 10 GB one (9.4 GB) are not
+    public void theMemoryCautionIsForAPhoneWhereNoSizeFits() {
+        // 4096 MiB guest: needBytes = three quarters of it + 1.5 GiB (4608 MiB); Android keeps 5000 MiB or half the phone, the smaller
         HostedGate.Facts f = s25();
         assertTrue(HostedGate.decide(f).ok());
-        // below the estimate a phone is let in with a caution and the smallest iOS memory: nothing measured says it cannot run
+        assertNull(HostedGate.decide(f).note);
+        assertEquals(4096, HostedRam.defaultFor(HostedSystem.IOS27, f.totalRamBytes));
+        // below it a phone is let in with a caution and the smallest size: nothing measured says it cannot run
         f.totalRamBytes = 7_400 * MIB;
         HostedGate.Verdict low = HostedGate.decide(f);
         assertTrue(low.ok());
-        assertEquals("This phone has 7.8 GB of memory; iOS 27 has only been run with 10.1 GB or more. iOS gets 3 GB here instead of 4,"
+        assertEquals("This phone has 7.8 GB of memory; iOS 27 has only been run with 9.7 GB or more. It starts with 3 GB here instead of 4,"
                 + " and Android may still close it.", low.note);
-        assertEquals(3072, HostedGate.ramFor(f.totalRamBytes));
-        f.totalRamBytes = HostedGate.ramFloorBytes() - 1;
-        assertTrue(HostedGate.decide(f).ok());
+        assertEquals(3072, HostedRam.defaultFor(HostedSystem.IOS27, f.totalRamBytes));
+        // the smallest size fits from twice its need (3840 MiB: half the phone is Android's): no caution from there
+        f.totalRamBytes = 2 * HostedPrefs.needBytes(3072) - 2;
         assertNotNull(HostedGate.decide(f).note);
-        assertEquals(3072, HostedGate.ramFor(f.totalRamBytes));
-        f.totalRamBytes = HostedGate.ramFloorBytes();
+        f.totalRamBytes = 2 * HostedPrefs.needBytes(3072);
         assertTrue(HostedGate.decide(f).ok());
         assertNull(HostedGate.decide(f).note);
-        assertEquals(4096, HostedGate.ramFor(f.totalRamBytes));
-        assertEquals(4096, HostedGate.ramFor(0));
+        assertEquals(3072, HostedRam.defaultFor(HostedSystem.IOS27, f.totalRamBytes));
+        // a total that was not read fits everything
+        assertEquals(4096, HostedRam.defaultFor(HostedSystem.IOS27, 0));
         // another model below the estimate carries both cautions, the model's first
         f.totalRamBytes = 7_400 * MIB;
         f.model = "SM-S928B";

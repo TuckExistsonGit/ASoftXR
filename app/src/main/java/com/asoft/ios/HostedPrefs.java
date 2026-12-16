@@ -9,7 +9,7 @@ import java.util.List;
  * The hosted XNU mode's few settings (iOS 27 or macOS without root: HostedService, HostedRun). Pure numbers apart from the
  * preference files, so they are unit-tested (HostedRunTest). Where a setting lives: a system's own lines (its last end, run
  * marker, screen quality) in its file ({@link HostedSystem#prefs}); the RAM choice, and the size a new store gets, in iOS 27's
- * (macOS fixes its RAM, and its store size comes from its manifest); the small window's switches in the shared file (HostedShared).
+ * (the other systems' RAM choices are in their own files, and macOS's store size comes from its manifest); the small window's switches in the shared file (HostedShared).
  */
 final class HostedPrefs {
     private HostedPrefs() {}
@@ -17,61 +17,61 @@ final class HostedPrefs {
     private static final String PREFS = "hosted27";
     private static final String KEY_RAM = "ram-mib";
 
-    /** What the guest may be given (MiB); 4096 is what the S25 runs measured used. */
-    static final int[] RAM_CHOICES_MIB = {3072, 4096, 6144};
-    static final int DEFAULT_RAM_MIB = 4096;
+    /** What iOS 27's guest may be given (MiB); every system's list is in HostedRam. 4096 is what the S25 runs measured used. */
+    static final int[] RAM_CHOICES_MIB = HostedRam.IOS27;
+    static final int DEFAULT_RAM_MIB = HostedSystem.IOS27.ramMiB;
 
-    /** @mib when it is one of the choices, else the default. */
+    /** @mib when it is one of iOS 27's choices, else its default. */
     static int clampRam(int mib) {
-        for (int c : RAM_CHOICES_MIB) {
-            if (c == mib) {
-                return mib;
-            }
-        }
-        return DEFAULT_RAM_MIB;
+        return HostedRam.clamp(HostedSystem.IOS27, mib);
     }
 
-    /** The chosen guest RAM; while none is chosen, what the phone's memory gets ({@link HostedGate#ramFor}). */
+    /** iOS 27's guest RAM: {@link #ramMiB(Context, HostedSystem)}. */
     static int ramMiB(Context c) {
-        int chosen = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_RAM, 0);
-        if (chosen != 0) {
-            return clampRam(chosen);
-        }
-        return ramDefault(c);
+        return ramMiB(c, HostedSystem.IOS27);
     }
 
-    /** What this phone's memory gets while none is chosen ({@link HostedGate#ramFor} of ActivityManager's totalMem). */
+    /**
+     * @s's guest RAM: the stored choice while @s still offers it and it fits this phone, else what this phone gets while none is
+     * chosen ({@link HostedRam#defaultFor}). The choice is stored in @s's own file under one key, which for iOS 27 is the file
+     * and the key it always used.
+     */
+    static int ramMiB(Context c, HostedSystem s) {
+        return HostedRam.resolve(s, p(c, s).getInt(KEY_RAM, 0), totalMem(c));
+    }
+
+    /** What this phone gets for iOS 27 while none is chosen. */
     static int ramDefault(Context c) {
-        long total = 0;
+        return ramDefault(c, HostedSystem.IOS27);
+    }
+
+    /** What this phone gets for @s while none is chosen ({@link HostedRam#defaultFor} of ActivityManager's totalMem). */
+    static int ramDefault(Context c, HostedSystem s) {
+        return HostedRam.defaultFor(s, totalMem(c));
+    }
+
+    /** The phone's total memory (ActivityManager's totalMem); 0 when it cannot be read. */
+    static long totalMem(Context c) {
         android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
-        if (am != null) {
-            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
-            am.getMemoryInfo(mi);
-            total = mi.totalMem;
+        if (am == null) {
+            return 0;
         }
-        return HostedGate.ramFor(total);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        return mi.totalMem;
     }
 
     /** The iOS 27 menu's line for the guest RAM: "iOS 27's memory: 4 GB…". */
     static String ramMenu(int mib) {
-        return "iOS 27's memory: " + clampRam(mib) / 1024 + " GB…";
+        return HostedRam.menu(HostedSystem.IOS27, mib);
     }
 
     /**
-     * One choice of the memory list: the size, then what sets it apart. Less than this phone's default leaves Android more
-     * (3072 has not been run on any phone: HostedGate.ramFor); more can have Android close iOS.
+     * One choice of the memory list: the size, then what sets it apart. Less than this phone's default leaves Android more;
+     * more can have Android close iOS. (HostedRam.label adds the fit and "not tried on a phone yet".)
      */
     static String ramLabel(int mib, int defaultMiB) {
-        String size = mib / 1024 + " GB";
-        if (mib == defaultMiB) {
-            return size + " (default for this phone)";
-        }
-        return size + (mib > defaultMiB ? " (Android may close iOS)" : " (leaves Android more)");
-    }
-
-    /** @s's guest RAM: the one it fixes (HostedSystem.ramMiB), else the user's choice. */
-    static int ramMiB(Context c, HostedSystem s) {
-        return s.ramMiB > 0 ? s.ramMiB : ramMiB(c);
+        return mib / 1024 + " GB (" + HostedRam.relation("iOS", mib, defaultMiB) + ")";
     }
 
     /** The run lines and the store size of @s live in its own preference file (iOS 27's is "hosted27"). */
@@ -80,7 +80,11 @@ final class HostedPrefs {
     }
 
     static void setRamMiB(Context c, int mib) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_RAM, clampRam(mib)).apply();
+        setRamMiB(c, HostedSystem.IOS27, mib);
+    }
+
+    static void setRamMiB(Context c, HostedSystem s, int mib) {
+        p(c, s).edit().putInt(KEY_RAM, HostedRam.clamp(s, mib)).apply();
     }
 
     private static final String KEY_DATA_GIB = "data-gib";

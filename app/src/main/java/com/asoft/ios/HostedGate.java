@@ -36,7 +36,7 @@ import java.util.regex.Pattern;
  * - Adreno: drm2kgsl, the guest's GPU layer, speaks KGSL only. Mali and Xclipse have no path.
  * - Memory: the S25 Ultra (12 GB, MemTotal 10,513 MiB) ran a 4096 MiB guest with MemAvailable 1.0-1.8 GB; One UI and the system
  *   took MemTotal - MemAvailable = 4,969 MiB before the guest started. An 8 GB phone is not tried, so less memory than that
- *   estimate is a caution on the card and a smaller iOS memory ({@link #ramFor}), not a refusal: nothing was measured that says
+ *   estimate is a caution on the card and its smallest memory (HostedRam.defaultFor), not a refusal: nothing was measured that says
  *   such a phone cannot run it.
  */
 final class HostedGate {
@@ -46,23 +46,14 @@ final class HostedGate {
     static final int MIN_SDK = 29;
     /** The kernel a KGSL that takes the guest's pages in place needs: 5.10. Only a stand-in for the engine's probe now (see above). */
     static final int MIN_KERNEL_MAJOR = 5, MIN_KERNEL_MINOR = 10;
-    /** What Android and the system keep before iOS starts (MemTotal - MemAvailable on the S25 Ultra with One UI up), in MiB. */
+    /**
+     * What Android and the system keep before the guest starts (MemTotal - MemAvailable on the S25 Ultra with One UI up), in MiB:
+     * the S25 measurement. A smaller phone's share is taken as half of its memory when that is less (HostedRam.androidShareBytes;
+     * the half is an estimate nobody measured).
+     */
     static final long ANDROID_BASELINE_MIB = 5000;
 
     static final int GPU_ADRENO = 0, GPU_MALI = 1, GPU_OTHER = 2;
-
-    /** The phone's total memory (ActivityManager's totalMem) iOS 27 at its default guest RAM needs, in bytes. */
-    static long ramFloorBytes() {
-        return (ANDROID_BASELINE_MIB << 20) + HostedPrefs.needBytes(HostedPrefs.DEFAULT_RAM_MIB);
-    }
-
-    /**
-     * The guest RAM (MiB) a phone with @totalBytes of memory starts with while no other is chosen: the default where the estimate
-     * fits, the smallest choice below it. 0 (unknown) counts as fitting. 3072 has not been run on any phone.
-     */
-    static int ramFor(long totalBytes) {
-        return totalBytes <= 0 || totalBytes >= ramFloorBytes() ? HostedPrefs.DEFAULT_RAM_MIB : HostedPrefs.RAM_CHOICES_MIB[0];
-    }
 
     /** Dev builds: checks named in files/hosted27/dev-gate.txt are skipped (see {@link #skips}). */
     static final String DEV_FILE = "dev-gate.txt";
@@ -174,13 +165,9 @@ final class HostedGate {
                     + (f.model.isEmpty() ? "." : " (this is a " + f.model + ").");
             v.note = v.note == null ? m : v.note + "\n" + m;
         }
-        if (v.ok() && !f.skip.contains("ram") && f.totalRamBytes < ramFloorBytes()) {
-            // (the smaller memory is iOS 27's own setting; another system's note says the floor alone)
-            String low = s.ios27() ? String.format(Locale.ROOT, "This phone has %.1f GB of memory; iOS 27 has only been run with %.1f GB or more."
-                            + " iOS gets %d GB here instead of %d, and Android may still close it.", f.totalRamBytes / 1e9,
-                    ramFloorBytes() / 1e9, HostedPrefs.RAM_CHOICES_MIB[0] / 1024, HostedPrefs.DEFAULT_RAM_MIB / 1024)
-                    : String.format(Locale.ROOT, "This phone has %.1f GB of memory; %s has only been run with %.1f GB or more,"
-                            + " and Android may close it.", f.totalRamBytes / 1e9, s.name, ramFloorBytes() / 1e9);
+        if (v.ok() && !f.skip.contains("ram") && !HostedRam.fitsAny(s, f.totalRamBytes)) {
+            // no size of this system fits: it starts with its smallest (HostedRam.defaultFor), with this caution and no refusal
+            String low = HostedRam.cautionNote(s, f.totalRamBytes);
             v.note = v.note == null ? low : v.note + "\n" + low;
         }
         return v;

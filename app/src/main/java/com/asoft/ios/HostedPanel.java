@@ -973,7 +973,7 @@ final class HostedPanel implements HomeSystem {
             rows.add(Row.of(HostedData.sizeMenu(HostedPrefs.dataGib(activity)), "", this::chooseDataSize));
             // the guest RAM of the mode without root, also before the first Start's question (StartChoice.offersRam)
             if (StartChoice.offersRam(kept)) {
-                rows.add(Row.of(HostedPrefs.ramMenu(HostedPrefs.ramMiB(activity)), "", this::chooseRam));
+                rows.add(Row.of(HostedRam.menu(HostedSystem.IOS27, HostedPrefs.ramMiB(activity)), "", this::chooseRam));
             }
             // apps from .ipa files: picked here, installed by iOS 27 at its next start (Ipa27)
             if (setThere && !setupRuns()) {
@@ -1078,32 +1078,11 @@ final class HostedPanel implements HomeSystem {
     }
 
     /**
-     * iOS 27's guest RAM (HostedPrefs.RAM_CHOICES_MIB), as MainActivity.chooseRam offers it for iOS 16 and 26. The start reads it
+     * iOS 27's guest RAM (HostedRam.IOS27), the dialog every hosted system has (HostedRamChoice). The start reads it
      * (HostedService, the memory sheet's estimate), so a run that is on keeps its own until the next start.
      */
     private void chooseRam() {
-        final int[] ch = HostedPrefs.RAM_CHOICES_MIB;
-        int now = HostedPrefs.ramMiB(activity), def = HostedPrefs.ramDefault(activity);
-        String[] labels = new String[ch.length];
-        int pick = 0;
-        for (int i = 0; i < ch.length; i++) {
-            labels[i] = HostedPrefs.ramLabel(ch[i], def);
-            if (ch[i] == now) {
-                pick = i;
-            }
-        }
-        new Ask(activity)
-                .setTitle(String.format(Locale.ROOT, "iOS 27's memory (this phone: %.1f GB; less leaves Android more)",
-                        HostedDevice.ramBytes(activity) / 1e9))
-                .setSingleChoiceItems(labels, pick, (d, which) -> {
-                    HostedPrefs.setRamMiB(activity, ch[which]);
-                    d.dismiss();
-                    Toast.makeText(activity, "iOS 27 gets " + ch[which] / 1024 + " GB"
-                            + (HostedService.running() ? " from its next start." : "."), Toast.LENGTH_LONG).show();
-                    check();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        HostedRamChoice.ask(activity, HostedSystem.IOS27, this::check);
     }
 
     /**

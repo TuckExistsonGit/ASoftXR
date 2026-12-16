@@ -181,6 +181,7 @@ final class HostedGuestPanel implements HomeSystem {
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
+        rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         if (dataThere && !erasing) {
             rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
         }
@@ -263,6 +264,7 @@ final class HostedGuestPanel implements HomeSystem {
     private void apply(String state) {
         HostedHomeState.Facts f = new HostedHomeState.Facts();
         f.system = sys;
+        f.ramMiB = HostedPrefs.ramMiB(activity, sys);
         f.up = !HostedService.IDLE.equals(state);
         f.starting = HostedService.STARTING.equals(state);
         f.stopping = HostedService.STOPPING.equals(state);
@@ -375,7 +377,7 @@ final class HostedGuestPanel implements HomeSystem {
                     check();
                     return;
                 }
-                final Runnable next = () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
+                final Runnable next = () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, sys)), () -> {
                     try {
                         HostedService.start(activity, sys, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
