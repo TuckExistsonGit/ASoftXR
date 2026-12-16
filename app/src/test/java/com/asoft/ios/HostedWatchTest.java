@@ -128,7 +128,7 @@ public class HostedWatchTest {
     public void theConfNamesTheCrashingProcesses() throws IOException {
         String conf = read(repo("tools/watch/xnuhost.conf"));
         assertTrue(conf.contains(" sheng-exc-name=healthlited,identityservices,UserEventAgent,ClockFace,backboardd"));
-        assertTrue(conf.contains(" asoft-memlimit=backboardd:900 "));
+        assertTrue(conf.contains(" asoft-memlimit=backboardd:900,*:96 "));
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -243,7 +243,7 @@ public class HostedWatchTest {
         assertTrue(kv.get("boot-args").startsWith("debug=0x14e serial=3 -v "));
         assertTrue(kv.get("boot-args").contains(" oneios-data-wait=3000 "));
         assertTrue(kv.get("boot-args").endsWith(" sheng-exc-name=healthlited,identityservices,UserEventAgent,ClockFace,backboardd"));
-        assertTrue(words(kv.get("boot-args")).contains("asoft-memlimit=backboardd:900"));
+        assertTrue(words(kv.get("boot-args")).contains("asoft-memlimit=backboardd:900,*:96"));
         assertFalse(kv.get("boot-args").contains("asoft-display-ppi"));
         // the line replaces the engine's default list (config.c of e382534): every word of that list must be in it, the 3D ones too
         List<String> words = Arrays.asList(kv.get("boot-args").split(" "));
@@ -320,10 +320,10 @@ public class HostedWatchTest {
         // the other systems' entries are their own
         assertFalse(HostedAddon.parse(runtime).sha256.equals(p.sha256));
         assertFalse(HostedAddon16.pins(runtime).sha256.equals(p.sha256));
-        // the kernel kit pins kernel k11r (960b4664), and carries the set's conf as the repository has it
+        // the kernel kit pins kernel k12 (6ba46ee4: k11r + 0165 + 0170/0171/0173), and carries the set's conf as the repository has it
         HostedSetupPlan plan = HostedSetupPlan.load(repo("setup/hosted-watch.json"));
         assertTrue(plan.system.watch());
-        assertTrue(plan.kernelKit.kernel.sha256.startsWith("960b4664"));
-        assertTrue(plan.kernelKit.kit.sha256.startsWith("a4f653ef"));
+        assertTrue(plan.kernelKit.kernel.sha256.startsWith("6ba46ee4"));
+        assertTrue(plan.kernelKit.kit.sha256.startsWith("18a8b37b"));
     }
 }
