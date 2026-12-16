@@ -172,6 +172,10 @@ final class OnboardingProbe {
         f.hostedOk = v.ok();
         f.hostedReasons.addAll(v.reasons);
         f.hostedNote = v.note == null ? "" : v.note;
+        f.freeBytes = app.getFilesDir().getUsableSpace();
+        f.hostedNeed = setupNeed(HostedSystem.IOS27);
+        f.hostedDownload = downloadWords(HostedSystem.IOS27);
+        others(f);
         settle(t);
         if (!v.ok()) {
             if (f.rootSeen && f.rootedPort) {
@@ -181,6 +185,48 @@ final class OnboardingProbe {
             }
         } else {
             post(2, f.hostedNote.isEmpty() ? "fits this phone" : "fits, not tried on this model", f.hostedNote.isEmpty() ? OK : CAUTION);
+        }
+    }
+
+    /** The same gate for macOS, iOS 16 and watchOS (its facts are the phone's: the engine's self-test is kept, so this is quick). */
+    private void others(OnboardingPick.Facts f) {
+        HostedSystem[] systems = {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS};
+        for (int i = 0; i < systems.length; i++) {
+            HostedSystem s = systems[i];
+            OnboardingPick.Other o = new OnboardingPick.Other(OnboardingPick.SYSTEMS[i + 1][0], OnboardingPick.SYSTEMS[i + 1][1]);
+            try {
+                o.inBuild = HostedDevice.carried(app) && PhoneSetupHosted.hasPlan(app, s);
+                if (o.inBuild) {
+                    HostedGate.Verdict v = HostedDevice.check(app, s);
+                    o.ran = true;
+                    o.ok = v.ok();
+                    o.reasons.addAll(v.reasons);
+                    o.note = v.note == null ? "" : v.note;
+                    o.need = setupNeed(s);
+                    o.download = downloadWords(s);
+                }
+            } catch (RuntimeException e) {
+                AppLog.note(app, "onboarding: the check of " + s.name + " failed: " + e);
+            }
+            f.others.add(o);
+        }
+    }
+
+    /** What the setup of @s needs free, as its own screen computes it (-1: not known). */
+    private long setupNeed(HostedSystem s) {
+        try {
+            return PhoneSetupHosted.needBytes(app, s);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** The setup's download and time in the words its own section uses ("" when its plan cannot be read). */
+    private String downloadWords(HostedSystem s) {
+        try {
+            return HostedSetupWords.downloadLine(s, s.ios27() ? null : PhoneSetupHosted.plan(app, s));
+        } catch (java.io.IOException | RuntimeException e) {
+            return "";
         }
     }
 

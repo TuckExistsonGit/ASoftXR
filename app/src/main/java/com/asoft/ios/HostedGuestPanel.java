@@ -23,8 +23,8 @@ import java.util.List;
 /**
  * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
- * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page shows the system once
- * its folder is there and the build carries the engine (shown). Start checks the phone and Android's child process limit as iOS
+ * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
+ * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
  * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
  * It follows the service and the files between resume() and pause() (MainActivity's onResume and onPause).
  */
@@ -50,6 +50,8 @@ final class HostedGuestPanel implements HomeSystem {
     private HostedGate.Verdict verdict;
     private long dataBytes = -1, freeBytes = -1;
     private boolean dataThere;
+    /** The build has no setup plan for the system, and a setup of it was begun here and not finished (HostedSetupHome's facts). */
+    private boolean noPlan, setupStarted;
     /** iOS 16's set against this build's pins (PhoneSetupHosted.updateState); null for the watch and before the first check. */
     private PhoneSetupHosted.UpdateState update;
     private static final HostedData.Sizer SIZER = FileTrees::allocated;
@@ -73,9 +75,12 @@ final class HostedGuestPanel implements HomeSystem {
         apply(HostedService.state(sys));
     }
 
-    /** The page lists @s: this build carries the engine and the system's folder is on the phone. */
+    /**
+     * The page lists @s: this build carries the engine. A system that is not on the phone yet is listed too, as iOS 27 and macOS are:
+     * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
+     */
     static boolean shown(Context c, HostedSystem s) {
-        return s.own() && HostedDevice.carried(c) && HostedRun.root(c, s).isDirectory();
+        return s.own() && HostedDevice.carried(c);
     }
 
     // -- HomeSystem
@@ -113,6 +118,25 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public void onButton() {
+        tapped(false);
+    }
+
+    @Override
+    public void onPicture() {
+        tapped(true);
+    }
+
+    /**
+     * A tap on the picture asks "Start iOS 16?" first; the button asks only while memory is tight. Only a plain Start of a ready set
+     * asks: opening the screen, the setup and the checks do what they did.
+     */
+    private void tapped(boolean picture) {
+        boolean plain = !erasing && ready && action == HostedHomeState.Action.START && !HostedService.running(sys)
+                && !HostedService.running() && !SetupService.busy();
+        if (plain && (picture || StartConfirm.tight(activity, sys))) {
+            StartConfirm.ask(activity, sys, false, this::primaryAction);
+            return;
+        }
         primaryAction();
     }
 
@@ -201,12 +225,15 @@ final class HostedGuestPanel implements HomeSystem {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
-            PhoneSetupHosted.UpdateState us = hasGraphics() && PhoneSetupHosted.hasPlan(activity, sys) ? PhoneSetupHosted.updateState(activity, sys) : null;
+            boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, sys), startedNow = PhoneSetupHosted.started(activity, sys);
+            PhoneSetupHosted.UpdateState us = hasGraphics() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
             ui.post(() -> {
                 checking = false;
+                noPlan = noPlanNow;
+                setupStarted = startedNow;
                 update = us;
                 image = img;
                 verdict = gate;
@@ -255,6 +282,23 @@ final class HostedGuestPanel implements HomeSystem {
         boolean metalUsed = hasGraphics() && metalChosen() && !gateCpu && !kernelWaits;
         HostedGuestFacts.fill(f, sys, f.setWhole, us, metalChosen(), metalUsed, HostedPrefs.metalCacheMade(activity, sys), extra,
                 activity::getString);
+        // the setup's own line, while the set is not whole or a setup runs (macOS's entry does the same)
+        HostedSetupHome.Facts sf = new HostedSetupHome.Facts();
+        sf.system = sys;
+        sf.checking = image == null;
+        sf.gate = f.gate;
+        sf.noPlan = noPlan;
+        sf.setWhole = f.setWhole;
+        sf.imageProblem = image == null || image.ok ? "" : image.problem;
+        sf.started = setupStarted;
+        SetupService.State ss = SetupService.state;
+        boolean mine = sys.id.equals(ss.target);
+        sf.running = ss.running && mine;
+        sf.paused = ss.paused;
+        sf.updating = SetupService.hostedUpdate();
+        sf.progress = sf.running ? SetupState.runningHosted(activity, sys) : null;
+        sf.error = !ss.running && mine ? ss.error : null;
+        f.setup = f.up ? null : HostedSetupHome.line(sf);
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -275,6 +319,10 @@ final class HostedGuestPanel implements HomeSystem {
         }
         if (action == HostedHomeState.Action.OPEN_SCREEN || HostedService.running(sys)) {
             activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+            return;
+        }
+        if (action == HostedHomeState.Action.OPEN_SETUP) {
+            activity.startActivity(SetupActivity.openAt(activity, sys));
             return;
         }
         if (action == HostedHomeState.Action.NONE) {

@@ -147,6 +147,34 @@ final class HostedPanel implements HomeSystem {
 
     @Override
     public void onButton() {
+        tapped(false);
+    }
+
+    @Override
+    public void onPicture() {
+        tapped(true);
+    }
+
+    /** The button or the picture would start iOS 27 as a plain Start of a ready set (nothing else is asked or opened first). */
+    private boolean startsPlain() {
+        return !erasing && !limitChecking && ready && !opensSetup && !opensUpdate && !HostedService.running() && !SetupService.busy();
+    }
+
+    /**
+     * A tap on the picture asks "Start iOS 27?" first; the button asks only while memory is tight. The first Start already asks (with
+     * root or without): that question carries the memory line, so nothing is asked on top of it.
+     */
+    private void tapped(boolean picture) {
+        StartChoice.Step step = StartChoice.atStart(keptMode());
+        if (!startsPlain() || step == StartChoice.Step.ASK) {
+            primaryAction();
+            return;
+        }
+        boolean rooted = step == StartChoice.Step.WITH_ROOT;
+        if (picture || !rooted && StartConfirm.tight(activity, HostedSystem.IOS27)) {
+            StartConfirm.ask(activity, HostedSystem.IOS27, rooted, this::primaryAction);
+            return;
+        }
         primaryAction();
     }
 
@@ -670,15 +698,24 @@ final class HostedPanel implements HomeSystem {
 
     /** The first Start: with root (RootedActivity) or without (the hosted start); without root is kept at once. */
     private void chooseMode() {
-        new Ask(activity)
+        Ask q = new Ask(activity);
+        // while memory is tight the question carries the memory line (no second question for it)
+        View mem = StartConfirm.memoryView(activity, HostedSystem.IOS27);
+        if (mem != null) {
+            q.setView(mem);
+        }
+        q.setOnCancelListener(d -> LowMemory.clearAsked())
                 .setTitle(StartChoice.TITLE)
                 .setMessage(StartChoice.question(RootedDevice.flagsHere()))
-                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot(StartChoice.Origin.QUESTION))
+                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> {
+                    LowMemory.clearAsked();     // the rooted mode sizes its own session
+                    startWithRoot(StartChoice.Origin.QUESTION);
+                })
                 .setNegativeButton(StartChoice.WITHOUT_ROOT, (d, w) -> {
                     keep(StartChoice.Mode.ROOTLESS);
                     startWithoutRoot();
                 })
-                .setNeutralButton(StartChoice.CANCEL, null)
+                .setNeutralButton(StartChoice.CANCEL, (d, w) -> LowMemory.clearAsked())
                 .show();
     }
 

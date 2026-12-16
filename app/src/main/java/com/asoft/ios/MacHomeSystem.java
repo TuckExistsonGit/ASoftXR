@@ -310,14 +310,23 @@ final class MacHomeSystem implements HomeSystem {
 
     /** The question of every Start: with root or without. */
     private void askMode() {
-        new Ask(activity)
+        Ask q = new Ask(activity);
+        // while memory is tight the question carries the memory line (no second question for it)
+        View mem = StartConfirm.memoryView(activity, SYS);
+        if (mem != null) {
+            q.setView(mem);
+        }
+        q.setOnCancelListener(d -> LowMemory.clearAsked())
                 .setTitle("Start " + SYS.name)
                 .setMessage("With root, " + SYS.name + " takes the phone over: Android stops while it runs and comes back after it (press both "
                         + "volume keys for 3 seconds to go back; if " + SYS.name + " has drawn nothing within ten minutes, Android comes back by "
                         + "itself). Without root it runs in this app, next to Android.")
-                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot())
+                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> {
+                    LowMemory.clearAsked();     // the rooted mode sizes its own session
+                    startWithRoot();
+                })
                 .setNegativeButton(StartChoice.WITHOUT_ROOT, (d, w) -> startWithoutRoot())
-                .setNeutralButton(StartChoice.CANCEL, null)
+                .setNeutralButton(StartChoice.CANCEL, (d, w) -> LowMemory.clearAsked())
                 .show();
     }
 

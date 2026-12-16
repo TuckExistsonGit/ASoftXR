@@ -227,8 +227,13 @@ final class HostedSetupWords {
 
     /** The section's idle info line. */
     static String idleInfo(HostedSystem s, HostedSetupPlan plan) {
-        return s.ios27() ? "11.4 GB from Apple, about an hour. Keep the phone on its charger."
-                : (plan == null ? "From Apple" : gb(plan.downloadBytes()) + " from Apple") + ", about an hour. Keep the phone on its charger.";
+        return downloadLine(s, plan) + ". Keep the phone on its charger.";
+    }
+
+    /** What the setup downloads and how long it takes, as the section's idle info says it: "11.4 GB from Apple, about an hour". */
+    static String downloadLine(HostedSystem s, HostedSetupPlan plan) {
+        return s.ios27() ? "11.4 GB from Apple, about an hour"
+                : (plan == null ? "From Apple" : gb(plan.downloadBytes()) + " from Apple") + ", about an hour";
     }
 
     /** "macOS is on: turn it off before the setup." */

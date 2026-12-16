@@ -136,7 +136,8 @@ public class SetupActivity extends Activity {
         // the home screen's "Set up iOS 26 or watchOS" (and iOS 27's panel): open at that part, not at iOS 16's. The parts
         // above it change size after the first layout, so it follows that part's place for 3 s, until the first touch
         boolean toHosted = getIntent().getBooleanExtra(EXTRA_HOSTED, false), toMac = getIntent().getBooleanExtra(EXTRA_HOSTEDMAC, false);
-        if (state == null && (toHosted || toMac)) {
+        boolean toWatch = getIntent().getBooleanExtra(EXTRA_HOSTEDWATCH, false), to16 = getIntent().getBooleanExtra(EXTRA_HOSTED16, false);
+        if (state == null && (toHosted || toMac || toWatch || to16)) {
             long until = android.os.SystemClock.uptimeMillis() + 3000;
             boolean[] touched = {false};
             scroll.setOnTouchListener((v, e) -> {
@@ -152,7 +153,8 @@ public class SetupActivity extends Activity {
                     }
                     // (the section sits inside a column: its place in the page is the sum up to the page)
                     int y = 0;
-                    View target = toMac && hostedMac != null ? hostedMac.section() : toHosted && hosted != null ? hosted.section() : null;
+                    View target = toMac && hostedMac != null ? hostedMac.section() : toWatch && hostedWatch != null ? hostedWatch.section()
+                            : to16 && hosted16 != null ? hosted16.section() : toHosted && hosted != null ? hosted.section() : null;
                     for (View v = target; v != null && v != box && v.getParent() instanceof View; v = (View) v.getParent()) {
                         y += v.getTop();
                     }
@@ -166,10 +168,13 @@ public class SetupActivity extends Activity {
     static final String EXTRA_HOSTED = "hosted27";
     /** Intent extra: open at macOS (its section, where it is shown). */
     static final String EXTRA_HOSTEDMAC = "hostedmac";
+    /** Intent extras: open at watchOS, or at iOS 16. */
+    static final String EXTRA_HOSTEDWATCH = "hostedwatch", EXTRA_HOSTED16 = "hosted16";
 
     /** The intent that opens this page at @system's section (EXTRA_HOSTED for iOS 27, as it was). */
     static Intent openAt(Context c, HostedSystem system) {
-        return new Intent(c, SetupActivity.class).putExtra(system.ios27() ? EXTRA_HOSTED : EXTRA_HOSTEDMAC, true);
+        return new Intent(c, SetupActivity.class).putExtra(system.ios27() ? EXTRA_HOSTED : system.watch() ? EXTRA_HOSTEDWATCH
+                : system.ios16() ? EXTRA_HOSTED16 : EXTRA_HOSTEDMAC, true);
     }
     /** Intent action of the setup notification's Cancel: this page asks the question first, as its own Cancel does. */
     static final String ACTION_ASK_CANCEL = "com.asoft.ios.ASK_CANCEL";
