@@ -51,6 +51,10 @@ final class RootedLauncher {
         for (String b : base) {
             all.add(b + ",swap");
         }
+        // then each of them with ,cover (a folding phone's cover screen)
+        for (String b : new java.util.ArrayList<>(all)) {
+            all.add(b + ",cover");
+        }
         return Collections.unmodifiableList(all);
     }
     /** macOS's trackpad pointer speed in percent: the engine's range (asoft-trackpad-speed). */
@@ -135,7 +139,16 @@ final class RootedLauncher {
 
     /** The same, with ",swap" when the guest's RAM is not to be kept out of the phone's swap (RootedPrefs.ramLock off). */
     static String screen(boolean fast, boolean hz60, boolean fps, boolean cell, boolean swap) {
-        return (fast ? "fast" : "full") + (hz60 ? ",hz60" : "") + (fps ? ",fps" : "") + (cell ? ",cell" : "") + (swap ? ",swap" : "");
+        return screen(fast, hz60, fps, cell, swap, false);
+    }
+
+    /**
+     * The same, with ",cover" when a folding phone's cover screen is to show the guest (RootedPrefs.coverScreen); without it
+     * the display helper and the engine take the inner screen and its touch panel, as they did before there was a choice.
+     */
+    static String screen(boolean fast, boolean hz60, boolean fps, boolean cell, boolean swap, boolean cover) {
+        return (fast ? "fast" : "full") + (hz60 ? ",hz60" : "") + (fps ? ",fps" : "") + (cell ? ",cell" : "") + (swap ? ",swap" : "")
+                + (cover ? ",cover" : "");
     }
 
     /**

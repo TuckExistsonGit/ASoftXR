@@ -187,7 +187,7 @@ final class RootedPrefs {
      * macOS's takes its input switches too (RootedLauncher.macInput).
      */
     String render(HostedSystem s) {
-        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s));
+        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s), coverScreen());
         return s == HostedSystem.MACOS ? screen + RootedLauncher.macInput(macTrackpad(), macSpeed(), macKeyboard(), macKeyboardLook())
                 : screen;
     }
@@ -341,5 +341,18 @@ final class RootedPrefs {
 
     private static String stampKey(HostedSystem s) {
         return key("image_stamp", s);
+    }
+
+    /**
+     * A folding phone's cover screen shows the guest instead of the inner one (the start's word ,cover): the display helper
+     * takes the smaller of the phone's panels and the engine the touch panel of that shape. Off until chosen, and one choice
+     * for every system: it is about the phone. Never run on a folding phone so far (2026-12-16).
+     */
+    boolean coverScreen() {
+        return getBoolean("cover_screen");
+    }
+
+    void setCoverScreen(boolean v) {
+        putBoolean("cover_screen", v);
     }
 }

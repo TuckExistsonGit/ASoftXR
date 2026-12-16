@@ -186,6 +186,13 @@ public class RootedLauncherTest {
                             seen.add(w);
                             ok(RootedLauncher.Verb.PREFLIGHT, "bin/xnuhost", "1", w);
                             ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", w, "30");
+                            // the cover screen's word comes last of the screen's and leaves the others as they were
+                            String c = RootedLauncher.screen(fast, hz60, fps, cell, swap, true);
+                            assertEquals(w + ",cover", c);
+                            assertTrue(c, RootedLauncher.RENDERS.contains(c));
+                            assertEquals(w, RootedLauncher.screen(fast, hz60, fps, cell, swap, false));
+                            seen.add(c);
+                            ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", c, "30");
                         }
                         // the lock on is the word as it was before the switch
                         assertEquals(RootedLauncher.screen(fast, hz60, fps, cell), RootedLauncher.screen(fast, hz60, fps, cell, false));
@@ -193,9 +200,11 @@ public class RootedLauncherTest {
                 }
             }
         }
-        // the thirty-two words are exactly the ones the settings can make
+        // the sixty-four words are exactly the ones the settings can make
         assertEquals(new java.util.HashSet<>(RootedLauncher.RENDERS), seen);
-        assertEquals(32, RootedLauncher.RENDERS.size());
+        assertEquals(64, RootedLauncher.RENDERS.size());
+        assertTrue(RootedLauncher.validRender("full,swap,cover,tp1-100,kbd-a"));
+        assertFalse(RootedLauncher.validRender("full,cover,swap"));
         assertEquals("fast,cell,swap", RootedLauncher.screen(true, false, false, true, true));
         assertTrue(RootedLauncher.validRender("full,swap,tp1-100,kbd-a"));
         assertFalse(RootedLauncher.validRender("full,swap,cell"));

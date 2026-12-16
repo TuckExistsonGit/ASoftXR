@@ -976,7 +976,7 @@ valid_xnuhost() {
 
 # valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,hz60 (iOS told the panel runs
 # at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem), ,swap (the guest's RAM is not kept out of the
-# phone's swap) and macOS's input words when wanted, in that order. The parts
+# phone's swap), ,cover (a folding phone's cover screen shows the guest) and macOS's input words when wanted, in that order. The parts
 # are taken off from the end, so each is there once at most and only in its place.
 valid_render() {
   _vr=$1
@@ -988,6 +988,7 @@ valid_render() {
       case $_vr_n in [1-9][0-9]|[1-9][0-9][0-9]|1000) _vr=${_vr%,tp?-"$_vr_n"} ;; esac
       ;;
   esac
+  case $_vr in *,cover) _vr=${_vr%,cover} ;; esac
   case $_vr in *,swap) _vr=${_vr%,swap} ;; esac
   case $_vr in *,cell) _vr=${_vr%,cell} ;; esac
   case $_vr in *,fps) _vr=${_vr%,fps} ;; esac
@@ -1592,7 +1593,7 @@ pf_group_b() {
   if [ "${ASOFT_APP:-}" = 1 ] && [ "${ASOFT_ACK:-}" != 1 ]; then
     pf_refuse "the experimental step was not confirmed"
   fi
-  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps, ,cell, ,swap and ,tp or ,kbd words when wanted, not $RENDER"
+  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps, ,cell, ,swap, ,cover and ,tp or ,kbd words when wanted, not $RENDER"
 }
 
 mode_preflight() {
@@ -2262,7 +2263,24 @@ start_display_helper() {
   dh_h=$STAGE/runtime/bin/oneios-display
   if [ -f "$dh_h" ] && [ ! -L "$dh_h" ] && [ -x "$dh_h" ] && is_roots "$dh_h"; then
     dh_l=$(panel_logical)
-    if [ -n "$dh_l" ]; then
+    # the start's word ,cover: a folding phone's cover screen. A helper without the option would refuse its arguments and
+    # show nothing, so its dex is asked first; the port's panel size is the inner screen's and is not given then.
+    dh_p=
+    case ${RENDER:-} in
+      *,cover|*,cover,*)
+        if "$BB" grep -q -e '--panel' "$STAGE/runtime/lib/oneios-display.dex" 2> /dev/null ||
+           "$BB" grep -q -e '--panel' "$STAGE/runtime/bin/oneios-display.dex" 2> /dev/null; then
+          dh_p=cover; dh_l=
+          say "display: the start's word has ,cover: the display helper takes the cover screen (--panel cover)"
+        else
+          say "display: the start's word has ,cover, but this runtime's display helper cannot choose a screen; the inner screen is used"
+        fi
+        ;;
+    esac
+    if [ -n "$dh_p" ]; then
+      a_spawn display -o "$CONTROL/display.log" -- "$BB" setsid "$dh_h" --session "$STAGE/session" --takeover --wait 60 \
+        --panel "$dh_p"
+    elif [ -n "$dh_l" ]; then
       a_spawn display -o "$CONTROL/display.log" -- "$BB" setsid "$dh_h" --session "$STAGE/session" --takeover --wait 60 \
         --logical "$dh_l"
     else
