@@ -911,9 +911,9 @@ public class CrashTextTest {
     }
 
     @Test
-    public void theQuestionComesFirstInTheBody() {
+    public void theDescriptionComesFirstInTheBody() {
         String b = CrashText.body(new LinkedHashMap<String, String>(), "w", "c", new ArrayList<CrashText.Block>(), false);
-        assertTrue(b.startsWith("**What were you doing, and what went wrong?**"));
+        assertTrue(b.startsWith("## Description\n\n"));
     }
 
     @Test

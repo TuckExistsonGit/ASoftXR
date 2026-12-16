@@ -917,6 +917,43 @@ final class CrashReport {
      * the screen that shows it and Copy.
      */
     static String report(Context c, Record r, boolean forUrl) {
+        return report(c, r, forUrl, frame(c, r, "", null));
+    }
+
+    /** The system a record belongs to (LogsFilter.systemOfRecord), null for none. */
+    static String systemOf(Record r) {
+        return LogsFilter.systemOfRecord(r.guest, r.os);
+    }
+
+    /** How the record's run was made: iOS 27 etc. in the app's own process (xnuhost's log in it) is without root; others say none. */
+    static String modeOf(Record r) {
+        return r.sections.containsKey(CrashText.XNUHOST_LOG) ? ReportMarker.ROOTLESS : ReportMarker.NONE;
+    }
+
+    /** The marker line of @r's report (ReportMarker): its kind, system, mode, the version it was made by, the failure's signature. */
+    static String markerOf(Context c, Record r, boolean zipReq) {
+        String kind = ReportMarker.kindOfRecord(r.kind), system = systemOf(r), mode = modeOf(r);
+        String last = r.fatal.isEmpty() ? r.cause : r.fatal;
+        String app = r.fact("app").isEmpty() ? appVersion(c) : r.fact("app");
+        return ReportMarker.line(kind, system, mode, app, ReportMarker.signature(kind, system, mode,
+                GUEST.equals(r.kind) ? r.status : "", last), zipReq);
+    }
+
+    /**
+     * The frame of @r's report: @description (what the user typed, "" for none), the zip's name when the issue comes from the zip
+     * flow (else null), the marker, and the lines that say what failed.
+     */
+    static ReportFrame frame(Context c, Record r, String description, String zipName) {
+        Map<String, String> pre = prefixes(c);
+        List<String> err = new ArrayList<>();
+        if (!r.fatal.isEmpty()) {
+            err.add(CrashText.scrub(r.fatal, pre));
+        }
+        err.add(CrashText.scrub(r.cause, pre));
+        return ReportFrame.of(description, zipName, markerOf(c, r, zipName != null)).withErrorLines(err);
+    }
+
+    static String report(Context c, Record r, boolean forUrl, ReportFrame frame) {
         Map<String, String> pre = prefixes(c);
         LinkedHashMap<String, String> facts = new LinkedHashMap<>();
         if (GUEST.equals(r.kind)) {
@@ -949,11 +986,12 @@ final class CrashReport {
             List<String> err = scrubAll(r.stderr, pre), app = scrubAll(r.app, pre);
             if (hosted) {
                 List<CrashText.Block> blocks = CrashText.hostedBlocks(err, app);
-                return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN)
-                        : CrashText.body(facts, what, cause, blocks, false);
+                return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN, frame)
+                        : CrashText.body(facts, what, cause, blocks, false, null, frame);
             }
-            return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, err, app, ReportPack.MAX_SIGN_IN)
-                    : CrashText.body(facts, what, cause, err, app, false);
+            List<CrashText.Block> guest = CrashText.guestBlocks(err, app);
+            return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, guest, ReportPack.MAX_SIGN_IN, frame)
+                    : CrashText.body(facts, what, cause, guest, false, null, frame);
         }
         for (Map.Entry<String, String> f : r.facts.entrySet()) {
             if (!INTERNAL.contains(f.getKey())) {
@@ -968,8 +1006,8 @@ final class CrashReport {
             blocks.add(new CrashText.Block(label(n), scrubAll(s.getValue(), pre), weight));
         }
         String what = CrashText.scrub(r.summary(), pre), cause = CrashText.scrub(r.cause, pre);
-        return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN)
-                : CrashText.body(facts, what, cause, blocks, false);
+        return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN, frame)
+                : CrashText.body(facts, what, cause, blocks, false, null, frame);
     }
 
     private static void copy(Context c, String s) {
@@ -994,10 +1032,15 @@ final class CrashReport {
      * it, or not. Off the UI thread: it scrubs.
      */
     static void openIssue(Activity a, Record r) {
-        once(a, CrashText.reportKey(today(), r.kind, r.cause), () -> new Thread(() -> {
-            String url = CrashText.issueUrl(REPO, reportTitle(r), report(a, r, true));
+        once(a, CrashText.reportKey(today(), r.kind, r.cause), () -> ReportAsk.ask(a, true, text -> openIssueWith(a, r, text, null)));
+    }
+
+    /** The issue of @r with @description (and, from the zip flow, the line about the zip named @zipName), built off the UI thread. */
+    static void openIssueWith(Activity a, Record r, String description, String zipName) {
+        new Thread(() -> {
+            String url = CrashText.issueUrl(REPO, reportTitle(r), report(a, r, true, frame(a, r, description, zipName)));
             a.runOnUiThread(() -> issueNow(a, url));
-        }, "report-issue").start());
+        }, "report-issue").start();
     }
 
     private static String today() {
@@ -1029,12 +1072,19 @@ final class CrashReport {
 
     /** As above for a log that is no record (the app's log, the GPU check's): @blocks under @facts. */
     static void openIssue(Activity a, String title, String what, String cause, LinkedHashMap<String, String> facts,
-            List<CrashText.Block> blocks) {
-        once(a, CrashText.reportKey(today(), "log", title), () -> openIssueNow(a, title, what, cause, facts, blocks));
+            List<CrashText.Block> blocks, String system) {
+        once(a, CrashText.reportKey(today(), "log", title), () -> ReportAsk.ask(a, true,
+                text -> openIssueNow(a, title, what, cause, facts, blocks, system, text, null)));
     }
 
-    private static void openIssueNow(Activity a, String title, String what, String cause, LinkedHashMap<String, String> facts,
-            List<CrashText.Block> blocks) {
+    /** The marker of a report made from a log or in words (kind describe): the failure line @cause gives its signature. */
+    static String describeMarker(Context c, String system, String cause, boolean zipReq) {
+        return ReportMarker.line(ReportMarker.DESCRIBE, system, ReportMarker.NONE, appVersion(c),
+                ReportMarker.signature(ReportMarker.DESCRIBE, system, ReportMarker.NONE, "", cause), zipReq);
+    }
+
+    static void openIssueNow(Activity a, String title, String what, String cause, LinkedHashMap<String, String> facts,
+            List<CrashText.Block> blocks, String system, String description, String zipName) {
         new Thread(() -> {
             Map<String, String> pre = prefixes(a);
             List<CrashText.Block> clean = new ArrayList<>();
@@ -1042,8 +1092,10 @@ final class CrashReport {
                 clean.add(b.with(scrubAll(b.lines, pre)));
             }
             String w = CrashText.scrub(what, pre), cs = CrashText.scrub(cause, pre);
+            ReportFrame frame = ReportFrame.of(description, zipName, describeMarker(a, system, cs, zipName != null))
+                    .withErrorLines(cs == null || cs.isEmpty() ? new ArrayList<String>() : java.util.Collections.singletonList(cs));
             String url = CrashText.issueUrl(REPO, title,
-                    CrashText.fitBodyPacked(REPO, title, facts, w, cs, clean, ReportPack.MAX_SIGN_IN));
+                    CrashText.fitBodyPacked(REPO, title, facts, w, cs, clean, ReportPack.MAX_SIGN_IN, frame));
             a.runOnUiThread(() -> issueNow(a, url));
         }, "report-issue").start();
     }
@@ -1054,9 +1106,14 @@ final class CrashReport {
     }
 
     /** A new issue with only the app's and phone's facts and the question: for a problem the logs do not show. */
-    static void openInWords(Activity a, LinkedHashMap<String, String> facts) {
+    static void openInWords(Activity a, LinkedHashMap<String, String> facts, String system) {
+        ReportAsk.ask(a, false, text -> openInWordsWith(a, facts, system, text, null));
+    }
+
+    static void openInWordsWith(Activity a, LinkedHashMap<String, String> facts, String system, String description, String zipName) {
+        ReportFrame frame = ReportFrame.of(description, zipName, describeMarker(a, system, "", zipName != null));
         open(a, CrashText.issueUrl(REPO, "", CrashText.body(facts, "Nothing in the app's log (opened from Logs)", "(none)",
-                new ArrayList<CrashText.Block>(), false)));
+                new ArrayList<CrashText.Block>(), false, null, frame)));
     }
 
     private static void issueNow(Activity a, String url) {
@@ -1141,6 +1198,12 @@ final class CrashReport {
         }, "share-file").start();
     }
 
+    /** "Save as a file": the file picker with @text (already scrubbed) as a .txt, the same bytes shareFile sends. */
+    static void saveFile(Activity a, String text) {
+        SaveAs.text(a, "asoftware-log-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT)
+                .format(new java.util.Date()) + ".txt", text);
+    }
+
     /** The report of @r, as it would go to GitHub, with the ways to send it on (none of them sends anything itself). */
     static void show(Activity a, Record r) {
         show(a, r, null);
@@ -1184,7 +1247,7 @@ final class CrashReport {
                 .setTitle("Report: " + r.summary())
                 .setView(sv)
                 .setPositiveButton("Open on GitHub", (dl, w) -> once(a, CrashText.reportKey(today(), r.kind, r.cause),
-                        () -> open(a, CrashText.issueUrl(REPO, title, report(a, r, true)))))
+                        () -> ReportAsk.ask(a, true, typed -> openIssueWith(a, r, typed, null))))
                 .setNeutralButton("Copy", (dl, w) -> {
                     copy(a, all);
                     Toast.makeText(a, "Copied", Toast.LENGTH_SHORT).show();
