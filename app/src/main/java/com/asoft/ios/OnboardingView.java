@@ -374,10 +374,12 @@ final class OnboardingView extends FrameLayout {
                 ((LinearLayout.LayoutParams) info.getLayoutParams()).bottomMargin = dp(start ? 0 : 10);
             }
             if (start) {
-                TextView get = Ui.quietLink(c, "Get " + r.name, v -> host.get(row.guest));
-                get.setTextColor(Ui.TEXT);
-                get.setPadding(0, dp(8), dp(12), dp(8));
-                list.addView(get, new LinearLayout.LayoutParams(-2, -2));
+                // a button by its look (an edge, the app's quieter capsule): as plain text it read as a caption of the row
+                TextView get = Ui.capsule(c, "Get " + r.name, true, v -> host.get(row.guest));
+                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-2, -2);
+                gl.topMargin = dp(r.info.isEmpty() ? 2 : 10);
+                gl.bottomMargin = dp(14);
+                list.addView(get, gl);
             }
             Ui.line(c, list, 0, 0);
         }
