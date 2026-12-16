@@ -804,7 +804,7 @@ public class HostedService extends Service {
                 // boot-args-add are one
                 cmd = HostedRun.joinBootArgsAdd(cmd);
             }
-            String[] env = HostedRun.environment(System.getenv(), blobCacheMb);
+            String[] env = HostedRun.environment(System.getenv(), getFilesDir(), blobCacheMb);
             // (the app's clock is the one xnuhost stamps its log with: the two logs line up by it)
             note("start (" + sys.name + "): " + String.join(" ", cmd.subList(1, cmd.size())) + " | MemAvailable " + PhoneMemory.available(this) / 1_000_000
                     + " MB, free " + getFilesDir().getUsableSpace() / 1_000_000 + " MB, app clock "

@@ -510,6 +510,19 @@ public class HostedRunTest {
     }
 
     @Test
+    public void theEngineHomeIsTheAppsFilesFolder() {
+        Map<String, String> base = new HashMap<>();
+        base.put("PATH", "/system/bin");
+        base.put("HOME", "/");
+        File files = new File("/data/user/0/app/files");
+        List<String> e = Arrays.asList(HostedRun.environment(base, files));
+        assertTrue(e.contains("HOME=" + files.getPath()));
+        assertFalse(e.contains("HOME=/"));
+        assertTrue(e.contains("PATH=/system/bin"));
+        assertEquals("/", base.get("HOME"));
+    }
+
+    @Test
     public void theLifeLineVariableIsNeverPassedOnFromTheApp() {
         Map<String, String> base = new HashMap<>();
         base.put("PATH", "/system/bin");

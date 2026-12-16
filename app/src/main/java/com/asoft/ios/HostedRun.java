@@ -460,6 +460,22 @@ final class HostedRun {
         return e.toArray(new String[0]);
     }
 
+    /**
+     * environment(base) with HOME at @home, the app's files folder: the GPU host (libreims) keeps its translated shaders
+     * under $HOME/.cache/reims-vgpu-rt, and without a HOME of the app's own every boot translated each shader again
+     * (run 17: 1048 translations, none loaded, on two boots).
+     */
+    static String[] environment(Map<String, String> base, File home) {
+        return environment(base, home, -1);
+    }
+
+    /** environment(base, @home) with drm2kgsl's blob cache size, as environment(base, @blobCacheMb) gives it. */
+    static String[] environment(Map<String, String> base, File home, int blobCacheMb) {
+        Map<String, String> m = new java.util.LinkedHashMap<>(base);
+        m.put("HOME", home.getPath());
+        return environment(m, blobCacheMb);
+    }
+
     /** The environment variable of the life line (render.c, Render.spawnLifeLine: the contract is written there). */
     static final String LIFE_FD = "ASOFT_LIFE_FD";
 
