@@ -1,5 +1,5 @@
 #!/bin/sh
-# t_return_b_failsafe.sh: T-77 to T-80, the failsafe table, the reboot procedure, the reboot argument and the guard.
+# t_return_b_failsafe.sh: T-77 to T-80, T-139, T-140, the failsafe table, the reboot procedure, the reboot argument and the guard.
 
 # ret_f_pattern <n>: the ERE that the FAILSAFE message of row F-n must match (the fact it must convey)
 ret_f_pattern() {
@@ -286,3 +286,30 @@ test_T80() {
   assert_rc 3
 }
 reg T-80 guard
+
+# audioserver waits for system_server (stock Android 15 and 16): the return goes on, starts zygote and sees the
+# registration afterwards
+test_T139() {
+  ret_reset
+  ret_session
+  rm -f "$TD/services/media.audio_policy" "$TD/services/media.audio_flinger"
+  hook_act_on '*PROP?ctl.start?zygote*' 'true > "$ASOFT_TEST_ROOT/.asoft/services/media.audio_policy"; true > "$ASOFT_TEST_ROOT/.asoft/services/media.audio_flinger"'
+  ret_run app
+  assert_out_contains 'it is checked again once system_server is up'
+  assert_out_contains 'audioserver registered media.audio_policy, seen'
+  assert_out_contains 'Proof 2 passed: display composer, surfaceflinger, (audio still to come)'
+  assert_no_trace '^PROP sys.powerctl '
+}
+reg T-139 return_waits_for_audio_after_system_server
+
+# ... and when it never registers, F-17 restarts the phone with system_server up, with audio's state in the log
+test_T140() {
+  ret_reset
+  ret_session
+  rm -f "$TD/services/media.audio_policy"
+  ret_run app
+  assert_failsafe F-17 'audioserver did not register media.audio_policy'
+  assert_trace_order '^PROP ctl.start zygote$' '^PROP sys.powerctl '
+  assert_out_contains "audio: audioserver is 'running'"
+}
+reg T-140 return_audio_never_registers
