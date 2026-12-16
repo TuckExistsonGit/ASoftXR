@@ -50,19 +50,29 @@ final class Onboarding {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(DONE, true).apply();
     }
 
+    /** The system of an answer row's guest key (OnboardingPick.SYSTEMS), null for a key that is none. */
+    static HostedSystem systemOf(String guest) {
+        if (TestedPhones.IOS27.equals(guest)) {
+            return HostedSystem.IOS27;
+        } else if (OnboardingPick.MACOS.equals(guest)) {
+            return HostedSystem.MACOS;
+        } else if (TestedPhones.IOS16.equals(guest)) {
+            return HostedSystem.IOS16;
+        } else if (TestedPhones.WATCH.equals(guest)) {
+            return HostedSystem.WATCHOS;
+        }
+        return null;
+    }
+
     /**
-     * What the home screen's Set up does for @guest (TestedPhones.IOS27), copied from where it does it:
-     * iOS 27 opens the page at its section (EXTRA_HOSTED, HostedPanel.primaryAction).
-     * Nothing else starts here: the page has its own checks, questions and Start button.
+     * What the home screen's Set up does for @guest (an OnboardingPick.SYSTEMS key): the setup page opens at that system's section
+     * (SetupActivity.openAt). Nothing else starts here: the page has its own checks, questions and Start button.
      */
     static void startSetup(Activity a, String guest) {
-        Intent i = new Intent(a, SetupActivity.class);
-        if (TestedPhones.IOS27.equals(guest)) {
-            i.putExtra(SetupActivity.EXTRA_HOSTED, true);
-        } else {
-            return;
+        HostedSystem s = systemOf(guest);
+        if (s != null) {
+            a.startActivity(SetupActivity.openAt(a, s));
         }
-        a.startActivity(i);
     }
 
     /**

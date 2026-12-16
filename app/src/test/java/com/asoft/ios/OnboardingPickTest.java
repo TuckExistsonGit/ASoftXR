@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** What the first-run screen recommends (OnboardingPick) and the words it says it in: iOS 27, or nothing. */
+/** What the first-run screen says (OnboardingPick) and the words it says it in: a row for each of iOS 27, macOS, iOS 16 and watchOS. */
 public class OnboardingPickTest {
     private static OnboardingPick.Facts strong() {
         OnboardingPick.Facts f = new OnboardingPick.Facts();
@@ -41,7 +41,7 @@ public class OnboardingPickTest {
         assertFalse(p.quiet);
         assertEquals("", p.also);
         assertEquals("from Apple \u00b7 about an hour", p.hint);
-        assertEquals(1, p.systems.size());
+        assertEquals(4, p.systems.size());
         assertTrue(p.systems.get(0).yes);
     }
 
@@ -70,8 +70,9 @@ public class OnboardingPickTest {
         assertEquals("", p.guest);
         assertEquals("iOS 27 does not fit this phone", p.title);
         assertEquals("", p.button);
-        assertEquals(1, p.systems.size());
+        assertEquals(4, p.systems.size());
         assertFalse(p.systems.get(0).yes);
+        assertFalse(p.any());
         assertTrue(p.others.get(0), p.others.get(0).startsWith("iOS 27: iOS 27 only runs on phones with a Qualcomm Adreno GPU"));
     }
 
@@ -96,5 +97,138 @@ public class OnboardingPickTest {
     public void getButtonSaysGetWhereSetUpWasSaid() {
         assertEquals("Get iOS 27", OnboardingPick.getButton("Set up iOS 27"));
         assertEquals("Close", OnboardingPick.getButton("Close"));
+    }
+
+    private static OnboardingPick.Other other(OnboardingPick.Facts f, String name, String guest, boolean ok) {
+        OnboardingPick.Other o = new OnboardingPick.Other(name, guest);
+        o.inBuild = true;
+        o.ran = true;
+        o.ok = ok;
+        if (!ok) {
+            o.reasons.add(name + " needs a 64-bit ARM phone; this one reports armeabi-v7a.");
+        }
+        o.download = name.equals("macOS") ? "13.8 GB from Apple, about an hour" : "8.2 GB from Apple, about an hour";
+        o.need = 20_000_000_000L;
+        f.others.add(o);
+        return o;
+    }
+
+    private static OnboardingPick.Facts all(boolean ok) {
+        OnboardingPick.Facts f = ok ? strong() : weak();
+        f.freeBytes = 60_000_000_000L;
+        f.hostedNeed = 13_000_000_000L;
+        f.hostedDownload = "11.4 GB from Apple, about an hour";
+        other(f, "macOS", OnboardingPick.MACOS, ok);
+        other(f, "iOS 16", TestedPhones.IOS16, ok);
+        other(f, "watchOS", TestedPhones.WATCH, ok);
+        return f;
+    }
+
+    @Test
+    public void everyAnswerHasTheFourRowsInOrder() {
+        for (boolean ok : new boolean[] {true, false}) {
+            OnboardingPick.Pick p = OnboardingPick.decide(all(ok));
+            assertEquals(4, p.systems.size());
+            assertEquals("iOS 27", p.systems.get(0).name);
+            assertEquals("macOS", p.systems.get(1).name);
+            assertEquals("iOS 16", p.systems.get(2).name);
+            assertEquals("watchOS", p.systems.get(3).name);
+        }
+    }
+
+    @Test
+    public void aPhoneThatPassesGetsFourYesRowsWithTheirSizeAndTime() {
+        OnboardingPick.Pick p = OnboardingPick.decide(all(true));
+        assertTrue(p.any());
+        for (OnboardingPick.Row r : p.systems) {
+            assertTrue(r.name, r.yes);
+            assertEquals("yes", r.value);
+            assertFalse(r.name, r.guest.isEmpty());
+        }
+        assertEquals("11.4 GB from Apple, about an hour", p.systems.get(0).info);
+        assertEquals("13.8 GB from Apple, about an hour", p.systems.get(1).info);
+        assertEquals("8.2 GB from Apple, about an hour", p.systems.get(2).info);
+        assertEquals(OnboardingPick.MACOS, p.systems.get(1).guest);
+        assertEquals(TestedPhones.IOS16, p.systems.get(2).guest);
+        assertEquals(TestedPhones.WATCH, p.systems.get(3).guest);
+    }
+
+    @Test
+    public void aPhoneThatFailsTheGateGetsFourNoRowsWithReasons() {
+        OnboardingPick.Pick p = OnboardingPick.decide(all(false));
+        assertFalse(p.any());
+        assertEquals("", p.guest);
+        for (OnboardingPick.Row r : p.systems) {
+            assertFalse(r.name, r.yes);
+            assertEquals("", r.guest);
+            assertFalse(r.name, r.value.isEmpty());
+        }
+        assertEquals("macOS needs a 64-bit ARM phone", OnboardingPick.decide(all(false)).systems.get(1).value);
+    }
+
+    @Test
+    public void aSystemMissingFromTheFactsIsNotInThisBuild() {
+        OnboardingPick.Pick p = OnboardingPick.decide(strong());
+        assertEquals("not in this build", p.systems.get(1).value);
+        assertFalse(p.systems.get(3).yes);
+        assertTrue(p.systems.get(0).yes);
+        assertTrue(p.any());
+    }
+
+    @Test
+    public void macosWithoutRoomSaysNoWithTheRealNumbers() {
+        OnboardingPick.Facts f = all(true);
+        f.freeBytes = 9_000_000_000L;
+        f.others.get(0).need = 21_500_000_000L;
+        OnboardingPick.Pick p = OnboardingPick.decide(f);
+        OnboardingPick.Row mac = p.systems.get(1);
+        assertFalse(mac.yes);
+        assertEquals("not enough room", mac.value);
+        assertEquals("9.0 GB free, about 21.5 GB needed", mac.info);
+        assertTrue(mac.detail, mac.detail.contains("9.0 GB free and about 21.5 GB needed"));
+        assertEquals("", mac.guest);
+        // the others (20 GB needed) do not fit either; iOS 27 (13 GB) does not with 9 GB free
+        assertFalse(p.systems.get(0).yes);
+        assertFalse(p.any());
+    }
+
+    @Test
+    public void roomOnlyCountsWhenBothNumbersAreKnown() {
+        assertEquals(null, OnboardingPick.noRoom(-1, 5_000_000_000L));
+        assertEquals(null, OnboardingPick.noRoom(10_000_000_000L, -1));
+        assertEquals(null, OnboardingPick.noRoom(10_000_000_000L, 10_000_000_000L));
+        assertTrue(OnboardingPick.noRoom(10_000_000_001L, 10_000_000_000L).startsWith("not enough free storage"));
+    }
+
+    @Test
+    public void theGatesNoteOfAYesRowIsShortAndBelongsToItsRow() {
+        OnboardingPick.Facts f = all(true);
+        f.others.get(1).note = "Not tested on this phone model yet: iOS 16 has only been run on the Galaxy S25 Ultra (this is a SM-A556B).";
+        OnboardingPick.Pick p = OnboardingPick.decide(f);
+        assertEquals("8.2 GB from Apple, about an hour\nNot tested on this phone model yet: iOS 16 has only been run on the Galaxy S25 Ultra.",
+                p.systems.get(2).info);
+        assertTrue(p.systems.get(2).detail.contains("(this is a SM-A556B)"));
+        assertEquals("13.8 GB from Apple, about an hour", p.systems.get(1).info);
+    }
+
+    @Test
+    public void noteShortKeepsEveryLineOfTheNoteAtItsFirstStop() {
+        assertEquals("", OnboardingPick.noteShort(""));
+        assertEquals("", OnboardingPick.noteShort(null));
+        assertEquals("This phone's GPU (Mali) has no GPU path in the app yet. Not tested on this phone model yet: macOS has only been run on the Galaxy S25 Ultra.",
+                OnboardingPick.noteShort("This phone's GPU (Mali) has no GPU path in the app yet. macOS will be drawn by the CPU only, so it will open slower."
+                        + "\nNot tested on this phone model yet: macOS has only been run on the Galaxy S25 Ultra (this is a X)."));
+    }
+
+    @Test
+    public void iosSixteenCanFitWhereIos27DoesNot() {
+        OnboardingPick.Facts f = all(false);
+        f.others.get(1).ok = true;
+        f.others.get(1).reasons.clear();
+        OnboardingPick.Pick p = OnboardingPick.decide(f);
+        assertTrue(p.any());
+        assertEquals(TestedPhones.IOS16, p.guest);
+        assertFalse(p.systems.get(0).yes);
+        assertTrue(p.systems.get(2).yes);
     }
 }

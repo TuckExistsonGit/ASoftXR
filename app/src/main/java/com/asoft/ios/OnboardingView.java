@@ -12,15 +12,13 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * The first-run screen (DESIGN.md "First run"), in three pages on the app's black. Hello: the robot waves (HelloRobot), the short
  * sentence, its second line, "Check this phone". Check: the ten-part ring's kind (OnboardingRing, one part per row) with the rows
- * of the phone check as their results come in. Answer: "This phone can run", a row per system (yes, or no with a reason in a few
- * words; a tap opens the longer reason), one proposed "Get ..." button and "Choose another system"; where nothing but iOS 16 runs,
- * the honest page with "Tell us about this phone". The checks, the pick and what the buttons do are the activity's, as before.
+ * of the phone check as their results come in. Answer: "This phone can run", a row per system (iOS 27, macOS, iOS 16, watchOS: yes,
+ * or no with a reason in a few words; a tap opens the longer reason), under a yes its size, time and note and its own "Get ...";
+ * where nothing runs, the honest page with "Close". "Skip, I'll pick myself" stays on every page. The checks, the pick and what the
+ * buttons do are the activity's, as before.
  * Pages change by a short fade; with the system's animations off they change at once.
  */
 final class OnboardingView extends FrameLayout {
@@ -32,8 +30,11 @@ final class OnboardingView extends FrameLayout {
         /** "Skip, I'll pick myself". */
         void skip();
 
-        /** The main button of the answer (or "Close" when {@code pick.guest} is empty). */
+        /** "Close" of the answer when no system fits. */
         void main(OnboardingPick.Pick pick);
+
+        /** A "Get ..." of the answer: ends the screen as seen and opens the setup at @guest (an OnboardingPick.SYSTEMS key). */
+        void get(String guest);
 
         /** "Tell us about this phone": the existing port request. */
         void tellUs();
@@ -249,7 +250,6 @@ final class OnboardingView extends FrameLayout {
 
     private void showAnswer(OnboardingPick.Pick pick) {
         page = ANSWER;
-        skip.setVisibility(GONE);
         buildAnswer(getContext(), pick);
         show(answer);
     }
@@ -257,25 +257,40 @@ final class OnboardingView extends FrameLayout {
     private void buildAnswer(Context c, OnboardingPick.Pick pick) {
         answer.removeAllViews();
         bar(answer);
-        boolean none = pick.guest.isEmpty();
+        boolean none = !pick.any();
         TextView title = centred(answer, none ? pick.title.isEmpty() ? "This phone can't run it" : pick.title
                 : "This phone can run", 24, Ui.TEXT, 36);
         title.setTypeface(Ui.SEMI);
         title.setLetterSpacing(-0.02f);
-        if (!none && !pick.caution.isEmpty()) {
-            centred(answer, pick.caution, 13, Ui.ORANGE, 8);
-        }
         LinearLayout list = new LinearLayout(c);
         list.setOrientation(LinearLayout.VERTICAL);
         for (OnboardingPick.Row r : pick.systems) {
             final OnboardingPick.Row row = r;
-            LinearLayout rr = Ui.listRow(c, r.name, r.value, true, Ui.TEXT, v -> Sheet.with((Activity) getContext())
-                    .title(row.name + (row.yes ? ": yes" : ": not on this phone")).text(row.detail).button("Close", false, null).show());
+            boolean start = r.yes && !r.guest.isEmpty();
+            // a tap on a row: the longer words, and for a yes the way to get it
+            LinearLayout rr = Ui.listRow(c, r.name, r.value, true, Ui.TEXT, v -> {
+                Sheet sh = Sheet.with((Activity) getContext()).title(row.name + (row.yes ? ": yes" : ": not on this phone")).text(row.detail);
+                if (start) {
+                    sh.button("Get " + row.name, false, () -> host.get(row.guest));
+                }
+                sh.link("Close", null).show();
+            });
             // a no is grey, a yes green
             TextView val = (TextView) rr.getChildAt(1);
             val.setTextColor(r.yes ? Ui.ROBOT : Ui.DIM);
             val.setMaxWidth(dp(190));
             list.addView(rr, new LinearLayout.LayoutParams(-1, -2));
+            if (!r.info.isEmpty()) {
+                TextView info = Ui.text(c, list, r.info, 13, Ui.FAINT);
+                info.setLineSpacing(0, 1.1f);
+                ((LinearLayout.LayoutParams) info.getLayoutParams()).bottomMargin = dp(start ? 0 : 10);
+            }
+            if (start) {
+                TextView get = Ui.quietLink(c, "Get " + r.name, v -> host.get(row.guest));
+                get.setTextColor(Ui.TEXT);
+                get.setPadding(0, dp(8), dp(12), dp(8));
+                list.addView(get, new LinearLayout.LayoutParams(-2, -2));
+            }
             Ui.line(c, list, 0, 0);
         }
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, -2);
@@ -283,46 +298,16 @@ final class OnboardingView extends FrameLayout {
         answer.addView(list, ll);
         if (none) {
             addButton(Ui.primaryButton(c, "Close", v -> host.main(pick)), 28);
-            return;
         }
-        TextView main = Ui.primaryButton(c, OnboardingPick.getButton(pick.button), v -> host.main(pick));
-        addButton(main, 30);
-        if (!pick.hint.isEmpty()) {
-            centred(answer, pick.hint, 13, Ui.FAINT, 4);
-        }
-        List<OnboardingPick.Row> others = new ArrayList<>();
-        for (OnboardingPick.Row r : pick.systems) {
-            if (r.yes && !r.guest.isEmpty() && !r.guest.equals(pick.guest)) {
-                others.add(r);
-            }
-        }
-        if (!others.isEmpty()) {
-            TextView other = Ui.quietLink(c, "Choose another system", v -> chooseOther(pick, others));
-            other.setTextColor(Ui.TEXT);
-            addButton(other, 14);
-        }
+        // the skip link sits at the bottom of the screen: the last row is let clear of it
+        View room = new View(c);
+        answer.addView(room, new LinearLayout.LayoutParams(1, dp(56)));
     }
 
     private void addButton(View v, int topDp) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.topMargin = dp(topDp);
         answer.addView(v, lp);
-    }
-
-    /** The systems that run here other than the proposed one: a tap starts that one's setup, as the main button would. */
-    private void chooseOther(OnboardingPick.Pick pick, List<OnboardingPick.Row> others) {
-        Sheet s = Sheet.with((Activity) getContext()).title("Choose another system").text("Each one is downloaded from Apple on this phone.");
-        for (OnboardingPick.Row r : others) {
-            final OnboardingPick.Row row = r;
-            s.row(r.name, r.value, () -> {
-                OnboardingPick.Pick p = new OnboardingPick.Pick();
-                p.guest = row.guest;
-                p.title = pick.title;
-                p.button = "Set up " + row.name;
-                host.main(p);
-            });
-        }
-        s.link("Skip, I'll pick on the home page", host::skip).show();
     }
 
     @Override
