@@ -21,13 +21,30 @@ final class HostedCrash {
 
     /** What the record calls iOS 27 and its start (every run is a boot: there are no quick saves). */
     static final String GUEST = "iOS 27", START = "a boot in the hosted mode (xnuhost)";
+    /** The header's "mode" of a run in the app's own process, and of a rooted session (RootedEnd): CrashReport.modeOf reads it. */
+    static final String MODE_ROOTLESS = "rootless", MODE_ROOTED = "rooted";
     /** What of xnuhost's log goes in: its last lines, and before them at most this many distinct notable ones. */
     static final int TAIL = 200, MAX_KEPT = 80;
     /** The heading over the notable lines from before the tail (CrashText.evidence). */
     static final String KIND = "xnuhost error/panic";
 
+    /**
+     * The "os" of a record of @s (CrashReport's pending notices and Logs): iOS 27's is HostedService.OS, as it always was; the other
+     * systems have their own, none of them one a QEMU guest's record had (16, 26, 27).
+     */
+    static int osOf(HostedSystem s) {
+        return s == HostedSystem.MACOS ? HostedService.OS + 1 : s == HostedSystem.IOS16 ? HostedService.OS + 2
+                : s == HostedSystem.WATCHOS ? HostedService.OS + 3 : HostedService.OS;
+    }
+
     /** What HostedService saw of a run's end. */
     static final class End {
+        /** The system's name as the record's "guest" line says it (LogsFilter.NAMES: "iOS 27", "macOS", "iOS 16", "watchOS"). */
+        String system = GUEST;
+        /** What a sentence calls it (HostedSystem.shortName): "iOS" or "macOS" or "watchOS". */
+        String word = "iOS";
+        /** The record's os (osOf). */
+        int os = HostedService.OS;
         /** Render.endStatus; -1 = not known */
         int rawStatus = -1;
         /** the stop was asked for: Stop, the notification's button, or the room watch (which says so in its own notice) */
@@ -175,7 +192,7 @@ final class HostedCrash {
     static String cause(End e, String fatal, String stop, String last) {
         String how = e.how == null || e.how.trim().isEmpty() ? HostedRun.exitText(e.rawStatus) : e.how.trim();
         if (e.serviceGone) {
-            how = "Android ended the app's iOS 27 service while it ran, and the app ended xnuhost with it (" + how + ")";
+            how = "Android ended the app's " + e.system + " service while it ran, and the app ended xnuhost with it (" + how + ")";
         }
         boolean exitedWithCode = e.rawStatus > 0 && (e.rawStatus & 0x7f) == 0;
         String why = fatal != null ? fatal : stop != null && !stop.startsWith("signal ") ? "xnuhost said: " + stop
@@ -186,7 +203,7 @@ final class HostedCrash {
 
     /** The child process limit line: its state at the start, and at the end when that differs. */
     static String limitText(End e) {
-        String start = WorksText.limitWords(e.limitAtStart) + " when iOS 27 started";
+        String start = WorksText.limitWords(e.limitAtStart) + " when " + e.system + " started";
         return e.limitAtEnd.isEmpty() || e.limitAtEnd.equals(e.limitAtStart) ? start
                 : start + "; " + WorksText.limitWords(e.limitAtEnd) + " when it ended";
     }
@@ -204,8 +221,9 @@ final class HostedCrash {
     static LinkedHashMap<String, String> header(int os, End e, String cause, String fatal, Phone p) {
         LinkedHashMap<String, String> h = new LinkedHashMap<>();
         h.put("os", String.valueOf(os));
-        h.put("guest", GUEST);
+        h.put("guest", e.system);
         h.put("start", START);
+        h.put("mode", MODE_ROOTLESS);
         h.put("uptime", CrashReport.duration(e.endedMs - e.startedMs));
         h.put("status", CrashText.describeStatus(e.rawStatus));
         h.put("crash", crash(e) ? "yes" : "no");
@@ -221,7 +239,7 @@ final class HostedCrash {
                 + (e.screen == null || e.screen.isEmpty() ? "" : ", screen " + e.screen));
         h.put("limit", limitText(e));
         h.put("first_picture", e.firstFrameS >= 0 ? CrashReport.duration(e.firstFrameS * 1000L) + " after xnuhost started"
-                : "none (iOS drew no picture)");
+                : "none (" + e.word + " drew no picture)");
         h.put("lowest_memavailable", e.lowestAvailKb >= 0 ? e.lowestAvailKb / 1024 + " MB" : "no sample");
         // GPU, graphics, GPU faults and pressure (HostedReportFacts): each one only when its source was there
         putIf(h, "gpu", p.gpu);
