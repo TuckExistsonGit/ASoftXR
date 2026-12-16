@@ -446,7 +446,7 @@ final class CrashReport {
         p.graphics = rf.graphics;
         p.gpuFaults = rf.gpuFaults;
         p.pressure = rf.pressure;
-        int os = HostedService.OS;
+        int os = e.os;
         LinkedHashMap<String, String> h = HostedCrash.header(os, e, cause, fatal, p);
         LinkedHashMap<String, List<String>> s = new LinkedHashMap<>();
         s.put(CrashText.XNUHOST_LOG, ev);
@@ -456,13 +456,13 @@ final class CrashReport {
             return;
         }
         boolean crash = HostedCrash.crash(e);
-        if (crash) {
-            WorksReport.crashed(c, os);
+        if (crash && os == HostedService.OS) {
+            WorksReport.crashed(c, os);         // the works report is iOS 27's (WorksReport.guestKey knows no other hosted system)
         }
-        String said = "crash: " + HostedCrash.GUEST + " xnuhost " + h.get("status") + ": " + cause;
+        String said = "crash: " + e.system + " xnuhost " + h.get("status") + ": " + cause;
         AppLog.note(c, said.length() > 300 ? said.substring(0, 300) : said);
         prefs(c).edit().putString("pending." + os, id).putInt("notified", os).commit();
-        notify(c, id, HostedCrash.GUEST, crash, cause);
+        notify(c, id, e.system, crash, cause);
     }
 
     /**
@@ -756,6 +756,9 @@ final class CrashReport {
         r.facts.putAll(p.header);
         r.sections.putAll(p.sections);
         List<String> err = p.sections.get(CrashText.QEMU_STDERR), app = p.sections.get(CrashText.RUN_APPLOG);
+        if (app == null) {
+            app = p.sections.get(RootedEnd.RETURN_LOG);        // a rooted session's record: the return script's log in its place
+        }
         if (err == null) {
             err = p.sections.get(CrashText.XNUHOST_LOG);       // iOS 27's record: the engine's log in the same place
         }
@@ -819,7 +822,8 @@ final class CrashReport {
     /** The pending notices of every system in one string, for a screen to see that one came or went. */
     static String pendingKey(Context c) {
         return pendingId(c, GuestOs.IOS26) + " " + pendingId(c, GuestOs.WATCH) + " " + pendingId(c, GuestOs.IOS16) + " "
-                + pendingId(c, HostedService.OS);
+                + pendingId(c, HostedService.OS) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.MACOS)) + " "
+                + pendingId(c, HostedCrash.osOf(HostedSystem.IOS16)) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.WATCHOS));
     }
 
     /** @os's newest record while its notice stands (until @os is started again), else null. */
@@ -925,9 +929,12 @@ final class CrashReport {
         return LogsFilter.systemOfRecord(r.guest, r.os);
     }
 
-    /** How the record's run was made: iOS 27 etc. in the app's own process (xnuhost's log in it) is without root; others say none. */
+    /**
+     * How the record's run was made: the header's "mode" (rooted, rootless) when it has one; an older record without it is without
+     * root when it has xnuhost's log (the hosted mode's), else none.
+     */
     static String modeOf(Record r) {
-        return r.sections.containsKey(CrashText.XNUHOST_LOG) ? ReportMarker.ROOTLESS : ReportMarker.NONE;
+        return RootedEnd.modeOf(r.fact("mode"), r.sections.containsKey(CrashText.XNUHOST_LOG));
     }
 
     /** The marker line of @r's report (ReportMarker): its kind, system, mode, the version it was made by, the failure's signature. */
@@ -958,17 +965,28 @@ final class CrashReport {
         LinkedHashMap<String, String> facts = new LinkedHashMap<>();
         if (GUEST.equals(r.kind)) {
             String cause = CrashText.scrub(r.fatal.isEmpty() ? r.cause : r.fatal, pre);
+            // a rooted session's record (RootedEnd) has no engine, hardware, memory or thermal lines: the app was not running
+            boolean rooted = ReportMarker.ROOTED.equals(modeOf(r));
             facts.put("App", r.fact("app"));
-            facts.put("Engine", r.fact("engine"));
+            if (!rooted) {
+                facts.put("Engine", r.fact("engine"));
+            }
             facts.put("Guest", r.guest + ", " + r.start);
             facts.put("Ended", r.time + ", after " + r.uptime + ", " + r.status);
-            facts.put("Hardware", r.fact("hardware"));
+            if (!rooted) {
+                facts.put("Hardware", r.fact("hardware"));
+            }
             facts.put("Phone", r.fact("phone"));
-            facts.put("Memory", r.fact("memory"));
-            facts.put("Thermal", r.fact("thermal"));
+            if (!rooted) {
+                facts.put("Memory", r.fact("memory"));
+                facts.put("Thermal", r.fact("thermal"));
+            } else {
+                putFact(facts, "First picture", r.fact("first_picture"));
+                putFact(facts, "Return", r.fact("return"));
+            }
             // iOS 27's own (HostedCrash.header); a QEMU guest's record has none of them
             boolean hosted = r.sections.containsKey(CrashText.XNUHOST_LOG);
-            if (hosted) {
+            if (hosted && !rooted) {
                 facts.put("Child process limit", r.fact("limit"));
                 facts.put("First picture", r.fact("first_picture"));
                 facts.put("Lowest MemAvailable", r.fact("lowest_memavailable"));
@@ -981,11 +999,16 @@ final class CrashReport {
             for (Map.Entry<String, String> f : facts.entrySet()) {
                 f.setValue(CrashText.scrub(f.getValue(), pre));
             }
-            String what = r.guest + (r.crash ? " crashed" : " stopped by itself") + " after " + r.uptime + "; "
+            String what = rooted ? r.guest + (r.crash ? " crashed" : " stopped by itself") + " in a rooted session; xnuhost ended with "
+                    + r.status
+                    : r.guest + (r.crash ? " crashed" : " stopped by itself") + " after " + r.uptime + "; "
                     + (hosted ? "xnuhost" : "QEMU") + " ended with " + r.status;
             List<String> err = scrubAll(r.stderr, pre), app = scrubAll(r.app, pre);
             if (hosted) {
                 List<CrashText.Block> blocks = CrashText.hostedBlocks(err, app);
+                if (rooted) {
+                    blocks.set(1, new CrashText.Block("The return script's log, its last lines", app, 1));
+                }
                 return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN, frame)
                         : CrashText.body(facts, what, cause, blocks, false, null, frame);
             }

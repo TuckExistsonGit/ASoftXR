@@ -501,9 +501,7 @@ public class HostedService extends Service {
         foreground("Starting " + system.name);
         // a new run: what the last one's end left in the shade is old news, and so is its crash notice (CrashReport)
         Quiet.run(this, "hosted end notification", () -> getSystemService(NotificationManager.class).cancel(NOTIFICATION_END));
-        if (system.ios27()) {
-            CrashReport.startedAgain(this, OS);
-        }
+        CrashReport.startedAgain(this, HostedCrash.osOf(system));
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "asoft:hosted");
             wakeLock.acquire();
@@ -983,18 +981,17 @@ public class HostedService extends Service {
             ui.post(() -> Toast.makeText(this, text, Toast.LENGTH_LONG).show());
         }
         long ranMs = SystemClock.elapsedRealtime() - t0;
-        if (!sys.ios27()) {
-            // the crash records and the works report are iOS 27's (number 127): none for another system yet; its log stays in out/
-            finishRun();
-            return;
-        }
-        // the works report's last figures first: a crash record written after them marks the run (WorksReport.crashed)
-        if (sawReady && ranMs >= WorksRun.GOOD_ALIVE_S * 1000L) {
+        // the works report's last figures first: a crash record written after them marks the run (WorksReport.crashed). The works
+        // report is iOS 27's (number 127); the crash record below is every hosted system's
+        if (sys.ios27() && sawReady && ranMs >= WorksRun.GOOD_ALIVE_S * 1000L) {
             keepWorks(readyS, (int) (ranMs / 1000), ramMiB, screen, thermalMax, lowestAvailKb);
         }
         // the record of an end nobody asked for, as the QEMU guests have it; before the service lets go, because the next start
         // moves xnuhost's log aside (HostedRun.prepare) and none can start before finishRun
         HostedCrash.End end = new HostedCrash.End();
+        end.system = sys.name;
+        end.word = sys.shortName;
+        end.os = HostedCrash.osOf(sys);
         end.rawStatus = status;
         end.asked = asked;
         end.serviceGone = endedByDestroy;
