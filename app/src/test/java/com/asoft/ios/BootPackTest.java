@@ -1,6 +1,7 @@
 package com.asoft.ios;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -79,9 +80,15 @@ public class BootPackTest {
         byte[] into = new byte[p.longestFrame()];
         for (int i = 0; i < p.frames(); i++) {
             int n = p.readFrame(i, into);
-            // every frame is a WebP file
-            assertEquals('R', into[0]);
-            assertEquals('W', into[8]);
+            // every frame is a WebP file or, in a video pack, a unit of the video
+            if (p.video()) {
+                // a temporal unit of the video: it starts with a temporal delimiter
+                assertEquals(0x12, into[0]);
+                assertEquals(0, into[1]);
+            } else {
+                assertEquals('R', into[0]);
+                assertEquals('W', into[8]);
+            }
             assertTrue(n > 12);
         }
     }
@@ -170,5 +177,57 @@ public class BootPackTest {
         b.position(7);
         assertNotNull(BootPack.parse(b));
         assertEquals(7, b.position());
+    }
+
+    /** TWO as a video pack: version 3, the frames as before, then one key byte a frame ({@code keys}). */
+    private static ByteBuffer videoPack(byte[] keys) {
+        ByteBuffer plain = pack(TWO, 5);
+        int head = 16 + 12 * TWO.length + 4, total = keys.length;
+        ByteBuffer b = ByteBuffer.allocate(plain.limit() + total);
+        b.putInt(0x41534250).putInt(3).putInt(720).putInt(TWO.length);
+        for (int[] part : TWO) {
+            b.putInt(part[0]).putInt(part[1]).putInt(part[2]);
+        }
+        b.putInt(total);
+        for (int i = 0; i < total; i++) {
+            b.putInt(head + 9 * total + i * 5).putInt(5);
+        }
+        b.put(keys);
+        for (int i = 0; i < total * 5; i++) {
+            b.put(plain.get(head + 8 * total + i));
+        }
+        b.flip();
+        return b;
+    }
+
+    @Test
+    public void aVideoPackNamesItsKeyframesAndWhereAFrameStarts() {
+        BootPack p = BootPack.parse(videoPack(new byte[] {1, 0, 0, 1, 0, 0}));
+        assertNotNull(p);
+        assertTrue(p.video());
+        assertFalse(p.videoAlpha());
+        assertFalse(p.boxed());
+        assertEquals(6, p.frames());
+        assertEquals(0, p.keyAtOrBefore(0));
+        assertEquals(0, p.keyAtOrBefore(2));
+        assertEquals(3, p.keyAtOrBefore(3));
+        assertEquals(3, p.keyAtOrBefore(5));
+        byte[] into = new byte[p.longestFrame()];
+        assertEquals(5, p.readFrame(4, into));
+        assertEquals((byte) (4 * 7), into[0]);
+        // the WebP packs are no videos
+        assertFalse(BootPack.parse(pack(TWO, 5)).video());
+    }
+
+    @Test
+    public void aVideoPackWhoseFirstFrameIsNoKeyframeOrWhoseKeysAreCutIsNoPack() {
+        assertNull(BootPack.parse(videoPack(new byte[] {0, 0, 0, 1, 0, 0})));
+        ByteBuffer good = videoPack(new byte[] {1, 0, 0, 1, 0, 0});
+        ByteBuffer cut = good.duplicate();
+        cut.limit(16 + 12 * TWO.length + 4 + 8 * 6 + 3);
+        assertNull(BootPack.parse(cut));
+        ByteBuffer unknown = videoPack(new byte[] {1, 0, 0, 1, 0, 0});
+        unknown.putInt(4, 5);
+        assertNull(BootPack.parse(unknown));
     }
 }

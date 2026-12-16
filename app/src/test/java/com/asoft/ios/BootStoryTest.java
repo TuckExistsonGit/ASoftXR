@@ -403,8 +403,14 @@ public class BootStoryTest {
             assertEquals(0, BootFrames.packOf(id));
             assertTrue("frame " + frame, frame >= 0 && frame < p.frames());
             p.readFrame(frame, into);
-            assertEquals('R', into[0]);
-            assertEquals('W', into[8]);
+            if (p.video()) {
+                // a temporal unit of the video: it starts with a temporal delimiter
+                assertEquals(0x12, into[0]);
+                assertEquals(0, into[1]);
+            } else {
+                assertEquals('R', into[0]);
+                assertEquals('W', into[8]);
+            }
         }
     }
 

@@ -89,6 +89,7 @@ final class RootedBootArt {
 
     private void load(String apk) {
         try {
+            BootVideo.useApk(apk);
             BootPack pack = BootPack.parse(readEntry(apk, back
                     ? (mac ? RootedBootFrame.PACK_MAC_BACK_ENTRY : RootedBootFrame.PACK_BACK_ENTRY)
                     : (mac ? RootedBootFrame.PACK_MAC_ROOTED_ENTRY : RootedBootFrame.PACK_ROOTED_ENTRY)));

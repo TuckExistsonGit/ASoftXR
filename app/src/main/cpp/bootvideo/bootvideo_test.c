@@ -20,6 +20,12 @@ static void ppm(const char *prefix, int i, const uint8_t *rgba, int w, int h) {
     fprintf(f, "P6\n%d %d\n255\n", w, h);
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) fwrite(rgba + ((size_t)y * w + x) * 4, 1, 3, f);
     fclose(f);
+    snprintf(name, sizeof name, "%s%04d.pgm", prefix, i);      // the alpha, for a side-by-side video
+    f = fopen(name, "wb");
+    if (!f) return;
+    fprintf(f, "P5\n%d %d\n255\n", w, h);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) fwrite(rgba + ((size_t)y * w + x) * 4 + 3, 1, 1, f);
+    fclose(f);
 }
 
 int main(int argc, char **argv) {
@@ -32,6 +38,8 @@ int main(int argc, char **argv) {
     fclose(f);
     if (sz < 20 || memcmp(d, "ASBV", 4) || be32(d + 4) != 1) { fprintf(stderr, "not an ASBV v1 file\n"); return 2; }
     int W = be32(d + 8), H = be32(d + 12), n = be32(d + 16);
+    const int ALPHA = getenv("BV_ALPHA") != NULL;     // side by side: W is then the picture's width, half the video's
+    if (ALPHA) W /= 2;
     const uint8_t *tab = d + 20, *key = tab + 8 * n;
     const char *threads = getenv("BV_THREADS");
     bv_ctx *c = bv_new(threads ? atoi(threads) : 1);
@@ -44,7 +52,7 @@ int main(int argc, char **argv) {
     int nk = 0;
     for (int i = 0; i < n; i++) {
         double a = now_ms();
-        int w, h, r = bv_decode(c, d + be32(tab + 8 * i), be32(tab + 8 * i + 4), img, stride, W, H, &w, &h);
+        int w, h, r = bv_decode(c, d + be32(tab + 8 * i), be32(tab + 8 * i + 4), img, stride, W, H, ALPHA, &w, &h);
         double ms = now_ms() - a;
         if (ms > worst) worst = ms;
         if (key[i] & 1) { tk += ms; nk++; }
@@ -66,7 +74,7 @@ int main(int argc, char **argv) {
         while (k > 0 && !(key[k] & 1)) k--;
         bv_flush(c);
         int w, h, r = 0;
-        for (int i = k; i <= t; i++) r = bv_decode(c, d + be32(tab + 8 * i), be32(tab + 8 * i + 4), prev, stride, W, H, &w, &h);
+        for (int i = k; i <= t; i++) r = bv_decode(c, d + be32(tab + 8 * i), be32(tab + 8 * i + 4), prev, stride, W, H, ALPHA, &w, &h);
         if (r != 0 || fnv(prev, stride * H) != hash[t]) { seek_bad++; fprintf(stderr, "seek to %d (key %d) differs, r=%d\n", t, k, r); }
     }
     printf("seek check: %s\n", seek_bad ? "FAILED" : "ok (flush + keyframe run equals the straight run)");

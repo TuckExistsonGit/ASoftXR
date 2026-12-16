@@ -99,11 +99,12 @@ def psnr(a):
         print('frame %d: PSNR %.2f dB' % (i, 99 if mse == 0 else 10 * np.log10(255 ** 2 / mse)))
 
 
-ap = argparse.ArgumentParser()
-sub = ap.add_subparsers(dest='cmd', required=True)
-e = sub.add_parser('encode'); e.add_argument('frames'); e.add_argument('out')
-e.add_argument('--crf', type=int, default=32); e.add_argument('--gop', type=int, default=15)
-e.add_argument('--preset', type=int, default=6); e.add_argument('--keep-ivf')
-p = sub.add_parser('psnr'); p.add_argument('frames'); p.add_argument('prefix'); p.add_argument('frame', nargs='+')
-a = ap.parse_args()
-encode(a) if a.cmd == 'encode' else psnr(a)
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    e = sub.add_parser('encode'); e.add_argument('frames'); e.add_argument('out')
+    e.add_argument('--crf', type=int, default=32); e.add_argument('--gop', type=int, default=15)
+    e.add_argument('--preset', type=int, default=6); e.add_argument('--keep-ivf')
+    p = sub.add_parser('psnr'); p.add_argument('frames'); p.add_argument('prefix'); p.add_argument('frame', nargs='+')
+    a = ap.parse_args()
+    encode(a) if a.cmd == 'encode' else psnr(a)

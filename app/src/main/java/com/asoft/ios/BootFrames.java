@@ -68,6 +68,10 @@ final class BootFrames {
     // the thread's own
     private final byte[] scratch;
     private final BitmapFactory.Options options = new BitmapFactory.Options();
+    // a video pack: its decoder, the unit's bytes for it, and the pack and frame the decoder stands at (-1: nowhere)
+    private BootVideo video;
+    private java.nio.ByteBuffer unit;
+    private int videoPack = -1, videoAt = -1;
 
     /**
      * {@code recentMs}: a bitmap is not written to for this long after it was drawn (a hardware canvas reads it a frame or
@@ -214,7 +218,7 @@ final class BootFrames {
         Bitmap out = null;
         try {
             out = decodeInto(id, reuse);
-        } catch (RuntimeException | OutOfMemoryError e) {
+        } catch (RuntimeException | OutOfMemoryError | LinkageError e) {
             Log.i(TAG, "frame " + id + " could not be decoded: " + e);
             out = null;
         }
@@ -242,8 +246,49 @@ final class BootFrames {
 
     private Bitmap decodeInto(int id, Bitmap reuse) {
         BootPack p = packs[packOf(id)];
+        if (p.video()) {
+            return decodeVideo(packOf(id), frameOf(id), reuse);
+        }
         int n = p.readFrame(frameOf(id), scratch);
         return decodeBytes(n, reuse);
+    }
+
+    /**
+     * A frame of a video pack: the decoder goes on from where it stands when the frame is ahead of it with no keyframe
+     * between (the usual case: the frames are asked for in their order), else it starts at the last keyframe at or
+     * before the frame. The frames on the way are decoded and dropped.
+     */
+    private Bitmap decodeVideo(int pack, int frame, Bitmap reuse) {
+        BootPack p = packs[pack];
+        if (video == null) {
+            video = new BootVideo(2);
+            unit = java.nio.ByteBuffer.allocateDirect(scratch.length);
+        }
+        Bitmap out = reuse != null && !reuse.isRecycled() && reuse.isMutable() && reuse.getWidth() == p.side()
+                && reuse.getHeight() == p.height() ? reuse : Bitmap.createBitmap(p.side(), p.height(), Bitmap.Config.ARGB_8888);
+        int key = p.keyAtOrBefore(frame);
+        int from = videoPack == pack && videoAt >= 0 && frame > videoAt && key <= videoAt ? videoAt + 1 : key;
+        if (from == key) {
+            video.flush();
+        }
+        videoPack = -1;
+        videoAt = -1;
+        for (int f = from; f <= frame; f++) {
+            int n = p.readFrame(f, scratch);
+            unit.clear();
+            unit.put(scratch, 0, n);
+            int r = video.decode(unit, 0, n, f == frame ? out : null, p.videoAlpha());
+            if (r != 0) {
+                Log.i(TAG, "video frame " + f + " gave " + r);
+                if (out != reuse) {
+                    out.recycle();
+                }
+                return null;
+            }
+        }
+        videoPack = pack;
+        videoAt = frame;
+        return out;
     }
 
     private Bitmap decodeBytes(int n, Bitmap reuse) {
@@ -329,6 +374,10 @@ final class BootFrames {
                 slots[i] = null;
             }
             pendingCount = 0;
+        }
+        if (video != null) {
+            video.close();
+            video = null;
         }
     }
 

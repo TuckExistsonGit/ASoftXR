@@ -8,37 +8,26 @@ static jlong n_open(JNIEnv *e, jclass k, jint threads) { (void)e; (void)k; retur
 static void n_flush(JNIEnv *e, jclass k, jlong h) { (void)e; (void)k; bv_flush((bv_ctx *)(intptr_t)h); }
 static void n_close(JNIEnv *e, jclass k, jlong h) { (void)e; (void)k; bv_free((bv_ctx *)(intptr_t)h); }
 
-/** Direct ByteBuffer unit (off, len) -> Bitmap (ARGB_8888, big enough). 0 picture, 1 none, negative error. */
-static jint n_decode_bitmap(JNIEnv *e, jclass k, jlong h, jobject unit, jint off, jint len, jobject bmp) {
+/** Direct ByteBuffer unit (off, len) -> Bitmap (ARGB_8888; null: decode and drop the picture). 0 done, 1 no picture, negative error. */
+static jint n_decode(JNIEnv *e, jclass k, jlong h, jobject unit, jint off, jint len, jobject bmp, jboolean alpha) {
     (void)k;
     uint8_t *src = (*e)->GetDirectBufferAddress(e, unit);
     if (!src || off < 0 || len <= 0 || (*e)->GetDirectBufferCapacity(e, unit) < (jlong)off + len) return -2;
+    if (!bmp) return bv_decode((bv_ctx *)(intptr_t)h, src + off, (size_t)len, NULL, 0, 0, 0, alpha, NULL, NULL);
     AndroidBitmapInfo info;
     if (AndroidBitmap_getInfo(e, bmp, &info) < 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return -3;
     void *px;
     if (AndroidBitmap_lockPixels(e, bmp, &px) < 0) return -4;
-    int w, hh;
-    int r = bv_decode((bv_ctx *)(intptr_t)h, src + off, (size_t)len, px, info.stride, (int)info.width, (int)info.height, &w, &hh);
+    int r = bv_decode((bv_ctx *)(intptr_t)h, src + off, (size_t)len, px, info.stride, (int)info.width, (int)info.height, alpha, NULL, NULL);
     AndroidBitmap_unlockPixels(e, bmp);
     return r;
-}
-
-/** Same into a direct ByteBuffer of RGBA bytes (stride = 4 * width of the buffer's picture: the caller passes it). */
-static jint n_decode_buffer(JNIEnv *e, jclass k, jlong h, jobject unit, jint off, jint len, jobject out, jint stride, jint capW, jint capH) {
-    (void)k;
-    uint8_t *src = (*e)->GetDirectBufferAddress(e, unit), *dst = (*e)->GetDirectBufferAddress(e, out);
-    if (!src || !dst || off < 0 || len <= 0 || (*e)->GetDirectBufferCapacity(e, unit) < (jlong)off + len
-            || (*e)->GetDirectBufferCapacity(e, out) < (jlong)stride * capH) return -2;
-    int w, hh;
-    return bv_decode((bv_ctx *)(intptr_t)h, src + off, (size_t)len, dst, (size_t)stride, capW, capH, &w, &hh);
 }
 
 static const JNINativeMethod METHODS[] = {
     {"nOpen", "(I)J", (void *)n_open},
     {"nFlush", "(J)V", (void *)n_flush},
     {"nClose", "(J)V", (void *)n_close},
-    {"nDecodeBitmap", "(JLjava/nio/ByteBuffer;IILandroid/graphics/Bitmap;)I", (void *)n_decode_bitmap},
-    {"nDecodeBuffer", "(JLjava/nio/ByteBuffer;IILjava/nio/ByteBuffer;III)I", (void *)n_decode_buffer},
+    {"nDecode", "(JLjava/nio/ByteBuffer;IILandroid/graphics/Bitmap;Z)I", (void *)n_decode},
 };
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {

@@ -22,13 +22,19 @@ import java.nio.ByteOrder;
  * height. After the frame table, one byte per frame (0 to 255 for a layout value of 0 to 1: how far the texts have gone
  * down for the watch's arm, how far the picture has left the round ring for the notebook) and then the WebP files.
  *
+ * <p>Versions 3 and 4 are versions 1 and 2 with the pictures as one AV1 video instead of WebP files ({@link BootVideo}):
+ * a frame's file is its temporal unit, and after the tables comes one byte per frame, 1 where the frame is a keyframe (the
+ * first one is). A frame is decoded after all frames from the last keyframe at or before it. The video's sides are even
+ * (a picture with an odd side has a row or column more, which is cut); version 4's video is twice as wide, the colours
+ * multiplied by the alpha on the left and the alpha as grey on the right.
+ *
  * <p>A pack that does not parse is no pack ({@link #parse} gives null): the screen then draws the ring alone.
  */
 final class BootPack {
     static final String ASSET = "boot/boot-seed.pack";
 
     private static final int MAGIC = 0x41534250;      // "ASBP"
-    private static final int VERSION = 1, VERSION_BOX = 2;
+    private static final int VERSION = 1, VERSION_BOX = 2, VERSION_VIDEO = 3, VERSION_VIDEO_BOX = 4;
     /** Version 2's box numbers are 1/1000 of the ring's radius: more than this many radii is no picture. */
     private static final int MAX_BOX = 20_000;
     static final int FLAG_OVER_RING = 1, FLAG_HOLE_BOX = 2;
@@ -45,6 +51,7 @@ final class BootPack {
     private final int[] box;
     private final int[] hole;
     private final byte[] layout;
+    private final byte[] key;
     private final int[] first;
     private final int[] count;
     private final int[] durationMs;
@@ -52,7 +59,7 @@ final class BootPack {
     private final int[] length;
     private final int longest;
 
-    private BootPack(ByteBuffer data, int version, int side, int height, int flags, int[] box, int[] hole, byte[] layout,
+    private BootPack(ByteBuffer data, int version, int side, int height, int flags, int[] box, int[] hole, byte[] layout, byte[] key,
             int[] first, int[] count, int[] durationMs, int[] offset, int[] length) {
         this.data = data;
         this.version = version;
@@ -62,6 +69,7 @@ final class BootPack {
         this.box = box;
         this.hole = hole;
         this.layout = layout;
+        this.key = key;
         this.first = first;
         this.count = count;
         this.durationMs = durationMs;
@@ -90,10 +98,11 @@ final class BootPack {
                 return null;
             }
             int version = b.getInt(4);
-            if (version != VERSION && version != VERSION_BOX) {
+            if (version < VERSION || version > VERSION_VIDEO_BOX) {
                 return null;
             }
-            boolean boxed = version == VERSION_BOX;
+            boolean boxed = version == VERSION_BOX || version == VERSION_VIDEO_BOX;
+            boolean video = version >= VERSION_VIDEO;
             int side = b.getInt(8);
             int height = side;
             int flags = 0;
@@ -145,7 +154,7 @@ final class BootPack {
             if (frames != sum + 1 || frames > MAX_FRAMES) {
                 return null;
             }
-            long tableEnd = at + 8L * frames + (boxed ? frames : 0);
+            long tableEnd = at + 8L * frames + (boxed ? frames : 0) + (video ? frames : 0);
             if (tableEnd > size) {
                 return null;
             }
@@ -167,17 +176,47 @@ final class BootPack {
                 for (int i = 0; i < frames; i++) {
                     layout[i] = b.get((int) (at + i));
                 }
+                at += frames;
             }
-            return new BootPack(b, version, side, height, flags, box, hole, layout, first, count, ms, offset, length);
+            byte[] key = null;
+            if (video) {
+                key = new byte[frames];
+                for (int i = 0; i < frames; i++) {
+                    key[i] = b.get((int) (at + i));
+                }
+                if (key[0] != 1) {
+                    return null;
+                }
+            }
+            return new BootPack(b, version, side, height, flags, box, hole, layout, key, first, count, ms, offset, length);
         } catch (RuntimeException e) {
             // an index error or an unreadable buffer: not a pack
             return null;
         }
     }
 
-    /** True for a box picture (version 2): not square, alpha, drawn in its box from the ring's middle. */
+    /** True for a box picture (versions 2 and 4): not square, alpha, drawn in its box from the ring's middle. */
     boolean boxed() {
-        return version == VERSION_BOX;
+        return version == VERSION_BOX || version == VERSION_VIDEO_BOX;
+    }
+
+    /** True when the frames are the units of an AV1 video (versions 3 and 4), not WebP files. */
+    boolean video() {
+        return key != null;
+    }
+
+    /** A video pack whose video carries the alpha beside the colours (version 4). */
+    boolean videoAlpha() {
+        return version == VERSION_VIDEO_BOX;
+    }
+
+    /** The last keyframe at or before {@code frame}: where decoding starts to get {@code frame} (a video pack). */
+    int keyAtOrBefore(int frame) {
+        int k = Math.max(0, Math.min(frame, key.length - 1));
+        while (k > 0 && key[k] != 1) {
+            k--;
+        }
+        return k;
     }
 
     /** A box is {left, top, right, bottom}, right and bottom after left and top; the picture's one may not be empty. */

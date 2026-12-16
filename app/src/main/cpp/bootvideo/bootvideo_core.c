@@ -23,27 +23,33 @@ bv_ctx *bv_new(int threads) {
 
 static inline uint8_t clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : (uint8_t)v; }
 
-static void convert(const Dav1dPicture *p, uint8_t *rgba, size_t stride) {
+// One row pair of chroma per two rows of luma; w, h: the picture written (the left half of a side-by-side picture when alpha).
+static void convert(const Dav1dPicture *p, uint8_t *rgba, size_t stride, int w, int h, int alpha) {
     const uint8_t *Y = p->data[0];
     const ptrdiff_t ys = p->stride[0], cs = p->stride[1];
-    const int mono = p->p.layout == DAV1D_PIXEL_LAYOUT_I400;
-    for (int y = 0; y < p->p.h; y++) {
+    const int mono = p->p.layout == DAV1D_PIXEL_LAYOUT_I400, half = p->p.w / 2;
+    for (int y = 0; y < h; y++) {
         const uint8_t *yr = Y + y * ys;
         const uint8_t *ur = mono ? NULL : (const uint8_t *)p->data[1] + (y >> 1) * cs;
         const uint8_t *vr = mono ? NULL : (const uint8_t *)p->data[2] + (y >> 1) * cs;
         uint8_t *o = rgba + y * stride;
-        for (int x = 0; x < p->p.w; x++, o += 4) {
+        for (int x = 0; x < w; x++, o += 4) {
             int yy = 298 * (yr[x] - 16) + 128;
             int u = mono ? 0 : ur[x >> 1] - 128, v = mono ? 0 : vr[x >> 1] - 128;
-            o[0] = clamp8((yy + 459 * v) >> 8);
-            o[1] = clamp8((yy - 55 * u - 136 * v) >> 8);
-            o[2] = clamp8((yy + 541 * u) >> 8);
-            o[3] = 255;
+            int r = clamp8((yy + 459 * v) >> 8), g = clamp8((yy - 55 * u - 136 * v) >> 8), b = clamp8((yy + 541 * u) >> 8);
+            if (alpha) {
+                // the right half's luma is the alpha; the colours were stored multiplied by it, so they may not pass it
+                int a = clamp8((298 * (yr[half + x] - 16) + 128) >> 8);
+                if (a < 3) a = 0; else if (a > 252) a = 255;
+                o[0] = r > a ? a : r; o[1] = g > a ? a : g; o[2] = b > a ? a : b; o[3] = a;
+            } else {
+                o[0] = r; o[1] = g; o[2] = b; o[3] = 255;
+            }
         }
     }
 }
 
-int bv_decode(bv_ctx *c, const uint8_t *unit, size_t size, uint8_t *rgba, size_t stride, int cap_w, int cap_h, int *w, int *h) {
+int bv_decode(bv_ctx *c, const uint8_t *unit, size_t size, uint8_t *rgba, size_t stride, int cap_w, int cap_h, int alpha, int *w, int *h) {
     Dav1dData data = {0};
     Dav1dPicture pic = {0};
     if (dav1d_data_wrap(&data, unit, size, no_free, NULL) < 0) return -1;
@@ -61,12 +67,17 @@ int bv_decode(bv_ctx *c, const uint8_t *unit, size_t size, uint8_t *rgba, size_t
     dav1d_data_unref(&data);
     if (!got) return 1;
     int ret = 0;
-    if (pic.p.bpc != 8 || (pic.p.layout != DAV1D_PIXEL_LAYOUT_I420 && pic.p.layout != DAV1D_PIXEL_LAYOUT_I400)
-            || pic.p.w > cap_w || pic.p.h > cap_h || stride < (size_t)pic.p.w * 4) {
-        ret = -1;
-    } else {
-        convert(&pic, rgba, stride);
-        *w = pic.p.w; *h = pic.p.h;
+    if (rgba) {
+        // the video's sides are even: a picture of an odd side has one row or column more, which is left out
+        int pw = alpha ? pic.p.w / 2 : pic.p.w, ow = pw < cap_w ? pw : cap_w, oh = pic.p.h < cap_h ? pic.p.h : cap_h;
+        if (pic.p.bpc != 8 || (pic.p.layout != DAV1D_PIXEL_LAYOUT_I420 && pic.p.layout != DAV1D_PIXEL_LAYOUT_I400)
+                || pw > cap_w + 1 || pic.p.h > cap_h + 1 || ow < 1 || oh < 1 || stride < (size_t)ow * 4) {
+            ret = -1;
+        } else {
+            convert(&pic, rgba, stride, ow, oh, alpha);
+            if (w) *w = ow;
+            if (h) *h = oh;
+        }
     }
     dav1d_picture_unref(&pic);
     return ret;
