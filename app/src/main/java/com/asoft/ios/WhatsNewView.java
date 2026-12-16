@@ -1,11 +1,6 @@
 package com.asoft.ios;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Paint;
-import android.graphics.Shader;
-import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -35,7 +30,7 @@ final class WhatsNewView extends FrameLayout {
     private final List<WhatsNewText.Page> pages;
     private final List<WhatsNewText.Note> notes;
     private final boolean still;
-    private final Segments segments;
+    private final StorySegments segments;
     private final LinearLayout column;
     private final TextView skip, button;
     private final List<View> parts = new ArrayList<>();
@@ -65,7 +60,7 @@ final class WhatsNewView extends FrameLayout {
         scroll.addView(column, new FrameLayout.LayoutParams(-1, -2));
         addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        segments = new Segments(c);
+        segments = new StorySegments(c);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-1, dp(14), Gravity.TOP);
         sl.leftMargin = sl.rightMargin = dp(26);
         sl.topMargin = dp(8);
@@ -196,46 +191,8 @@ final class WhatsNewView extends FrameLayout {
         parts.add(phone);
     }
 
-    /**
-     * The four systems side by side, standing on one line in the ring's colours: iOS 27, macOS, watchOS, iOS 16, each the home
-     * screen's own drawing in its own colours. Widths are shares of @wideDp; every device keeps its shape.
-     */
     private void family(Context c, int wideDp, int artDp) {
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout row = new LinearLayout(c);
-        row.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        float gap = wideDp * 0.035f, unit = (wideDp - 3 * gap) / (0.21f + 0.42f + 0.16f + 0.21f);
-        float phoneW = unit * 0.21f, phoneH = phoneW / 0.488f;
-        // a short screen: everything shrinks together so the phone fits the picture's height
-        float k = Math.min(1f, (artDp - 14) / phoneH);
-        phoneW *= k;
-        phoneH *= k;
-        float macW = unit * 0.42f * k, macH = macW / MacView.ASPECT, watchW = unit * 0.16f * k, watchH = watchW * 1.62f;
-        DeviceView ios27 = new DeviceView(c, DeviceView.ISLAND, HostedPanel.TINT);
-        MacView mac = new MacView(c);
-        mac.setTint(MacHomeSystem.TINT);
-        DeviceView watch = new DeviceView(c, DeviceView.WATCH, HostedGuestPanel.TINT_WATCH);
-        DeviceView ios16 = new DeviceView(c, DeviceView.NOTCH, HostedGuestPanel.TINT_16);
-        View[] all = {ios27, mac, watch, ios16};
-        float[] ws = {phoneW, macW, watchW, phoneW * 0.94f}, hs = {phoneH, macH, watchH, phoneH * 0.94f};
-        for (int i = 0; i < all.length; i++) {
-            ((ShotDevice) all[i]).show(null, true, false);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(ws[i]), dp(hs[i]));
-            lp.leftMargin = i == 0 ? 0 : dp(gap * k);
-            row.addView(all[i], lp);
-            parts.add(all[i]);
-        }
-        box.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        rule = new View(c);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Ui.RING_A, Ui.RING_B});
-        g.setCornerRadius(dp(1));
-        rule.setBackground(g);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp((phoneW + macW + watchW + phoneW * 0.94f) + 3 * gap * k + 16), Math.max(2, dp(2)));
-        rl.topMargin = dp(9);
-        rl.gravity = Gravity.CENTER_HORIZONTAL;
-        box.addView(rule, rl);
-        slot.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        rule = StoryArt.family(c, wideDp, artDp, slot, parts);
     }
 
     /** One line about this phone: the system's small device (the strip's), then the sentence. No frame. */
@@ -284,7 +241,7 @@ final class WhatsNewView extends FrameLayout {
             rule.setScaleX(e);
             rule.setAlpha(e);
         }
-        segments.set(page, still ? WhatsNewLayout.PAGE_MS : in, pages.size());
+        segments.set(page, WhatsNewLayout.segment(page, page, still ? WhatsNewLayout.PAGE_MS : in, pages.size()), pages.size());
         if (still || !isAttachedToWindow()) {
             return;
         }
@@ -352,40 +309,5 @@ final class WhatsNewView extends FrameLayout {
             }
         }
         return taken || !onControl;
-    }
-
-    /** One short line per page across the top, in the ring's colours: full for the pages behind, filling for this one. */
-    private static final class Segments extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int page, pages = 1;
-        private long in;
-
-        Segments(Context c) {
-            super(c);
-        }
-
-        void set(int page, long in, int pages) {
-            this.page = page;
-            this.in = in;
-            this.pages = pages;
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float d = Ui.dp(getContext(), 1), gap = 5 * d, h = Math.max(2, 2 * d), y = (getHeight() - h) / 2f;
-            float w = (getWidth() - gap * (pages - 1)) / pages;
-            for (int i = 0; i < pages; i++) {
-                float x = i * (w + gap);
-                p.setShader(null);
-                p.setColor(Ui.LINE);
-                c.drawRoundRect(x, y, x + w, y + h, h / 2, h / 2, p);
-                float f = WhatsNewLayout.segment(i, page, in, pages);
-                if (f > 0f) {
-                    p.setShader(new LinearGradient(0, 0, getWidth(), 0, Ui.RING_A, Ui.RING_B, Shader.TileMode.CLAMP));
-                    c.drawRoundRect(x, y, x + w * f, y + h, h / 2, h / 2, p);
-                }
-            }
-        }
     }
 }
