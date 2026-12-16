@@ -59,11 +59,11 @@
   },
   "gpu_addon_watch": {
     "file": "kernel.kc.gpuaddon",
-    "size": 9902336,
-    "sha256": "5afbb4c713343b128a2a61d28739c79d25a1f01a761c09ec81babb624b115a4e",
+    "size": 9902368,
+    "sha256": "db209ba2caae7f291c4a0b9ce6f07799cddb64535556da1ba050fbfad7d09984",
     "cdhashes": [
       {
-        "cdhash": "5266825e4577a2cdf05a7adc166d80c1906bd5c6",
+        "cdhash": "26942ab1f2e386c0b19060e9704695967a10aace",
         "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"
       },
       {
@@ -71,7 +71,7 @@
         "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
       }
     ],
-    "what": "watchOS's Metal plug-in (HostedAddonWatch): the add-on 5afbb4c7 of the watch (the two-plane blend fix: RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/watch-metal-next 1ea377c, m2v 960195b asoft/watch-m2v-twoplane, build /root/asoft-watch/metal/out-next6; Turnip's sparse ir3_spill next-use sets, watch Mesa patch 0003; the file D:\\watchos-hosted\\image\\24S118-phone\\addon\\kernel.kc.gpuaddon). It needs kernel k11r (960b4664: patch 0164 asoft-display-ready lifts the cover in a Metal run; 0161 asoft-memlimit) and the Metal boot words HostedRun.watchMetalWords gives. It ran on a phone once (S25, 2026-12-15, kernel k10 bedb2caf, add-on 2018d0fe, since replaced by 5afbb4c7: the watch face on the second start, 20 s to guest ready; the first start was black up to 300 s while it compiled pipelines)."
+    "what": "watchOS's Metal plug-in (HostedAddonWatch): the add-on db209ba2 of the watch (the bicubic fix, m2v eae4831, asoft/watch-m2v-twoplane; replaces 5afbb4c7: the two-plane blend fix: RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/watch-metal-next 1ea377c, m2v 960195b asoft/watch-m2v-twoplane, build /root/asoft-watch/metal/out-next6; Turnip's sparse ir3_spill next-use sets, watch Mesa patch 0003; the file D:\\watchos-hosted\\image\\24S118-phone\\addon\\kernel.kc.gpuaddon). It needs kernel k11r (960b4664: patch 0164 asoft-display-ready lifts the cover in a Metal run; 0161 asoft-memlimit) and the Metal boot words HostedRun.watchMetalWords gives. It ran on a phone once (S25, 2026-12-15, kernel k10 bedb2caf, add-on 2018d0fe, since replaced by 5afbb4c7: the watch face on the second start, 20 s to guest ready; the first start was black up to 300 s while it compiled pipelines)."
   },
   "depac_map": {
     "file": "depac.map",
