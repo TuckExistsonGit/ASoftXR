@@ -77,13 +77,13 @@ public class HostedIos16Test {
         List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.IOS16.ramMiB, sets);
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul", "--set", "boot-args-add=asoft-exec-log=1",
                 "--set", "boot-args-add=asoft-exit-log=1", "--set", "boot-args-add=asoft-display-ppi=458"), cmd);
         // the engine keeps the last of a repeated key: the service joins them into the one setting
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458"),
                 HostedRun.joinBootArgsAdd(cmd));
         // no Wi-Fi, no keyboard, no pointer, no Actuator argument, no render=fast
@@ -225,7 +225,7 @@ public class HostedIos16Test {
         }
         assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
                 "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1", "--set", "cpus=4",
-                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0"),
+                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
                 HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null));
     }
 
