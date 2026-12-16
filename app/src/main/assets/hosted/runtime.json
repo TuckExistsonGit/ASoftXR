@@ -43,11 +43,11 @@
   },
   "gpu_addon_ios16": {
     "file": "kernel.kc.gpuaddon",
-    "size": 9870600,
-    "sha256": "fb8766a51e5e9df1668f70595a75bfa1afc33c348a4f76d29dcde39649b1da55",
+    "size": 9873696,
+    "sha256": "c103cc009dfed9cb51738dc34ad143883a97d4620d0825cdd4de3615a42f6db2",
     "cdhashes": [
       {
-        "cdhash": "4d7fd5077ab691da58099cee0078661579842cd0",
+        "cdhash": "d573dcdd8bf48016900e3ecc0b4484d10db81238",
         "name": "NativeAdrenoMetal.bundle/NativeAdrenoMetal"
       },
       {
@@ -55,7 +55,7 @@
         "name": "NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
       }
     ],
-    "what": "iOS 16's Metal plug-in (HostedAddon16): metal2vulkan + NativeAdrenoMetal with the UChar3 constant fix (branches asoft/ios16-metal-next ecb431d, asoft/ios16-m2v-next 126c0c4; notes/IOS16-HOSTED-GPU.md), the file D:\\\\watchos-hosted\\\\image\\\\20H392-phone\\\\addon\\\\kernel.kc.gpuaddon. It needs the kernel with the display-ready patch 0164 (kernel 3daabd59) and the engine above (b0ae28d: no gpu=2d with the add-on, the Metal boot words). Only a run the user chose Metal for lays it (HostedPrefs.ios16Metal); it ran on a phone once (S25, 2026-12-15, kernel 3daabd59, add-on fb8766a5: lock screen, 8-9 fps idle)."
+    "what": "iOS 16's Metal plug-in (HostedAddon16): metal2vulkan + NativeAdrenoMetal with the UChar3 constant fix and the two-plane blend fix (RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/ios16-metal-next ecb431d, m2v 009fb82 asoft/ios16-m2v-twoplane; notes/IOS16-HOSTED-GPU.md), the file D:\\\\watchos-hosted\\\\image\\\\20H392-phone\\\\addon\\\\kernel.kc.gpuaddon. It needs the kernel with the display-ready patch 0164 (kernel 3daabd59) and the engine above (b0ae28d: no gpu=2d with the add-on, the Metal boot words). Only a run the user chose Metal for lays it (HostedPrefs.ios16Metal); it ran on a phone once (S25, 2026-12-15, kernel 3daabd59, add-on fb8766a5, since replaced by c103cc00: lock screen, 8-9 fps idle)."
   },
   "depac_map": {
     "file": "depac.map",
