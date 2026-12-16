@@ -60,6 +60,14 @@ interface HomeSystem {
     /** The primary button was tapped. */
     void onButton();
 
+    /**
+     * The device's picture was tapped. A system that starts from its button asks first here (StartConfirm); the others do what the
+     * button does (open its screen, its setup).
+     */
+    default void onPicture() {
+        onButton();
+    }
+
     /** The link under the button was tapped (SystemLine.link). */
     void onLink(SystemLine.Link link);
 

@@ -159,7 +159,7 @@ final class SystemPage extends LinearLayout {
         if (idx == selected) {
             HomeSystem s = current();
             if (s != null) {
-                s.onButton();
+                s.onPicture();
             }
         } else {
             choose(idx, true);

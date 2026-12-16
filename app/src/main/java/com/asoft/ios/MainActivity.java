@@ -682,7 +682,7 @@ public class MainActivity extends Activity {
      * The pairing with this phone's Wireless debugging (WirelessAdb): what it is for and how it goes, or, once
      * paired, how it stands, a test and the way out.
      */
-    private void wirelessDebugging() {
+    void wirelessDebugging() {
         if (!WirelessAdb.supported()) {
             return;
         }

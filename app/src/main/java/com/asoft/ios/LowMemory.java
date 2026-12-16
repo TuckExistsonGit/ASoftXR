@@ -69,6 +69,27 @@ final class LowMemory {
                 + "and keep ASoftware on the screen while it runs.", avail / 1e9, what, need / 1e9);
     }
 
+    /** How long a memory line shown in a question stands for the sheet below: the start follows the question at once. */
+    static final long ASKED_MS = 120_000;
+    private static long askedAt = -1;
+
+    /** The question before a start showed its memory line at @now (elapsed ms): the memory sheet of this start is not shown again. */
+    static synchronized void markAsked(long now) {
+        askedAt = now;
+    }
+
+    /** The question was cancelled: its line stands for nothing. */
+    static synchronized void clearAsked() {
+        askedAt = -1;
+    }
+
+    /** True once for a {@link #markAsked} not older than {@link #ASKED_MS} at @now. */
+    static synchronized boolean takeAsked(long now) {
+        boolean was = askedAt >= 0 && now - askedAt >= 0 && now - askedAt <= ASKED_MS;
+        askedAt = -1;
+        return was;
+    }
+
     /**
      * On a phone short of memory, runs @go behind the memory sheet (MemoryBeforeStart): free of the phone's RAM,
      * what the start takes, the apps that hold it, a one-tap kill-all, then Start. With enough free, @go runs
@@ -76,6 +97,11 @@ final class LowMemory {
      */
     static void askBeforeStart(Activity a, String what, long need, Runnable go) {
         if (!isShort(PhoneMemory.available(a), need)) {
+            go.run();
+            return;
+        }
+        if (takeAsked(android.os.SystemClock.elapsedRealtime())) {
+            // the question just before this start (StartConfirm, or the root question) has the memory line in it: no second sheet
             go.run();
             return;
         }

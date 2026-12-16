@@ -118,6 +118,25 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public void onButton() {
+        tapped(false);
+    }
+
+    @Override
+    public void onPicture() {
+        tapped(true);
+    }
+
+    /**
+     * A tap on the picture asks "Start iOS 16?" first; the button asks only while memory is tight. Only a plain Start of a ready set
+     * asks: opening the screen, the setup and the checks do what they did.
+     */
+    private void tapped(boolean picture) {
+        boolean plain = !erasing && ready && action == HostedHomeState.Action.START && !HostedService.running(sys)
+                && !HostedService.running() && !SetupService.busy();
+        if (plain && (picture || StartConfirm.tight(activity, sys))) {
+            StartConfirm.ask(activity, sys, false, this::primaryAction);
+            return;
+        }
         primaryAction();
     }
 
