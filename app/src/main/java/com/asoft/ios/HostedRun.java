@@ -162,6 +162,15 @@ final class HostedRun {
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, String kitWords) {
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, kitWords, "");
+    }
+
+    /**
+     * iOS 27's command with the Metal plug-in's cache cap too (@capWord: RamCaps.shaderWord, "asoft-shcache-cap=64"; "" or null: none).
+     * It goes after the kit's words, before the locale words, in the same boot-args-add.
+     */
+    static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords, String kitWords, String capWord) {
         String kit = kitWords == null ? "" : kitWords.trim();
         if (!kit.isEmpty()) {
             for (String w : kit.split(" ")) {
@@ -170,7 +179,16 @@ final class HostedRun {
                 }
             }
         }
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit);
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit, cap(capWord));
+    }
+
+    /** @capWord checked as a plan's word (name=value), "" for none. */
+    private static String cap(String capWord) {
+        String c = capWord == null ? "" : capWord.trim();
+        if (!c.isEmpty() && !KIT_WORD.matcher(c).matches()) {
+            throw new IllegalArgumentException("bad cap boot word: " + c);
+        }
+        return c;
     }
 
     /**
@@ -181,19 +199,28 @@ final class HostedRun {
      */
     static List<String> macCommand(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, false);
+        return macCommand(engine, image, data, session, ramMiB, extraSets, guestWords, "");
+    }
+
+    /** macOS's command with the Metal plug-in's cache cap (RamCaps.shaderWord) after ACTUATOR_OFF, before the locale words. */
+    static List<String> macCommand(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords, String capWord) {
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, false, "", cap(capWord));
     }
 
     private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, boolean ios27) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, ios27, "");
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, ios27, "", "");
     }
 
     private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
-            String guestWords, boolean ios27, String kitWords) {
+            String guestWords, boolean ios27, String kitWords, String capWord) {
         String add = ios27 ? ACTUATOR_OFF + " " + WARM_OFF : ACTUATOR_OFF;
         if (ios27 && !kitWords.isEmpty()) {
             add = add + " " + kitWords;
+        }
+        if (!capWord.isEmpty()) {
+            add = add + " " + capWord;
         }
         if (guestWords != null && !guestWords.trim().isEmpty()) {
             for (String w : guestWords.trim().split(" ")) {
@@ -412,11 +439,23 @@ final class HostedRun {
      * ASOFT_LIFE_FD, which only the spawn sets (render.c's life line). K=V strings.
      */
     static String[] environment(Map<String, String> base) {
+        return environment(base, -1);
+    }
+
+    /**
+     * environment() with drm2kgsl's blob cache size (RamCaps.blobCacheMb, MiB; below 1: nothing is added, the engine's 256 stays). A
+     * value the app's own environment already carries is left as it is. The variable is read by drm2kgsl inside the engine, not
+     * by the engine's settings parser, so the pinned engine's "settings" list (engineKnows) does not apply to it.
+     */
+    static String[] environment(Map<String, String> base, int blobCacheMb) {
         List<String> e = new ArrayList<>();
         for (Map.Entry<String, String> kv : base.entrySet()) {
             if (!kv.getKey().startsWith("ONEIOS_") && !kv.getKey().startsWith("XNUHOST_") && !kv.getKey().equals(LIFE_FD)) {
                 e.add(kv.getKey() + "=" + kv.getValue());
             }
+        }
+        if (blobCacheMb > 0 && !base.containsKey(RamCaps.BLOB_CACHE_ENV)) {
+            e.add(RamCaps.BLOB_CACHE_ENV + "=" + blobCacheMb);
         }
         return e.toArray(new String[0]);
     }

@@ -652,6 +652,16 @@ public class HostedService extends Service {
                 return;
             }
             List<String> cmd;
+            // the GPU path's two caches by the phone's RAM (RamCaps): drm2kgsl's blob cache as an environment variable below, the Metal
+            // plug-in's shader cache as a boot word; both stay the engine's and the plug-in's defaults on a big phone, and a dev-args.txt
+            // line of the same word (or --set gpu-blob-cache-mb=) is the user's choice and wins
+            final long phoneRam = PhoneMemory.phoneRam(this);
+            final boolean debuggableBuild = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            final String capWord = RamCaps.shaderWord(phoneRam, debuggableBuild
+                    ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS)) : java.util.Collections.<String>emptyList());
+            final int blobCacheMb = RamCaps.blobCacheMb(phoneRam);
+            note("RAM caps: MemTotal " + phoneRam / 1_000_000 + " MB: " + (blobCacheMb > 0 ? RamCaps.BLOB_CACHE_ENV + "=" + blobCacheMb : "blob cache at the engine's default")
+                    + ", " + (capWord.isEmpty() ? "shader cache at the plug-in's default" : capWord));
             if (sys.own()) {
                 // CPU drawing (HostedGate): gpu=2d wins over a Metal add-on in the set
                 final boolean ownCpuDraw = HostedDevice.cpuDraw(sys);
@@ -710,6 +720,9 @@ public class HostedService extends Service {
                         ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
                     }
                 }
+                if (metalRun && !capWord.isEmpty()) {
+                    sets.add("boot-args-add=" + capWord);       // joins the other boot-args-add settings below (joinBootArgsAdd)
+                }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
                         HostedRun.session(root), ramMiB, sets, sys.own() ? ios16Cpu : ownCpuDraw);
             } else {
@@ -761,9 +774,9 @@ public class HostedService extends Service {
                 String kitWords = sys.ios27() ? kitWords(root) : "";
                 // (macOS: its kernel sets the zone from asoft_tz, HostedRun.macCommand)
                 cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
-                        HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords)
+                        HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords, capWord)
                         : sys == HostedSystem.MACOS ? HostedRun.macCommand(HostedRun.engineFile(this).getPath(),
-                        HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words)
+                        HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, capWord)
                         : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }
@@ -777,7 +790,7 @@ public class HostedService extends Service {
                 // boot-args-add are one
                 cmd = HostedRun.joinBootArgsAdd(cmd);
             }
-            String[] env = HostedRun.environment(System.getenv());
+            String[] env = HostedRun.environment(System.getenv(), blobCacheMb);
             // (the app's clock is the one xnuhost stamps its log with: the two logs line up by it)
             note("start (" + sys.name + "): " + String.join(" ", cmd.subList(1, cmd.size())) + " | MemAvailable " + PhoneMemory.available(this) / 1_000_000
                     + " MB, free " + getFilesDir().getUsableSpace() / 1_000_000 + " MB, app clock "
