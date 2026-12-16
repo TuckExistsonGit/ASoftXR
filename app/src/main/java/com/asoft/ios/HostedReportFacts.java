@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  *   "[  1.204] xnuhost I gpu: drm2kgsl on /dev/kgsl-3d0: chip 0x44050000 (gpu id 6850), ..."   or   "gpu: 2D only: WHY"
  *   "oneios-gpu-clients: backboardd 82+9 MiB (0 refusals, 0 fence timeouts)"
  *   "queue 3: the GPU was reset with this context guilty (fault 2 of the context)"   (guilty or involved)
- *   "[ 99.1] xnuhost I pressure: ..."
+ *   "[ 99.1] xnuhost I memory: asoft-pressure: target ..." (the engine's own prefix, seen in the S25 logs of 2026-12-13)
  */
 final class HostedReportFacts {
     private HostedReportFacts() {}
@@ -41,7 +41,7 @@ final class HostedReportFacts {
     private static final Pattern CLIENT = Pattern.compile(
             "([A-Za-z_][\\w.-]*) \\d+\\+\\d+ MiB \\((\\d+) refusals?, (\\d+) fence timeouts?\\)");
     private static final String GPU_ON = "gpu: drm2kgsl on ", GPU_OFF = "gpu: 2D only: ", CLIENTS = "oneios-gpu-clients:",
-            PRESSURE = "pressure:";
+            PRESSURE = "memory: asoft-pressure:";
 
     /** What xnuhost's log said, read in steps while the run lives (read) and once more at its end. */
     static final class Scan {

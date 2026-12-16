@@ -72,38 +72,38 @@ public class HostedReportFactsTest {
 
     @Test
     public void pressureIsTheLastLineCut() {
-        StringBuilder long1 = new StringBuilder("[ 50.0] xnuhost I pressure: ");
+        StringBuilder long1 = new StringBuilder("[ 50.0] xnuhost I memory: asoft-pressure: ");
         for (int i = 0; i < 40; i++) {
             long1.append("0123456789");
         }
-        HostedReportFacts.Scan s = scan("[ 1.0] xnuhost I pressure: first", long1.toString(), "[ 60.0] xnuhost I other: x");
+        HostedReportFacts.Scan s = scan("[ 1.0] xnuhost I memory: asoft-pressure: first", long1.toString(), "[ 60.0] xnuhost I other: x");
         assertEquals(HostedReportFacts.MAX_PRESSURE, s.pressure.length());
-        assertTrue(s.pressure.startsWith("pressure: 0123"));
-        assertEquals("pressure: last one", HostedReportFacts.pressure(scan(long1.toString(), "pressure: last one")));
+        assertTrue(s.pressure.startsWith("memory: asoft-pressure: 0123"));
+        assertEquals("memory: asoft-pressure: last one", HostedReportFacts.pressure(scan(long1.toString(), "memory: asoft-pressure: last one")));
         assertEquals("", HostedReportFacts.pressure(scan(GPU)));
         // a line that only mentions the word is not the bridge's
-        assertEquals("", HostedReportFacts.pressure(scan("[ 1.0] xnuhost I memory pressure: not ours")));
+        assertEquals("", HostedReportFacts.pressure(scan("[ 1.0] xnuhost I input: touch (pressure: 0..0) not ours")));
     }
 
     @Test
     public void readTakesOnlyWholeLinesAndContinuesWhereItStopped() throws Exception {
         File log = tmp.newFile("xnuhost.log");
-        Files.write(log.toPath(), (GPU + "\n[ 5.0] xnuhost I pressure: one\n[ 6.0] xnuhost I pressure: tw").getBytes(StandardCharsets.UTF_8));
+        Files.write(log.toPath(), (GPU + "\n[ 5.0] xnuhost I memory: asoft-pressure: one\n[ 6.0] xnuhost I memory: asoft-pressure: tw").getBytes(StandardCharsets.UTF_8));
         HostedReportFacts.Scan s = new HostedReportFacts.Scan();
         s.read(log);
-        assertEquals("pressure: one", s.pressure);
+        assertEquals("memory: asoft-pressure: one", s.pressure);
         assertFalse(s.gpuOn.isEmpty());
-        Files.write(log.toPath(), (GPU + "\n[ 5.0] xnuhost I pressure: one\n[ 6.0] xnuhost I pressure: two\n").getBytes(StandardCharsets.UTF_8));
+        Files.write(log.toPath(), (GPU + "\n[ 5.0] xnuhost I memory: asoft-pressure: one\n[ 6.0] xnuhost I memory: asoft-pressure: two\n").getBytes(StandardCharsets.UTF_8));
         s.read(log);
-        assertEquals("pressure: two", s.pressure);
+        assertEquals("memory: asoft-pressure: two", s.pressure);
         // a shorter log is a new run's: read from its start
-        Files.write(log.toPath(), "[ 1.0] xnuhost I pressure: new\n".getBytes(StandardCharsets.UTF_8));
+        Files.write(log.toPath(), "[ 1.0] xnuhost I memory: asoft-pressure: new\n".getBytes(StandardCharsets.UTF_8));
         s.read(log);
-        assertEquals("pressure: new", s.pressure);
+        assertEquals("memory: asoft-pressure: new", s.pressure);
         assertEquals("", s.gpuOn);
         // no log: nothing changes
         s.read(new File(tmp.getRoot(), "none.log"));
-        assertEquals("pressure: new", s.pressure);
+        assertEquals("memory: asoft-pressure: new", s.pressure);
     }
 
     @Test
