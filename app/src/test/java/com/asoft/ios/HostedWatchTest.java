@@ -320,10 +320,10 @@ public class HostedWatchTest {
         // the other systems' entries are their own
         assertFalse(HostedAddon.parse(runtime).sha256.equals(p.sha256));
         assertFalse(HostedAddon16.pins(runtime).sha256.equals(p.sha256));
-        // the kernel kit pins kernel k12 (6ba46ee4: k11r + 0165 + 0170/0171/0173), and carries the set's conf as the repository has it
+        // the kernel kit pins kernel k14 (9928c356: k13 3915a50 = k12 + 0090 v2), and carries the set's conf as the repository has it
         HostedSetupPlan plan = HostedSetupPlan.load(repo("setup/hosted-watch.json"));
         assertTrue(plan.system.watch());
-        assertTrue(plan.kernelKit.kernel.sha256.startsWith("6ba46ee4"));
-        assertTrue(plan.kernelKit.kit.sha256.startsWith("18a8b37b"));
+        assertTrue(plan.kernelKit.kernel.sha256.startsWith("9928c356"));
+        assertTrue(plan.kernelKit.kit.sha256.startsWith("35c3470e"));
     }
 }
