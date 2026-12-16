@@ -72,7 +72,7 @@ public class HostedWatchTest {
         File image = tmp.newFolder("image2d");
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0"),
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
                 HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.WATCHOS.ramMiB, null));
     }
 
@@ -82,7 +82,8 @@ public class HostedWatchTest {
         assertTrue(new File(image, "kernel.kc.gpuaddon").createNewFile());
         List<String> c = HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, 3072, null);
         assertFalse(c.contains("gpu=2d"));
-        assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "asoft-pressure=0", "input-socket=1")));
+        assertFalse(c.contains("asoft-pressure=0"));
+        assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "input-socket=1")));
         // no Wi-Fi and no Actuator argument: the PC runs that boot the watch had neither
         for (String x : c) {
             assertFalse(x, x.startsWith("wifi") || x.contains("actuator"));
