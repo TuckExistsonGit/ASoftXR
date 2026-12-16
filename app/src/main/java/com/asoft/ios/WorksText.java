@@ -199,11 +199,36 @@ final class WorksText {
 
     /** The body: the intro, a blank line, @facts one per line, a blank line, the closing line. */
     static String body(List<String> facts) {
-        StringBuilder b = new StringBuilder(INTRO).append("\n\n");
+        return body(facts, ReportFrame.NONE);
+    }
+
+    /**
+     * As above with @frame: the "## Description" section first (the text, or nothing) and a "---" line that ends it, and the
+     * marker as the last line after the closing line. A frame with neither leaves the body as it was.
+     */
+    static String body(List<String> facts, ReportFrame frame) {
+        StringBuilder b = new StringBuilder();
+        boolean framed = frame.hasDescription() || !frame.marker.isEmpty();
+        if (framed) {
+            b.append(frame.top()).append("---\n\n");
+        }
+        b.append(INTRO).append("\n\n");
         for (String l : facts) {
             b.append(l).append('\n');
         }
-        return b.append('\n').append(CLOSING).toString();
+        b.append('\n').append(CLOSING);
+        if (!frame.marker.isEmpty()) {
+            b.append('\n').append(frame.marker);
+        }
+        return b.toString();
+    }
+
+    /** The marker of a works report of @guest (TestedPhones key) whose kept run was in @mode (WorksRun.ROOTED, ROOTLESS or other). */
+    static String marker(String guest, String mode, String app) {
+        String system = TestedPhones.IOS27.equals(guest) ? "ios27" : TestedPhones.IOS16.equals(guest) ? "ios16"
+                : TestedPhones.WATCH.equals(guest) ? "watchos" : null;
+        return ReportMarker.line(ReportMarker.WORKS, system, WorksRun.ROOTED.equals(mode) ? ReportMarker.ROOTED
+                : WorksRun.ROOTLESS.equals(mode) ? ReportMarker.ROOTLESS : ReportMarker.NONE, app, "-", false);
     }
 
     /**
@@ -212,10 +237,15 @@ final class WorksText {
      * The title is the caller's and is never cut.
      */
     static String fit(String repo, String title, List<String> facts, int maxUrl) {
+        return fit(repo, title, facts, maxUrl, ReportFrame.NONE);
+    }
+
+    /** As above with @frame: its description and marker are in every body measured, so the marker is always the last line. */
+    static String fit(String repo, String title, List<String> facts, int maxUrl, ReportFrame frame) {
         List<String> kept = new ArrayList<>(facts);
-        while (!kept.isEmpty() && CrashText.issueUrl(repo, title, body(kept)).length() > maxUrl) {
+        while (!kept.isEmpty() && CrashText.issueUrl(repo, title, body(kept, frame)).length() > maxUrl) {
             kept.remove(kept.size() - 1);
         }
-        return body(kept);
+        return body(kept, frame);
     }
 }

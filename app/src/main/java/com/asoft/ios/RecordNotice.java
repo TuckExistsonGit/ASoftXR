@@ -175,7 +175,7 @@ final class RecordNotice {
                 String why = causeLine(r);
                 cause.setText(why);
                 cause.setVisibility(why.isEmpty() ? View.GONE : View.VISIBLE);
-                more.setText(n == 1 ? "1 more in Activity" : n + " more in Activity");
+                more.setText(n == 1 ? "1 more in Logs" : n + " more in Logs");
                 more.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
             });
         }, "record-notice").start();

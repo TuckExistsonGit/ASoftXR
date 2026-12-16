@@ -335,8 +335,9 @@ final class WorksReport {
                 in.engineCheck = st == null ? "" : st.summary();
             }
             String title = WorksText.title(WorksText.phoneName(Build.MANUFACTURER, Build.MODEL), in.soc, in.gpu, guest);
-            String body = WorksText.fit(CrashReport.REPO, title, WorksText.facts(in), CrashReport.MAX_URL);
-            String url = CrashText.issueUrl(CrashReport.REPO, title, body);
+            final String marker = WorksText.marker(guest, r.mode, in.app);
+            final java.util.List<String> facts = WorksText.facts(in);
+            String body = WorksText.fit(CrashReport.REPO, title, facts, CrashReport.MAX_URL, ReportFrame.NONE.withMarker(marker));
             a.runOnUiThread(() -> {
                 if (a.isDestroyed()) {
                     return;
@@ -346,10 +347,15 @@ final class WorksReport {
                         .setMessage("This is what the report will say. It opens as a new issue on GitHub, where you read it and"
                                 + " submit it, or not; the app sends nothing.\n\n" + title + "\n\n" + body)
                         .setPositiveButton("Open on GitHub", (d, w) -> {
-                            mark(c, "opened.", os);
-                            AppLog.note(c, "tested phones: works report opened for " + guest);
-                            CrashReport.open(a, url);
-                            then.run();
+                            // a works report holds no error, and never says so: the box without that line
+                            ReportAsk.ask(a, true, text -> {
+                                mark(c, "opened.", os);
+                                AppLog.note(c, "tested phones: works report opened for " + guest);
+                                ReportFrame frame = ReportFrame.of(text, null, marker);
+                                String full = WorksText.fit(CrashReport.REPO, title, facts, CrashReport.MAX_URL, frame);
+                                CrashReport.open(a, CrashText.issueUrl(CrashReport.REPO, title, full));
+                                then.run();
+                            });
                         })
                         .setNegativeButton("Not now", (d, w) -> {
                             mark(c, "dismissed.", os);

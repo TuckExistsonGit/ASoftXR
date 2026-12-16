@@ -460,7 +460,7 @@ final class MacHomeSystem implements HomeSystem {
             rows.add(Row.of(HostedUpdate.menuUpdate(SYS), "", this::startUpdate));
         }
         if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
-            rows.add(Row.of("Show the log", "", this::showLog));
+            rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, SYS)));
         }
         rows.add(Row.of("Rooted mode for macOS", "", () -> openRooted(false)));
         if (dataThere && !removingAll) {
@@ -483,42 +483,6 @@ final class MacHomeSystem implements HomeSystem {
         } catch (RuntimeException e) {
             Toast.makeText(activity, "The update could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
-    }
-
-    // -- the log of the boot
-
-    /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the sheet is open. */
-    private void showLog() {
-        final File f = new File(HostedRun.out(HostedRun.root(activity, SYS)), HostedRun.LOG);
-        final TextView t = new TextView(activity);
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setTextSize(10.5f);
-        t.setTextColor(Ui.TEXT);
-        t.setTextIsSelectable(true);
-        t.setPadding(dp(14), dp(8), dp(14), dp(8));
-        final ScrollView sv = new ScrollView(activity);
-        sv.addView(t);
-        final Runnable[] tick = new Runnable[1];
-        final Ask.Shown d = new Ask(activity).setTitle("macOS: xnuhost's log").setView(sv).setPositiveButton("Close", null)
-                .setOnDismissListener(x -> ui.removeCallbacks(tick[0])).create();
-        tick[0] = () -> {
-            if (!d.isShowing()) {
-                return;
-            }
-            new Thread(() -> {
-                String text = RunLogs.tail(f, 24_000, StandardCharsets.UTF_8);
-                ui.post(() -> {
-                    boolean atEnd = sv.getChildAt(0).getBottom() - (sv.getHeight() + sv.getScrollY()) < dp(40);
-                    t.setText(text.isEmpty() ? "(no log yet)" : text);
-                    if (atEnd) {
-                        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
-                    }
-                });
-            }, "mac-log").start();
-            ui.postDelayed(tick[0], 2000);
-        };
-        d.setOnShowListener(x -> ui.post(tick[0]));
-        d.show();
     }
 
     // -- erase and remove

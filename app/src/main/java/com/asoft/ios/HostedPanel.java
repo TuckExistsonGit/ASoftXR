@@ -988,6 +988,7 @@ final class HostedPanel implements HomeSystem {
             rows.add(Row.of(WorksOffer.MENU_ITEM, "", () -> WorksReport.show(activity, HostedService.OS, this::showWorks)));
         }
         if (menuShown) {
+            rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, HostedSystem.IOS27)));
             // iOS 27's own log, read from the iPhone's data (IosLogShare): for a GitHub issue
             if (dataThere && !setupRuns() && IosLogShare.reader(activity).isFile()) {
                 rows.add(Row.of(IosLogShare.TITLE + "\u2026", "", () -> IosLogShare.ask(activity)));
