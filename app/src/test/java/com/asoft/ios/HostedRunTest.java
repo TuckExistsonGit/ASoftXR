@@ -190,6 +190,20 @@ public class HostedRunTest {
     }
 
     @Test
+    public void theLayersVulkanFloorIsWhatItsPinNamesElse13() {
+        int v11 = (1 << 22) | (1 << 12);
+        assertEquals(v11, HostedRun.vulkanMin("{\"vulkan_layer\":{\"file\":\"libreims_vgpu.so\",\"vulkan_min\":\"1.1\"}}"));
+        assertEquals(1 << 22, HostedRun.vulkanMin("{\"vulkan_layer\":{\"vulkan_min\":\"1.0\"}}"));
+        assertEquals(HostedGate.VULKAN_MIN, HostedRun.vulkanMin("{\"vulkan_layer\":{\"vulkan_min\":\"1.3\"}}"));
+        // none, a layer without the field, or one that is not 1.0 to 1.3: the layer as it is, 1.3
+        for (String j : new String[] {null, "", "not json", "{}", "{\"vulkan_layer\":{}}", "{\"vulkan_layer\":{\"vulkan_min\":\"1.4\"}}",
+                "{\"vulkan_layer\":{\"vulkan_min\":\"2.0\"}}", "{\"vulkan_layer\":{\"vulkan_min\":1.1}}", "{\"vulkan_layer\":{\"vulkan_min\":\"1.1.0\"}}",
+                "{\"vulkan_layer\":\"1.1\"}"}) {
+            assertEquals(String.valueOf(j), HostedGate.VULKAN_MIN, HostedRun.vulkanMin(j));
+        }
+    }
+
+    @Test
     public void theVulkanWayIsCarriedWithBothFilesBesideTheEngineAnEngineThatKnowsItAndTheGuestsDriverAndItsKernelPinned() throws IOException {
         File dir = Files.createTempDirectory("libdir").toFile();
         try {

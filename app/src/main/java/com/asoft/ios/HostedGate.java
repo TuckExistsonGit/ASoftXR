@@ -75,7 +75,11 @@ final class HostedGate {
      */
     static final String DEV_VULKAN_DRAW = "vulkan-draw";
 
-    /** The lowest Vulkan the Metal-to-Vulkan layer runs on: 1.3 (VK_MAKE_VERSION packing, as Android's feature version has it). */
+    /**
+     * The lowest Vulkan the Metal-to-Vulkan layer runs on as it is: 1.3 (VK_MAKE_VERSION packing, as Android's feature version has it).
+     * A layer with the Vulkan 1.3 adapter names a lower one in runtime.json ({@link Facts#vulkanMin}); below 1.3 it builds 1.3's parts
+     * over the older driver.
+     */
     static final int VULKAN_MIN = (1 << 22) | (3 << 12);
 
     /** What the phone showed; the checks read these and nothing else. */
@@ -111,6 +115,8 @@ final class HostedGate {
         boolean vulkanCarried;
         /** The phone's Vulkan as Android reports it (FEATURE_VULKAN_HARDWARE_VERSION, VK_MAKE_VERSION packing); 0 when none. */
         int vulkanVersion;
+        /** The lowest Vulkan the pinned layer runs on (HostedRun.vulkanMin: runtime.json's vulkan_layer.vulkan_min, else 1.3). */
+        int vulkanMin = VULKAN_MIN;
         /**
          * Why drawing through the phone's Vulkan driver failed at an earlier start of this app version, engine and OS build (the GPU
          * process's own words); null when it did not fail.
@@ -274,9 +280,9 @@ final class HostedGate {
         if (!f.vulkanCarried) {
             return gpuName(f) + " has no GPU path in the app yet.";
         }
-        if (f.vulkanVersion < VULKAN_MIN) {
+        if (f.vulkanVersion < f.vulkanMin) {
             return gpuName(f) + (f.vulkanVersion <= 0 ? " reports no Vulkan" : " has Vulkan " + vulkanText(f.vulkanVersion))
-                    + "; drawing on it needs Vulkan " + vulkanText(VULKAN_MIN) + " or newer.";
+                    + "; drawing on it needs Vulkan " + vulkanText(f.vulkanMin) + " or newer.";
         }
         if (f.vulkanFailed != null) {
             return "Drawing on " + "t" + gpuName(f).substring(1) + " failed at an earlier start (" + f.vulkanFailed
@@ -297,10 +303,13 @@ final class HostedGate {
     static String vulkanNote(HostedSystem s, Facts f) {
         String who = f.devVulkanDraw && f.gpu == GPU_ADRENO ? "Drawing through the Vulkan driver was asked for in dev-gate.txt on this Adreno phone. "
                 : "";
+        // below Vulkan 1.3 the layer's adapter builds 1.3's parts over the driver: newer still, and run on no phone yet
+        String adapted = f.vulkanVersion > 0 && f.vulkanVersion < VULKAN_MIN ? " An adapter builds the Vulkan " + vulkanText(VULKAN_MIN)
+                + " parts it needs over this older driver; that part has not run on a phone yet, and some effects may be drawn less exactly." : "";
         return who + s.name + " is drawn on " + "t" + gpuName(f).substring(1) + " through its Vulkan driver"
                 + (f.vulkanVersion > 0 ? " (Vulkan " + vulkanText(f.vulkanVersion) + ")" : "") + ". This way is new: it has only run on a"
-                + " Galaxy S25 Ultra standing in for such a phone. The first start prepares its shaders and is slower. If drawing on the"
-                + " GPU fails, " + s.name + " is turned off with the reason and the next start draws on the CPU.";
+                + " Galaxy S25 Ultra standing in for such a phone." + adapted + " The first start prepares its shaders and is slower. If drawing"
+                + " on the GPU fails, " + s.name + " is turned off with the reason and the next start draws on the CPU.";
     }
 
     /**

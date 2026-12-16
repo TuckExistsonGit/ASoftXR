@@ -216,7 +216,9 @@ final class HostedDevice {
         f.skip = dev ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
         f.devCpuDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_CPU_DRAW);
         f.devVulkanDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_VULKAN_DRAW);
-        f.vulkanCarried = HostedRun.vulkanCarried(HostedRun.engineFile(c), HostedRun.runtimeJson(c));
+        String runtime = HostedRun.runtimeJson(c);
+        f.vulkanCarried = HostedRun.vulkanCarried(HostedRun.engineFile(c), runtime);
+        f.vulkanMin = HostedRun.vulkanMin(runtime);
         f.vulkanVersion = vulkanVersion(c);
         f.vulkanFailed = vulkanFailed(c);
         if ("arm64-v8a".equals(f.abi) && f.sdk >= HostedGate.MIN_SDK) {

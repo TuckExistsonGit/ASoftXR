@@ -571,6 +571,18 @@ final class HostedRun {
                 && runtimeJson != null && HostedAddon.carriesVulkanDriver(HostedAddon.parse(runtimeJson));
     }
 
+    /**
+     * The lowest Vulkan the pinned Metal-to-Vulkan layer runs on: runtime.json's "vulkan_layer": {"vulkan_min": "1.1"} (a layer with the
+     * Vulkan 1.3 adapter), 1.0 to 1.3; HostedGate.VULKAN_MIN (1.3) when it names none or one that is not that.
+     */
+    static int vulkanMin(String runtimeJson) {
+        Object root = runtimeJson == null ? null : MiniJson.parse(runtimeJson);
+        Object layer = root instanceof java.util.Map ? ((java.util.Map<?, ?>) root).get("vulkan_layer") : null;
+        String v = layer instanceof java.util.Map ? MiniJson.str((java.util.Map<?, ?>) layer, "vulkan_min") : "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("1\\.([0-3])").matcher(v);
+        return m.matches() ? (1 << 22) | (Integer.parseInt(m.group(1)) << 12) : HostedGate.VULKAN_MIN;
+    }
+
     /** The --set values of drawing through the phone's Vulkan driver: asoft-gpu=remote in that mode, when the pinned engine knows it. */
     static List<String> vulkanDrawSets(boolean vulkanDraw, String runtimeJson) {
         return vulkanDraw && engineKnows(runtimeJson, KEY_ASOFT_GPU) ? java.util.Collections.singletonList(VULKAN_DRAW)

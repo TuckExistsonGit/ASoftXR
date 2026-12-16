@@ -465,6 +465,34 @@ public class HostedGateTest {
     }
 
     @Test
+    public void aLayerWithTheVulkan13AdapterTakesAnOlderVulkanAndSaysSo() {
+        // the pinned layer names Vulkan 1.1 as its floor (runtime.json vulkan_layer.vulkan_min)
+        HostedGate.Facts f = maliWithVulkan();
+        f.vulkanMin = (1 << 22) | (1 << 12);
+        f.vulkanVersion = (1 << 22) | (1 << 12) | 128;   // 1.1.128, a Mali-G78's r38 driver
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok() && v.vulkanDraw && !v.cpuDraw);
+        assertEquals("iOS 27 is drawn on this phone's GPU (Mali) through its Vulkan driver (Vulkan 1.1). This way is new: it has only run on"
+                + " a Galaxy S25 Ultra standing in for such a phone. An adapter builds the Vulkan 1.3 parts it needs over this older driver;"
+                + " that part has not run on a phone yet, and some effects may be drawn less exactly. The first start prepares its shaders and is"
+                + " slower. If drawing on the GPU fails, iOS 27 is turned off with the reason and the next start draws on the CPU.", v.note);
+        // 1.2 too; 1.3 and newer need no adapter and say nothing of it
+        f.vulkanVersion = (1 << 22) | (2 << 12);
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).vulkanDraw);
+        f.vulkanVersion = HostedGate.VULKAN_MIN | 255;
+        assertFalse(HostedGate.decide(f, HostedSystem.IOS27).note.contains("adapter"));
+        // under the layer's floor: the CPU, with that floor in the words
+        f.vulkanVersion = 1 << 22;                         // 1.0
+        v = HostedGate.decide(f, HostedSystem.IOS27);
+        assertTrue(v.ok() && v.cpuDraw && !v.vulkanDraw);
+        assertTrue(v.note, v.note.startsWith("This phone's GPU (Mali) has Vulkan 1.0; drawing on it needs Vulkan 1.1 or newer."));
+        // a failure at an earlier start still sends it to the CPU
+        f.vulkanVersion = (1 << 22) | (1 << 12);
+        f.vulkanFailed = "the phone's Vulkan driver refused the GPU device: no shaderInt64";
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);
+    }
+
+    @Test
     public void theVulkanDevWordDrawsAnAdrenoPhoneThroughItsVulkanDriver() {
         HostedGate.Facts f = s25();
         f.devVulkanDraw = true;
