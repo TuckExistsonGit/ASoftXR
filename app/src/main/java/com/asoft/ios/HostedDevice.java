@@ -67,6 +67,11 @@ final class HostedDevice {
      * The home screen's panel and the Set up section: every build that carries the engine, debug or release (a phone that fails
      * the gate says why on the panel).
      */
+    /** The GPU's family as the app tells it by its device node: "Adreno", "Mali" or "" (nothing the app knows). */
+    static String gpuFamily() {
+        return adreno() ? "Adreno" : new File("/dev/mali0").exists() ? "Mali" : "";
+    }
+
     /** An Adreno GPU (Qualcomm's KGSL device). */
     static boolean adreno() {
         return new File("/dev/kgsl-3d0").exists();

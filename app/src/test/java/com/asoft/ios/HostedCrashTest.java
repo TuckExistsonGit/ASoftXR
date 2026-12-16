@@ -71,6 +71,24 @@ public class HostedCrashTest {
             "[222661.900] xnuhost I exit 4");
 
     @Test
+    public void headerHasTheGpuFactsOnlyWhereTheirSourceWas() {
+        HostedCrash.Phone p = phone();
+        LinkedHashMap<String, String> none = HostedCrash.header(HostedService.OS, end(exit(0)), "x", null, p);
+        for (String k : new String[] {"gpu", "graphics", "gpu_faults", "pressure"}) {
+            assertFalse(k, none.containsKey(k));
+        }
+        p.gpu = "Adreno, KGSL chip 0x44050000 (gpu id 6850), kernel 6.6.30";
+        p.graphics = "Metal on the phone's GPU, add-on SHA-256 1a2b3c4d";
+        p.gpuFaults = "1 GPU reset (1 guilty, 0 involved), 0 fence timeouts, 0 refusals";
+        p.pressure = "pressure: level 2";
+        LinkedHashMap<String, String> h = HostedCrash.header(HostedService.OS, end(exit(0)), "x", null, p);
+        assertEquals(p.gpu, h.get("gpu"));
+        assertEquals(p.graphics, h.get("graphics"));
+        assertEquals(p.gpuFaults, h.get("gpu_faults"));
+        assertEquals(p.pressure, h.get("pressure"));
+    }
+
+    @Test
     public void onlyAnEndNobodyAskedForIsRecorded() {
         HostedCrash.End e = end(exit(4));
         assertTrue(HostedCrash.recorded(e));

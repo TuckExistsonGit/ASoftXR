@@ -157,6 +157,27 @@ public class WorksTextTest {
     }
 
     @Test
+    public void ios27FactsCarryTheGpuLinesOnlyWhenKept() {
+        WorksText.In i = in27();
+        String plain = WorksText.body(WorksText.facts(i));
+        assertFalse(plain.contains("GPU (run):"));
+        assertFalse(plain.contains("Graphics:"));
+        assertFalse(plain.contains("GPU faults:"));
+        assertFalse(plain.contains("Pressure:"));
+        HostedReportFacts.Facts f = new HostedReportFacts.Facts();
+        f.gpu = "Adreno, KGSL chip 0x44050000 (gpu id 6850), kernel 6.6.30";
+        f.graphics = "Metal on the phone's GPU, add-on SHA-256 1a2b3c4d";
+        f.gpuFaults = "0 GPU resets, 0 fence timeouts, 0 refusals";
+        f.pressure = "pressure: level 1";
+        i.run.withReportFacts(f);
+        String body = WorksText.body(WorksText.facts(i));
+        assertTrue(body.contains("\nGPU (run): " + f.gpu + "\n"));
+        assertTrue(body.contains("\nGraphics: " + f.graphics + "\n"));
+        assertTrue(body.contains("\nGPU faults: " + f.gpuFaults + "\n"));
+        assertTrue(body.contains("\nPressure: " + f.pressure + "\n"));
+    }
+
+    @Test
     public void ios27TitleAndFacts() {
         assertEquals("Works: Samsung SM-S938B (SM8750, Adreno (TM) 830): iOS 27",
                 WorksText.title("Samsung SM-S938B", "SM8750", "Adreno (TM) 830", "ios27"));
