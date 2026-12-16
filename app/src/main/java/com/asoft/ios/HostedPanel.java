@@ -418,7 +418,7 @@ final class HostedPanel implements HomeSystem {
                     + (last.isEmpty() ? "" : "\n" + last);
             String line;
             if (needsUpdate) {
-                line = us.unfinished != null ? "The last try did not finish." : HostedUpdate.cardLine(us.action, us.plan, us.fetches, us.inputBytes);
+                line = us.unfinished != null ? HostedUpdate.LAST_TRY_LINE : HostedUpdate.cardLine(us.action, us.plan, us.fetches, us.inputBytes);
             } else if (why != null) {
                 line = HostedCard.first(why);
             } else if (err != null) {

@@ -7,8 +7,8 @@ package com.asoft.ios;
  * entry's handlers the button runs.
  *
  * The order of the cases is the old macOS card's: a run that is up; the setup's own line (HostedSetupHome) while the set is not
- * whole or a setup runs; the first check; then the whole set: the phone's gate and the engine first, then the update note, a failed
- * start, ready.
+ * whole or a setup runs; the first check; then the whole set: the phone's gate and the engine first, then the update (it comes before
+ * a start, as iOS 27's), a failed start, ready.
  */
 final class HostedHomeState {
     private HostedHomeState() {}
@@ -23,6 +23,8 @@ final class HostedHomeState {
         RECHECK,
         /** Asks root or not, then starts. */
         START,
+        /** Runs the set's update (its kernel made again for this build), which comes before a start. */
+        UPDATE,
         /** Nothing to do (the first check runs, or there is no button). */
         NONE
     }
@@ -52,7 +54,10 @@ final class HostedHomeState {
         String imageFolder = "";
         /** The engine is in this build. */
         boolean engine = true;
-        /** The set is whole and not this build's (a kernel or seed update): its card line and its paragraph; null when none. */
+        /**
+         * The set is whole and not this build's (a kernel or seed update) and the user did not choose to start without it: its card
+         * line and its paragraph; null when none.
+         */
         String updateLine, updateText;
         /** The Data store's size (negative: not read yet), and this phone's free room. */
         long dataBytes = -1, freeBytes = -1;
@@ -173,6 +178,18 @@ final class HostedHomeState {
         String how = f.system.own() ? "RAM " + ram / 1024 + " GB. It runs in the app, next to Android."
                 : "RAM " + ram / 1024 + " GB. Start asks: with root (" + name
                 + " takes the phone over: Android stops while it runs and comes back after it) or without (it runs in the app, next to Android).";
+        if (why == null && f.updateLine != null && f.system.mac()) {
+            // (macOS's; the guests' update is said under the state, below: their Metal path or CPU drawing starts without it)
+            // a set this phone made whose kernel or seed is not this build's: the update comes before a start, as iOS 27's (the starts
+            // refuse it too: HostedUpdate.startRefusal); Details has "Start without the update…" once a try did not finish
+            s.ready = false;
+            s.kind = SystemLine.Kind.UPDATE;
+            s.line = HostedCard.first(f.updateLine);
+            s.full = more(f.updateText + (last.isEmpty() ? "" : "\n" + last), s.line);
+            s.button = HostedUpdate.BUTTON;
+            s.action = Action.UPDATE;
+            return s;
+        }
         String all = (why != null ? why : what + (f.extra.isEmpty() ? "" : f.extra + " ") + how)
                 + (last.isEmpty() ? "" : "\n" + last);
         String line;
@@ -181,7 +198,7 @@ final class HostedHomeState {
         } else if (f.startError != null) {
             line = HostedCard.first(firstLines(f.startError, 1));
         } else if (f.updateLine != null) {
-            // a set this phone made whose kernel or seed is not this build's: said under the state; the update is in Details
+            // iOS 16's and the watch's set whose kernel or seed is not this build's: said under the state; the update is in Details
             line = HostedCard.first(f.updateLine);
             all += "\n" + f.updateText;
         } else if (f.cardNote != null && !f.cardNote.isEmpty()) {

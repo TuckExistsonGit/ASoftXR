@@ -582,8 +582,8 @@ final class HostedUpdate {
     }
 
     /**
-     * Why iOS 27 must not start from the set as it is (both modes: the hosted service and the rooted start ask), null when it
-     * may: nothing needs an update, or the user chose to start without it (@waived).
+     * Why iOS 27 or macOS must not start from the set as it is (both modes: the hosted service and the rooted start ask), null when
+     * it may: nothing needs an update, or the user chose to start without it (@waived).
      */
     static String startRefusal(Action a, boolean waived) {
         if (a == null || !a.needed() || waived) {

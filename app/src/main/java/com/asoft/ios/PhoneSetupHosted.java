@@ -481,6 +481,27 @@ final class PhoneSetupHosted {
                 HostedUpdate.menuUpdate(system)) : null;
     }
 
+    /**
+     * As above for @system, for both starts. macOS has iOS 27's rule: a set this phone made (kernel.made: updateState) whose kernel is not
+     * this build's waits for its update unless the user chose to start without it; a set that came from a PC is not compared. The other
+     * systems' sets are copied in: only their store's seed rule applies.
+     */
+    static String startRefusal(Context c, HostedSystem system) {
+        if (system.ios27()) {
+            return startRefusal(c);
+        }
+        if (system.mac()) {
+            UpdateState u = updateState(c, system);
+            String no = HostedUpdate.startRefusal(u.action, u.waived);
+            AppLog.note(c, "hosted: " + system.name + "'s set against this version: " + (u.action == null ? "not compared (not made by Set up here)"
+                    : u.action.found.line()) + (no != null ? "; the start waits for the update" : u.needed() ? "; started without the update, by the user's choice" : ""));
+            if (no != null) {
+                return no;
+            }
+        }
+        return HostedStoreSeed.startRefusal(root(c, system), system);
+    }
+
     /** The user's "Start without the update" for what @u found: it holds until the set or the build is another, or the app is started anew. */
     static void waive(Context c, UpdateState u) {
         if (u != null && u.needed()) {

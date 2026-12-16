@@ -257,7 +257,8 @@ final class MacHomeSystem implements HomeSystem {
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
         if (f.setWhole && update != null && update.needed() && !update.waived) {
-            f.updateLine = HostedUpdate.cardLine(update.action, update.plan, update.fetches, update.inputBytes);
+            // (the update comes before a start; no download is named while this build carries the kernel kit)
+            f.updateLine = update.unfinished != null ? HostedUpdate.LAST_TRY_LINE : HostedUpdate.cardLine(update.action, update.plan, update.fetches, update.inputBytes);
             f.updateText = HostedUpdate.panelText(update.action, update.plan,
                     update.unfinished == null ? null : HostedHomeState.firstLines(update.unfinished, 2), update.fetches, update.inputBytes);
         }
@@ -313,6 +314,9 @@ final class MacHomeSystem implements HomeSystem {
                 if (!busy()) {
                     askMode();
                 }
+                return;
+            case UPDATE:
+                startUpdate();
                 return;
             default:
                 // nothing to do (the first check runs, or there is no button)
@@ -466,9 +470,15 @@ final class MacHomeSystem implements HomeSystem {
     @Override
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
-        PhoneSetupHosted.UpdateState us = update;
+        // a set this phone made that is not this build's: the button is Update; here the update once the user starts without it (the
+        // button is Start then), and the way past an update that did not finish (as iOS 27's panel)
+        final PhoneSetupHosted.UpdateState us = update;
         if (us != null && us.needed() && !HostedService.running(SYS) && !SetupService.state.running) {
-            rows.add(Row.of(HostedUpdate.menuUpdate(SYS), "", this::startUpdate));
+            if (us.waived) {
+                rows.add(Row.of(HostedUpdate.menuUpdate(SYS), "", this::startUpdate));
+            } else if (us.unfinished != null) {
+                rows.add(Row.of(HostedUpdate.WAIVE_ITEM, "", () -> askWaive(us)));
+            }
         }
         if (crash != null) {
             rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
@@ -498,6 +508,29 @@ final class MacHomeSystem implements HomeSystem {
         } catch (RuntimeException e) {
             Toast.makeText(activity, "The update could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    /**
+     * "Start without the update", once an update did not finish (it failed or was cancelled): the set as it is still starts, and a phone
+     * that cannot make the kernel must not lose macOS to an app update. The choice holds for what was found (PhoneSetupHosted.waive);
+     * the start's question follows at once.
+     */
+    private void askWaive(PhoneSetupHosted.UpdateState us) {
+        new Ask(activity)
+                .setTitle(HostedUpdate.waiveTitle(SYS))
+                .setMessage(HostedUpdate.waiveText(SYS))
+                .setPositiveButton(HostedUpdate.WAIVE_YES, (d, w) -> {
+                    if (st.action != HostedHomeState.Action.UPDATE) {
+                        return;         // the entry moved on while the question stood (an update began, the set changed)
+                    }
+                    PhoneSetupHosted.waive(activity, us);
+                    check();
+                    if (!busy()) {
+                        askMode();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     // -- erase and remove

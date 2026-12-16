@@ -220,6 +220,12 @@ final class RootedBootArt {
         return state.get() == FAILED;
     }
 
+    /** The way back's clip is loaded and {@code shownMs} is past its end (its last frame stays); false while it loads. */
+    boolean clipOver(long shownMs) {
+        BootClip c = clip;
+        return back && state.get() == READY && c != null && shownMs >= c.durationMs();
+    }
+
     /** True while the picture moves fast (30 pictures a second are wanted). */
     boolean fast(long shownMs) {
         if (state.get() != READY) {

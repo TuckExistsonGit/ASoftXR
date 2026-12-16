@@ -521,18 +521,19 @@ public class HostedService extends Service {
             return HostedRules.onlyOne(system, null) + ": a setup is running";
         }
         File root = HostedRun.root(this, system);
-        if (system.ios27()) {
+        if (system.ios27() || system.mac()) {
             // (an update a kill cut short is finished before the set is read)
-            PhoneSetupHosted.settle(this);
+            PhoneSetupHosted.settle(this, system);
         }
         HostedImage.Check image = HostedImage.check(HostedRun.image(root), system);
         if (!image.ok) {
             return image.problem;
         }
         // a set made with other pins than this build's waits for its update, which the panel offers (an adb-driven start and a
-        // stale panel meet this; the user's "start without it" lets it through). iOS 27's alone: another system's set is copied
-        // in, and only its store's seed rule applies (a start that would erase the store is the panel's question first)
-        String update = system.ios27() ? PhoneSetupHosted.startRefusal(this) : HostedStoreSeed.startRefusal(root, system);
+        // stale panel meet this; the user's "start without it" lets it through). iOS 27's and macOS's (one this phone made): the
+        // other systems' sets are copied in, and only their store's seed rule applies (a start that would erase the store is the
+        // panel's question first)
+        String update = PhoneSetupHosted.startRefusal(this, system);
         if (update != null) {
             return update;
         }

@@ -77,6 +77,12 @@ public class HostedScreenActivity extends Activity {
     private int pipNum, pipDen;
     /** Uptime (ms) when the guest was first seen gone; 0 while it runs. */
     private long goneSince;
+    /** macOS's way back (HostedBackView) over everything while its run goes down; null when none plays. */
+    private HostedBackView back;
+    /** Uptime (ms) when the window was asked to turn back to portrait before closing; 0: not asked. */
+    private long turnedAt;
+    /** This screen saw the run up with its picture drawn (its "ready" while no stop was asked): only such a run has a way back. */
+    private boolean sawRun;
     /** The view's size (width * 100000 + height) for which the other screen's hint was shown; 0: for none yet. */
     private long otherScreenTold;
     private final Runnable poll = new Runnable() {
@@ -253,12 +259,17 @@ public class HostedScreenActivity extends Activity {
     }
 
     private void pollCover() {
-        if (cover == null) {
+        // while the way back plays (or is about to), the cover stays as it was: the session's files of a run that goes down are
+        // no start to show
+        if (cover == null || back != null || backDue()) {
             return;
         }
         // a missing display-power file is "on": xnuhost writes it only at the guest's first change and removes it at its start
         // "ready" counts only from the run's own clearing of the session folder: until then it may be the run before's
         boolean ready = HostedService.sessionIsThisRuns() && new File(session, "ready").exists();
+        if (ready && !going()) {
+            sawRun = true;
+        }
         boolean off = "0".equals(readSmall(new File(session, "display-power")));
         int want = !ready ? COVER_STARTING : off ? COVER_OFF : COVER_NONE;
         if (want == coverState) {
@@ -457,16 +468,91 @@ public class HostedScreenActivity extends Activity {
         Log.i(TAG, "screen: " + (inSmallWindow ? "in the small window" : "back from the small window"));
     }
 
-    /** The guest ended (the stop from the notification, a crash): this screen has nothing left to show. */
+    /**
+     * The guest ended (the stop from the notification, a crash): this screen has nothing left to show. macOS's screen plays its way
+     * back from the moment the run goes down (HostedBackView, not in the small window or over a boot that never drew) and closes when
+     * it has played, after the window turned back to portrait under its last picture, so that the home page comes back upright. The
+     * other systems' screens close GONE_MS after the guest is gone, as before.
+     */
     private void pollGuest() {
         long now = SystemClock.uptimeMillis();
+        if (backDue()) {
+            showBack();
+        } else if (!going() && back != null) {
+            // a run is up again (a start from the home page while the way back played): its boot and picture, not the way back
+            dropBack();
+            if (turnedAt != 0) {
+                turnedAt = 0;
+                setRequestedOrientation(HostedOrientation.forSet(HostedService.system(), HostedRun.image(HostedRun.root(this, HostedService.system()))));
+            }
+        }
         if (HostedService.running()) {
             goneSince = 0;
-        } else if (goneSince == 0) {
+            return;
+        }
+        if (goneSince == 0) {
             goneSince = now;
-        } else if (now - goneSince > GONE_MS) {
-            Log.i(TAG, "screen: the guest ended, closing");
-            finish();
+            if (back != null) {
+                back.gone();
+            }
+            return;
+        }
+        if (back == null ? now - goneSince <= GONE_MS : !back.done()) {
+            return;
+        }
+        boolean portrait = getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+        if (back != null && !portrait && turnedAt == 0) {
+            // the window turns under the way back's last picture; the home page under it then comes back portrait
+            turnedAt = now;
+            setRequestedOrientation(HostedOrientation.PORTRAIT);
+            Log.i(TAG, "screen: the way back has played; turning back to portrait before closing");
+            return;
+        }
+        if (back != null && !portrait && now - turnedAt < TURN_WAIT_MS) {
+            return;
+        }
+        Log.i(TAG, "screen: the guest ended, closing" + (back != null ? " after the way back" : ""));
+        finish();
+    }
+
+    /** At most this long for the window's turn to portrait before the screen closes anyway. */
+    private static final long TURN_WAIT_MS = 1500;
+
+    /** The run goes down: a stop was asked for, or it has ended. */
+    private static boolean going() {
+        return !HostedService.running() || HostedService.STOPPING.equals(HostedService.state());
+    }
+
+    /**
+     * The way back is to start now: a run this screen saw up goes down on the full screen, over a picture it drew (not over its
+     * boot). A start the service refused, or a screen opened again after the run ended, has no way back: it closes as before.
+     */
+    private boolean backDue() {
+        return sawRun && back == null && !small && boot == null && coverState != COVER_STARTING
+                && HostedBackView.wanted(HostedService.system()) && going();
+    }
+
+    /** The way back over the picture and the bar (the bar's buttons have nothing to press any more). */
+    private void showBack() {
+        back = new HostedBackView(this, HostedService.system());
+        frame.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bar.view().setVisibility(View.GONE);
+        if (keyboard != null) {
+            keyboard.hide();
+        }
+        Log.i(TAG, "screen: " + HostedService.system().name + " goes down: the way back plays");
+    }
+
+    private void dropBack() {
+        HostedBackView old = back;
+        back = null;
+        if (old != null) {
+            old.release();
+            frame.removeView(old);
+        }
+        if (!small) {
+            bar.view().setVisibility(View.VISIBLE);
+            bar.view().post(bar::place);
         }
     }
 
@@ -663,7 +749,9 @@ public class HostedScreenActivity extends Activity {
      */
     private void keepThumb(boolean now) {
         long up = SystemClock.uptimeMillis();
-        if (screenView == null || session == null || coverState != COVER_NONE || small || boot != null || !new File(session, "ready").exists()) {
+        // (not while the way back plays: the picture under it is of a system that is going down)
+        if (screenView == null || session == null || coverState != COVER_NONE || small || boot != null || back != null
+                || !new File(session, "ready").exists()) {
             return;
         }
         if (!now && (up - coverSince < 1_000 || up - thumbAt < 20_000 || up - thumbTryAt < 2_500)) {
@@ -688,6 +776,10 @@ public class HostedScreenActivity extends Activity {
         if (boot != null) {
             boot.release();
             boot = null;
+        }
+        if (back != null) {
+            back.release();
+            back = null;
         }
         if (screenView != null) {
             screenView.release();

@@ -419,6 +419,24 @@ public class HostedUpdateTest {
     }
 
     @Test
+    public void noDownloadIsNamedWhileTheBuildCarriesTheKernelKit() throws Exception {
+        HostedSetupPlan real = HostedK2Fixture.plan(HostedK2Fixture.tree());
+        Action kernel = HostedUpdate.decide(result(State.OLD, State.CURRENT), real, true);
+        assertEquals("iOS 27 needs a short update before it starts: the kernel on this phone is not the one this version of the app makes. "
+                + "About a minute. Your iPhone's apps and data stay as they are.", HostedUpdate.panelText(kernel, real, null, false));
+        assertEquals("About a minute. Your iPhone's data stays.", HostedUpdate.cardLine(kernel, real, false));
+        assertEquals("About a minute, with a 40 MB download. Your iPhone's data stays.", HostedUpdate.cardLine(kernel, real, true));
+        Action both = HostedUpdate.decide(result(State.OLD, State.OLD), real, false);
+        assertFalse(HostedUpdate.panelText(both, real, null, false).contains("download"));
+        assertEquals("A few minutes. There is no iPhone data yet.", HostedUpdate.cardLine(both, real, false));
+        // macOS's words: the same, in its own names
+        HostedUpdate.Action mac = new HostedUpdate.Action(true, false, false, kernel.found, HostedSystem.MACOS);
+        assertEquals("About a minute. Your Mac's data stays.", HostedUpdate.cardLine(mac, real, false));
+        assertEquals("macOS needs a short update first: its panel on the home screen has Update.", HostedUpdate.startRefusal(mac, false));
+        assertNull(HostedUpdate.startRefusal(mac, true));
+    }
+
+    @Test
     public void aStartWaitsForTheUpdateUnlessTheUserChoseToStartWithoutIt() {
         Action kernel = HostedUpdate.decide(result(State.OLD, State.CURRENT), plan, true);
         String no = HostedUpdate.startRefusal(kernel, false);

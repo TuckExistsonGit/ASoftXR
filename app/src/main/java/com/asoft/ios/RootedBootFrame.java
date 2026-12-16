@@ -517,6 +517,15 @@ final class RootedBootFrame {
     }
 
     /**
+     * The rootless screen's way back (HostedBackView), drawn as the rooted return's: its title, the return's line for {@code step}
+     * (1: the system ends, 2: nothing of it is left), and the ring emptying by the step, as the return's screen has it.
+     */
+    static Picture backPicture(int step, Guest guest, long seconds) {
+        int bar = Math.min(RootedBootStage.TOP, Math.max(1, step) * 2);
+        return new Picture(TITLE_BACK, returnCaption(step, guest), false, bar, Math.max(0, seconds), false, true);
+    }
+
+    /**
      * The step number of a step line of the return's log ({@code === [<digit>/5] <title> ===}, with or without the
      * time in front of it), else 0.
      */

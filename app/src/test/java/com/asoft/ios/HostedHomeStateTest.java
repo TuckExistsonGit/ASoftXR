@@ -168,15 +168,28 @@ public class HostedHomeStateTest {
     }
 
     @Test
-    public void anUpdateForAWholeSetIsSaidUnderReadyAndDoesNotBlockTheStart() {
+    public void anUpdateForAWholeSetComesBeforeTheStartAsIos27s() {
         Facts f = checked();
         f.updateLine = "About a minute. Your Mac's data stays.";
         f.updateText = "macOS needs a short update before it starts.";
         State s = HostedHomeState.decide(f);
-        assertEquals(SystemLine.Kind.READY, s.kind);
-        assertEquals(Action.START, s.action);
+        assertEquals(SystemLine.Kind.UPDATE, s.kind);
+        assertEquals(Action.UPDATE, s.action);
+        assertEquals(HostedUpdate.BUTTON, s.button);
+        assertFalse(s.ready);
+        assertTrue(s.present);
         assertEquals("About a minute.", s.line);
-        assertTrue(s.full.endsWith("macOS needs a short update before it starts."));
+        assertTrue(s.full.startsWith("macOS needs a short update before it starts."));
+        // what the last start said stays under it (the starts refuse with the same words)
+        f.startError = "macOS needs a short update first: its panel on the home screen has Update.";
+        s = HostedHomeState.decide(f);
+        assertEquals(Action.UPDATE, s.action);
+        assertTrue(s.full.contains("Did not run: macOS needs a short update first"));
+        // the phone's gate and a set that is not whole come first: no update is offered for a set that cannot start anyway
+        f.gate = "This phone's GPU is not one the engine drives.";
+        s = HostedHomeState.decide(f);
+        assertEquals(SystemLine.Kind.NOT_READY, s.kind);
+        assertEquals(Action.RECHECK, s.action);
     }
 
     @Test
@@ -271,8 +284,8 @@ public class HostedHomeStateTest {
         f.crashCause = "x";
         f.updateLine = "A newer kernel is ready to make.";
         f.updateText = "text";
-        // an update waiting says its own line, as iOS 27's card does
-        assertEquals(SystemLine.Kind.READY, HostedHomeState.decide(f).kind);
+        // an update waiting comes before the start, as iOS 27's does (the crash does not hide it)
+        assertEquals(SystemLine.Kind.UPDATE, HostedHomeState.decide(f).kind);
         f = checked();
         f.crashCause = "x";
         f.gate = "This phone cannot run it.";
