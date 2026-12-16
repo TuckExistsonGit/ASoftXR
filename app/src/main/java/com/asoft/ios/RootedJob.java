@@ -513,6 +513,9 @@ final class RootedJob {
                 logs = RootedLogs.list(lr.reply.results, lr.reply.rows);
             }
         }
+        // a session that ended badly gets its crash record from what was just read: no more root than this read asks for
+        final List<RootedLogs.Log> read = logs;
+        Quiet.run(app, "rooted end record", () -> RootedEndRecord.capture(app, st, read));
         State s = state.copy();
         s.status = st;
         s.check = c;

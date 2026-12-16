@@ -95,6 +95,15 @@ final class RootedPrefs {
         p.edit().putLong("reported_at", epochSeconds).apply();
     }
 
+    /** The key of the last rooted session that got a crash record (RootedEnd.keyOf); "" = none yet. */
+    String endRecorded() {
+        return p.getString("end_recorded", "");
+    }
+
+    void setEndRecorded(String key) {
+        p.edit().putString("end_recorded", key == null ? "" : key).commit();
+    }
+
     /** The system of the session that is unaccounted for; iOS 27 when the record has none (an older build's start was iOS 27's). */
     HostedSystem sessionSystem() {
         return systemOf("session_system");
