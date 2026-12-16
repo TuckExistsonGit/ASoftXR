@@ -7,8 +7,11 @@ The only code that talks to GitHub is class Gh, which calls the `gh` CLI (GH_TOK
   python3 -I tools/issue-triage/triage.py event --repo OWNER/REPO --issue 123 [--dry-run]
   python3 -I tools/issue-triage/triage.py schedule --repo OWNER/REPO [--dry-run]
 
-Nothing here closes an issue except the one rule of plan_schedule (a requested log zip that never came, three days after
-the reminder, nobody having written since). Everything else is labels and one comment per kind, written once.
+An issue is closed only by these rules, each with one comment written once and each at most once per issue ever:
+a works report (completed), a setup that stopped for lack of storage room (not planned), a requested log zip that never
+came (three days after the reminder), and a needs-info question that stayed unanswered (14 days). Nobody having written
+after the helper is a condition of every one of them. Device limits without storage (no pointer authentication, GPU) are
+only labelled. Everything else is labels and one comment per kind, written once.
 """
 import argparse
 import datetime as dt
@@ -25,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 TAG_PREFIX = "asoft-triage:"
 ZIP_WAIT = dt.timedelta(minutes=10)
 CLOSE_WAIT = dt.timedelta(days=3)
+INFO_WAIT = dt.timedelta(days=14)
 
 KINDS = ("crash", "setup", "app", "describe", "works", "port", "port-status", "rooted")
 # the kinds whose body is not a free description of a problem: the needs-info rule does not apply to them
@@ -56,8 +60,17 @@ LABELS = {
     "port-request": ("006b75", "A request for a rooted-mode port"),
     "rooted-report": ("006b75", "A rooted-mode test report"),
     "gpu-check": ("c2e0c6", "A GPU check report"),
+    "works:partial": ("fef2c0", "A works report that says it works only in part"),
+    "device:no-room": ("c5def5", "The setup stopped: not enough free storage"),
+    "device:no-pac": ("c5def5", "The phone's CPU has no pointer authentication"),
+    "device:gpu": ("c5def5", "The phone's GPU is not supported or failed the GPU check"),
 }
 APP_LABEL = ("ededed", "Reported on this app version")
+
+
+def is_helper_label(name):
+    """True for a label the helper itself makes (the LABELS table and app:<version>): anything else came from a person."""
+    return name in LABELS or name.startswith("app:")
 
 
 def label_spec(name):
@@ -317,7 +330,20 @@ TEXTS = {
                  "this issue closes in 3 days.",
     "closed-no-zip": INTRO + "The log zip did not arrive, so this issue is closed as not planned. "
                      "It can be reopened at any time by attaching the zip in a comment.",
+    "closed-works": INTRO + "Thank you for the report. It is recorded, and it helps to know which phones can run this. "
+                    "This issue is closed only because a report that something works is not a problem to fix. "
+                    "Writing a reply here does not reopen it by itself, but if you run into a problem, "
+                    "you are welcome to open a new issue and describe it.",
+    "closed-no-room": INTRO + "The setup stopped because this phone does not have enough free storage. "
+                      "How much room each system needs is shown in the app. Please free some space and run the setup again. "
+                      "This issue is closed as not planned because the app has already said what to do. "
+                      "If the setup still stops with enough free space, please open a new issue with what you see.",
+    "closed-no-info": INTRO + "There was no answer to the question above, so this issue is closed as not planned. "
+                      "It can be reopened at any time: please write what you were doing and what happened.",
 }
+
+# the comments that go with a close: once one of them exists, the helper never closes that issue again
+CLOSE_TAGS = ("closed-no-zip", "closed-works", "closed-no-room", "closed-no-info")
 
 
 def with_tag(name, **kw):
@@ -331,7 +357,7 @@ class Plan:
         self.add = []        # label names
         self.remove = []
         self.comments = []   # (tag name, text)
-        self.close = False
+        self.close = None    # None, "not_planned" or "completed"
 
     def add_label(self, name, have):
         if name not in have and name not in self.add:
@@ -349,8 +375,82 @@ class Plan:
         for name, _ in self.comments:
             parts.append("comment " + name)
         if self.close:
-            parts.append("close as not planned")
+            parts.append("close as " + self.close.replace("_", " "))
         return "; ".join(parts) or "nothing"
+
+
+def closed_once(comments):
+    """True when the helper has closed this issue already (any of its closing comments exists): it never closes it again,
+    also not after a person reopened it."""
+    return any(is_bot_comment(c, n) for c in comments for n in CLOSE_TAGS)
+
+
+def human_after_helper(comments):
+    """True when someone other than the helper wrote after the helper's last comment (or the helper never wrote and
+    somebody did)."""
+    last = max((i for i, c in enumerate(comments) if is_bot_comment(c)), default=-1)
+    return any(not is_bot_comment(c) for c in comments[last + 1:])
+
+
+def drop_close(plan):
+    """Takes the closing out of a plan together with the comment that announces it."""
+    plan.close = None
+    plan.comments = [(n, t) for n, t in plan.comments if n not in CLOSE_TAGS]
+
+
+# ------------------------------------------------- works and device reports
+
+# a title that says the guest does not (fully) work; the app's own title is "Works: <phone>: <guest>" and the person may edit it
+PARTIAL_TITLE_RE = re.compile(
+    r"\bpartial(?:ly)?\b|\bpartly\b|\bnot\s+work|n'?t\s+work|\bdoesnt\s+work|\bno\s+work|\bnever\s+work", re.I)
+# in the person's text only whole-guest statements count: the list "Anything that does not work: camera" is what the field is for
+PARTIAL_BODY_RE = re.compile(
+    r"\bpartial(?:ly)?\s+(?:work|boot|run)|\b(?:work|boot|run)s?\s+(?:only\s+)?(?:partial|partly|half)|\bpartly\b"
+    r"|\b(?:does\s?n'?t|does\s+not|did\s?n'?t|did\s+not|do\s+not|don'?t|won'?t|will\s+not)\s+(?:work|boot|start|run)\b[^.\n]{0,20}\bat\s+all\b"
+    r"|\bnot\s+working\s+at\s+all\b|\bnever\s+(?:booted|started|worked|got\s+past)\b"
+    r"|\b(?:does\s?n'?t|does\s+not|won'?t|will\s+not)\s+(?:boot|start)\b|\bstuck\s+(?:on|at)\s+(?:the\s+)?(?:apple\s+)?logo", re.I)
+WORKS_CLOSING = "Anything that does not work:"
+
+
+def person_text(body):
+    """What the person wrote in a works report: the description section (the app's blockquote) and the text after the closing
+    line; the app's own lines are left out."""
+    parts = []
+    for head, lines in _sections(body):
+        m = _DESC_HEAD_RE.match(head)
+        if m:
+            parts.append(m.group(1))
+            parts += _quoted_part(lines)
+            break
+    text = split_marker(body)[0]
+    if WORKS_CLOSING in text:
+        parts.append(text.split(WORKS_CLOSING, 1)[1])
+    return "\n".join(parts)
+
+
+def works_partial(title, body):
+    """True when the title or the person's text says the guest works only in part or not at all."""
+    return bool(PARTIAL_TITLE_RE.search(title or "") or PARTIAL_BODY_RE.search(person_text(body)))
+
+
+# the generated title lines of the app's refusals; the same words must also be in the body (its cause line)
+NO_ROOM_RE = re.compile(r"Not enough room")
+NO_PAC_RE = re.compile(r"This phone's CPU has no pointer authentication")
+GPU_TITLE_RE = re.compile(r"^\s*(?:GPU check:|Your GPU \(|This phone's GPU \()")
+
+
+def refusal_kind(title, body):
+    """"no-pac", "no-room", "gpu" or None, from the generated title of a report and its body. The caller makes sure the
+    body is the app's (a marker, or the generated template)."""
+    title = title or ""
+    body = body or ""
+    if NO_PAC_RE.search(title) and NO_PAC_RE.search(body):
+        return "no-pac"
+    if NO_ROOM_RE.search(title) and NO_ROOM_RE.search(body):
+        return "no-room"
+    if GPU_TITLE_RE.match(title) and "GPU" in body:
+        return "gpu"
+    return None
 
 
 def label_names(issue):
@@ -408,6 +508,53 @@ def plan_event(issue, comments, latest, open_issues, now=None):
 
     if m["zip_req"] and "needs-zip" in have and zip_present(issue, comments):
         plan.remove.append("needs-zip")
+
+    title = issue.get("title")
+    body = issue.get("body")
+    close_text = None
+    if m["kind"] == "works":
+        if works_partial(title, body):
+            plan.add_label("works:partial", have)
+        else:
+            close_text = ("closed-works", "completed")
+    elif m["kind"] in ("setup", "app", "describe"):
+        kind = refusal_kind(title, body)
+        if kind:
+            plan.add_label("device:" + kind, have)
+        if kind == "no-room":
+            close_text = ("closed-no-room", "not_planned")
+    if close_text and close_text[0] not in done:
+        both = have | set(plan.add)
+        if (issue.get("state", "open") == "open" and not closed_once(comments) and not human_after_helper(comments)
+                and not ({"duplicate?", "old-version"} & both)):
+            plan.comments.append((close_text[0], with_tag(close_text[0])))
+            plan.close = close_text[1]
+    return plan
+
+
+def plan_stale_info(issue, comments, now, reopened=False):
+    """Close an open issue whose needs-info question stayed unanswered for 14 days (workflow 2). `now` is passed in.
+
+    Only when the helper set needs-info (the label and its tagged comment), the body still has no description, the helper's
+    comment is the last one, and the issue is not a crash, a duplicate? or an old-version report, was never closed by the
+    helper, and was not reopened by a person."""
+    plan = Plan()
+    m = parse_marker(issue.get("body"))
+    if not m or "pull_request" in issue or issue.get("state", "open") != "open" or reopened:
+        return plan
+    have = label_names(issue)
+    asks = [c for c in comments if is_bot_comment(c, "needs-info")]
+    if m["kind"] == "crash" or m["kind"] in NO_NEEDS_INFO or "needs-info" not in have or not asks:
+        return plan
+    if {"duplicate?", "old-version"} & have or closed_once(comments):
+        return plan
+    body = issue.get("body")
+    if not description_empty(body) or has_error_lines(body):
+        return plan
+    if not is_bot_comment(comments[-1]) or now - comment_time(asks[0]) < INFO_WAIT:
+        return plan
+    plan.comments.append(("closed-no-info", with_tag("closed-no-info")))
+    plan.close = "not_planned"
     return plan
 
 
@@ -430,10 +577,10 @@ def plan_schedule(issue, comments, now):
             plan.comments.append(("needs-zip", with_tag("needs-zip")))
         return plan
 
-    if reminders and "needs-zip" in have and not any(is_bot_comment(c, "closed-no-zip") for c in comments):
+    if reminders and "needs-zip" in have and not closed_once(comments):
         if now - comment_time(reminders[0]) >= CLOSE_WAIT and comments and is_bot_comment(comments[-1]):
             plan.comments.append(("closed-no-zip", with_tag("closed-no-zip")))
-            plan.close = True
+            plan.close = "not_planned"
     return plan
 
 
@@ -506,8 +653,15 @@ class Gh:
     def comment(self, n, text):
         self.api("repos/%s/issues/%d/comments" % (self.repo, n), "POST", {"body": text})
 
+    def close(self, n, reason):
+        self.api("repos/%s/issues/%d" % (self.repo, n), "PATCH", {"state": "closed", "state_reason": reason})
+
     def close_not_planned(self, n):
-        self.api("repos/%s/issues/%d" % (self.repo, n), "PATCH", {"state": "closed", "state_reason": "not_planned"})
+        self.close(n, "not_planned")
+
+    def reopened(self, n):
+        """True when a person reopened the issue at some time (read only)."""
+        return any(e.get("event") == "reopened" for e in self.pages("repos/%s/issues/%d/events" % (self.repo, n)))
 
 
 def apply_plan(gh, n, plan, existing_labels):
@@ -518,7 +672,7 @@ def apply_plan(gh, n, plan, existing_labels):
     for _, text in plan.comments:
         gh.comment(n, text)
     if plan.close:
-        gh.close_not_planned(n)
+        gh.close(n, plan.close)
 
 
 def cmd_event(args):
@@ -530,6 +684,8 @@ def cmd_event(args):
     comments = gh.comments(args.issue)
     latest = latest_release_version(gh.releases())
     plan = plan_event(issue, comments, latest, gh.open_issues())
+    if plan.close and gh.reopened(args.issue):
+        drop_close(plan)
     print("#%d (newest release %s): %s" % (args.issue, latest, plan.describe()))
     if not args.dry_run:
         apply_plan(gh, args.issue, plan, gh.existing_labels())
@@ -542,15 +698,24 @@ def cmd_schedule(args):
     existing = None if args.dry_run else gh.existing_labels()
     for issue in gh.open_issues():
         m = parse_marker(issue.get("body"))
-        if not m or not m["zip_req"]:
+        if not m or not (m["zip_req"] or "needs-info" in label_names(issue)):
             continue
-        comments = gh.comments(issue["number"])
-        plan = plan_schedule(issue, comments, now)
-        if plan.empty():
-            continue
-        print("#%d: %s" % (issue["number"], plan.describe()))
-        if not args.dry_run:
-            apply_plan(gh, issue["number"], plan, existing)
+        n = issue["number"]
+        comments = gh.comments(n)
+        plans = [plan_schedule(issue, comments, now)] if m["zip_req"] else []
+        plans.append(plan_stale_info(issue, comments, now))
+        closed = False
+        for plan in plans:
+            if closed:
+                drop_close(plan)   # at most one close per issue, whatever the rule
+            if plan.close and gh.reopened(n):
+                drop_close(plan)
+            if plan.empty():
+                continue
+            closed = closed or bool(plan.close)
+            print("#%d: %s" % (n, plan.describe()))
+            if not args.dry_run:
+                apply_plan(gh, n, plan, existing)
     return 0
 
 
