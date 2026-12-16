@@ -54,7 +54,11 @@ public class HostedGuestFactsTest {
             HostedGuestFacts.fill(f, s, true, kernelOld(s, false), true, false, false, "draws", WORDS);
             HostedHomeState.State st = HostedHomeState.decide(f);
             assertEquals(s.name, "str" + R.string.guest_card_update_kernel_metal, st.line);
-            assertEquals(SystemLine.Kind.READY, st.kind);
+            // the update comes before a start, as iOS 27's and macOS's: the button is Update, not Start
+            assertEquals(SystemLine.Kind.UPDATE, st.kind);
+            assertEquals(HostedHomeState.Action.UPDATE, st.action);
+            assertEquals(HostedUpdate.BUTTON, st.button);
+            assertFalse(st.ready);
             // the first-start note waits for the kernel: not Metal yet
             assertNull(f.cardNote);
 
@@ -95,10 +99,34 @@ public class HostedGuestFactsTest {
     }
 
     @Test
-    public void aWaivedUpdateShowsNoUpdateLine() {
-        HostedHomeState.Facts f = base(HostedSystem.WATCHOS);
-        HostedGuestFacts.fill(f, HostedSystem.WATCHOS, true, kernelOld(HostedSystem.WATCHOS, true), true, false, false, "x", WORDS);
-        assertNull(f.updateLine);
+    public void aWaivedUpdateShowsNoUpdateLineAndTheCardIsStartAgain() {
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS16, HostedSystem.WATCHOS}) {
+            HostedHomeState.Facts f = base(s);
+            HostedGuestFacts.fill(f, s, true, kernelOld(s, true), true, false, false, "x", WORDS);
+            assertNull(f.updateLine);
+            // "Start without the update": the set starts as it is (the service then draws on the CPU: metalNeedsKernel)
+            HostedHomeState.State st = HostedHomeState.decide(f);
+            assertTrue(s.name, st.ready);
+            assertEquals(SystemLine.Kind.READY, st.kind);
+            assertEquals(HostedHomeState.Action.START, st.action);
+        }
+    }
+
+    @Test
+    public void anUpdateThatDidNotFinishSaysSoAndStillWaits() {
+        // a failed or refused update (no network, Apple's kernel too big to fetch): the card says the last try did not finish and
+        // keeps Update; the panel's Details then offers "Start without the update…" (HostedGuestPanel.detailRows)
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS16, HostedSystem.WATCHOS}) {
+            Result r = new Result(new Part(State.OLD, "the kernel"), new Part(State.CURRENT, "the seed"));
+            PhoneSetupHosted.UpdateState us = new PhoneSetupHosted.UpdateState(new HostedUpdate.Action(true, false, false, r, s), null,
+                    HostedUpdate.kernelcacheFailed(null, "no network"), false);
+            HostedHomeState.Facts f = base(s);
+            HostedGuestFacts.fill(f, s, true, us, true, false, false, "x", WORDS);
+            HostedHomeState.State st = HostedHomeState.decide(f);
+            assertEquals(HostedUpdate.LAST_TRY_LINE, st.line);
+            assertEquals(SystemLine.Kind.UPDATE, st.kind);
+            assertTrue(st.full, st.full.contains(HostedUpdate.WAIVE_ITEM));
+        }
     }
 
     @Test

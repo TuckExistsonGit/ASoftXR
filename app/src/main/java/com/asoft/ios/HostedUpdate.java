@@ -148,28 +148,28 @@ final class HostedUpdate {
 
     /**
      * The words for an update whose kernel job needs an input of Apple's that is not on the phone and is too big to fetch in an
-     * update (FETCH_LIMIT). Nothing was changed: the kernel stays, so the guest still starts, on CPU drawing with its warning.
+     * update (FETCH_LIMIT). Nothing was changed: the kernel stays, and Details offers the start without the update (CPU drawing with its warning).
      */
     static String noKernelcache(HostedSetupPlan plan) {
         String name = plan == null ? "it" : plan.system.name;
         HostedSetupPlan.Member m = plan == null ? null : plan.memberByRole("kernelcache");
         return "Apple's kernel is not on this phone and is too big to download in an update"
-                + (m == null ? "" : " (" + Math.round(m.bytes / 1e6) + " MB)") + ". Nothing was changed, and " + name
-                + " still starts, drawing on the CPU. To update its kernel, set " + name + " up again on this phone.";
+                + (m == null ? "" : " (" + Math.round(m.bytes / 1e6) + " MB)") + ". Nothing was changed. To update its kernel, set " + name
+                + " up again on this phone; to start " + name + " as it is, use " + WAIVE_ITEM + " in Details.";
     }
 
     /** The words when the kernel job found Apple's kernelcache gone after the update had looked for it. */
     static String kernelcacheGone(HostedSetupPlan plan) {
         String name = plan == null ? "it" : plan.system.name;
-        return "Apple's kernel went missing while the update ran. Nothing was changed, and " + name
-                + " still starts, drawing on the CPU. Tap Update again.";
+        return "Apple's kernel went missing while the update ran. Nothing was changed. Tap Update again; to start " + name
+                + " as it is, use " + WAIVE_ITEM + " in Details.";
     }
 
     /** The words when the download of Apple's kernel did not finish. */
     static String kernelcacheFailed(HostedSetupPlan plan, String why) {
         String name = plan == null ? "it" : plan.system.name;
         return "Apple's kernel could not be downloaded" + (why == null || why.isEmpty() ? "" : " (" + why + ")")
-                + ". Nothing was changed, and " + name + " still starts, drawing on the CPU. Try the update again.";
+                + ". Nothing was changed. Try the update again; to start " + name + " as it is, use " + WAIVE_ITEM + " in Details.";
     }
 
     /** Brings the kernelcache into inputs/ as the setup's fetch step does (partial read from the IPSW, size and digest checked). */

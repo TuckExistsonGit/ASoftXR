@@ -628,7 +628,7 @@ public class HostedUpdateTest {
         Action a = HostedUpdate.decide(found(), plan, true);
         IOException ex = assertThrows(IOException.class, () -> HostedUpdate.run(env(), a, () -> true));
         assertTrue(ex.getMessage(), ex.getMessage().contains("could not be downloaded") && ex.getMessage().contains("Nothing was changed")
-                && ex.getMessage().contains("drawing on the CPU"));
+                && ex.getMessage().contains(HostedUpdate.WAIVE_ITEM));
         assertEquals(0, kernelRuns.get());
         assertTheSetIsAsItWas("failed download", before);
         assertEquals(State.OLD, found().kernel.state);

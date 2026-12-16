@@ -171,6 +171,11 @@ final class HostedGuestPanel implements HomeSystem {
         PhoneSetupHosted.UpdateState us = update;
         if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
+            if (!us.waived && us.unfinished != null) {
+                // the way past an update that did not finish or was refused (no network, Apple's kernel too big to fetch): the
+                // set starts as it is, on CPU drawing with its warning
+                rows.add(Row.of(HostedUpdate.WAIVE_ITEM, "", () -> askWaive(us)));
+            }
         }
         if (crash != null) {
             rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
@@ -343,6 +348,11 @@ final class HostedGuestPanel implements HomeSystem {
         if (action == HostedHomeState.Action.NONE) {
             return;
         }
+        if (action == HostedHomeState.Action.UPDATE) {
+            // a set whose kernel is not this build's: the update comes before a start (HostedHomeState), as iOS 27's and macOS's
+            startUpdate();
+            return;
+        }
         if (action == HostedHomeState.Action.RECHECK || !ready) {
             Toast.makeText(activity, "Checking this phone again…", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
@@ -418,6 +428,22 @@ final class HostedGuestPanel implements HomeSystem {
     }
 
     // -- the log of the boot
+
+    /** "Start without the update…": asks, and on a yes the card goes back to Start (PhoneSetupHosted.waive), as macOS's entry does. */
+    private void askWaive(PhoneSetupHosted.UpdateState us) {
+        new Ask(activity)
+                .setTitle(HostedUpdate.waiveTitle(sys))
+                .setMessage(HostedUpdate.waiveText(sys))
+                .setPositiveButton(HostedUpdate.WAIVE_YES, (d, w) -> {
+                    if (action != HostedHomeState.Action.UPDATE) {
+                        return;         // the card moved on while the question stood (an update began, the set changed)
+                    }
+                    PhoneSetupHosted.waive(activity, us);
+                    check();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
 
     /** The set's kernel update (PhoneSetupHosted.update in the setup's service), the way macOS's Details has it. */
     private void startUpdate() {

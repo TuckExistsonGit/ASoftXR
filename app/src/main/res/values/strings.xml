@@ -210,8 +210,8 @@
     <string name="ios16_graphics_saved_toast">Saved. The next start uses it.</string>
     <string name="ios16_graphics_next_start_toast">Saved. It takes effect when iOS 16 is started again.</string>
     <string name="ios16_graphics_line_cpu">%1$s draws on the CPU (2D).</string>
-    <string name="guest_card_update_kernel_metal">Update the kernel in Details to use the phone\'s GPU.</string>
-    <string name="guest_card_update_kernel">Update the kernel in Details.</string>
+    <string name="guest_card_update_kernel_metal">The kernel needs a short update to use the phone\'s GPU.</string>
+    <string name="guest_card_update_kernel">The kernel needs a short update.</string>
     <string name="first_start_shaders_watch">The first start with the phone\'s GPU prepares its shaders: the screen can stay black for up to about 5 minutes.</string>
     <string name="first_start_shaders_ios16">The first start with the phone\'s GPU prepares its shaders: the screen can stay black for up to a few minutes.</string>
     <string name="ios16_graphics_line_metal">%1$s uses the phone\'s GPU through Metal.</string>

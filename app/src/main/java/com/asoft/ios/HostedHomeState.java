@@ -178,10 +178,10 @@ final class HostedHomeState {
         String how = f.system.own() ? "RAM " + ram / 1024 + " GB. It runs in the app, next to Android."
                 : "RAM " + ram / 1024 + " GB. Start asks: with root (" + name
                 + " takes the phone over: Android stops while it runs and comes back after it) or without (it runs in the app, next to Android).";
-        if (why == null && f.updateLine != null && f.system.mac()) {
-            // (macOS's; the guests' update is said under the state, below: their Metal path or CPU drawing starts without it)
-            // a set this phone made whose kernel or seed is not this build's: the update comes before a start, as iOS 27's (the starts
-            // refuse it too: HostedUpdate.startRefusal); Details has "Start without the update…" once a try did not finish
+        if (why == null && f.updateLine != null) {
+            // a set whose kernel or seed is not this build's: the update comes before a start, as iOS 27's, for every system (the
+            // starts refuse it too: HostedUpdate.startRefusal); Details has "Start without the update…" once a try did not finish
+            // (iOS 16 and the watch then start on CPU drawing with its warning: PhoneSetupHosted.metalNeedsKernel)
             s.ready = false;
             s.kind = SystemLine.Kind.UPDATE;
             s.line = HostedCard.first(f.updateLine);
@@ -197,10 +197,6 @@ final class HostedHomeState {
             line = HostedCard.first(why);
         } else if (f.startError != null) {
             line = HostedCard.first(firstLines(f.startError, 1));
-        } else if (f.updateLine != null) {
-            // iOS 16's and the watch's set whose kernel or seed is not this build's: said under the state; the update is in Details
-            line = HostedCard.first(f.updateLine);
-            all += "\n" + f.updateText;
         } else if (f.cardNote != null && !f.cardNote.isEmpty()) {
             line = HostedCard.first(f.cardNote);
         } else {
