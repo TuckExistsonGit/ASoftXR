@@ -2,8 +2,10 @@
 # nothing here needs more than that): an open issue with no zip 10 minutes after it was opened gets the label needs-zip
 # and one reminder; a zip that arrives (a GitHub attachment link ending in .zip, from the issue's author) takes the label
 # off; three days after the reminder, when the reminder is still the last comment, the issue is closed as not planned,
-# once, and can be reopened by attaching the zip (tools/issue-triage/triage.py schedule). Issues without the marker are
-# never looked at. A manual run with dry_run only prints what it would do.
+# once, and can be reopened by attaching the zip (tools/issue-triage/triage.py schedule). The same run closes, as not
+# planned, an issue whose needs-info question (set by the helper) is 14 days old with nobody having written since. An
+# issue is closed by the helper at most once. Issues without the marker are never looked at. A manual run
+# with dry_run only prints what it would do.
 name: Issue triage, log zips
 
 on:
@@ -32,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Remind, and close what stayed without a zip
+      - name: Remind, and close what stayed without a zip or an answer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}

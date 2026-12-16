@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""Labels for the issues that have no asoft-report marker (older app versions and hand-written ones).
+"""Labels, and a few closings, for the issues that have no asoft-report marker (older app versions and hand-written ones).
 
-  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO [--dry-run]     (default: a table, nothing changes)
-  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO --apply
+  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO [--plan labels] [--dry-run]    (default: a table, nothing changes)
+  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO --plan labels --apply
+  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO --plan close [--dry-run]       (the table of what it would do)
+  python3 -I tools/issue-triage/backfill.py --repo OWNER/REPO --plan close --apply
 
-Labels only. This never comments on, closes or reopens an issue, and never touches one that has a marker (the workflow
-does those) or that already has the label. The rules are conservative: generated text of the app is recognised by its
-fixed lines; an issue written by hand gets at most a system label, and only when its title names one system.
+The two plans are applied independently. Plan labels (the default) is labels only: it never comments on, closes or
+reopens an issue. Plan close lists, and with --apply does, what the event workflow does for new issues: a works report
+gets one comment and is closed as completed (one that says it works only in part gets the label works:partial and stays
+open), a setup that stopped for lack of storage room gets one comment and is closed as not planned, and the device
+limits (no pointer authentication, GPU) only get a label. The two closings apply only to an OPEN issue with no comment by
+anyone but its author and no label that the helper did not make (a person's label means a person looked at it), that was
+never reopened. Neither plan touches an issue that has a marker (the workflow does those). The rules are conservative:
+generated text of the app is recognised by its fixed lines; an issue written by hand gets at most a system label, and
+only when its title names one system.
 """
 import argparse
 import collections
@@ -138,6 +146,21 @@ def classify(title, body):
     return out
 
 
+def device_and_partial(title, body):
+    """[(label, rule)] for the labels of the closing rules, for one issue without a marker: works:partial for a works report
+    that says it works only in part, device:no-room / device:no-pac / device:gpu for the app's generated refusals."""
+    body = body or ""
+    first = body.lstrip()[:200]
+    if WORKS_RE.match(first):
+        return [("works:partial", "works-partial")] if triage.works_partial(title, body) else []
+    if not (GEN_TEMPLATE_RE.match(body) or GPU_CHECK_RE.match(first)):
+        return []
+    kind = triage.refusal_kind(title, body)
+    if kind is None and GPU_CHECK_RE.match(first):
+        kind = "gpu"
+    return [("device:" + kind, "device-" + kind)] if kind else []
+
+
 def drop_present(candidates, present):
     """Removes what the issue has already: the same label, and a second value of a single-valued group."""
     groups = ("report:", "mode:", "app:")
@@ -155,13 +178,69 @@ def plan_issue(issue):
     """[(label, rule)] to add to one issue (REST- or `gh issue list`-shaped dict); [] for one with a marker."""
     if triage.parse_marker(issue.get("body")):
         return []
-    return drop_present(classify(issue.get("title"), issue.get("body")), triage.label_names(issue))
+    title, body = issue.get("title"), issue.get("body")
+    return drop_present(classify(title, body) + device_and_partial(title, body), triage.label_names(issue))
 
 
-def fetch_issues(repo):
+# the actions of plan close
+CLOSE_COMPLETED = "comment+close completed"
+CLOSE_NOT_PLANNED = "comment+close not planned"
+LABEL_ONLY = "label only"
+
+
+def login_of(person):
+    return ((person or {}).get("login") or "").lower()
+
+
+def only_author_commented(comments, author):
+    """True when every comment is by the issue's author (gh shape "author", REST shape "user")."""
+    who = login_of(author)
+    return all(who and login_of(c.get("author") or c.get("user")) == who for c in comments)
+
+
+def close_eligible(issue):
+    """True for an old issue the helper may comment on and close: open, no marker, no comment by anyone but the author, no
+    label that a person made, and no label saying duplicate or old version. The state is "OPEN" (gh) or "open" (REST)."""
+    if (issue.get("state") or "").lower() != "open" or triage.parse_marker(issue.get("body")):
+        return False
+    if not only_author_commented(issue.get("comments") or [], issue.get("author") or issue.get("user")):
+        return False
+    names = triage.label_names(issue)
+    return all(triage.is_helper_label(n) for n in names) and not ({"duplicate?", "old-version"} & names)
+
+
+def plan_close(issue):
+    """(action, rule, [labels to add], comment tag or None, close reason or None) for one issue without a marker, or None.
+
+    The label-only rules (works:partial, device:no-pac, device:gpu) apply to every such issue; the closings only when
+    close_eligible(issue) and, for the caller, when nobody reopened it."""
+    if triage.parse_marker(issue.get("body")):
+        return None
+    title, body = issue.get("title"), issue.get("body")
+    have = triage.label_names(issue)
+    first = (body or "").lstrip()[:200]
+    extra = device_and_partial(title, body)
+    labels = [l for l, _ in extra if l not in have]
+    rule = extra[0][1] if extra else None
+    if WORKS_RE.match(first):
+        if extra:
+            return (LABEL_ONLY, rule, labels, None, None) if labels else None
+        if close_eligible(issue):
+            return (CLOSE_COMPLETED, "works-report", [], "closed-works", "completed")
+        return None
+    if extra and extra[0][0] == "device:no-room":
+        if close_eligible(issue):
+            return (CLOSE_NOT_PLANNED, rule, labels, "closed-no-room", "not_planned")
+        return (LABEL_ONLY, rule, labels, None, None) if labels else None
+    if extra:
+        return (LABEL_ONLY, rule, labels, None, None) if labels else None
+    return None
+
+
+def fetch_issues(repo, with_comments=False):
+    fields = "number,title,body,labels,state" + (",author,comments" if with_comments else "")
     r = subprocess.run(
-        ["gh", "issue", "list", "-R", repo, "--state", "all", "--limit", "5000",
-         "--json", "number,title,body,labels,state"],
+        ["gh", "issue", "list", "-R", repo, "--state", "all", "--limit", "5000", "--json", fields],
         capture_output=True, text=True, encoding="utf-8", check=True)
     return json.loads(r.stdout)
 
@@ -184,15 +263,69 @@ def report(rows, out):
         out.write("  %-22s %d\n" % (l, n))
 
 
+def report_close(rows, out):
+    out.write("%-6s %-6s %-44s %-26s %s\n" % ("number", "state", "title", "action", "rule"))
+    by_action, by_rule = collections.Counter(), collections.Counter()
+    for issue, p in rows:
+        if p is None:
+            continue
+        by_action[p[0]] += 1
+        by_rule[(p[0], p[1])] += 1
+        out.write("%-6s %-6s %-44s %-26s %s\n" % (
+            "#%d" % issue["number"], issue["state"].lower(), (issue["title"] or "")[:42].replace("\n", " "), p[0], p[1]))
+    out.write("\nissues scanned: %d, with an action: %d\n" % (len(rows), sum(1 for _, p in rows if p)))
+    out.write("by action:\n")
+    for a, n in sorted(by_action.items()):
+        out.write("  %-26s %d\n" % (a, n))
+    out.write("by action and rule:\n")
+    for (a, r), n in sorted(by_rule.items()):
+        out.write("  %-26s %-16s %d\n" % (a, r, n))
+
+
+def apply_close(gh, rows):
+    existing = gh.existing_labels()
+    for issue, p in rows:
+        if p is None:
+            continue
+        n = issue["number"]
+        _, _, labels, tag, reason = p
+        if tag:
+            if gh.reopened(n):
+                print("skipped #%d: a person reopened it" % n)
+                continue
+            if not only_author_commented(gh.comments(n), issue.get("author")):
+                print("skipped #%d: someone commented since the list was read" % n)
+                continue
+        gh.ensure_labels(labels, existing)
+        gh.add_labels(n, labels)
+        if tag:
+            gh.comment(n, triage.with_tag(tag))
+            gh.close(n, reason)
+        print("done #%d: %s" % (n, p[0]))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", required=True)
+    ap.add_argument("--plan", choices=("labels", "close"), default="labels",
+                    help="labels: add labels only (default); close: the comments, closings and device labels")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="print the table (default)")
-    mode.add_argument("--apply", action="store_true", help="add the labels (labels only)")
+    mode.add_argument("--apply", action="store_true", help="do what the plan lists")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if args.plan == "close":
+        rows = [(i, plan_close(i)) for i in fetch_issues(args.repo, with_comments=True)]
+        gh = triage.Gh(args.repo)
+        # a person who reopened an issue once keeps it open: read-only check of the candidates' events
+        for k, (issue, p) in enumerate(rows):
+            if p and p[3] and gh.reopened(issue["number"]):
+                rows[k] = (issue, None)
+        report_close(rows, sys.stdout)
+        if args.apply:
+            apply_close(gh, rows)
+        return 0
     rows = [(i, plan_issue(i)) for i in fetch_issues(args.repo)]
     report(rows, sys.stdout)
     if args.apply:
