@@ -46,6 +46,8 @@ final class MacHomeSystem implements HomeSystem {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable listener;
     private HostedHomeState.State st = new HostedHomeState.State();
+    /** The record "Report this crash" opens, null when none stands (CrashReport.pendingFor; goes when macOS starts again). */
+    private CrashReport.Record crash;
     private boolean checking, polling, erasing, removingAll, limitChecking;
     /** What the last check found. */
     private HostedImage.Check image;
@@ -131,7 +133,11 @@ final class MacHomeSystem implements HomeSystem {
         if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
             HostedService.stop(activity);
         } else if (link == SystemLine.Link.WHAT_HAPPENED) {
-            SystemPage.showDetails(activity, this);
+            if (crash != null) {
+                CrashReport.show(activity, crash);
+            } else {
+                SystemPage.showDetails(activity, this);
+            }
         }
     }
 
@@ -184,7 +190,9 @@ final class MacHomeSystem implements HomeSystem {
         final File root = HostedRun.root(activity, SYS);
         final Bitmap hadShot = shot;
         final long hadShotTime = shotTime;
+        final CrashReport.Record hadCrash = crash;
         new Thread(() -> {
+            CrashReport.Record rec = CrashReport.pendingCached(activity, HostedCrash.osOf(SYS), hadCrash);
             HostedImage.Check img = HostedImage.check(HostedRun.image(root));
             HostedGate.Verdict gate = HostedDevice.check(activity, SYS);
             File dataDir = HostedRun.data(root);
@@ -202,6 +210,7 @@ final class MacHomeSystem implements HomeSystem {
             boolean on = HostedDevice.carried(activity) && (folder || !noPlanNow);
             ui.post(() -> {
                 checking = false;
+                crash = rec;
                 shot = picture;
                 shotTime = picture == null ? 0 : thumbTime;
                 noPlan = noPlanNow;
@@ -242,6 +251,7 @@ final class MacHomeSystem implements HomeSystem {
             f.imageProblem = image.problem;
         }
         f.imageFolder = HostedRun.image(HostedRun.root(activity, SYS)).getPath();
+        f.crashCause = crash == null ? null : crash.cause;
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
@@ -458,6 +468,9 @@ final class MacHomeSystem implements HomeSystem {
         PhoneSetupHosted.UpdateState us = update;
         if (us != null && us.needed() && !HostedService.running(SYS) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(SYS), "", this::startUpdate));
+        }
+        if (crash != null) {
+            rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
         }
         if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
             rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, SYS)));

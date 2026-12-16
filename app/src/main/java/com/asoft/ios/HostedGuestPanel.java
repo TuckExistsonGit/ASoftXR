@@ -40,6 +40,8 @@ final class HostedGuestPanel implements HomeSystem {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable listener;
     private HostedHomeState.State st = new HostedHomeState.State();
+    /** The record "Report this crash" opens, null when none stands (CrashReport.pendingFor; goes when the system starts again). */
+    private CrashReport.Record crash;
     private HostedHomeState.Action action = HostedHomeState.Action.NONE;
     private SystemLine.Kind kind = SystemLine.Kind.CHECKING;
     private String lineText = "", primaryLabel = "Start", full = "";
@@ -145,7 +147,11 @@ final class HostedGuestPanel implements HomeSystem {
         if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
             HostedService.stop(activity);
         } else if (link == SystemLine.Link.WHAT_HAPPENED) {
-            SystemPage.showDetails(activity, this);
+            if (crash != null) {
+                CrashReport.show(activity, crash);
+            } else {
+                SystemPage.showDetails(activity, this);
+            }
         }
     }
 
@@ -165,6 +171,9 @@ final class HostedGuestPanel implements HomeSystem {
         PhoneSetupHosted.UpdateState us = update;
         if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
+        }
+        if (crash != null) {
+            rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
         }
         rows.add(Row.of("Show logs", "", () -> showLogs(activity, sys)));
         if (hasGraphics() && HostedDevice.adreno()) {
@@ -217,7 +226,9 @@ final class HostedGuestPanel implements HomeSystem {
         final File root = HostedRun.root(activity, sys);
         final Bitmap hadShot = shot;
         final long hadShotTime = shotTime;
+        final CrashReport.Record hadCrash = crash;
         new Thread(() -> {
+            CrashReport.Record rec = CrashReport.pendingCached(activity, HostedCrash.osOf(sys), hadCrash);
             HostedImage.Check img = HostedImage.check(HostedRun.image(root), sys);
             HostedGate.Verdict gate = HostedDevice.check(activity, sys);
             File dataDir = HostedRun.data(root);
@@ -232,6 +243,7 @@ final class HostedGuestPanel implements HomeSystem {
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
             ui.post(() -> {
                 checking = false;
+                crash = rec;
                 noPlan = noPlanNow;
                 setupStarted = startedNow;
                 update = us;
@@ -269,6 +281,7 @@ final class HostedGuestPanel implements HomeSystem {
         }
         File imageDir = HostedRun.image(HostedRun.root(activity, sys));
         f.imageFolder = imageDir.getPath();
+        f.crashCause = crash == null ? null : crash.cause;
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;

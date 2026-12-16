@@ -248,4 +248,47 @@ public class HostedHomeStateTest {
         assertEquals(Action.NONE, s.action);
         assertFalse(words(s).hasButton);
     }
+
+    @Test
+    public void aStandingCrashStopsTheCardWithItsCauseAndKeepsStart() {
+        for (HostedSystem sys : new HostedSystem[] {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS}) {
+            Facts f = checked();
+            f.system = sys;
+            f.crashCause = "kernel panic: bad thing\nsecond line";
+            State s = HostedHomeState.decide(f);
+            assertEquals(SystemLine.Kind.STOPPED, s.kind);
+            assertEquals(HostedHomeState.crashLine(f.crashCause), s.line);
+            assertEquals(CrashText.shortCause(f.crashCause), s.line);
+            assertEquals(Action.START, s.action);
+            assertTrue(s.ready);
+        }
+    }
+
+    @Test
+    public void noCrashLeavesTheStateAsItWas() {
+        Facts f = checked();
+        assertEquals(SystemLine.Kind.READY, HostedHomeState.decide(f).kind);
+        f.crashCause = "x";
+        f.updateLine = "A newer kernel is ready to make.";
+        f.updateText = "text";
+        // an update waiting says its own line, as iOS 27's card does
+        assertEquals(SystemLine.Kind.READY, HostedHomeState.decide(f).kind);
+        f = checked();
+        f.crashCause = "x";
+        f.gate = "This phone cannot run it.";
+        assertEquals(SystemLine.Kind.NOT_READY, HostedHomeState.decide(f).kind);
+    }
+
+    @Test
+    public void aRunThatIsUpIgnoresTheCrashOfAnEarlierOne() {
+        Facts f = checked();
+        f.up = true;
+        f.crashCause = "x";
+        assertEquals(SystemLine.Kind.RUNNING, HostedHomeState.decide(f).kind);
+    }
+
+    @Test
+    public void theReportRowIsIos27sWord() {
+        assertEquals("Report this crash", HostedHomeState.REPORT_CRASH);
+    }
 }

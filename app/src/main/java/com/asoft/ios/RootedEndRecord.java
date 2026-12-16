@@ -57,6 +57,8 @@ final class RootedEndRecord {
             return null;
         }
         prefs.setEndRecorded(bad.key);
+        // the system's card offers "Report this crash" for it until that system starts again (rooted start: RootedReturnNote.armed)
+        CrashReport.keepPending(c, HostedCrash.osOf(sys), id);
         String said = "crash: " + sys.name + " rooted session " + h.get("status") + ": " + cause;
         AppLog.note(c, said.length() > 300 ? said.substring(0, 300) : said);
         return id;
