@@ -56,6 +56,8 @@ final class HostedHomeState {
         String updateLine, updateText;
         /** The Data store's size (negative: not read yet), and this phone's free room. */
         long dataBytes = -1, freeBytes = -1;
+        /** The guest RAM the next start gets (HostedPrefs.ramMiB); 0 shows the system's default. */
+        int ramMiB;
         /** A sentence about how the system draws (watchOS, iOS 16), put before the RAM line of a ready set; "" for none. */
         String extra = "";
         /**
@@ -63,6 +65,11 @@ final class HostedHomeState {
          * An update line and a failed start come before it, the last run's line after it.
          */
         String cardNote;
+        /**
+         * The cause of the crash record that stands for the system (CrashReport.pendingFor), null for none. While the set is ready and
+         * no update waits, the state is STOPPED with the cause's short form as its line, as iOS 27's card says it (HostedPanel).
+         */
+        String crashCause;
     }
 
     /** What the entry shows and does. */
@@ -81,6 +88,14 @@ final class HostedHomeState {
         boolean present;
         /** The system can be started by the button (the gate, the engine and the set all pass). */
         boolean ready;
+    }
+
+    /** The Details row that opens the report of the crash that stands (iOS 27's card and the others'). */
+    static final String REPORT_CRASH = "Report this crash";
+
+    /** The card's line while a crash of its own stands: the cause, short. */
+    static String crashLine(String cause) {
+        return CrashText.shortCause(cause);
     }
 
     /** The words before a set that is not whole is told where it goes. */
@@ -154,8 +169,9 @@ final class HostedHomeState {
         String data = f.dataBytes >= 0 ? HostedData.panelLine(f.dataBytes, f.freeBytes) : "";
         String last = f.startError != null ? "Did not run: " + firstLines(f.startError, 2) : f.lastRun;
         String what = f.setWhole ? f.imageName + " · " + HostedImage.gb(f.imageBytes) + "\n" + (data.isEmpty() ? "" : data + "\n") : "";
-        String how = f.system.own() ? "RAM " + f.system.ramMiB / 1024 + " GB. It runs in the app, next to Android."
-                : "RAM " + f.system.ramMiB / 1024 + " GB. Start asks: with root (" + name
+        int ram = f.ramMiB > 0 ? f.ramMiB : f.system.ramMiB;
+        String how = f.system.own() ? "RAM " + ram / 1024 + " GB. It runs in the app, next to Android."
+                : "RAM " + ram / 1024 + " GB. Start asks: with root (" + name
                 + " takes the phone over: Android stops while it runs and comes back after it) or without (it runs in the app, next to Android).";
         String all = (why != null ? why : what + (f.extra.isEmpty() ? "" : f.extra + " ") + how)
                 + (last.isEmpty() ? "" : "\n" + last);
@@ -174,6 +190,11 @@ final class HostedHomeState {
             line = f.lastRun.isEmpty() ? data : f.lastRun;
         }
         s.kind = !s.ready ? SystemLine.Kind.NOT_READY : f.startError != null ? SystemLine.Kind.FAILED : SystemLine.Kind.READY;
+        if (s.ready && f.crashCause != null && f.updateLine == null) {
+            // it ended by itself and has not started again (iOS 27's card says the same: HostedPanel)
+            s.kind = SystemLine.Kind.STOPPED;
+            line = crashLine(f.crashCause);
+        }
         s.line = line;
         s.full = more(all, line);
         s.button = s.ready ? "Start" : "Check again";

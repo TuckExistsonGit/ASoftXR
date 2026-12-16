@@ -23,8 +23,8 @@ import java.util.List;
 /**
  * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
- * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page shows the system once
- * its folder is there and the build carries the engine (shown). Start checks the phone and Android's child process limit as iOS
+ * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
+ * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
  * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
  * It follows the service and the files between resume() and pause() (MainActivity's onResume and onPause).
  */
@@ -40,6 +40,8 @@ final class HostedGuestPanel implements HomeSystem {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable listener;
     private HostedHomeState.State st = new HostedHomeState.State();
+    /** The record "Report this crash" opens, null when none stands (CrashReport.pendingFor; goes when the system starts again). */
+    private CrashReport.Record crash;
     private HostedHomeState.Action action = HostedHomeState.Action.NONE;
     private SystemLine.Kind kind = SystemLine.Kind.CHECKING;
     private String lineText = "", primaryLabel = "Start", full = "";
@@ -50,6 +52,8 @@ final class HostedGuestPanel implements HomeSystem {
     private HostedGate.Verdict verdict;
     private long dataBytes = -1, freeBytes = -1;
     private boolean dataThere;
+    /** The build has no setup plan for the system, and a setup of it was begun here and not finished (HostedSetupHome's facts). */
+    private boolean noPlan, setupStarted;
     /** iOS 16's set against this build's pins (PhoneSetupHosted.updateState); null for the watch and before the first check. */
     private PhoneSetupHosted.UpdateState update;
     private static final HostedData.Sizer SIZER = FileTrees::allocated;
@@ -73,9 +77,12 @@ final class HostedGuestPanel implements HomeSystem {
         apply(HostedService.state(sys));
     }
 
-    /** The page lists @s: this build carries the engine and the system's folder is on the phone. */
+    /**
+     * The page lists @s: this build carries the engine. A system that is not on the phone yet is listed too, as iOS 27 and macOS are:
+     * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
+     */
     static boolean shown(Context c, HostedSystem s) {
-        return s.own() && HostedDevice.carried(c) && HostedRun.root(c, s).isDirectory();
+        return s.own() && HostedDevice.carried(c);
     }
 
     // -- HomeSystem
@@ -113,6 +120,25 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public void onButton() {
+        tapped(false);
+    }
+
+    @Override
+    public void onPicture() {
+        tapped(true);
+    }
+
+    /**
+     * A tap on the picture asks "Start iOS 16?" first; the button asks only while memory is tight. Only a plain Start of a ready set
+     * asks: opening the screen, the setup and the checks do what they did.
+     */
+    private void tapped(boolean picture) {
+        boolean plain = !erasing && ready && action == HostedHomeState.Action.START && !HostedService.running(sys)
+                && !HostedService.running() && !SetupService.busy();
+        if (plain && (picture || StartConfirm.tight(activity, sys))) {
+            StartConfirm.ask(activity, sys, false, this::primaryAction);
+            return;
+        }
         primaryAction();
     }
 
@@ -121,7 +147,11 @@ final class HostedGuestPanel implements HomeSystem {
         if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
             HostedService.stop(activity);
         } else if (link == SystemLine.Link.WHAT_HAPPENED) {
-            SystemPage.showDetails(activity, this);
+            if (crash != null) {
+                CrashReport.show(activity, crash);
+            } else {
+                SystemPage.showDetails(activity, this);
+            }
         }
     }
 
@@ -142,12 +172,16 @@ final class HostedGuestPanel implements HomeSystem {
         if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
         }
-        rows.add(Row.of("Show the log", "", this::showLog));
+        if (crash != null) {
+            rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
+        }
+        rows.add(Row.of("Show logs", "", () -> showLogs(activity, sys)));
         if (hasGraphics() && HostedDevice.adreno()) {
             // the choice is for the next start (HostedPrefs.ios16Metal, watchMetal); a phone without an Adreno GPU has no Metal path to offer
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
+        rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         if (dataThere && !erasing) {
             rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
         }
@@ -193,7 +227,9 @@ final class HostedGuestPanel implements HomeSystem {
         final File root = HostedRun.root(activity, sys);
         final Bitmap hadShot = shot;
         final long hadShotTime = shotTime;
+        final CrashReport.Record hadCrash = crash;
         new Thread(() -> {
+            CrashReport.Record rec = CrashReport.pendingCached(activity, HostedCrash.osOf(sys), hadCrash);
             HostedImage.Check img = HostedImage.check(HostedRun.image(root), sys);
             HostedGate.Verdict gate = HostedDevice.check(activity, sys);
             File dataDir = HostedRun.data(root);
@@ -201,12 +237,16 @@ final class HostedGuestPanel implements HomeSystem {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
-            PhoneSetupHosted.UpdateState us = hasGraphics() && PhoneSetupHosted.hasPlan(activity, sys) ? PhoneSetupHosted.updateState(activity, sys) : null;
+            boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, sys), startedNow = PhoneSetupHosted.started(activity, sys);
+            PhoneSetupHosted.UpdateState us = hasGraphics() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
             ui.post(() -> {
                 checking = false;
+                crash = rec;
+                noPlan = noPlanNow;
+                setupStarted = startedNow;
                 update = us;
                 image = img;
                 verdict = gate;
@@ -224,6 +264,7 @@ final class HostedGuestPanel implements HomeSystem {
     private void apply(String state) {
         HostedHomeState.Facts f = new HostedHomeState.Facts();
         f.system = sys;
+        f.ramMiB = HostedPrefs.ramMiB(activity, sys);
         f.up = !HostedService.IDLE.equals(state);
         f.starting = HostedService.STARTING.equals(state);
         f.stopping = HostedService.STOPPING.equals(state);
@@ -242,6 +283,7 @@ final class HostedGuestPanel implements HomeSystem {
         }
         File imageDir = HostedRun.image(HostedRun.root(activity, sys));
         f.imageFolder = imageDir.getPath();
+        f.crashCause = crash == null ? null : crash.cause;
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
@@ -255,6 +297,23 @@ final class HostedGuestPanel implements HomeSystem {
         boolean metalUsed = hasGraphics() && metalChosen() && !gateCpu && !kernelWaits;
         HostedGuestFacts.fill(f, sys, f.setWhole, us, metalChosen(), metalUsed, HostedPrefs.metalCacheMade(activity, sys), extra,
                 activity::getString);
+        // the setup's own line, while the set is not whole or a setup runs (macOS's entry does the same)
+        HostedSetupHome.Facts sf = new HostedSetupHome.Facts();
+        sf.system = sys;
+        sf.checking = image == null;
+        sf.gate = f.gate;
+        sf.noPlan = noPlan;
+        sf.setWhole = f.setWhole;
+        sf.imageProblem = image == null || image.ok ? "" : image.problem;
+        sf.started = setupStarted;
+        SetupService.State ss = SetupService.state;
+        boolean mine = sys.id.equals(ss.target);
+        sf.running = ss.running && mine;
+        sf.paused = ss.paused;
+        sf.updating = SetupService.hostedUpdate();
+        sf.progress = sf.running ? SetupState.runningHosted(activity, sys) : null;
+        sf.error = !ss.running && mine ? ss.error : null;
+        f.setup = f.up ? null : HostedSetupHome.line(sf);
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -275,6 +334,10 @@ final class HostedGuestPanel implements HomeSystem {
         }
         if (action == HostedHomeState.Action.OPEN_SCREEN || HostedService.running(sys)) {
             activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+            return;
+        }
+        if (action == HostedHomeState.Action.OPEN_SETUP) {
+            activity.startActivity(SetupActivity.openAt(activity, sys));
             return;
         }
         if (action == HostedHomeState.Action.NONE) {
@@ -314,7 +377,7 @@ final class HostedGuestPanel implements HomeSystem {
                     check();
                     return;
                 }
-                final Runnable next = () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(sys.ramMiB), () -> {
+                final Runnable next = () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, sys)), () -> {
                     try {
                         HostedService.start(activity, sys, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -410,39 +473,9 @@ final class HostedGuestPanel implements HomeSystem {
                 .setNegativeButton(R.string.ios16_graphics_cancel_button, null).show();
     }
 
-    /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the dialog is open. */
-    private void showLog() {
-        final File f = new File(HostedRun.out(HostedRun.root(activity, sys)), HostedRun.LOG);
-        final TextView t = new TextView(activity);
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setTextSize(10.5f);
-        t.setTextColor(Ui.TEXT);
-        t.setTextIsSelectable(true);
-        t.setPadding(dp(14), dp(8), dp(14), dp(8));
-        final ScrollView sv = new ScrollView(activity);
-        sv.addView(t);
-        final AlertDialog d = new AlertDialog.Builder(activity).setTitle(sys.name + ": xnuhost's log").setView(sv)
-                .setPositiveButton("Close", null).create();
-        final Runnable[] tick = new Runnable[1];
-        tick[0] = () -> {
-            if (!d.isShowing()) {
-                return;
-            }
-            new Thread(() -> {
-                String text = RunLogs.tail(f, 24_000, StandardCharsets.UTF_8);
-                ui.post(() -> {
-                    boolean atEnd = sv.getChildAt(0).getBottom() - (sv.getHeight() + sv.getScrollY()) < dp(40);
-                    t.setText(text.isEmpty() ? "(no log yet)" : text);
-                    if (atEnd) {
-                        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
-                    }
-                });
-            }, "guest-log").start();
-            ui.postDelayed(tick[0], 2000);
-        };
-        d.setOnShowListener(x -> ui.post(tick[0]));
-        d.setOnDismissListener(x -> ui.removeCallbacks(tick[0]));
-        d.show();
+    /** Logs, with @system's records and logs only (the Details row "Show logs"). */
+    static void showLogs(Activity activity, HostedSystem system) {
+        activity.startActivity(new Intent(activity, LogsActivity.class).putExtra(LogsActivity.EXTRA_SYSTEM, LogsFilter.of(system)));
     }
 
     // -- erase

@@ -1026,6 +1026,8 @@ final class CrashText {
     private static final Pattern WIN_USERS = Pattern.compile("([A-Za-z]):\\\\Users\\\\[^\\\\\\s]+\\\\");
     /** (a domain that starts with a letter: iOS's "AppIcon60x60@2x.png" is no address) */
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
+    /** " (12)": the version code that follows a version name. */
+    private static final Pattern VERSION_CODE = Pattern.compile(" \\(\\d+\\)");
     private static final Pattern MAC = Pattern.compile("(?<![0-9A-Fa-f:])[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f:])");
     private static final Pattern IPV4 = Pattern.compile("(?<![\\w.])(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})(?!\\.?\\d)");
     /**
@@ -1076,8 +1078,12 @@ final class CrashText {
             int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2)), c = Integer.parseInt(m.group(3)),
                     d = Integer.parseInt(m.group(4));
             boolean ip = a <= 255 && b <= 255 && c <= 255 && d <= 255;
+            // the app's version name has four numbers like an address: kept when it is this app's, and when it is followed by its
+            // version code in brackets ("0.1.9.3 (12)": the line the reports call App, of a record an earlier version wrote and an
+            // update came after, or read before appVersion() was asked: it read "<ip> (12)" in about 60 issues)
             boolean keep = !ip || a == 127 || a == 10 && b == 0 && c == 2 || a == 0 && b == 0 && c == 0 && d == 0
-                    || m.group().equals(appVersionName);
+                    || m.group().equals(appVersionName)
+                    || VERSION_CODE.matcher(s).region(m.end(), s.length()).lookingAt();
             m.appendReplacement(sb, keep ? Matcher.quoteReplacement(m.group()) : "<ip>");
         }
         m.appendTail(sb);
@@ -1133,7 +1139,7 @@ final class CrashText {
     }
 
     /** A guest crash's two logs: QEMU's stderr with twice the app log's room (it says why). */
-    private static List<Block> guestBlocks(List<String> stderrLines, List<String> appLines) {
+    static List<Block> guestBlocks(List<String> stderrLines, List<String> appLines) {
         List<Block> b = new ArrayList<>();
         b.add(new Block("QEMU's output (stderr), its last lines", stderrLines, 2));
         b.add(new Block("The app's log of this run", appLines, 1));
@@ -1168,8 +1174,28 @@ final class CrashText {
      */
     static String body(LinkedHashMap<String, String> facts, String what, String cause, List<Block> blocks, boolean shortened,
             Packed packed) {
+        return body(facts, what, cause, blocks, shortened, packed, ReportFrame.NONE);
+    }
+
+    /**
+     * As above with @frame: the line about the zip just saved first, then the user's description under "## Description" (without
+     * one, the old prompt for their words), and, as the very last line, the frame's marker (ReportMarker).
+     */
+    static String body(LinkedHashMap<String, String> facts, String what, String cause, List<Block> blocks, boolean shortened,
+            Packed packed, ReportFrame frame) {
         StringBuilder b = new StringBuilder();
-        b.append("**What were you doing, and what went wrong?** (one short sentence helps most)\n\n\n\n");
+        if (frame.zipName != null) {
+            b.append(ReportDescription.zipNote(frame.zipName)).append("\n\n");
+        }
+        // "## Description" is always there, the text under it or nothing (a bold line below ends the section)
+        b.append(ReportDescription.markdown(frame.description));
+        if (!frame.errorLines.isEmpty()) {
+            b.append("## Error lines\n\n```\n");
+            for (String l : frame.errorLines) {
+                b.append(fenced(l)).append('\n');
+            }
+            b.append("```\n\n");
+        }
         b.append("**What happened:** ").append(what).append("\n\n");
         b.append("**Cause:**\n```\n").append(fenced(cause == null ? "" : cause)).append("\n```\n\n");
         b.append("| | |\n|---|---|\n");
@@ -1197,6 +1223,9 @@ final class CrashText {
                     : "_The logs were shortened to fit the link._\n\n");
         }
         b.append("_Written by ASoftware's crash report; nothing was sent by itself._\n");
+        if (!frame.marker.isEmpty()) {
+            b.append(frame.marker);
+        }
         return b.toString();
     }
 
@@ -1467,6 +1496,12 @@ final class CrashText {
     /** As above, with @packed (null: none) under the logs; @maxUrl counts it too. */
     static String fitBody(String repo, String title, LinkedHashMap<String, String> facts, String what, String cause,
             List<Block> blocks, int maxUrl, Packed packed) {
+        return fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed, ReportFrame.NONE);
+    }
+
+    /** As above with @frame, whose description and marker count in the link's length (the marker is always the last line). */
+    static String fitBody(String repo, String title, LinkedHashMap<String, String> facts, String what, String cause,
+            List<Block> blocks, int maxUrl, Packed packed, ReportFrame frame) {
         // the engine's statistics lines are bulk, not cause: as text they go first (a packed block keeps them while it can)
         boolean thinned = false;
         List<Block> kept = new ArrayList<>(blocks.size());
@@ -1489,7 +1524,7 @@ final class CrashText {
             kept.add(ls.size() == k.lines.size() ? k : k.with(ls));
         }
         blocks = kept;
-        String full = body(facts, what, cause, blocks, thinned, packed);
+        String full = body(facts, what, cause, blocks, thinned, packed, frame);
         if (issueUrl(repo, title, full).length() <= maxUrl) {
             return full;
         }
@@ -1497,10 +1532,10 @@ final class CrashText {
         for (Block k : blocks) {
             none.add(k.with(Collections.<String>emptyList()));
         }
-        int base = issueUrl(repo, title, body(facts, what, cause, none, true, packed)).length();
+        int base = issueUrl(repo, title, body(facts, what, cause, none, true, packed, frame)).length();
         if (base > maxUrl) {
             String c = cause != null && cause.length() > 1000 ? cause.substring(0, 1000) + "…" : cause;
-            return body(facts, what, c, none, true, packed);
+            return body(facts, what, c, none, true, packed, frame);
         }
         int room = maxUrl - base, n = blocks.size();
         int[] need = new int[n], share = new int[n];
@@ -1544,7 +1579,7 @@ final class CrashText {
             fit.add(blocks.get(i).with(fitStderr(blocks.get(i).lines, share[i])));
         }
         while (true) {
-            String b = body(facts, what, cause, fit, true, packed);
+            String b = body(facts, what, cause, fit, true, packed, frame);
             int biggest = -1;
             for (int i = 0; i < n; i++) {
                 if (!fit.get(i).lines.isEmpty() && (biggest < 0 || fit.get(i).lines.size() > fit.get(biggest).lines.size())) {
@@ -1575,30 +1610,36 @@ final class CrashText {
      */
     static String fitBodyPacked(String repo, String title, LinkedHashMap<String, String> facts, String what, String cause,
             List<Block> blocks, int maxSignIn) {
+        return fitBodyPacked(repo, title, facts, what, cause, blocks, maxSignIn, ReportFrame.NONE);
+    }
+
+    /** As above with @frame (the description and the marker are in every body measured; the marker stays the last line). */
+    static String fitBodyPacked(String repo, String title, LinkedHashMap<String, String> facts, String what, String cause,
+            List<Block> blocks, int maxSignIn, ReportFrame frame) {
         // a report whose logs fit whole as text needs no block
-        String whole = body(facts, what, cause, blocks, false);
-        if (whole.equals(fitBody(repo, title, facts, what, cause, blocks, Integer.MAX_VALUE))
+        String whole = body(facts, what, cause, blocks, false, null, frame);
+        if (whole.equals(fitBody(repo, title, facts, what, cause, blocks, Integer.MAX_VALUE, null, frame))
                 && ReportPack.signInLength(issueUrl(repo, title, whole)) <= maxSignIn) {
             return whole;
         }
         Packed packed = packLogs(blocks, PACK_ROOM);
         if (packed == null) {
-            return fitBody(repo, title, facts, what, cause, blocks, maxSignIn * 3 / 5);
+            return fitBody(repo, title, facts, what, cause, blocks, maxSignIn * 3 / 5, null, frame);
         }
-        String frame = issueUrl(repo, title, body(new LinkedHashMap<String, String>(), "", "",
-                Collections.<Block>emptyList(), false, packed));
-        int maxUrl = frame.length() + Math.max(0, maxSignIn - ReportPack.signInLength(frame)) * 3 / 5;
-        String best = fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed);
+        String shell = issueUrl(repo, title, body(new LinkedHashMap<String, String>(), "", "",
+                Collections.<Block>emptyList(), false, packed, frame));
+        int maxUrl = shell.length() + Math.max(0, maxSignIn - ReportPack.signInLength(shell)) * 3 / 5;
+        String best = fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed, frame);
         int len = ReportPack.signInLength(issueUrl(repo, title, best));
         for (int i = 0; i < 6 && len > maxSignIn; i++) {
             // (the 3/5 keeps it within; only a guard)
             maxUrl -= len - maxSignIn;
-            best = fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed);
+            best = fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed, frame);
             len = ReportPack.signInLength(issueUrl(repo, title, best));
         }
         for (int i = 0; i < 6 && maxSignIn - len >= 30; i++) {
             maxUrl += (maxSignIn - len) * 3 / 5;
-            String more = fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed);
+            String more = fitBody(repo, title, facts, what, cause, blocks, maxUrl, packed, frame);
             int l = ReportPack.signInLength(issueUrl(repo, title, more));
             if (l > maxSignIn || more.equals(best)) {
                 break;

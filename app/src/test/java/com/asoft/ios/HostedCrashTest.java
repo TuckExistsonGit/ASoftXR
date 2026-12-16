@@ -202,7 +202,7 @@ public class HostedCrashTest {
         e.limitAtEnd = "IN_FORCE";
         String cause = HostedCrash.cause(e, HostedCrash.fatalLine(PANIC_LOG), null, null);
         LinkedHashMap<String, String> h = HostedCrash.header(HostedService.OS, e, cause, HostedCrash.fatalLine(PANIC_LOG), phone());
-        assertEquals(Arrays.asList("os", "guest", "start", "uptime", "status", "crash", "cause", "fatal", "app", "engine", "phone",
+        assertEquals(Arrays.asList("os", "guest", "start", "mode", "uptime", "status", "crash", "cause", "fatal", "app", "engine", "phone",
                 "settings_enable_monitor_phantom_procs", "memory", "thermal", "hardware", "limit", "first_picture", "lowest_memavailable"),
                 new ArrayList<>(h.keySet()));
         assertEquals("127", h.get("os"));

@@ -32,7 +32,7 @@ public class PortRequestTest {
         assertEquals(facts.lines(), d.facts.lines());
         assertTrue(d.url.startsWith(ISSUES));
         String body = bodyOf(d.url);
-        assertEquals(d.body, body);
+        assertEquals(PortRequest.issueBody(d.body, null), body);
         assertEquals("the block in the issue is the facts, line for line", facts.lines(), ReportPack.decode(PortRequest.BLOCK, body));
         // the longer of the two links (issue, pull request) is the one measured
         assertEquals(Math.max(PortRequest.signInLength(d.url), PortRequest.signInLength(d.prUrl)), d.signInLength);
@@ -459,7 +459,7 @@ public class PortRequestTest {
         String block = ReportPack.encode(PortRequest.BLOCK, facts.lines());
         assertTrue(file.contains("\n" + block + "\n"));
         assertTrue(d.fileName, d.fileName.endsWith("-" + PortRequest.shortHash(block) + ".md"));
-        assertEquals(d.body, bodyOf(d.url));
+        assertEquals(PortRequest.issueBody(d.body, null), bodyOf(d.url));
         assertFalse(d.body.contains("did not fit"));
         assertEquals(Math.max(PortRequest.signInLength(d.url), PortRequest.signInLength(d.prUrl)), d.signInLength);
     }
@@ -477,7 +477,7 @@ public class PortRequestTest {
         assertTrue(d.fits);
         assertTrue(PortRequest.signInLength(d.url) <= PortRequest.MAX_SIGN_IN);
         String body = bodyOf(d.url);
-        assertEquals(d.body, body);
+        assertEquals(PortRequest.issueBody(d.body, null), body);
         assertTrue(body, body.startsWith("> **The full facts did not fit in GitHub's link.** They are in the file `" + d.fileName + "`"));
         assertFalse(d.shortened.isEmpty());
         if (!d.shortened.contains(PortRequest.BLOCK_ONLY_IN_FILE)) {
@@ -638,5 +638,25 @@ public class PortRequestTest {
         assertFalse(Downloads.copyOf("sm-s938b-4fe6401c-old.md", "sm-s938b-4fe6401c", ".md"));
         assertFalse(Downloads.copyOf("sm-s938b-4fe6401c (x).md", "sm-s938b-4fe6401c", ".md"));
         assertFalse(Downloads.copyOf(".md", "sm-s938b-4fe6401c", ".md"));
+    }
+
+    @Test
+    public void everyIssueLinkOfARequestEndsWithItsMarkerWholeShortenedOrSummaryOnly() throws Exception {
+        String marker = "<!-- asoft-report v1 kind=port system=none mode=rooted app=0.2.0 sig=- -->";
+        assertEquals(marker, PortRequest.marker("0.2.0 (200)"));
+        for (PortFacts f : new PortFacts[] {PortFixtures.s25Facts(), PortFixtures.large(13), PortFixtures.large(60)}) {
+            for (PortRequest.Kind kind : PortRequest.Kind.values()) {
+                PortRequest.Draft d = PortRequest.build(f, kind, "why", "0.2.0 (200)");
+                String body = bodyOf(d.url);
+                String[] lines = body.trim().split("\n");
+                assertEquals(marker, lines[lines.length - 1]);
+                assertEquals(1, body.split("asoft-report v1", -1).length - 1);
+                // the pull request's file is the CI check's and has none
+                assertFalse(d.body.contains("asoft-report"));
+                assertFalse(PortRequest.fileText(d.title, d.body).contains("asoft-report"));
+            }
+        }
+        // without an app version the marker says unknown
+        assertTrue(bodyOf(PortRequest.build(PortFixtures.s25Facts(), PortRequest.Kind.NEW_PORT, null).url).contains(" app=unknown "));
     }
 }

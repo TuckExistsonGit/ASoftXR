@@ -43,6 +43,8 @@ final class RootedReturnNote {
         PortFile port = RootedDevice.portOf(RootedDevice.here());
         new RootedPrefs(c).sessionStarted(bootCount(c), System.currentTimeMillis() / 1000, s, port != null && port.auto);
         boot(c, true);
+        // this system starts again: the card's "Report this crash" for its earlier end goes (a rootless start does the same)
+        CrashReport.startedAgain(c, HostedCrash.osOf(s));
     }
 
     /** How the session ended was said (a notice, or the page showed it), or nothing was started: nothing is owed. */

@@ -1,0 +1,39 @@
+# Labels and short comments for the issues the app opens (they end with an "asoft-report" marker line): kind, system, mode
+# and app version as labels, a hint for an old app version, for a duplicate (same signature) and for a report that says
+# nothing. A works report is only labelled (works:partial when it says it works only in part), never
+# commented on or closed; a setup that stopped for lack of room gets one comment and is closed as not planned; no pointer authentication and
+# GPU limits only get a label (tools/issue-triage/triage.py event). Nothing else is closed here. The log-zip reminders and
+# the stale needs-info close are in issue-triage-zip.yml.
+#
+# The script is taken from the default branch, never from an issue, and an issue's text only reaches it through the
+# GitHub API. The run's own token is used: issues write, nothing else.
+name: Issue triage
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Triage the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: python3 -I tools/issue-triage/triage.py event --repo "$REPO" --issue "$ISSUE"

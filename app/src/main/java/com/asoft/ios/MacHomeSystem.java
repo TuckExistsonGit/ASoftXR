@@ -46,6 +46,8 @@ final class MacHomeSystem implements HomeSystem {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Runnable listener;
     private HostedHomeState.State st = new HostedHomeState.State();
+    /** The record "Report this crash" opens, null when none stands (CrashReport.pendingFor; goes when macOS starts again). */
+    private CrashReport.Record crash;
     private boolean checking, polling, erasing, removingAll, limitChecking;
     /** What the last check found. */
     private HostedImage.Check image;
@@ -131,7 +133,11 @@ final class MacHomeSystem implements HomeSystem {
         if (link == SystemLine.Link.TURN_OFF || link == SystemLine.Link.STOP) {
             HostedService.stop(activity);
         } else if (link == SystemLine.Link.WHAT_HAPPENED) {
-            SystemPage.showDetails(activity, this);
+            if (crash != null) {
+                CrashReport.show(activity, crash);
+            } else {
+                SystemPage.showDetails(activity, this);
+            }
         }
     }
 
@@ -184,7 +190,9 @@ final class MacHomeSystem implements HomeSystem {
         final File root = HostedRun.root(activity, SYS);
         final Bitmap hadShot = shot;
         final long hadShotTime = shotTime;
+        final CrashReport.Record hadCrash = crash;
         new Thread(() -> {
+            CrashReport.Record rec = CrashReport.pendingCached(activity, HostedCrash.osOf(SYS), hadCrash);
             HostedImage.Check img = HostedImage.check(HostedRun.image(root));
             HostedGate.Verdict gate = HostedDevice.check(activity, SYS);
             File dataDir = HostedRun.data(root);
@@ -202,6 +210,7 @@ final class MacHomeSystem implements HomeSystem {
             boolean on = HostedDevice.carried(activity) && (folder || !noPlanNow);
             ui.post(() -> {
                 checking = false;
+                crash = rec;
                 shot = picture;
                 shotTime = picture == null ? 0 : thumbTime;
                 noPlan = noPlanNow;
@@ -225,6 +234,7 @@ final class MacHomeSystem implements HomeSystem {
         String state = HostedService.state(SYS);
         HostedHomeState.Facts f = new HostedHomeState.Facts();
         f.system = SYS;
+        f.ramMiB = HostedPrefs.ramMiB(activity, SYS);
         f.up = !HostedService.IDLE.equals(state);
         f.starting = HostedService.STARTING.equals(state);
         f.stopping = HostedService.STOPPING.equals(state);
@@ -242,6 +252,7 @@ final class MacHomeSystem implements HomeSystem {
             f.imageProblem = image.problem;
         }
         f.imageFolder = HostedRun.image(HostedRun.root(activity, SYS)).getPath();
+        f.crashCause = crash == null ? null : crash.cause;
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
@@ -310,14 +321,23 @@ final class MacHomeSystem implements HomeSystem {
 
     /** The question of every Start: with root or without. */
     private void askMode() {
-        new Ask(activity)
+        Ask q = new Ask(activity);
+        // while memory is tight the question carries the memory line (no second question for it)
+        View mem = StartConfirm.memoryView(activity, SYS);
+        if (mem != null) {
+            q.setView(mem);
+        }
+        q.setOnCancelListener(d -> LowMemory.clearAsked())
                 .setTitle("Start " + SYS.name)
                 .setMessage("With root, " + SYS.name + " takes the phone over: Android stops while it runs and comes back after it (press both "
                         + "volume keys for 3 seconds to go back; if " + SYS.name + " has drawn nothing within ten minutes, Android comes back by "
                         + "itself). Without root it runs in this app, next to Android.")
-                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot())
+                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> {
+                    LowMemory.clearAsked();     // the rooted mode sizes its own session
+                    startWithRoot();
+                })
                 .setNegativeButton(StartChoice.WITHOUT_ROOT, (d, w) -> startWithoutRoot())
-                .setNeutralButton(StartChoice.CANCEL, null)
+                .setNeutralButton(StartChoice.CANCEL, (d, w) -> LowMemory.clearAsked())
                 .show();
     }
 
@@ -359,7 +379,7 @@ final class MacHomeSystem implements HomeSystem {
                     return;
                 }
                 apply();
-                HostedCpuDraw.askThen(activity, SYS, () -> LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(SYS.ramMiB), () -> {
+                HostedCpuDraw.askThen(activity, SYS, () -> LowMemory.askBeforeStart(activity, SYS.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, SYS)), () -> {
                     try {
                         HostedService.start(activity, SYS, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -450,9 +470,13 @@ final class MacHomeSystem implements HomeSystem {
         if (us != null && us.needed() && !HostedService.running(SYS) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(SYS), "", this::startUpdate));
         }
-        if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
-            rows.add(Row.of("Show the log", "", this::showLog));
+        if (crash != null) {
+            rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
         }
+        if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
+            rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, SYS)));
+        }
+        rows.add(Row.of(HostedRam.menu(SYS, HostedPrefs.ramMiB(activity, SYS)), "", () -> HostedRamChoice.ask(activity, SYS, this::check)));
         rows.add(Row.of("Rooted mode for macOS", "", () -> openRooted(false)));
         if (dataThere && !removingAll) {
             rows.add(Row.danger("Erase the Mac…", this::askErase));
@@ -474,42 +498,6 @@ final class MacHomeSystem implements HomeSystem {
         } catch (RuntimeException e) {
             Toast.makeText(activity, "The update could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
-    }
-
-    // -- the log of the boot
-
-    /** The end of xnuhost's log (out/xnuhost.log), refreshed every two seconds while the sheet is open. */
-    private void showLog() {
-        final File f = new File(HostedRun.out(HostedRun.root(activity, SYS)), HostedRun.LOG);
-        final TextView t = new TextView(activity);
-        t.setTypeface(Typeface.MONOSPACE);
-        t.setTextSize(10.5f);
-        t.setTextColor(Ui.TEXT);
-        t.setTextIsSelectable(true);
-        t.setPadding(dp(14), dp(8), dp(14), dp(8));
-        final ScrollView sv = new ScrollView(activity);
-        sv.addView(t);
-        final Runnable[] tick = new Runnable[1];
-        final Ask.Shown d = new Ask(activity).setTitle("macOS: xnuhost's log").setView(sv).setPositiveButton("Close", null)
-                .setOnDismissListener(x -> ui.removeCallbacks(tick[0])).create();
-        tick[0] = () -> {
-            if (!d.isShowing()) {
-                return;
-            }
-            new Thread(() -> {
-                String text = RunLogs.tail(f, 24_000, StandardCharsets.UTF_8);
-                ui.post(() -> {
-                    boolean atEnd = sv.getChildAt(0).getBottom() - (sv.getHeight() + sv.getScrollY()) < dp(40);
-                    t.setText(text.isEmpty() ? "(no log yet)" : text);
-                    if (atEnd) {
-                        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
-                    }
-                });
-            }, "mac-log").start();
-            ui.postDelayed(tick[0], 2000);
-        };
-        d.setOnShowListener(x -> ui.post(tick[0]));
-        d.show();
     }
 
     // -- erase and remove

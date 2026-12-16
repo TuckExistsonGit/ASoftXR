@@ -488,6 +488,20 @@ final class PortRequest {
                 : "");
     }
 
+    /** The marker line of a port request's issue (ReportMarker): kind port, no one system, the rooted mode, no signature. */
+    static String marker(String app) {
+        return ReportMarker.line(ReportMarker.PORT, null, ReportMarker.ROOTED, app, "-", false);
+    }
+
+    /**
+     * The text the issue's link carries: @body (what the pull request's file carries too, which the CI check reads and which
+     * has no marker) and, as the very last line, the marker. The marker is added to every body that is measured, so that no
+     * shortening can drop it.
+     */
+    static String issueBody(String body, String app) {
+        return body + "\n" + marker(app) + "\n";
+    }
+
     private static String shortenedLine(List<String> notes) {
         return notes.isEmpty() ? "" : "\n_Shortened to fit GitHub's link: " + String.join("; ", notes) + "._\n";
     }
@@ -511,11 +525,16 @@ final class PortRequest {
      * both links carry the request under {@link #attachNote}, shortened to the first cut level at which both fit. @reason: for an update, the maintainer's reason or the Android version line.
      */
     static Draft build(PortFacts full, Kind kind, String reason) {
+        return build(full, kind, reason, null);
+    }
+
+    /** As above; @app is the app's version name for the marker the issue ends with (null: "unknown"). */
+    static Draft build(PortFacts full, Kind kind, String reason, String app) {
         final String title = title(kind, full);
         final String path = requestPath(kind, full, shortHash(ReportPack.encode(BLOCK, full.lines())));
         final String fileName = path.substring(path.lastIndexOf('/') + 1);
         final String wholeBody = body(full, kind, reason, new ArrayList<String>());
-        final String wholeIssue = CrashText.issueUrl(CrashReport.REPO, title, wholeBody);
+        final String wholeIssue = CrashText.issueUrl(CrashReport.REPO, title, issueBody(wholeBody, app));
         final String wholePr = prUrl(CrashReport.REPO, path, fileText(title, wholeBody));
         final int wholeLength = Math.max(signInLength(wholeIssue), signInLength(wholePr));
         List<String> readable = new ArrayList<>();
@@ -546,7 +565,7 @@ final class PortRequest {
                 rest = body(f, kind, reason, notes);
             }
             String body = attachNote(fileName, false) + rest;
-            String issue = CrashText.issueUrl(CrashReport.REPO, title, body);
+            String issue = CrashText.issueUrl(CrashReport.REPO, title, issueBody(body, app));
             String pr = prUrl(CrashReport.REPO, path, fileText(title, attachNote(fileName, true) + rest));
             String longer = signInLength(pr) > signInLength(issue) ? pr : issue;
             return new ReportPack.Built<>(longer, new Object[] {f, body, issue, pr});

@@ -40,7 +40,7 @@
     <string name="hosted_bar_off_confirm_button">Turn off</string>
 
     <!-- Logs screen. Report text, the GPU check's own summary and the app's log lines stay English. -->
-    <string name="logs_title">Activity</string>
+    <string name="logs_title">Logs</string>
     <string name="logs_intro_body">What went wrong, newest first. Nothing is sent by itself: you see the text before you share it.</string>
     <string name="logs_empty_body">Nothing went wrong so far: no records.</string>
     <string name="logs_app_logs_title">The app\'s own logs</string>
@@ -74,6 +74,24 @@
     <string name="logs_nothing_title">Nothing to report</string>
     <string name="logs_nothing_message">This log holds only routine lines: no error, no stop. If something went wrong anyway, describe it in words.</string>
     <string name="logs_describe_button">Describe it</string>
+    <string name="logs_system_label">System</string>
+    <string name="logs_system_title">Show logs of</string>
+    <string name="logs_save_file_button">Save as a file</string>
+    <string name="logs_zip_button">Save all as a zip</string>
+    <string name="logs_describe_title">What happened?</string>
+    <string name="logs_continue_button">Continue</string>
+    <string name="logs_done_button">Done</string>
+    <string name="logs_zip_collecting_toast">Collecting the logs…</string>
+    <!-- %1$s: why it failed -->
+    <string name="logs_zip_failed_toast">The zip was not saved: %1$s</string>
+    <string name="logs_zip_title">Save all as a zip</string>
+    <!-- %1$s: All, or a system\'s name -->
+    <string name="logs_zip_message">Systems: %1$s. Choose what goes in. Personal data is taken out as for Share.</string>
+    <string name="logs_zip_saved_title">Saved</string>
+    <!-- %1$s: the file\'s name -->
+    <string name="logs_zip_saved_message">%1$s is saved. GitHub cannot take a file through a link: if you report on GitHub, drag the zip into the issue\'s text box.</string>
+    <string name="logs_no_system_logs_body">Nothing of %1$s in the logs yet.</string>
+    <string name="logs_app_log_system_body">Only the lines around %1$s\'s runs and setups</string>
 
     <!-- Settings: the home screen's own settings, the rows and the dialogs behind them.
          What a system's own panel shows stays in its panel, and stays English for now. -->
@@ -84,7 +102,7 @@
     <string name="settings_setup_window_title">Small window during setup</string>
     <string name="settings_updates_title">Check for updates</string>
     <string name="settings_setup_system_title">Set up or add a system</string>
-    <string name="settings_logs_title">Activity</string>
+    <string name="settings_logs_title">Logs</string>
     <string name="settings_credits_title">Credits</string>
 
     <!-- The state each row shows after its name. -->
@@ -170,7 +188,7 @@
     <string name="setup_title">Set up</string>
     <string name="setup_home_link">‹  Home</string>
     <string name="setup_home_desc">Back to the home screen</string>
-    <string name="setup_logs_link">Activity</string>
+    <string name="setup_logs_link">Logs</string>
     <string name="setup_go_home_button">Go to home</string>
     <string name="setup_not_arm_title">Not an ARM phone</string>
     <string name="setup_start_tail_message">\u0020Start it from the home screen.</string>

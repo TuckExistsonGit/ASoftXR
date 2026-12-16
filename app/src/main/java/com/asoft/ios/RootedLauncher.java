@@ -37,12 +37,22 @@ final class RootedLauncher {
     static final String RUNTIME_IDENTITY = "none";
     /**
      * The start's word (R-4.7): "full" or "fast" (the render size), then ",hz60" (iOS is told the panel runs at 60 Hz),
-     * ",fps" (the engine's frame counter) and ",cell" (iOS gets the phone's modem) when wanted, in that order. Every word
-     * the scripts take.
+     * ",fps" (the engine's frame counter), ",cell" (iOS gets the phone's modem) and ",swap" (the guest's RAM is not kept out
+     * of the phone's swap: the session script gives the engine ASOFT_RAM_LOCK=0) when wanted, in that order. Every word the
+     * scripts take: the sixteen without ",swap" first, as they were, then the same sixteen with it.
      */
-    static final List<String> RENDERS = Collections.unmodifiableList(Arrays.asList("full", "fast", "full,hz60", "fast,hz60",
-            "full,fps", "fast,fps", "full,hz60,fps", "fast,hz60,fps", "full,cell", "fast,cell", "full,hz60,cell", "fast,hz60,cell",
-            "full,fps,cell", "fast,fps,cell", "full,hz60,fps,cell", "fast,hz60,fps,cell"));
+    static final List<String> RENDERS = renders();
+
+    private static List<String> renders() {
+        List<String> base = Arrays.asList("full", "fast", "full,hz60", "fast,hz60",
+                "full,fps", "fast,fps", "full,hz60,fps", "fast,hz60,fps", "full,cell", "fast,cell", "full,hz60,cell", "fast,hz60,cell",
+                "full,fps,cell", "fast,fps,cell", "full,hz60,fps,cell", "fast,hz60,fps,cell");
+        List<String> all = new java.util.ArrayList<>(base);
+        for (String b : base) {
+            all.add(b + ",swap");
+        }
+        return Collections.unmodifiableList(all);
+    }
     /** macOS's trackpad pointer speed in percent: the engine's range (asoft-trackpad-speed). */
     static final int SPEED_MIN = 10;
     static final int SPEED_MAX = 1000;
@@ -120,7 +130,12 @@ final class RootedLauncher {
 
     /** The start's word of these settings: the render size, the frame rate of 60, the frame counter and the modem. */
     static String screen(boolean fast, boolean hz60, boolean fps, boolean cell) {
-        return (fast ? "fast" : "full") + (hz60 ? ",hz60" : "") + (fps ? ",fps" : "") + (cell ? ",cell" : "");
+        return screen(fast, hz60, fps, cell, false);
+    }
+
+    /** The same, with ",swap" when the guest's RAM is not to be kept out of the phone's swap (RootedPrefs.ramLock off). */
+    static String screen(boolean fast, boolean hz60, boolean fps, boolean cell, boolean swap) {
+        return (fast ? "fast" : "full") + (hz60 ? ",hz60" : "") + (fps ? ",fps" : "") + (cell ? ",cell" : "") + (swap ? ",swap" : "");
     }
 
     /**
@@ -424,7 +439,7 @@ final class RootedLauncher {
             case "abi":
                 return isDigits(value, 1, 4) ? null : "1 to 4 digits";
             case "render":
-                return validRender(value) ? null : "full or fast, then ,hz60, ,fps, ,cell and macOS's ,tp0-N or ,tp1-N and ,kbd-a|b|c when wanted";
+                return validRender(value) ? null : "full or fast, then ,hz60, ,fps, ,cell, ,swap and macOS's ,tp0-N or ,tp1-N and ,kbd-a|b|c when wanted";
             case "versionCode":
                 return isDigits(value, 1, 10) ? null : "1 to 10 digits";
             case "ack":

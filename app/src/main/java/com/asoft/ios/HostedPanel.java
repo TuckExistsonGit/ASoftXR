@@ -147,6 +147,34 @@ final class HostedPanel implements HomeSystem {
 
     @Override
     public void onButton() {
+        tapped(false);
+    }
+
+    @Override
+    public void onPicture() {
+        tapped(true);
+    }
+
+    /** The button or the picture would start iOS 27 as a plain Start of a ready set (nothing else is asked or opened first). */
+    private boolean startsPlain() {
+        return !erasing && !limitChecking && ready && !opensSetup && !opensUpdate && !HostedService.running() && !SetupService.busy();
+    }
+
+    /**
+     * A tap on the picture asks "Start iOS 27?" first; the button asks only while memory is tight. The first Start already asks (with
+     * root or without): that question carries the memory line, so nothing is asked on top of it.
+     */
+    private void tapped(boolean picture) {
+        StartChoice.Step step = StartChoice.atStart(keptMode());
+        if (!startsPlain() || step == StartChoice.Step.ASK) {
+            primaryAction();
+            return;
+        }
+        boolean rooted = step == StartChoice.Step.WITH_ROOT;
+        if (picture || !rooted && StartConfirm.tight(activity, HostedSystem.IOS27)) {
+            StartConfirm.ask(activity, HostedSystem.IOS27, rooted, this::primaryAction);
+            return;
+        }
         primaryAction();
     }
 
@@ -223,9 +251,7 @@ final class HostedPanel implements HomeSystem {
         final long hadShotTime = shotTime;
         new Thread(() -> {
             // the record is read again only when the notice changed (it is up to 200 KB)
-            String pending = CrashReport.pendingId(activity, HostedService.OS);
-            CrashReport.Record rec = pending == null ? null : had != null && pending.equals(had.id) ? had
-                    : CrashReport.pendingFor(activity, HostedService.OS);
+            CrashReport.Record rec = CrashReport.pendingCached(activity, HostedService.OS, had);
             // the set against this build's pins; first, because it also finishes what a kill left of an update before the set is read
             PhoneSetupHosted.UpdateState us = PhoneSetupHosted.updateState(activity);
             // the store against the set's seed: one manifest, one record, two file times
@@ -411,7 +437,7 @@ final class HostedPanel implements HomeSystem {
             } else if (crash != null) {
                 // it ended by itself and has not started again (the old "Report this crash" line)
                 kind = SystemLine.Kind.STOPPED;
-                line = CrashText.shortCause(crash.cause);
+                line = HostedHomeState.crashLine(crash.cause);
             } else if (err != null) {
                 kind = SystemLine.Kind.FAILED;
             } else {
@@ -670,15 +696,24 @@ final class HostedPanel implements HomeSystem {
 
     /** The first Start: with root (RootedActivity) or without (the hosted start); without root is kept at once. */
     private void chooseMode() {
-        new Ask(activity)
+        Ask q = new Ask(activity);
+        // while memory is tight the question carries the memory line (no second question for it)
+        View mem = StartConfirm.memoryView(activity, HostedSystem.IOS27);
+        if (mem != null) {
+            q.setView(mem);
+        }
+        q.setOnCancelListener(d -> LowMemory.clearAsked())
                 .setTitle(StartChoice.TITLE)
                 .setMessage(StartChoice.question(RootedDevice.flagsHere()))
-                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> startWithRoot(StartChoice.Origin.QUESTION))
+                .setPositiveButton(StartChoice.WITH_ROOT, (d, w) -> {
+                    LowMemory.clearAsked();     // the rooted mode sizes its own session
+                    startWithRoot(StartChoice.Origin.QUESTION);
+                })
                 .setNegativeButton(StartChoice.WITHOUT_ROOT, (d, w) -> {
                     keep(StartChoice.Mode.ROOTLESS);
                     startWithoutRoot();
                 })
-                .setNeutralButton(StartChoice.CANCEL, null)
+                .setNeutralButton(StartChoice.CANCEL, (d, w) -> LowMemory.clearAsked())
                 .show();
     }
 
@@ -915,7 +950,7 @@ final class HostedPanel implements HomeSystem {
         }
         // the crash of its own (the old "Report this crash" line), while it stands
         if (crash != null) {
-            rows.add(Row.of("Report this crash", "", () -> CrashReport.show(activity, crash)));
+            rows.add(Row.of(HostedHomeState.REPORT_CRASH, "", () -> CrashReport.show(activity, crash)));
         }
         if (menuShown) {
             rows.add(Row.of(StartChoice.switchLabel(kept), HostedCard.modeWord(kept), () -> switchMode(kept)));
@@ -938,7 +973,7 @@ final class HostedPanel implements HomeSystem {
             rows.add(Row.of(HostedData.sizeMenu(HostedPrefs.dataGib(activity)), "", this::chooseDataSize));
             // the guest RAM of the mode without root, also before the first Start's question (StartChoice.offersRam)
             if (StartChoice.offersRam(kept)) {
-                rows.add(Row.of(HostedPrefs.ramMenu(HostedPrefs.ramMiB(activity)), "", this::chooseRam));
+                rows.add(Row.of(HostedRam.menu(HostedSystem.IOS27, HostedPrefs.ramMiB(activity)), "", this::chooseRam));
             }
             // apps from .ipa files: picked here, installed by iOS 27 at its next start (Ipa27)
             if (setThere && !setupRuns()) {
@@ -951,6 +986,7 @@ final class HostedPanel implements HomeSystem {
             rows.add(Row.of(WorksOffer.MENU_ITEM, "", () -> WorksReport.show(activity, HostedService.OS, this::showWorks)));
         }
         if (menuShown) {
+            rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, HostedSystem.IOS27)));
             // iOS 27's own log, read from the iPhone's data (IosLogShare): for a GitHub issue
             if (dataThere && !setupRuns() && IosLogShare.reader(activity).isFile()) {
                 rows.add(Row.of(IosLogShare.TITLE + "\u2026", "", () -> IosLogShare.ask(activity)));
@@ -1042,32 +1078,11 @@ final class HostedPanel implements HomeSystem {
     }
 
     /**
-     * iOS 27's guest RAM (HostedPrefs.RAM_CHOICES_MIB), as MainActivity.chooseRam offers it for iOS 16 and 26. The start reads it
+     * iOS 27's guest RAM (HostedRam.IOS27), the dialog every hosted system has (HostedRamChoice). The start reads it
      * (HostedService, the memory sheet's estimate), so a run that is on keeps its own until the next start.
      */
     private void chooseRam() {
-        final int[] ch = HostedPrefs.RAM_CHOICES_MIB;
-        int now = HostedPrefs.ramMiB(activity), def = HostedPrefs.ramDefault(activity);
-        String[] labels = new String[ch.length];
-        int pick = 0;
-        for (int i = 0; i < ch.length; i++) {
-            labels[i] = HostedPrefs.ramLabel(ch[i], def);
-            if (ch[i] == now) {
-                pick = i;
-            }
-        }
-        new Ask(activity)
-                .setTitle(String.format(Locale.ROOT, "iOS 27's memory (this phone: %.1f GB; less leaves Android more)",
-                        HostedDevice.ramBytes(activity) / 1e9))
-                .setSingleChoiceItems(labels, pick, (d, which) -> {
-                    HostedPrefs.setRamMiB(activity, ch[which]);
-                    d.dismiss();
-                    Toast.makeText(activity, "iOS 27 gets " + ch[which] / 1024 + " GB"
-                            + (HostedService.running() ? " from its next start." : "."), Toast.LENGTH_LONG).show();
-                    check();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        HostedRamChoice.ask(activity, HostedSystem.IOS27, this::check);
     }
 
     /**

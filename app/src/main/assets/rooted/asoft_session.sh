@@ -975,7 +975,8 @@ valid_xnuhost() {
 }
 
 # valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,hz60 (iOS told the panel runs
-# at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem) and macOS's input words when wanted, in that order. The parts
+# at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem), ,swap (the guest's RAM is not kept out of the
+# phone's swap) and macOS's input words when wanted, in that order. The parts
 # are taken off from the end, so each is there once at most and only in its place.
 valid_render() {
   _vr=$1
@@ -987,6 +988,7 @@ valid_render() {
       case $_vr_n in [1-9][0-9]|[1-9][0-9][0-9]|1000) _vr=${_vr%,tp?-"$_vr_n"} ;; esac
       ;;
   esac
+  case $_vr in *,swap) _vr=${_vr%,swap} ;; esac
   case $_vr in *,cell) _vr=${_vr%,cell} ;; esac
   case $_vr in *,fps) _vr=${_vr%,fps} ;; esac
   case $_vr in *,hz60) _vr=${_vr%,hz60} ;; esac
@@ -1590,7 +1592,7 @@ pf_group_b() {
   if [ "${ASOFT_APP:-}" = 1 ] && [ "${ASOFT_ACK:-}" != 1 ]; then
     pf_refuse "the experimental step was not confirmed"
   fi
-  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps, ,cell and ,tp or ,kbd words when wanted, not $RENDER"
+  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps, ,cell, ,swap and ,tp or ,kbd words when wanted, not $RENDER"
 }
 
 mode_preflight() {
@@ -2790,10 +2792,16 @@ mode_inner() {
   say "starting /data/runtime/$in_xnu (pid $$)"
   STEP=exec
   # ASOFT_RAM_LOCK: Android's framework is stopped, so the engine may keep iOS's RAM out of the host's swap (it checks
-  # the memory first and gives the lock up when the host runs short; an engine from before does not know the name)
+  # the memory first and gives the lock up when the host runs short; an engine from before does not know the name).
+  # The start's word ,swap turns it off (the app's switch "Keep memory out of swap"): the engine asks for the lock only
+  # when the value is 1
+  in_lock=1
+  case $in_render in
+    *,swap|*,swap,*) in_lock=0; say "memory: the start's word has ,swap: $G_NAME's RAM is not kept out of the phone's swap (ASOFT_RAM_LOCK=0)" ;;
+  esac
   # shellcheck disable=SC2086
   a_exec ONEIOS_SESSION_ABI=1 ONEIOS_MODE=takeover ONEIOS_RUNTIME=/data/runtime ONEIOS_IMAGE=/data/image \
-    ONEIOS_DATA=/data/data ONEIOS_SESSION=/data/session ASOFT_PORT=/data/session/port.conf ASOFT_RAM_LOCK=1 TMPDIR=/data/session/tmp \
+    ONEIOS_DATA=/data/data ONEIOS_SESSION=/data/session ASOFT_PORT=/data/session/port.conf ASOFT_RAM_LOCK=$in_lock TMPDIR=/data/session/tmp \
     PATH=/system/bin:/system/xbin -- \
     "/data/runtime/$in_xnu" --session-abi 1 --mode takeover --runtime /data/runtime --image /data/image \
     --data /data/data --session /data/session $in_set ${in_boot:+--set} ${in_boot:+"boot-args-add=$in_boot"}

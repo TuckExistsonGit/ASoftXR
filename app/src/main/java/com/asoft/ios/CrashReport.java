@@ -446,7 +446,7 @@ final class CrashReport {
         p.graphics = rf.graphics;
         p.gpuFaults = rf.gpuFaults;
         p.pressure = rf.pressure;
-        int os = HostedService.OS;
+        int os = e.os;
         LinkedHashMap<String, String> h = HostedCrash.header(os, e, cause, fatal, p);
         LinkedHashMap<String, List<String>> s = new LinkedHashMap<>();
         s.put(CrashText.XNUHOST_LOG, ev);
@@ -456,13 +456,13 @@ final class CrashReport {
             return;
         }
         boolean crash = HostedCrash.crash(e);
-        if (crash) {
-            WorksReport.crashed(c, os);
+        if (crash && os == HostedService.OS) {
+            WorksReport.crashed(c, os);         // the works report is iOS 27's (WorksReport.guestKey knows no other hosted system)
         }
-        String said = "crash: " + HostedCrash.GUEST + " xnuhost " + h.get("status") + ": " + cause;
+        String said = "crash: " + e.system + " xnuhost " + h.get("status") + ": " + cause;
         AppLog.note(c, said.length() > 300 ? said.substring(0, 300) : said);
         prefs(c).edit().putString("pending." + os, id).putInt("notified", os).commit();
-        notify(c, id, HostedCrash.GUEST, crash, cause);
+        notify(c, id, e.system, crash, cause);
     }
 
     /**
@@ -756,6 +756,9 @@ final class CrashReport {
         r.facts.putAll(p.header);
         r.sections.putAll(p.sections);
         List<String> err = p.sections.get(CrashText.QEMU_STDERR), app = p.sections.get(CrashText.RUN_APPLOG);
+        if (app == null) {
+            app = p.sections.get(RootedEnd.RETURN_LOG);        // a rooted session's record: the return script's log in its place
+        }
         if (err == null) {
             err = p.sections.get(CrashText.XNUHOST_LOG);       // iOS 27's record: the engine's log in the same place
         }
@@ -819,7 +822,8 @@ final class CrashReport {
     /** The pending notices of every system in one string, for a screen to see that one came or went. */
     static String pendingKey(Context c) {
         return pendingId(c, GuestOs.IOS26) + " " + pendingId(c, GuestOs.WATCH) + " " + pendingId(c, GuestOs.IOS16) + " "
-                + pendingId(c, HostedService.OS);
+                + pendingId(c, HostedService.OS) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.MACOS)) + " "
+                + pendingId(c, HostedCrash.osOf(HostedSystem.IOS16)) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.WATCHOS));
     }
 
     /** @os's newest record while its notice stands (until @os is started again), else null. */
@@ -830,6 +834,24 @@ final class CrashReport {
         }
         Record r = latestFor(c, os);
         return r != null && id.equals(r.id) ? r : null;
+    }
+
+    /**
+     * The same as pendingFor for a screen that asks every few seconds: @had (what the screen holds) is kept while it is still the
+     * pending one, so the record (up to 200 KB) is read again only when the notice changed.
+     */
+    static Record pendingCached(Context c, int os, Record had) {
+        String pending = pendingId(c, os);
+        return pending == null ? null : had != null && pending.equals(had.id) ? had : pendingFor(c, os);
+    }
+
+    /**
+     * A rooted session's record (RootedEndRecord) stands for its system's card like a hosted one: the card's "Report this crash"
+     * until that system starts again (startedAgain, from the rooted start too). No notification is raised here and none is marked as
+     * showing: RootedReturnReceiver has posted the session's own notice.
+     */
+    static void keepPending(Context c, int os, String id) {
+        prefs(c).edit().putString("pending." + os, id).commit();
     }
 
     /** @os starts again: its notice goes from the screens, and its notification if that is the one showing. */
@@ -917,21 +939,72 @@ final class CrashReport {
      * the screen that shows it and Copy.
      */
     static String report(Context c, Record r, boolean forUrl) {
+        return report(c, r, forUrl, frame(c, r, "", null));
+    }
+
+    /** The system a record belongs to (LogsFilter.systemOfRecord), null for none. */
+    static String systemOf(Record r) {
+        return LogsFilter.systemOfRecord(r.guest, r.os);
+    }
+
+    /**
+     * How the record's run was made: the header's "mode" (rooted, rootless) when it has one; an older record without it is without
+     * root when it has xnuhost's log (the hosted mode's), else none.
+     */
+    static String modeOf(Record r) {
+        return RootedEnd.modeOf(r.fact("mode"), r.sections.containsKey(CrashText.XNUHOST_LOG));
+    }
+
+    /** The marker line of @r's report (ReportMarker): its kind, system, mode, the version it was made by, the failure's signature. */
+    static String markerOf(Context c, Record r, boolean zipReq) {
+        String kind = ReportMarker.kindOfRecord(r.kind), system = systemOf(r), mode = modeOf(r);
+        String last = r.fatal.isEmpty() ? r.cause : r.fatal;
+        String app = r.fact("app").isEmpty() ? appVersion(c) : r.fact("app");
+        return ReportMarker.line(kind, system, mode, app, ReportMarker.signature(kind, system, mode,
+                GUEST.equals(r.kind) ? r.status : "", last), zipReq);
+    }
+
+    /**
+     * The frame of @r's report: @description (what the user typed, "" for none), the zip's name when the issue comes from the zip
+     * flow (else null), the marker, and the lines that say what failed.
+     */
+    static ReportFrame frame(Context c, Record r, String description, String zipName) {
+        Map<String, String> pre = prefixes(c);
+        List<String> err = new ArrayList<>();
+        if (!r.fatal.isEmpty()) {
+            err.add(CrashText.scrub(r.fatal, pre));
+        }
+        err.add(CrashText.scrub(r.cause, pre));
+        return ReportFrame.of(description, zipName, markerOf(c, r, zipName != null)).withErrorLines(err);
+    }
+
+    static String report(Context c, Record r, boolean forUrl, ReportFrame frame) {
         Map<String, String> pre = prefixes(c);
         LinkedHashMap<String, String> facts = new LinkedHashMap<>();
         if (GUEST.equals(r.kind)) {
             String cause = CrashText.scrub(r.fatal.isEmpty() ? r.cause : r.fatal, pre);
+            // a rooted session's record (RootedEnd) has no engine, hardware, memory or thermal lines: the app was not running
+            boolean rooted = ReportMarker.ROOTED.equals(modeOf(r));
             facts.put("App", r.fact("app"));
-            facts.put("Engine", r.fact("engine"));
+            if (!rooted) {
+                facts.put("Engine", r.fact("engine"));
+            }
             facts.put("Guest", r.guest + ", " + r.start);
             facts.put("Ended", r.time + ", after " + r.uptime + ", " + r.status);
-            facts.put("Hardware", r.fact("hardware"));
+            if (!rooted) {
+                facts.put("Hardware", r.fact("hardware"));
+            }
             facts.put("Phone", r.fact("phone"));
-            facts.put("Memory", r.fact("memory"));
-            facts.put("Thermal", r.fact("thermal"));
+            if (!rooted) {
+                facts.put("Memory", r.fact("memory"));
+                facts.put("Thermal", r.fact("thermal"));
+            } else {
+                putFact(facts, "First picture", r.fact("first_picture"));
+                putFact(facts, "Return", r.fact("return"));
+            }
             // iOS 27's own (HostedCrash.header); a QEMU guest's record has none of them
             boolean hosted = r.sections.containsKey(CrashText.XNUHOST_LOG);
-            if (hosted) {
+            if (hosted && !rooted) {
                 facts.put("Child process limit", r.fact("limit"));
                 facts.put("First picture", r.fact("first_picture"));
                 facts.put("Lowest MemAvailable", r.fact("lowest_memavailable"));
@@ -944,16 +1017,22 @@ final class CrashReport {
             for (Map.Entry<String, String> f : facts.entrySet()) {
                 f.setValue(CrashText.scrub(f.getValue(), pre));
             }
-            String what = r.guest + (r.crash ? " crashed" : " stopped by itself") + " after " + r.uptime + "; "
+            String what = rooted ? r.guest + (r.crash ? " crashed" : " stopped by itself") + " in a rooted session; xnuhost ended with "
+                    + r.status
+                    : r.guest + (r.crash ? " crashed" : " stopped by itself") + " after " + r.uptime + "; "
                     + (hosted ? "xnuhost" : "QEMU") + " ended with " + r.status;
             List<String> err = scrubAll(r.stderr, pre), app = scrubAll(r.app, pre);
             if (hosted) {
                 List<CrashText.Block> blocks = CrashText.hostedBlocks(err, app);
-                return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN)
-                        : CrashText.body(facts, what, cause, blocks, false);
+                if (rooted) {
+                    blocks.set(1, new CrashText.Block("The return script's log, its last lines", app, 1));
+                }
+                return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN, frame)
+                        : CrashText.body(facts, what, cause, blocks, false, null, frame);
             }
-            return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, err, app, ReportPack.MAX_SIGN_IN)
-                    : CrashText.body(facts, what, cause, err, app, false);
+            List<CrashText.Block> guest = CrashText.guestBlocks(err, app);
+            return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, guest, ReportPack.MAX_SIGN_IN, frame)
+                    : CrashText.body(facts, what, cause, guest, false, null, frame);
         }
         for (Map.Entry<String, String> f : r.facts.entrySet()) {
             if (!INTERNAL.contains(f.getKey())) {
@@ -968,8 +1047,8 @@ final class CrashReport {
             blocks.add(new CrashText.Block(label(n), scrubAll(s.getValue(), pre), weight));
         }
         String what = CrashText.scrub(r.summary(), pre), cause = CrashText.scrub(r.cause, pre);
-        return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN)
-                : CrashText.body(facts, what, cause, blocks, false);
+        return forUrl ? CrashText.fitBodyPacked(REPO, reportTitle(r), facts, what, cause, blocks, ReportPack.MAX_SIGN_IN, frame)
+                : CrashText.body(facts, what, cause, blocks, false, null, frame);
     }
 
     private static void copy(Context c, String s) {
@@ -994,10 +1073,15 @@ final class CrashReport {
      * it, or not. Off the UI thread: it scrubs.
      */
     static void openIssue(Activity a, Record r) {
-        once(a, CrashText.reportKey(today(), r.kind, r.cause), () -> new Thread(() -> {
-            String url = CrashText.issueUrl(REPO, reportTitle(r), report(a, r, true));
+        once(a, CrashText.reportKey(today(), r.kind, r.cause), () -> ReportAsk.ask(a, true, text -> openIssueWith(a, r, text, null)));
+    }
+
+    /** The issue of @r with @description (and, from the zip flow, the line about the zip named @zipName), built off the UI thread. */
+    static void openIssueWith(Activity a, Record r, String description, String zipName) {
+        new Thread(() -> {
+            String url = CrashText.issueUrl(REPO, reportTitle(r), report(a, r, true, frame(a, r, description, zipName)));
             a.runOnUiThread(() -> issueNow(a, url));
-        }, "report-issue").start());
+        }, "report-issue").start();
     }
 
     private static String today() {
@@ -1029,12 +1113,19 @@ final class CrashReport {
 
     /** As above for a log that is no record (the app's log, the GPU check's): @blocks under @facts. */
     static void openIssue(Activity a, String title, String what, String cause, LinkedHashMap<String, String> facts,
-            List<CrashText.Block> blocks) {
-        once(a, CrashText.reportKey(today(), "log", title), () -> openIssueNow(a, title, what, cause, facts, blocks));
+            List<CrashText.Block> blocks, String system) {
+        once(a, CrashText.reportKey(today(), "log", title), () -> ReportAsk.ask(a, true,
+                text -> openIssueNow(a, title, what, cause, facts, blocks, system, text, null)));
     }
 
-    private static void openIssueNow(Activity a, String title, String what, String cause, LinkedHashMap<String, String> facts,
-            List<CrashText.Block> blocks) {
+    /** The marker of a report made from a log or in words (kind describe): the failure line @cause gives its signature. */
+    static String describeMarker(Context c, String system, String cause, boolean zipReq) {
+        return ReportMarker.line(ReportMarker.DESCRIBE, system, ReportMarker.NONE, appVersion(c),
+                ReportMarker.signature(ReportMarker.DESCRIBE, system, ReportMarker.NONE, "", cause), zipReq);
+    }
+
+    static void openIssueNow(Activity a, String title, String what, String cause, LinkedHashMap<String, String> facts,
+            List<CrashText.Block> blocks, String system, String description, String zipName) {
         new Thread(() -> {
             Map<String, String> pre = prefixes(a);
             List<CrashText.Block> clean = new ArrayList<>();
@@ -1042,8 +1133,10 @@ final class CrashReport {
                 clean.add(b.with(scrubAll(b.lines, pre)));
             }
             String w = CrashText.scrub(what, pre), cs = CrashText.scrub(cause, pre);
+            ReportFrame frame = ReportFrame.of(description, zipName, describeMarker(a, system, cs, zipName != null))
+                    .withErrorLines(cs == null || cs.isEmpty() ? new ArrayList<String>() : java.util.Collections.singletonList(cs));
             String url = CrashText.issueUrl(REPO, title,
-                    CrashText.fitBodyPacked(REPO, title, facts, w, cs, clean, ReportPack.MAX_SIGN_IN));
+                    CrashText.fitBodyPacked(REPO, title, facts, w, cs, clean, ReportPack.MAX_SIGN_IN, frame));
             a.runOnUiThread(() -> issueNow(a, url));
         }, "report-issue").start();
     }
@@ -1054,9 +1147,14 @@ final class CrashReport {
     }
 
     /** A new issue with only the app's and phone's facts and the question: for a problem the logs do not show. */
-    static void openInWords(Activity a, LinkedHashMap<String, String> facts) {
+    static void openInWords(Activity a, LinkedHashMap<String, String> facts, String system) {
+        ReportAsk.ask(a, false, text -> openInWordsWith(a, facts, system, text, null));
+    }
+
+    static void openInWordsWith(Activity a, LinkedHashMap<String, String> facts, String system, String description, String zipName) {
+        ReportFrame frame = ReportFrame.of(description, zipName, describeMarker(a, system, "", zipName != null));
         open(a, CrashText.issueUrl(REPO, "", CrashText.body(facts, "Nothing in the app's log (opened from Logs)", "(none)",
-                new ArrayList<CrashText.Block>(), false)));
+                new ArrayList<CrashText.Block>(), false, null, frame)));
     }
 
     private static void issueNow(Activity a, String url) {
@@ -1141,6 +1239,12 @@ final class CrashReport {
         }, "share-file").start();
     }
 
+    /** "Save as a file": the file picker with @text (already scrubbed) as a .txt, the same bytes shareFile sends. */
+    static void saveFile(Activity a, String text) {
+        SaveAs.text(a, "asoftware-log-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT)
+                .format(new java.util.Date()) + ".txt", text);
+    }
+
     /** The report of @r, as it would go to GitHub, with the ways to send it on (none of them sends anything itself). */
     static void show(Activity a, Record r) {
         show(a, r, null);
@@ -1184,7 +1288,7 @@ final class CrashReport {
                 .setTitle("Report: " + r.summary())
                 .setView(sv)
                 .setPositiveButton("Open on GitHub", (dl, w) -> once(a, CrashText.reportKey(today(), r.kind, r.cause),
-                        () -> open(a, CrashText.issueUrl(REPO, title, report(a, r, true)))))
+                        () -> ReportAsk.ask(a, true, typed -> openIssueWith(a, r, typed, null))))
                 .setNeutralButton("Copy", (dl, w) -> {
                     copy(a, all);
                     Toast.makeText(a, "Copied", Toast.LENGTH_SHORT).show();

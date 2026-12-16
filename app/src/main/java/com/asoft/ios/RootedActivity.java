@@ -198,6 +198,13 @@ public class RootedActivity extends Activity {
     }
 
     /** Quiet links in one centred line, a dot between them; null entries are left out. */
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        if (!SaveAs.result(this, request, result, data)) {
+            super.onActivityResult(request, result, data);
+        }
+    }
+
     private void linkRow(View... links) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -986,6 +993,8 @@ public class RootedActivity extends Activity {
                 () -> prefs.fps(sys) ? "On" : "Off", () -> prefs.setFps(sys, !prefs.fps(sys)));
         toggleRow(list, "Mobile network", "Gives " + os + " the phone's modem and SIM; Wi-Fi is not affected", sessionOpen,
                 () -> prefs.cell(sys) ? "On" : "Off", () -> prefs.setCell(sys, !prefs.cell(sys)));
+        toggleRow(list, "Keep memory out of swap", "Smoother while the phone has room; turn off if " + os + " is closed for memory", sessionOpen,
+                () -> prefs.ramLock(sys) ? "On" : "Off", () -> prefs.setRamLock(sys, !prefs.ramLock(sys)));
         if (sys == HostedSystem.MACOS) {
             macInputRows(list, sessionOpen);
         }
@@ -1191,6 +1200,7 @@ public class RootedActivity extends Activity {
         final String all = String.join("\n", lines);
         // a file to share, and the way back to the page: quiet, the text is what this page is for
         linkRow(quiet("Share as a file", Ui.DIM, () -> CrashReport.shareFile(this, heading, all)),
+                quiet("Save as a file", Ui.DIM, () -> CrashReport.saveFile(this, all)),
                 quiet("Close", Ui.DIM, RootedJob::closeLog));
         if (s.busy()) {
             busyLine(s, 14);

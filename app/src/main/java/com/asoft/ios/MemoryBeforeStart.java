@@ -65,16 +65,17 @@ final class MemoryBeforeStart {
 
     /**
      * The sheet's advice under the numbers ("" for none): the swap a restart of the phone empties (from
-     * {@link #SWAP_NOTE_BYTES}), and for iOS 27 above its smallest memory the card's choice of less (HostedPrefs).
+     * {@link #SWAP_NOTE_BYTES}), and for a hosted system above its smallest memory the card's choice of less (HostedRam).
      */
-    static String advice(String what, long swapUsed, int ios27RamMiB) {
+    static String advice(String what, long swapUsed, int ramMiB) {
         StringBuilder b = new StringBuilder();
         if (swapUsed >= SWAP_NOTE_BYTES) {
             b.append("\nAndroid holds ").append(gb(swapUsed)).append(" in swap; restarting the phone empties it.");
         }
-        if ("iOS 27".equals(what) && ios27RamMiB > HostedPrefs.RAM_CHOICES_MIB[0]) {
-            b.append("\nOr give iOS 27 less: ").append(HostedPrefs.RAM_CHOICES_MIB[0] / 1024)
-                    .append(" GB in its card's menu (iOS 27's memory).");
+        HostedSystem hs = HostedRam.named(what);
+        if (hs != null && ramMiB > HostedRam.choices(hs)[0]) {
+            b.append("\nOr give ").append(what).append(" less: ").append(HostedRam.choices(hs)[0] / 1024)
+                    .append(" GB in its card's menu (").append(what).append("'s memory).");
         }
         return b.toString();
     }
@@ -89,7 +90,7 @@ final class MemoryBeforeStart {
         int p = Ui.dp(a, 20);
         box.setPadding(p, Ui.dp(a, 6), p, 0);
         TextView stats = Ui.text(a, box, statsText(what, total, avail, need), 15, Ui.TEXT);
-        String advice = advice(what, swap, "iOS 27".equals(what) ? HostedPrefs.ramMiB(a) : 0);
+        String advice = advice(what, swap, HostedRam.named(what) == null ? 0 : HostedPrefs.ramMiB(a, HostedRam.named(what)));
         if (!advice.isEmpty()) {
             TextView tip = Ui.text(a, box, advice.substring(1), 13, Ui.DIM);
             tip.setPadding(0, Ui.dp(a, 8), 0, 0);

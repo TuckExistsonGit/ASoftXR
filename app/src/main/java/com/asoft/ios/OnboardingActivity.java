@@ -5,8 +5,8 @@ import android.os.Bundle;
 
 /**
  * The first-run screen's page: it hosts {@link OnboardingView} and owns the phone check ({@link OnboardingProbe}).
- * Skip, Back and the main button all end it as "seen" ({@link Onboarding#markDone}); the main button then starts the
- * setup of the guest the check picked. Leaving in the middle of a check (the system closing the page) only stops the
+ * Skip, Back and the answer's buttons all end it as "seen" ({@link Onboarding#markDone}); a row's "Get ..." then opens the
+ * setup page at that system. Leaving in the middle of a check (the system closing the page) only stops the
  * check and does not mark it seen, so the next start offers it again. The page is portrait and keeps itself through
  * rotation (see the manifest), so the check and the animation are never restarted by the system.
  *
@@ -64,7 +64,12 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
 
     @Override
     public void main(OnboardingPick.Pick pick) {
-        leave(pick);
+        leave(null);
+    }
+
+    @Override
+    public void get(String guest) {
+        leave(guest);
     }
 
     /** The existing port request (it asks what it reads and asks for root first); this page stays under it. */
@@ -80,16 +85,16 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
         skip();
     }
 
-    /** Marks the screen seen and ends it; with a pick that names a guest, the setup of it starts. */
-    private void leave(OnboardingPick.Pick pick) {
+    /** Marks the screen seen and ends it; with a guest (OnboardingPick.SYSTEMS key), the setup page opens at that system. */
+    private void leave(String guest) {
         if (leaving) {
             return;
         }
         leaving = true;
         if (!demo) {
             Onboarding.markDone(this);
-            if (pick != null && !pick.guest.isEmpty()) {
-                Onboarding.startSetup(this, pick.guest);
+            if (guest != null && !guest.isEmpty()) {
+                Onboarding.startSetup(this, guest);
             }
         }
         finish();

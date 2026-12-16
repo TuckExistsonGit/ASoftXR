@@ -50,7 +50,11 @@ public class RootedLauncherTest {
         assertEquals(l("asoft_session.sh", "asoft_return.sh", "boot.path", "app.path", "port.conf", "guest.set"), RootedLauncher.PUT_NAMES);
         assertEquals(l("full", "fast", "full,hz60", "fast,hz60", "full,fps", "fast,fps", "full,hz60,fps", "fast,hz60,fps",
                 "full,cell", "fast,cell", "full,hz60,cell", "fast,hz60,cell", "full,fps,cell", "fast,fps,cell", "full,hz60,fps,cell",
-                "fast,hz60,fps,cell"), RootedLauncher.RENDERS);
+                "fast,hz60,fps,cell"), RootedLauncher.RENDERS.subList(0, 16));
+        // then the same sixteen with ,swap (the RAM lock switched off)
+        for (int i = 0; i < 16; i++) {
+            assertEquals(RootedLauncher.RENDERS.get(i) + ",swap", RootedLauncher.RENDERS.get(16 + i));
+        }
         assertEquals(30, RootedLauncher.RETURN_MIN);
         assertEquals(600, RootedLauncher.RETURN_MAX);
         assertEquals("rooted/asoft_root.sh", RootedLauncher.ASSET);
@@ -175,18 +179,26 @@ public class RootedLauncherTest {
             for (boolean hz60 : new boolean[] {false, true}) {
                 for (boolean fps : new boolean[] {false, true}) {
                     for (boolean cell : new boolean[] {false, true}) {
-                        String w = RootedLauncher.screen(fast, hz60, fps, cell);
-                        assertTrue(w, RootedLauncher.RENDERS.contains(w));
-                        seen.add(w);
-                        ok(RootedLauncher.Verb.PREFLIGHT, "bin/xnuhost", "1", w);
-                        ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", w, "30");
+                        for (boolean swap : new boolean[] {false, true}) {
+                            String w = RootedLauncher.screen(fast, hz60, fps, cell, swap);
+                            assertTrue(w, RootedLauncher.RENDERS.contains(w));
+                            assertEquals(w, swap, w.endsWith(",swap"));
+                            seen.add(w);
+                            ok(RootedLauncher.Verb.PREFLIGHT, "bin/xnuhost", "1", w);
+                            ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", w, "30");
+                        }
+                        // the lock on is the word as it was before the switch
+                        assertEquals(RootedLauncher.screen(fast, hz60, fps, cell), RootedLauncher.screen(fast, hz60, fps, cell, false));
                     }
                 }
             }
         }
-        // the sixteen words are exactly the ones the settings can make
+        // the thirty-two words are exactly the ones the settings can make
         assertEquals(new java.util.HashSet<>(RootedLauncher.RENDERS), seen);
-        assertEquals(16, RootedLauncher.RENDERS.size());
+        assertEquals(32, RootedLauncher.RENDERS.size());
+        assertEquals("fast,cell,swap", RootedLauncher.screen(true, false, false, true, true));
+        assertTrue(RootedLauncher.validRender("full,swap,tp1-100,kbd-a"));
+        assertFalse(RootedLauncher.validRender("full,swap,cell"));
         assertEquals("full", RootedLauncher.screen(false, false, false, false));
         assertEquals("fast,hz60,fps", RootedLauncher.screen(true, true, true, false));
         assertEquals("full,fps", RootedLauncher.screen(false, false, true, false));
