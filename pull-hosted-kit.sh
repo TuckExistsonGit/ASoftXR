@@ -50,5 +50,5 @@ take() {
 NAME=$(pin kit url | sed 's#.*/##')
 KNAME=$(pin kernelKit url | sed 's#.*/##')
 take kit "${1:-${DIR:-/d/asoft-android/tmp-hosted-setup/kit}/$NAME}" "$NAME"
-# (iOS 27's kernel kit is the test kit A3 while the pin says TESTONLY: it is on the PC, not in a release)
-take kernelKit "${2:-${DIR:-/d/asoft-android/tmp-kernel-020/A3}/$KNAME}" "$KNAME"
+# (iOS 27's kernel kit is the G1 kit 581aedc2 of asoft/g1-kernel-020 593d3f8, on the PC until it is uploaded)
+take kernelKit "${2:-${DIR:-/c/asoft-runs/g1-020/kit-020}/$KNAME}" "$KNAME"

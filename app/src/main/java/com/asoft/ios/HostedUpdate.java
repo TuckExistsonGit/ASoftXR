@@ -432,10 +432,17 @@ final class HostedUpdate {
      * @fetches: the kernel kit would be downloaded (the build does not carry it and import/ has none: PhoneSetupHosted.UpdateState.fetches);
      * @inputBytes: Apple's kernelcache would be (inputFetchBytes, 0 when inputs/ has it).
      */
+    /** "a 40", "an 8", "an 11", "an 18", "an 80": the article as the number is said. */
+    static String aNumber(long n) {
+        String s = Long.toString(n);
+        boolean an = s.startsWith("8") || (s.length() % 3 == 2 && (s.startsWith("11") || s.startsWith("18")));
+        return (an ? "an " : "a ") + s;
+    }
+
     private static String download(HostedSetupPlan plan, boolean fetches, long inputBytes) {
         boolean kit = fetches && plan != null && plan.kernelKit != null;
         if (inputBytes <= 0) {
-            return kit ? ", with a " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB download" : "";
+            return kit ? ", with " + aNumber(Math.round(plan.kernelKit.kit.size / 1e6)) + " MB download" : "";
         }
         if (!kit) {
             return "; it " + inputDownload(inputBytes);

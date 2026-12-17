@@ -32,7 +32,8 @@ final class HostedK2Fixture {
      * change without their address fail the build instead of sending a phone to the kit before them.
      */
     static String releaseUrl(String tarName, String sha256) {
-        String tag = tarName.substring(0, tarName.length() - ".tar".length()) + "-" + sha256.substring(0, 8);
+        String ext = tarName.endsWith(".tar.gz") ? ".tar.gz" : ".tar";
+        String tag = tarName.substring(0, tarName.length() - ext.length()) + "-" + sha256.substring(0, 8);
         return "https://github.com/" + CrashReport.REPO + "/releases/download/" + tag + "/" + tarName;
     }
 

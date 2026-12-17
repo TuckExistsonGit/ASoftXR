@@ -385,7 +385,7 @@ public class HostedUpdateTest {
         HostedSetupPlan real = HostedK2Fixture.plan(HostedK2Fixture.tree());
         String kernel = HostedUpdate.panelText(HostedUpdate.decide(result(State.OLD, State.CURRENT), real, true), real, null);
         assertEquals("iOS 27 needs a short update before it starts: the kernel on this phone is not the one this version of the app makes. "
-                + "About a minute, with a 40 MB download. Your iPhone's apps and data stay as they are.", kernel);
+                + "About a minute, with an 8 MB download. Your iPhone's apps and data stay as they are.", kernel);
         // with a seed that is held, the panel says why it stays and what would bring the new one
         String held = HostedUpdate.panelText(HostedUpdate.decide(result(State.OLD, State.OLD), real, true), real, null);
         assertTrue(held, held.startsWith(kernel));
@@ -395,7 +395,7 @@ public class HostedUpdateTest {
         assertTrue(seed, seed.contains("the files a new iPhone starts from") && seed.contains("A few minutes") && seed.contains("nothing is lost"));
         assertFalse(seed, seed.contains("kernel"));
         String both = HostedUpdate.panelText(HostedUpdate.decide(result(State.OLD, State.OLD), real, false), real, null);
-        assertTrue(both, both.contains("kernel") && both.contains("a new iPhone starts from") && both.contains("40 MB") && both.contains("nothing is lost"));
+        assertTrue(both, both.contains("kernel") && both.contains("a new iPhone starts from") && both.contains("8 MB") && both.contains("nothing is lost"));
         // a kernel that could not be compared is not called old
         String unknown = HostedUpdate.panelText(HostedUpdate.decide(result(State.NOT_KNOWN, State.CURRENT), real, true), real, null);
         assertTrue(unknown, unknown.contains("could not be compared"));
@@ -419,13 +419,25 @@ public class HostedUpdateTest {
     }
 
     @Test
+    public void theDownloadsSizeTakesTheArticleItIsSaidWith() {
+        assertEquals("a 40", HostedUpdate.aNumber(40));
+        assertEquals("an 8", HostedUpdate.aNumber(8));
+        assertEquals("an 11", HostedUpdate.aNumber(11));
+        assertEquals("an 18", HostedUpdate.aNumber(18));
+        assertEquals("an 83", HostedUpdate.aNumber(83));
+        assertEquals("a 1", HostedUpdate.aNumber(1));
+        assertEquals("a 110", HostedUpdate.aNumber(110));
+        assertEquals("an 11000", HostedUpdate.aNumber(11000));
+    }
+
+    @Test
     public void noDownloadIsNamedWhileTheBuildCarriesTheKernelKit() throws Exception {
         HostedSetupPlan real = HostedK2Fixture.plan(HostedK2Fixture.tree());
         Action kernel = HostedUpdate.decide(result(State.OLD, State.CURRENT), real, true);
         assertEquals("iOS 27 needs a short update before it starts: the kernel on this phone is not the one this version of the app makes. "
                 + "About a minute. Your iPhone's apps and data stay as they are.", HostedUpdate.panelText(kernel, real, null, false));
         assertEquals("About a minute. Your iPhone's data stays.", HostedUpdate.cardLine(kernel, real, false));
-        assertEquals("About a minute, with a 40 MB download. Your iPhone's data stays.", HostedUpdate.cardLine(kernel, real, true));
+        assertEquals("About a minute, with an 8 MB download. Your iPhone's data stays.", HostedUpdate.cardLine(kernel, real, true));
         Action both = HostedUpdate.decide(result(State.OLD, State.OLD), real, false);
         assertFalse(HostedUpdate.panelText(both, real, null, false).contains("download"));
         assertEquals("A few minutes. There is no iPhone data yet.", HostedUpdate.cardLine(both, real, false));

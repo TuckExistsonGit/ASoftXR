@@ -55,24 +55,25 @@ public class HostedKernelKitPlanTest {
     public void theRealPinsHaveTheKernelKitAndWhatTheJobGaveWhenItWasMade() throws IOException {
         HostedSetupPlan.KernelKit k = HostedSetupPlan.load(PINS).needKernelKit();
         // the tar, as a release asset like the helper kit's: the tag ends in the tar's own SHA-256, so a changed kit is a new address
-        assertEquals(HostedK2Fixture.releaseUrl("hosted27-kernel-kit-24A446-TESTONLY.tar", k.kit.sha256), k.kit.url);
-        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-kernel-kit-24A446-TESTONLY-9ccaef65/hosted27-kernel-kit-24A446-TESTONLY.tar",
+        assertEquals(HostedK2Fixture.releaseUrl("hosted27-kernel-kit-24A446.tar.gz", k.kit.sha256), k.kit.url);
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-kernel-kit-24A446-581aedc2/hosted27-kernel-kit-24A446.tar.gz",
                 k.kit.url);
-        assertEquals(39700480L, k.kit.size);
-        assertEquals("9ccaef65549039164a3efcd1036a5d8abe8786601dfd21386aa35558d693abea", k.kit.sha256);
-        assertEquals(13, k.kit.files.size());
-        assertEquals(24571440L, k.kit.file("kernel/xnu.macho").size);
-        assertEquals("e7e1cd503d8e8e607d57b7db1dad47a5fddc0f3302b6e06c085892a609936c8e", k.kit.file("kernel/xnu.macho").sha256);
-        assertEquals(13775768L, k.kit.file("bin/oneios-tool").size);
+        assertEquals(8363910L, k.kit.size);
+        assertEquals("581aedc29f684514c3182662354ff7747a70792dae77b1b9e06d4e8d8f16906e", k.kit.sha256);
+        assertEquals(12, k.kit.files.size());
+        assertEquals(24916584L, k.kit.file("kernel/xnu.macho").size);
+        assertEquals("72d0a04af81d7c02578d4a2679672633aa0ba1600d7a5f1799b7c187c5c3087e", k.kit.file("kernel/xnu.macho").sha256);
+        // the job's steps are the app's own tool: the kit carries no oneios-tool
+        assertNull(k.kit.file("bin/oneios-tool"));
         // Apple's kernelcache as the IPSW has it (an IM4P) and what it decodes to
         assertEquals("kernelcache.release.v54", k.member);
         assertEquals("kernelcache", HostedSetupPlan.load(PINS).memberByRole("kernelcache").role);
         assertEquals("349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3", k.decodedSha256);
-        // the files the helper VM made on the PC (out\kernel.kc and its list), and the audit's line (kwork/kernel.kc.binds.summary)
-        assertEquals(95780864L, k.kernel.size);
-        assertEquals("7a36846d979fef456648eaecc3e2cdd884fe36cc78a6d9024641b7f8c8d2d874", k.kernel.sha256);
+        // the files the app's own tool made from the kit on the PC (asoft-setup kernel: kernel.kc and its list), and the audit's line
+        assertEquals(96010240L, k.kernel.size);
+        assertEquals("b1ad0cef01412e6f9e3edb3567b0d91a13d78133d6502621020b3c9dad27df13", k.kernel.sha256);
         assertEquals(2976L, k.hashes.size);
-        assertEquals("adbfa57daaa43d48cb75b741b4aa0d3dd3e9bfad59437dfe6faf72449e0631fa", k.hashes.sha256);
+        assertEquals("f6c1c1b156e4297dabc4b05e1fcaffebe3cfa854c4c7d9091d9d83886e07a15e", k.hashes.sha256);
         assertEquals(HostedHashList.listSize(k.kernel.size, HostedSetupPlan.CHUNK), k.hashes.size);
         assertEquals(47L, k.summary.size);
         assertEquals("029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f", k.summary.sha256);
@@ -139,11 +140,12 @@ public class HostedKernelKitPlanTest {
         refusedAfter(d -> kernelKit(d).put("sha256", "6ce991c2"), "\"sha256\" is not 64 hex digits");
         refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("sha256", "00"), "kernel kit file kernel/xnu.macho: \"sha256\" is not 64 hex digits");
         refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("path", "../xnu.macho"), "is not a safe relative path");
-        refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("path", "bin/oneios-tool"), "kernel kit file bin/oneios-tool is listed twice");
+        refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("path", "oneios/kernel/prelink/pairs-24A446.json"),
+                "kernel kit file oneios/kernel/prelink/pairs-24A446.json is listed twice");
         refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("path", "k/" + new String(new char[100]).replace('\0', 'x')),
                 "has a name longer than 96 bytes");
         refusedAfter(d -> kernelKit(d).put("files", new ArrayList<>()), "\"kernelKit.files\" is not a list with something in it");
-        refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("path", "bin/oneios-tool/more"), "is a file and a folder");
+        refusedAfter(d -> kitFile(d, "kernel/xnu.macho").put("path", "oneios/kernel/prelink/pairs-24A446.json/more"), "is a file and a folder");
     }
 
     @Test

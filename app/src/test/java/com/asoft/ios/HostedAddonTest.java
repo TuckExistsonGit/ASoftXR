@@ -184,8 +184,9 @@ public class HostedAddonTest {
         assertEquals(12779360L, p.size);
         assertEquals("08cefd43acc00b8c7e81e0b83a465e7a58431f420fe93d8a1c98d7d04517b3a4", p.sha256);
         assertEquals(SHIPPED_LIST + "28d3ef4f373ea583ff3c21065489e788f55b383e " + HostedAddon.VULKAN_DRIVER + "\n", HostedAddon.listText(p));
-        // the driver is listed; no kernel is pinned for it until setup/hosted27.json's kernel kit is one built with its kext
+        // the driver is listed, with the kernel of setup/hosted27.json's kernel kit (built with its kext) as the one it works with
         assertTrue(HostedAddon.listText(p).contains(" " + HostedAddon.VULKAN_DRIVER + "\n"));
+        assertEquals("b1ad0cef01412e6f9e3edb3567b0d91a13d78133d6502621020b3c9dad27df13", p.vulkanKernel);
     }
 
     @Test
