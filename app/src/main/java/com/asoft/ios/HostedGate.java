@@ -308,7 +308,8 @@ final class HostedGate {
                 + " parts it needs over this older driver; that part has not run on a phone yet, and some effects may be drawn less exactly." : "";
         return who + s.name + " is drawn on " + "t" + gpuName(f).substring(1) + " through its Vulkan driver"
                 + (f.vulkanVersion > 0 ? " (Vulkan " + vulkanText(f.vulkanVersion) + ")" : "") + ". This way is new: it has only run on a"
-                + " Galaxy S25 Ultra standing in for such a phone." + adapted + " The first start prepares its shaders and is slower. If drawing"
+                + " Galaxy S25 Ultra standing in for such a phone." + adapted + " The first start downloads its GPU library (about 20 MB, once) and"
+                + " prepares its shaders, so it is slower. If drawing"
                 + " on the GPU fails, " + s.name + " is turned off with the reason and the next start draws on the CPU.";
     }
 
@@ -319,6 +320,14 @@ final class HostedGate {
      */
     static final String VULKAN_DRIVER_MISSING = "The GPU plug-in that lets this phone's Vulkan driver draw could not be had this time"
             + " (the app's log says why); the next start tries again.";
+
+    /**
+     * Why a start that was to draw through the phone's Vulkan driver draws on the CPU instead: the GPU library the GPU process loads
+     * (HostedVulkanLayer) could not be had (a release downloads it at the first such start; the app's log says why). Only that start:
+     * the next one tries again. For cpuDrawWarning.
+     */
+    static final String VULKAN_LAYER_MISSING = "The GPU library that lets this phone's Vulkan driver draw could not be downloaded this"
+            + " time (the app's log says why); the next start tries again.";
 
     /** Why a start drew on the CPU when the set's kernel is older than the one the Vulkan way needs (HostedAddon.VulkanDriver). */
     static final String VULKAN_KERNEL_OLD = "This set's kernel is older than the one drawing through this phone's Vulkan driver needs;"

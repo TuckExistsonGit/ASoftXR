@@ -223,5 +223,6 @@
     <string name="watch_graphics_next_start_toast">Saved. It takes effect when the watch is started again.</string>
     <string name="watch_graphics_line_metal">The watch uses the phone\'s GPU through Metal.</string>
     <string name="watch_graphics_line_metal_kernel">The watch is set to use the phone\'s GPU through Metal, but its kernel is older than this version needs for it. It starts on the CPU, which is slow, until the kernel is updated (Details).</string>
+    <string name="vulkan_layer_downloading">Downloading the GPU library for drawing through this phone\'s Vulkan driver (about 20 MB, once)…</string>
     <string name="watch_metal_needs_kernel">The watch\'s kernel is older than the one the phone\'s GPU needs in this version. Update it (Details: %2$s); until then the watch starts on the CPU.</string>
 </resources>

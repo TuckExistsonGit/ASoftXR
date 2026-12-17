@@ -90,7 +90,8 @@ public class HostedPacingTest {
         Object root = MiniJson.parse(json);
         Object engine = ((java.util.Map<?, ?>) root).get("engine");
         Object l = ((java.util.Map<?, ?>) engine).get("settings");
-        List<String> allowed = new ArrayList<>(Arrays.asList("depac", "depac-map", "kgsl-import", HostedRun.KEY_GPU, HostedRun.KEY_ASOFT_GPU, HostedPacing.KEY_PACING, HostedPacing.KEY_LOCK));
+        List<String> allowed = new ArrayList<>(Arrays.asList("depac", "depac-map", "kgsl-import", HostedRun.KEY_GPU, HostedRun.KEY_ASOFT_GPU,
+                HostedRun.KEY_ASOFT_GPU_LIB, HostedPacing.KEY_PACING, HostedPacing.KEY_LOCK));
         if (l instanceof List) {
             for (Object o : (List<?>) l) {
                 assertTrue(String.valueOf(o), allowed.contains(MiniJson.str(o)));
@@ -105,7 +106,8 @@ public class HostedPacingTest {
             f = new File("app/src/main/assets/hosted/runtime.json");
         }
         String json = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        for (String key : new String[] {"depac", "depac-map", HostedRun.KEY_GPU, HostedRun.KEY_ASOFT_GPU, HostedPacing.KEY_PACING, HostedPacing.KEY_LOCK}) {
+        for (String key : new String[] {"depac", "depac-map", HostedRun.KEY_GPU, HostedRun.KEY_ASOFT_GPU, HostedRun.KEY_ASOFT_GPU_LIB,
+                HostedPacing.KEY_PACING, HostedPacing.KEY_LOCK}) {
             assertTrue(key, HostedRun.engineKnows(json, key));
         }
     }

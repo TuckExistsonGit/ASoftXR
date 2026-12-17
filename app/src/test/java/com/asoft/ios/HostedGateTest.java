@@ -409,7 +409,8 @@ public class HostedGateTest {
         // the rooted mode still has only the Adreno path
         assertTrue(v.gpuUnusable);
         assertEquals("iOS 27 is drawn on this phone's GPU (Mali) through its Vulkan driver (Vulkan 1.3). This way is new: it has only run on"
-                + " a Galaxy S25 Ultra standing in for such a phone. The first start prepares its shaders and is slower. If drawing on the GPU"
+                + " a Galaxy S25 Ultra standing in for such a phone. The first start downloads its GPU library (about 20 MB, once) and prepares"
+                + " its shaders, so it is slower. If drawing on the GPU"
                 + " fails, iOS 27 is turned off with the reason and the next start draws on the CPU.", v.note);
         // a GPU the app does not name (Xclipse ...) is the same way
         HostedGate.Facts other = maliWithVulkan();
@@ -474,8 +475,9 @@ public class HostedGateTest {
         assertTrue(v.ok() && v.vulkanDraw && !v.cpuDraw);
         assertEquals("iOS 27 is drawn on this phone's GPU (Mali) through its Vulkan driver (Vulkan 1.1). This way is new: it has only run on"
                 + " a Galaxy S25 Ultra standing in for such a phone. An adapter builds the Vulkan 1.3 parts it needs over this older driver;"
-                + " that part has not run on a phone yet, and some effects may be drawn less exactly. The first start prepares its shaders and is"
-                + " slower. If drawing on the GPU fails, iOS 27 is turned off with the reason and the next start draws on the CPU.", v.note);
+                + " that part has not run on a phone yet, and some effects may be drawn less exactly. The first start downloads its GPU library"
+                + " (about 20 MB, once) and prepares its shaders, so it is slower. If drawing on the GPU fails, iOS 27 is turned off with the"
+                + " reason and the next start draws on the CPU.", v.note);
         // 1.2 too; 1.3 and newer need no adapter and say nothing of it
         f.vulkanVersion = (1 << 22) | (2 << 12);
         assertTrue(HostedGate.decide(f, HostedSystem.IOS27).vulkanDraw);

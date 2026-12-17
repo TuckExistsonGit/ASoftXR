@@ -553,21 +553,26 @@ final class HostedRun {
     // into Vulkan (the reims layer) on whatever driver the phone has (gpuhost.c, main.c)
 
     /**
-     * The GPU process and the Metal-to-Vulkan layer it loads, beside the engine (the native library folder: ELF programs named like
-     * libraries, as the audio helper is). The engine finds the process there by this name (xh_gpuhost_resolve).
+     * The GPU process, beside the engine (the native library folder: ELF programs named like libraries, as the audio helper is), and
+     * the Metal-to-Vulkan layer it loads, which a release downloads into the app's files folder (HostedVulkanLayer). The engine finds
+     * the process there by this name (xh_gpuhost_resolve).
      */
     static final String GPU_HOST = "libasoftgpuhost.so", VULKAN_LAYER = "libreims_vgpu.so";
     /** The engine's key and value for it (config.c: asoft-gpu = kgsl|remote); the engine adds the half-float boot words itself. */
     static final String KEY_ASOFT_GPU = "asoft-gpu", VULKAN_DRAW = "asoft-gpu=remote";
+    /** The engine's key that hands the GPU process the layer's path (config.c: asoft-gpu-lib=PATH, the process's --lib). */
+    static final String KEY_ASOFT_GPU_LIB = "asoft-gpu-lib";
 
     /**
-     * The build can draw that way: both files beside @engine, the pinned engine lists asoft-gpu (an older one would refuse it), and
-     * the pinned GPU add-on carries the guest's half of it and names the kernel that half works with (HostedAddon.carriesVulkanDriver:
-     * without either iOS 27 would have no Metal).
+     * The build can draw that way: the GPU process beside @engine, the pinned engine lists asoft-gpu and asoft-gpu-lib (an older one
+     * would refuse them), runtime.json pins the layer the process loads (HostedVulkanLayer: the start gets it, a release by download),
+     * and the pinned GPU add-on carries the guest's half of it and names the kernel that half works with
+     * (HostedAddon.carriesVulkanDriver: without either iOS 27 would have no Metal).
      */
     static boolean vulkanCarried(File engine, String runtimeJson) {
         File dir = engine.getAbsoluteFile().getParentFile();
-        return dir != null && new File(dir, GPU_HOST).isFile() && new File(dir, VULKAN_LAYER).isFile() && engineKnows(runtimeJson, KEY_ASOFT_GPU)
+        return dir != null && new File(dir, GPU_HOST).isFile() && engineKnows(runtimeJson, KEY_ASOFT_GPU)
+                && engineKnows(runtimeJson, KEY_ASOFT_GPU_LIB) && HostedVulkanLayer.pinned(runtimeJson)
                 && runtimeJson != null && HostedAddon.carriesVulkanDriver(HostedAddon.parse(runtimeJson));
     }
 
@@ -583,10 +588,19 @@ final class HostedRun {
         return m.matches() ? (1 << 22) | (Integer.parseInt(m.group(1)) << 12) : HostedGate.VULKAN_MIN;
     }
 
-    /** The --set values of drawing through the phone's Vulkan driver: asoft-gpu=remote in that mode, when the pinned engine knows it. */
-    static List<String> vulkanDrawSets(boolean vulkanDraw, String runtimeJson) {
-        return vulkanDraw && engineKnows(runtimeJson, KEY_ASOFT_GPU) ? java.util.Collections.singletonList(VULKAN_DRAW)
-                : java.util.Collections.<String>emptyList();
+    /**
+     * The --set values of drawing through the phone's Vulkan driver: asoft-gpu=remote in that mode, and asoft-gpu-lib=@layer (the
+     * layer the start got, HostedVulkanLayer) when there is one; each only when the pinned engine knows it.
+     */
+    static List<String> vulkanDrawSets(boolean vulkanDraw, String runtimeJson, File layer) {
+        List<String> out = new ArrayList<>();
+        if (vulkanDraw && engineKnows(runtimeJson, KEY_ASOFT_GPU)) {
+            out.add(VULKAN_DRAW);
+            if (layer != null && engineKnows(runtimeJson, KEY_ASOFT_GPU_LIB)) {
+                out.add(KEY_ASOFT_GPU_LIB + "=" + layer.getPath());
+            }
+        }
+        return out;
     }
 
     private static final String VK_NO_START = "gpu: asoft-gpu=remote: the GPU process could not be started", VK_PID = "gpu-host: pid ",

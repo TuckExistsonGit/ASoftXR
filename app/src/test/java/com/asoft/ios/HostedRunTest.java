@@ -181,12 +181,24 @@ public class HostedRunTest {
     @Test
     public void asoftGpuRemoteReachesTheCommandOnlyInVulkanDrawingAndOnlyWhenRuntimeJsonListsIt() {
         String lists = "{\"engine\":{\"settings\":[\"gpu\",\"asoft-gpu\"]}}", not = "{\"engine\":{\"settings\":[\"gpu\"]}}";
-        assertEquals(Collections.singletonList("asoft-gpu=remote"), HostedRun.vulkanDrawSets(true, lists));
-        assertTrue(HostedRun.vulkanDrawSets(false, lists).isEmpty());
-        assertTrue(HostedRun.vulkanDrawSets(true, not).isEmpty());
-        assertTrue(HostedRun.vulkanDrawSets(true, "not json").isEmpty());
-        List<String> on = HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.vulkanDrawSets(true, lists));
+        assertEquals(Collections.singletonList("asoft-gpu=remote"), HostedRun.vulkanDrawSets(true, lists, null));
+        assertTrue(HostedRun.vulkanDrawSets(false, lists, null).isEmpty());
+        assertTrue(HostedRun.vulkanDrawSets(true, not, null).isEmpty());
+        assertTrue(HostedRun.vulkanDrawSets(true, "not json", null).isEmpty());
+        List<String> on = HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.vulkanDrawSets(true, lists, null));
         assertEquals("--set", on.get(on.indexOf("asoft-gpu=remote") - 1));
+    }
+
+    @Test
+    public void theDownloadedLayersPathReachesTheEngineOnlyWhenItKnowsAsoftGpuLib() {
+        String both = "{\"engine\":{\"settings\":[\"asoft-gpu\",\"asoft-gpu-lib\"]}}", gpuOnly = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}}";
+        File layer = new File("/data/user/0/com.asoft.ios/files/gpu-layer/libreims_vgpu.so");
+        assertEquals(java.util.Arrays.asList("asoft-gpu=remote", "asoft-gpu-lib=" + layer.getPath()), HostedRun.vulkanDrawSets(true, both, layer));
+        assertEquals(Collections.singletonList("asoft-gpu=remote"), HostedRun.vulkanDrawSets(true, both, null));
+        assertEquals(Collections.singletonList("asoft-gpu=remote"), HostedRun.vulkanDrawSets(true, gpuOnly, layer));
+        assertTrue(HostedRun.vulkanDrawSets(false, both, layer).isEmpty());
+        List<String> on = HostedRun.command("/e", new File("i"), new File("d"), new File("s"), 4096, HostedRun.vulkanDrawSets(true, both, layer));
+        assertEquals("--set", on.get(on.indexOf("asoft-gpu-lib=" + layer.getPath()) - 1));
     }
 
     @Test
@@ -204,7 +216,8 @@ public class HostedRunTest {
     }
 
     @Test
-    public void theVulkanWayIsCarriedWithBothFilesBesideTheEngineAnEngineThatKnowsItAndTheGuestsDriverAndItsKernelPinned() throws IOException {
+    public void theVulkanWayIsCarriedWithTheProcessBesideTheEngineAnEngineThatKnowsItThePinnedLayerAndTheGuestsDriverAndItsKernelPinned()
+            throws IOException {
         File dir = Files.createTempDirectory("libdir").toFile();
         try {
             File engine = new File(dir, HostedRun.ENGINE);
@@ -212,16 +225,22 @@ public class HostedRunTest {
                     + "{\"cdhash\":\"" + "788d93b8".repeat(5) + "\",\"name\":\"addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\"}";
             String reims = ",{\"cdhash\":\"" + "28d3ef4f".repeat(5) + "\",\"name\":\"" + HostedAddon.VULKAN_DRIVER + "\"}";
             String kernel = "],\"vulkan_kernel\":\"" + "a90660d8".repeat(8) + "\"}}";
-            String lists = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + addon + reims + kernel, not = "{\"engine\":{\"settings\":[\"gpu\"]}," + addon + reims + kernel;
-            String noDriver = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + addon + kernel, noAddon = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}}";
-            String noKernel = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + addon + reims + "]}}";
+            String layer = "\"vulkan_layer\":{\"file\":\"libreims_vgpu.so\",\"size\":21206808,\"sha256\":\"" + "c84d5de5".repeat(8) + "\"},";
+            String eng = "{\"engine\":{\"settings\":[\"asoft-gpu\",\"asoft-gpu-lib\"]}," + layer;
+            String lists = eng + addon + reims + kernel, not = "{\"engine\":{\"settings\":[\"gpu\"]}," + layer + addon + reims + kernel;
+            String noLib = "{\"engine\":{\"settings\":[\"asoft-gpu\"]}," + layer + addon + reims + kernel;
+            String noLayer = "{\"engine\":{\"settings\":[\"asoft-gpu\",\"asoft-gpu-lib\"]}," + addon + reims + kernel;
+            String badLayer = lists.replace("c84d5de5".repeat(8), "c84d5de5");
+            String noDriver = eng + addon + kernel, noAddon = "{\"engine\":{\"settings\":[\"asoft-gpu\",\"asoft-gpu-lib\"]}," + layer.substring(0, layer.length() - 1) + "}";
+            String noKernel = eng + addon + reims + "]}}";
             assertTrue(engine.createNewFile());
-            assertFalse(HostedRun.vulkanCarried(engine, lists));
+            assertFalse(HostedRun.vulkanCarried(engine, lists));          // the process is missing
             assertTrue(new File(dir, HostedRun.GPU_HOST).createNewFile());
-            assertFalse(HostedRun.vulkanCarried(engine, lists));          // the layer is missing
-            assertTrue(new File(dir, HostedRun.VULKAN_LAYER).createNewFile());
-            assertTrue(HostedRun.vulkanCarried(engine, lists));
+            assertTrue(HostedRun.vulkanCarried(engine, lists));           // the layer is not beside the engine: the start gets it
             assertFalse(HostedRun.vulkanCarried(engine, not));            // an engine that would refuse asoft-gpu
+            assertFalse(HostedRun.vulkanCarried(engine, noLib));          // one that cannot hand the process the layer's path
+            assertFalse(HostedRun.vulkanCarried(engine, noLayer));        // no layer pinned
+            assertFalse(HostedRun.vulkanCarried(engine, badLayer));       // a pin that is no good
             assertFalse(HostedRun.vulkanCarried(engine, noDriver));       // an add-on without the guest's Metal driver for it
             assertFalse(HostedRun.vulkanCarried(engine, noAddon));
             assertFalse(HostedRun.vulkanCarried(engine, noKernel));       // no kernel pinned for the driver (one without its kext has no Metal)

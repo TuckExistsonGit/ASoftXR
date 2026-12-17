@@ -778,23 +778,27 @@ public class HostedService extends Service {
                 // download worked): without it this start draws on the CPU, with the warning, never silently
                 boolean vulkanWanted = HostedDevice.vulkanDraw(sys);
                 HostedAddon.VulkanDriver driver = vulkanWanted ? HostedAddon.vulkanDriver(HostedRun.image(root), HostedAddon.parse(runtime)) : null;
-                vulkanRun = driver == HostedAddon.VulkanDriver.READY;
+                // the layer the GPU process loads (HostedVulkanLayer): a release downloads it at the first such start, once
+                File layer = driver == HostedAddon.VulkanDriver.READY ? HostedVulkanLayer.ensure(this, () -> ui.post(() -> Toast.makeText(this,
+                        R.string.vulkan_layer_downloading, Toast.LENGTH_LONG).show())) : null;
+                vulkanRun = layer != null;
                 // CPU drawing (a phone whose GPU cannot be used, HostedGate): the engine makes no 3D half and no GPU pool
                 boolean cpuDraw = HostedDevice.cpuDraw(sys) || vulkanWanted && !vulkanRun;
                 sets.addAll(HostedRun.cpuDrawSets(cpuDraw, runtime));
                 if (vulkanWanted && !vulkanRun) {
-                    String warning = HostedGate.cpuDrawWarning(sys, driver == HostedAddon.VulkanDriver.OTHER_KERNEL
-                            ? HostedGate.VULKAN_KERNEL_OLD : HostedGate.VULKAN_DRIVER_MISSING);
-                    note("Vulkan drawing: " + HostedAddon.VULKAN_DRIVER + " is not beside the kernel it works with (" + driver + "): " + warning);
+                    String warning = HostedGate.cpuDrawWarning(sys, driver == HostedAddon.VulkanDriver.OTHER_KERNEL ? HostedGate.VULKAN_KERNEL_OLD
+                            : driver == HostedAddon.VulkanDriver.READY ? HostedGate.VULKAN_LAYER_MISSING : HostedGate.VULKAN_DRIVER_MISSING);
+                    note("Vulkan drawing: " + (driver == HostedAddon.VulkanDriver.READY ? HostedRun.VULKAN_LAYER + " could not be had"
+                            : HostedAddon.VULKAN_DRIVER + " is not beside the kernel it works with (" + driver + ")") + ": " + warning);
                     ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
                 } else if (cpuDraw) {
                     note("CPU drawing: this phone's GPU cannot be used by the app (or dev-gate.txt asks for it): " + sys.name + " is drawn by the CPU only"
                             + (sets.contains(HostedRun.GPU_2D) ? ", gpu=2d" : " (not passed: this engine does not know the gpu setting)"));
                 }
-                sets.addAll(HostedRun.vulkanDrawSets(vulkanRun, runtime));
+                sets.addAll(HostedRun.vulkanDrawSets(vulkanRun, runtime, layer));
                 if (vulkanRun) {
                     note("Vulkan drawing: " + sys.name + " is drawn through the phone's Vulkan driver (" + HostedRun.VULKAN_DRAW + ", "
-                            + HostedRun.GPU_HOST + " + " + HostedRun.VULKAN_LAYER + "); a failure of the GPU process turns it off and the next start draws on the CPU");
+                            + HostedRun.GPU_HOST + " loading " + layer.getPath() + "); a failure of the GPU process turns it off and the next start draws on the CPU");
                 }
                 note(HostedPacing.note(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
                 // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
