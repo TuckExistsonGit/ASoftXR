@@ -140,7 +140,9 @@ public class HostedMacSetupTest {
         refused(t -> block(t, "seed").remove("addedWallpaper"), "hostedmac.json", "addedWallpaper");
         refused(t -> block(block(block(t, "seed"), "reference"), "account").put("wallpaper", "sequoia"), "hostedmac.json", "names a wallpaper");
         refused(t -> block(block(block(t, "seed"), "reference"), "account").put("kcpassword", MiniJson.JNULL), "hostedmac.json", "logs in by itself");
-        refused(t -> ((List<Object>) block(t, "kernelKit").get("files")).remove(0), "hostedmac.json", "has no file bin/oneios-tool");
+        // the kit's own tool is not asked for (the job's steps are the app's tool): a kit without it is taken
+        refused(t -> ((List<Object>) block(t, "kernelKit").get("files"))
+                .removeIf(f -> "kernel/xnu.macho".equals(((Map<?, ?>) f).get("path"))), "hostedmac.json", "has no file kernel/xnu.macho");
     }
 
     // -- the manifest ---------------------------------------------------------------------------------------------------------

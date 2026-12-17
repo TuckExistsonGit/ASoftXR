@@ -1318,12 +1318,16 @@ final class HostedSetupPlan {
      * like any other file, and the job's own check ("the kit has no ...") names the one that is missing.
      */
     static String[] kernelKitRequired(HostedSystem system, String build) {
-        return system.ios27() || system.own() ? kernelKitRequired(build) : new String[] {"bin/oneios-tool", "kernel/xnu.macho"};
+        return system.ios27() || system.own() ? kernelKitRequired(build) : new String[] {"kernel/xnu.macho"};
     }
 
-    /** The files the kernel job's script refuses to start without, for @build (the plan names them so that a mistake shows on the first read). */
+    /**
+     * The files the kernel job refuses to start without, for @build (the plan names them so that a mistake shows on the first read).
+     * bin/oneios-tool is not one of them: the job's steps are the app's own tool (tools/setup-native kernel.rs), so a kit need not
+     * carry the helper VM's 13.8 MB program; a kit that still has it is taken as before.
+     */
     static String[] kernelKitRequired(String build) {
-        return new String[] {"bin/oneios-tool", "kernel/xnu.macho", "oneios/kernel/prelink/pairs-" + build + ".json",
+        return new String[] {"kernel/xnu.macho", "oneios/kernel/prelink/pairs-" + build + ".json",
                 "oneios/kernel/prelink/stubs-" + build + ".json", "oneios/kernel/prelink/reviewed-" + build + "-v54.json",
                 "oneios/kernel/unixnu/profiles/os/ios-27.0.1-" + build + "/profile.toml", "oneios/external/XnuPrelink/fileset_match.py",
                 "oneios/external/XnuPrelink/kc_image.py", "oneios/external/XnuPrelink/fileset_shape.py"};

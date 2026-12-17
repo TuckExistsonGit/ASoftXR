@@ -107,12 +107,28 @@ final class TarIo {
         return n;
     }
 
-    /** Unpacks the regular files of the tar in the first @len bytes of @in into @dir; returns their names. */
+    /** Whether @in starts as a gzip file does (1f 8b): a kit published as .tar.gz. */
+    static boolean gzip(File in) throws IOException {
+        try (InputStream s = new FileInputStream(in)) {
+            return s.read() == 0x1f && s.read() == 0x8b;
+        }
+    }
+
+    /**
+     * Unpacks the regular files of the tar in the first @len bytes of @in into @dir; returns their names. A gzip file (.tar.gz)
+     * is read through its decompression, and the tar then ends at its two zero records, not at @len (the size of the file as
+     * it was downloaded): a kit is three to four times smaller that way and needs nothing the phone does not have.
+     */
     static java.util.List<String> read(File in, long len, File dir) throws IOException {
         java.util.List<String> names = new java.util.ArrayList<>();
         byte[] h = new byte[512];
         byte[] buf = new byte[1 << 20];
-        try (InputStream s = new java.io.BufferedInputStream(new FileInputStream(in), 1 << 20)) {
+        boolean packed = gzip(in);
+        if (packed) {
+            len = Long.MAX_VALUE - (1L << 40);
+        }
+        try (InputStream s = new java.io.BufferedInputStream(
+                packed ? new java.util.zip.GZIPInputStream(new FileInputStream(in), 1 << 16) : new FileInputStream(in), 1 << 20)) {
             long at = 0;
             String longName = null;          // GNU tar's ././@LongLink record: the next entry's name
             while (at + 512 <= len) {
