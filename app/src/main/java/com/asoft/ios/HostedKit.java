@@ -218,7 +218,7 @@ final class HostedKit {
      * with the same words the kit step would use after the download (an own answer: HostedKit.isNotPublished).
      */
     static void preflight(HostedSetupCore.Env e) throws IOException {
-        String why = missing(e, helper(e));
+        String why = e.plan.needKit().fetched() ? missing(e, helper(e)) : null;
         if (why == null && e.plan.kernelKit != null && kernelKitNeeded(e)) {
             why = missing(e, kernel(e, 100));
         }
@@ -310,6 +310,9 @@ final class HostedKit {
 
     /** The kit step: setup/kit/ made and checked. */
     static void run(HostedSetupCore.Env e) throws IOException {
+        if (!e.plan.needKit().fetched()) {
+            return; // nothing to get (HostedSetupPlan.Kit.fetched)
+        }
         run(e, helper(e));
     }
 

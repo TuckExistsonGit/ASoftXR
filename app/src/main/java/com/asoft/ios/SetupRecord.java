@@ -117,7 +117,7 @@ final class SetupRecord {
             h.put("build", "not read: " + x.getMessage());
         }
         StringBuilder done = new StringBuilder();
-        for (String[] st : PhoneSetupHosted.STEPS) {
+        for (String[] st : HostedSetupWords.steps(system, null)) {
             done.append(done.length() == 0 ? "" : ", ").append(st[0]).append(PhoneSetupHosted.done(c, system, st[0]) ? " yes" : " no");
         }
         h.put("steps done", done.toString());

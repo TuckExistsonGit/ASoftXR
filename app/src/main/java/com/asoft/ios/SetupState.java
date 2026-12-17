@@ -108,7 +108,7 @@ final class SetupState {
             return null;
         }
         Plan p = new Plan();
-        for (String[] st : PhoneSetupHosted.STEPS) {
+        for (String[] st : HostedSetupWords.steps(system, null)) {
             p.keys.add(system.id + ":" + st[0]);
         }
         p.done = k -> PhoneSetupHosted.done(c, system, k.substring(k.indexOf(':') + 1));

@@ -593,8 +593,13 @@ final class HostedSeedJob {
             return;
         }
         File kitDir = HostedKit.dir(e.root);
-        e.progress.step(step, 0, "Checking the helper files");
-        String why = HostedKit.problem(kitDir, kit, e.cancelled);
+        if (!kit.fetched()) {
+            // no kit is fetched: the tool is given the folder's name alone (it reads nothing there that the app uses)
+            kitDir.mkdirs();
+        } else {
+            e.progress.step(step, 0, "Checking the helper files");
+        }
+        String why = kit.fetched() ? HostedKit.problem(kitDir, kit, e.cancelled) : null;
         if (why != null) {
             e.clearDone.accept("kit");
             throw new HostedSetupCore.Refetch("the " + plan.system.name + " helper files are not whole any more (" + why + "): they are made again");

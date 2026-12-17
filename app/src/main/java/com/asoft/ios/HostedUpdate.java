@@ -77,7 +77,9 @@ final class HostedUpdate {
         List<String> steps() {
             List<String> s = new ArrayList<>();
             if (seed) {
-                s.add("kit");
+                if (system == null || system.ios27()) {
+                    s.add("kit"); // the others' helper kits are not fetched: no kit step (HostedSetupWords.steps)
+                }
                 s.add("seed");
             }
             if (kernel) {

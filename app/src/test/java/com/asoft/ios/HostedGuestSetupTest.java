@@ -206,6 +206,46 @@ public class HostedGuestSetupTest {
         assertEquals("26B131", HostedSetupPlan.parse(text("../setup/hostedmac.json")).kernelBuild());
     }
 
+    /**
+     * macOS, iOS 16 and watchOS get no helper kit: the plan's kit has no url, the setup and the update have no kit step, and the seed's
+     * recipe is what it was when the kit was a download (its file pins are still in it), so a set that is made stays current.
+     */
+    @Test
+    public void theHelperKitOfMacWatchAndIos16IsNotFetchedAndTheRecipeIsTheSame() throws IOException {
+        String[][] files = {{"hostedmac.json", "hostedmac-seed.sh"}, {"hosted-watch.json", "hostedwatch-seed.sh"}, {"hosted16.json", "hosted16-seed.sh"}};
+        for (String[] f : files) {
+            String t = text("../setup/" + f[0]);
+            HostedSetupPlan p = HostedSetupPlan.parse(t);
+            assertFalse(f[0], p.needKit().fetched());
+            assertFalse(f[0], p.needKit().files.isEmpty());
+            assertFalse(f[0], PhoneSetupHosted.kitFetched(p));
+            assertNull(f[0], PhoneSetupHosted.localKit(new File("build/none"), p));
+            for (String[] s : HostedSetupWords.steps(p.system, p)) {
+                assertFalse(f[0], s[0].equals("kit"));
+            }
+            assertEquals(f[0], java.util.Arrays.asList("seed", "kernel", "manifest"),
+                    new HostedUpdate.Action(true, true, false, null, p.system).steps());
+            // the same plan with the kit as a download: the same recipe
+            String withUrl = t.replace(" \"kit\": {\n", " \"kit\": {\n  \"url\": \"https://example.com/kit.tar\",\n  \"size\": 10240,\n  \"sha256\": \""
+                    + "ab".repeat(32) + "\",\n");
+            HostedSetupPlan q = HostedSetupPlan.parse(withUrl);
+            assertTrue(f[0], q.needKit().fetched());
+            String script = text("../setup/phone/jobs/" + f[1]);
+            assertEquals(f[0], HostedSeedJob.recipe(script, q), HostedSeedJob.recipe(script, p));
+            // a size or a hash without the url is a mistake
+            try {
+                HostedSetupPlan.parse(t.replace(" \"kit\": {\n", " \"kit\": {\n  \"size\": 10240,\n"));
+                fail(f[0]);
+            } catch (IOException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("no url"));
+            }
+        }
+        // iOS 27's is a download, and its update still has the kit step
+        HostedSetupPlan i27 = HostedSetupPlan.parse(text("../setup/hosted27.json"));
+        assertTrue(i27.needKit().fetched());
+        assertEquals(java.util.Arrays.asList("kit", "seed", "manifest"), new HostedUpdate.Action(false, true, false, null, HostedSystem.IOS27).steps());
+    }
+
     @Test
     public void aKernelOf24A446IsAcceptedForWatchAndIos16AndRefusedByTheirOwnBuild() throws IOException {
         File dir = java.nio.file.Files.createTempDirectory("kb").toFile();

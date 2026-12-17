@@ -116,7 +116,8 @@ final class PhoneSetupHosted {
     }
 
     static String next(Context c, HostedSystem sys) {
-        for (String[] s : STEPS) {
+        // (the system's own table: only iOS 27's has a kit step)
+        for (String[] s : HostedSetupWords.steps(sys, null)) {
             if (!done(c, sys, s[0])) {
                 return s[0];
             }
@@ -125,7 +126,7 @@ final class PhoneSetupHosted {
     }
 
     private static boolean allDone(Context c, HostedSystem sys) {
-        for (String[] s : STEPS) {
+        for (String[] s : HostedSetupWords.steps(sys, null)) {
             if (!done(c, sys, s[0])) {
                 return false;
             }
@@ -572,7 +573,7 @@ final class PhoneSetupHosted {
         if (u.inputBytes > 0) {
             return true;
         }
-        if (u.action.seed && localKit(root, plan) == null && kitAsset(c, plan) == null) {
+        if (u.action.seed && kitFetched(plan) && localKit(root, plan) == null && kitAsset(c, plan) == null) {
             try {
                 return HostedKit.problem(HostedKit.dir(root), plan.needKit(), null) != null;
             } catch (IOException e) {
@@ -741,7 +742,7 @@ final class PhoneSetupHosted {
             if (!done(c, system, "fetch") && membersLeft(root, plan)) {
                 return true;
             }
-            if (!done(c, system, "kit") && localKit(root, plan) == null && kitAsset(c, plan) == null) {
+            if (kitFetched(plan) && !done(c, system, "kit") && localKit(root, plan) == null && kitAsset(c, plan) == null) {
                 return true;
             }
             return !done(c, system, "kernel") && kernelDownloadLeft(root, plan) && kernelKitAsset(c, plan) == null;
@@ -805,6 +806,11 @@ final class PhoneSetupHosted {
         return f.isFile() ? f.getPath() : null;
     }
 
+    /** The plan's helper kit is one the setup gets (HostedSetupPlan.Kit.fetched); false also for a plan without one. */
+    static boolean kitFetched(HostedSetupPlan plan) {
+        return plan != null && plan.kit != null && plan.kit.fetched();
+    }
+
     /**
      * The helper files' tar when it is already on the phone: a file in import/ under the name the release gives it
      * (hosted27-kit-24A446.tar) is taken instead of the download. Its size and SHA-256 are checked against the pins all the
@@ -814,6 +820,9 @@ final class PhoneSetupHosted {
     static String localKit(File root, HostedSetupPlan plan) {
         try {
             String url = plan.needKit().url;
+            if (url == null) {
+                return null;
+            }
             File f = new File(HostedKernelImport.importDir(root), url.substring(url.lastIndexOf('/') + 1));
             return f.isFile() ? f.getPath() : null;
         } catch (IOException e) {
@@ -828,7 +837,8 @@ final class PhoneSetupHosted {
      */
     static String kitAsset(Context c, HostedSetupPlan plan) {
         try {
-            return assetNamed(c, plan.needKit().url);
+            String url = plan.needKit().url;
+            return url == null ? null : assetNamed(c, url);
         } catch (IOException e) {
             return null;
         }
@@ -918,7 +928,7 @@ final class PhoneSetupHosted {
         try {
             boolean refetched = false;
             String[][] table = HostedSetupWords.steps(system, plan);
-            for (int i = 0; i < STEPS.length; i++) {
+            for (int i = 0; i < table.length; i++) {
                 String[] s = table[i];
                 if (done(c, system, s[0])) {
                     continue;

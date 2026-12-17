@@ -54,10 +54,15 @@ public class HostedSetupWordsTest {
     @Test
     public void macosStepsHaveTheSameIdsWithItsOwnWords() {
         String[][] t = HostedSetupWords.steps(M, mac);
-        assertEquals(PhoneSetupHosted.STEPS.length, t.length);
-        for (int i = 0; i < t.length; i++) {
-            assertEquals(PhoneSetupHosted.STEPS[i][0], t[i][0]);
-            assertFalse(t[i][1].isEmpty());
+        // iOS 27's steps without the kit step: macOS's helper kit is not fetched (HostedSetupPlan.Kit.fetched)
+        assertEquals(PhoneSetupHosted.STEPS.length - 1, t.length);
+        int k = 0;
+        for (String[] s : PhoneSetupHosted.STEPS) {
+            if (s[0].equals("kit")) {
+                continue;
+            }
+            assertEquals(s[0], t[k][0]);
+            assertFalse(t[k++][1].isEmpty());
         }
         assertEquals(String.format(java.util.Locale.ROOT, "macOS 27.2.1 from Apple, about %.1f GB", mac.downloadBytes() / 1e9), t[0][1]);
         assertTrue(Arrays.toString(HostedSetupWords.steps(M, null)[0]), HostedSetupWords.steps(M, null)[0][1].equals("macOS from Apple"));

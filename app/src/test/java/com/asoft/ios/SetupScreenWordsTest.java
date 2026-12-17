@@ -22,7 +22,7 @@ public class SetupScreenWordsTest {
     public void everySystemListsItsOwnStepsAndNoneSaysHelperVm() throws IOException {
         HostedSetupPlan watch = plan("hosted-watch.json"), ios16 = plan("hosted16.json");
         String[][] w = HostedSetupWords.steps(HostedSystem.WATCHOS, watch), i16 = HostedSetupWords.steps(HostedSystem.IOS16, ios16);
-        assertEquals(PhoneSetupHosted.STEPS.length, w.length);
+        assertEquals(PhoneSetupHosted.STEPS.length - 1, w.length); // (no kit step)
         assertTrue(w[0][1], w[0][1].startsWith("watchOS"));
         assertTrue(i16[0][1], i16[0][1].startsWith("iOS 16"));
         assertTrue(w[0][1], !w[0][1].contains("iOS 27"));

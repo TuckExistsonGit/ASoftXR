@@ -49,8 +49,12 @@ take() {
     ls -l "$OUT/$name"
     echo "$got  $name"
 }
-NAME=$(pin kit url | sed 's#.*/##')
 KNAME=$(pin kernelKit url | sed 's#.*/##')
-take kit "${1:-${DIR:-/d/asoft-android/tmp-hosted-setup/kit}/$NAME}" "$NAME"
+# (macOS, iOS 16 and watchOS: the helper kit has no url since 0.2.0, nothing of it is fetched, so only the kernel kit is taken;
+# the first argument is still the helper kit's place and is ignored for them)
+if python -I -c 'import json,sys; sys.exit(0 if "url" in json.load(open(sys.argv[1]))["kit"] else 1)' "$JSON"; then
+    NAME=$(pin kit url | sed 's#.*/##')
+    take kit "${1:-${DIR:-/d/asoft-android/tmp-hosted-setup/kit}/$NAME}" "$NAME"
+fi
 # (iOS 27's kernel kit is the G1 kit 581aedc2 of asoft/g1-kernel-020 593d3f8, on the PC until it is uploaded)
 take kernelKit "${2:-${DIR:-/c/asoft-runs/g1-020/kit-020}/$KNAME}" "$KNAME"

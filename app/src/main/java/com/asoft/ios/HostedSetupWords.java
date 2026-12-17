@@ -45,13 +45,12 @@ final class HostedSetupWords {
             return PhoneSetupHosted.STEPS;
         }
         String os = plan == null ? s.name : plan.os + " " + plan.version;
-        String kit = plan == null || plan.kit == null ? "" : ", about " + Math.max(1, Math.round(plan.kit.size / 1e6)) + " MB";
+        // (no "kit" row: these systems' helper kits are not fetched, HostedSetupPlan.Kit.fetched; iOS 27's table above has it)
         return new String[][] {
                 {"fetch", os + " from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
                 {"decrypt", s.ios16() ? "Make the OS image (iOS 16's disk image into the raw volume)" : "Decrypt the OS image"},
                 {"hashes", "Chunk hashes of the image"},
                 {"verify", "Check every file against Apple's pins"},
-                {"kit", "The helper files" + kit},
                 {"seed", s.own() ? "Make the Data seed and the device file" : "Make the Mac's Data seed"},
                 {"kernel", "Make " + s.name + "'s kernel collection"},
                 {"manifest", "Write the manifest and check the whole set"},
@@ -204,9 +203,9 @@ final class HostedSetupWords {
             return (plan == null ? s.name : plan.os + " " + plan.version) + " for the hosted mode, from Apple's own servers"
                     + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". The phone "
                     + (s.ios16() ? "turns the OS disk image into its volume" : "decrypts the OS image") + " itself, makes the hash lists and checks "
-                    + "every file against Apple's pins, then fetches the helper files and makes the Data seed"
+                    + "every file against Apple's pins, then makes the Data seed"
                     + (own > 0 ? "; the set it makes is about " + Math.round(own / 1e9) + " GB" : "") + ". The last piece is the kernel "
-                    + "collection: the phone makes it with another helper file and a kernelcache of iOS 27.0.1 (23 MB, from Apple too), or, if you "
+                    + "collection: the phone makes it with a helper file and a kernelcache of iOS 27.0.1 (23 MB, from Apple too), or, if you "
                     + "prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use it meanwhile.";
         }
         long set = 0;
@@ -218,9 +217,9 @@ final class HostedSetupWords {
         }
         return (plan == null ? s.name : plan.os + " " + plan.version) + " for the hosted mode, from Apple's own servers"
                 + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". The phone decrypts the OS image itself, "
-                + "makes its hash list and checks every file against Apple's pins, then fetches the helper files and makes the Mac's Data "
+                + "makes its hash list and checks every file against Apple's pins, then makes the Mac's Data "
                 + "seed for the account you write when you tap Set up" + (set > 0 ? "; the set it makes is about " + Math.round(set / 1e9) + " GB" : "")
-                + ". The last piece is the kernel collection: the phone makes it from Apple's own kernelcache with another helper file, or, "
+                + ". The last piece is the kernel collection: the phone makes it from Apple's own kernelcache with a helper file, or, "
                 + "if you prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use "
                 + "it meanwhile.";
     }

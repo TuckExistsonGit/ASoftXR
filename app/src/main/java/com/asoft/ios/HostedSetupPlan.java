@@ -378,7 +378,14 @@ final class HostedSetupPlan {
         }
     }
 
-    /** The kit: one tar of the OneiOS files and signed iOS binaries the seed job runs, and a pin for each file in it. */
+    /**
+     * The kit: one tar of the OneiOS files and signed iOS binaries the seed job runs, and a pin for each file in it.
+     *
+     * A helper kit without a url is not fetched (macOS, iOS 16 and watchOS since 0.2.0): the setup's own tool does what the files in
+     * it did, so nothing of it is downloaded, unpacked or checked and the setup has no kit step. Its file pins stay as constants: they
+     * are part of the seed's recipe (HostedSeedJob.recipe), which must not change for a set that is already made, and the hook among
+     * them is the one the manifest's tweaks.hook_sha256 names.
+     */
     static final class Kit {
         final String url;
         final long size;
@@ -390,6 +397,11 @@ final class HostedSetupPlan {
             this.size = size;
             this.sha256 = sha256;
             this.files = Collections.unmodifiableList(files);
+        }
+
+        /** The kit is a tar the setup gets (a download, a file in import/ or the build's own); false: its files are constants only. */
+        boolean fetched() {
+            return url != null;
         }
 
         KitFile file(String path) {
@@ -1279,15 +1291,24 @@ final class HostedSetupPlan {
     private static Kit kit(Object o, String key, String label) throws IOException {
         String what = "\"" + key + "\"";
         Map<?, ?> m = object(o, what);
-        String url = text(m, "url", what);
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
-            throw bad(what + "'s url \"" + url + "\" is not an http(s) address");
+        String url = null, sha = null;
+        long size = 0;
+        if (key.equals("kit") && !m.containsKey("url")) {
+            // a helper kit that is not fetched (Kit.fetched): the files' pins alone
+            if (m.containsKey("size") || m.containsKey("sha256")) {
+                throw bad(what + " has a size or a sha256 but no url");
+            }
+        } else {
+            url = text(m, "url", what);
+            if (!url.startsWith("https://") && !url.startsWith("http://")) {
+                throw bad(what + "'s url \"" + url + "\" is not an http(s) address");
+            }
+            size = whole(m, "size", what);
+            if (size <= 0) {
+                throw bad(what + " has no size");
+            }
+            sha = hex(m, "sha256", 64, what, true);
         }
-        long size = whole(m, "size", what);
-        if (size <= 0) {
-            throw bad(what + " has no size");
-        }
-        String sha = hex(m, "sha256", 64, what, true);
         List<KitFile> files = new ArrayList<>();
         Set<String> paths = new HashSet<>();
         for (Object f : array(m.get("files"), "\"" + key + ".files\"")) {
