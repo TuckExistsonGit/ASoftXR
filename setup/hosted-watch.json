@@ -1,6 +1,6 @@
 {
  "format": 1,
- "about": "watchOS 27.2 (Watch7,1, 24S118) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the reference set of the PC (refset: its manifest.json and files), OneiOS's profile watchos-27.2-Watch7,1.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hostedmac.json, with these differences: a watch has one OS volume and no cryptexes (members: the AEA image, its static trust cache, the device tree and the two plists); the OS image is one 8.97 GB os.img. members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache (24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for /private/var, hook the kit's file whose SHA-256 is tweaks.hook_sha256, commit and dirty what the reference manifest says; expect = the seed and the overlay files the job must give, byte for byte. kit = imagetool.py, make-identity.py and the hook; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc (place says which file of the kit becomes which file of the set; the Metal add-on is placed only when the kit has it: the reference set is 2D). NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh watch). The kernel kit pinned here is the 0.2.0 one (a .tar.gz without the helper VM's tool): kernel k15 (asoft/watch-crown 5aac826: k13 3915a50 + 0132, the Digital Crown as a HID device, on only when the device tree's model is a watch); its xnu.macho is 835c6184 and the phone's kernel job gives c63c9529, as the PC's did. Since 0.2.0 the helper kit (\"kit\") has no url: nothing of it is downloaded or unpacked and the setup has no kit step, because the setup's own tool (tools/setup-native) does what its Python files did. Its file pins stay: they are part of the seed's recipe and the hook's pin is what the manifest's tweaks.hook_sha256 names.",
+ "about": "watchOS 27.2 (Watch7,1, 24S118) for the hosted XNU mode (OneiOS's xnuhost, rootless, no root): what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the reference set of the PC (refset: its manifest.json and files), OneiOS's profile watchos-27.2-Watch7,1.toml, the IPSW's own zip directory (every size and CRC-32 below equals the profile's) and the two kits' tables; run it again for a new kernel, nothing here is typed by hand. Same layout as hostedmac.json, with these differences: a watch has one OS volume and no cryptexes (members: the AEA image, its static trust cache, the device tree and the two plists); the OS image is one 8.97 GB os.img. members that are inputs have no \"to\"; the kernelcache is one of them but not of this IPSW: both guests are prelinked against iOS 27.0.1's kernelcache (24A446; its member says \"url\", the IPSW it is fetched from; kernelKit.build is that build) with their own xnu.macho, the same job as iOS 27's. files[] has identity.adt as well (\"from\": \"devicetree\", \"by\": \"seed\": the seed job makes it of the member's payload with make-identity.py; the file is not the payload). manifest = the reference manifest's constants (its ipsw_sha256 and ipsw_size are Apple's own, which the reference may have as placeholders); manifest.tweaks has no info: the hook's own report (hook-info.json) is what the job hands back. seed = the seed job's constants: epoch is the profile's [data] epoch, entries what tree-copy must report for /private/var, hook the kit's file whose SHA-256 is tweaks.hook_sha256, commit and dirty what the reference manifest says; expect = the seed and the overlay files the job must give, byte for byte. kit = imagetool.py, make-identity.py and the hook; kernelKit = the prelink job's tool and data, the kernel and the files that go into the set beside kernel.kc (place says which file of the kit becomes which file of the set; the Metal add-on is placed only when the kit has it: the reference set is 2D). NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them (pull-hosted-kit.sh watch). The kernel kit pinned here is the 0.2.0 one (a .tar.gz without the helper VM's tool): kernel k15 + 0133 (asoft/watch-nanosettings 9eafecd: k13 3915a50 + 0132, the Digital Crown as a HID device, on only when the device tree's model is a watch; + 0133, IOSurfaceRoot opens for NanoSettings, which the watch's sandbox profile refused so that Settings closed about 1.8 s after its start; asoft-surface-grant=0 turns it off); its xnu.macho is 0752d53f and the kernel job gives 35a68fb6. The watchOS session ran it on the S25 on 2026-12-17: Settings stayed open and drew its list in two starts. Since 0.2.0 the helper kit (\"kit\") has no url: nothing of it is downloaded or unpacked and the setup has no kit step, because the setup's own tool (tools/setup-native) does what its Python files did. Its file pins stay: they are part of the seed's recipe and the hook's pin is what the manifest's tweaks.hook_sha256 names.",
  "id": "watchos-27.2-24S118-Watch7-1-phone",
  "title": "watchOS 27.2 (Watch7,1, 24S118) for the hosted XNU mode",
  "system": "hostedwatch",
@@ -171,14 +171,14 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-kernel-kit-24S118-crown-ce374964/hostedwatch-kernel-kit-24S118-crown.tar.gz",
-  "size": 8238324,
-  "sha256": "ce374964b4e75a16227580c7d545afff655182ddf66d32d1f9d25c97f6f228c5",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-kernel-kit-24S118-nanosettings-b27ed27a/hostedwatch-kernel-kit-24S118-nanosettings.tar.gz",
+  "size": 8238696,
+  "sha256": "b27ed27a8c342e582a6a630f042095a87fa6e78e789f35aeac570ac3a63a0f80",
   "files": [
    {
     "path": "kernel/xnu.macho",
-    "size": 24545352,
-    "sha256": "835c6184ec84e83d47a8cc6aa95500a744991654e33b7a3487547cd402d8a48b"
+    "size": 24545568,
+    "sha256": "0752d53fa47b16baccf32618640181dc8fb82b58a777e0f2bdf22bab9252e90c"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -249,11 +249,11 @@
   "result": {
    "kernel": {
     "size": 95764480,
-    "sha256": "c63c9529631035dce8d3ca8c0b22d7128f70a7682733eba0e28f6fcf95d626ad"
+    "sha256": "35a68fb6b95bb78bae8ef4c51ee9d71c907db301d2e7c3692e26bed246797bf1"
    },
    "hashes": {
     "size": 2976,
-    "sha256": "33d741aed6f368a3c2b6c6bbc37a13981a305b0abc33109fa879cf226aec847b"
+    "sha256": "599e4b0b5cffaf5acc4bdfbdd1e098e65bdedce5bb6a48b768c7a9b16a15b9df"
    },
    "summary": {
     "size": 47,
