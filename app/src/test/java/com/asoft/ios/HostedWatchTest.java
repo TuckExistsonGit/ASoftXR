@@ -311,11 +311,11 @@ public class HostedWatchTest {
         HostedAddon.Pins p = HostedAddonWatch.pins(runtime);
         assertNotNull(p);
         assertNull(p.problem, p.problem);
-        assertEquals(9902368L, p.size);
-        assertTrue(p.sha256.startsWith("db209ba2"));
-        assertEquals("26942ab1f2e386c0b19060e9704695967a10aace addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
-                + "3f95fa65d94569b640f27cff5aec68fe1dfb82e2 addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
-        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-db209ba2/hostedwatch-gpu-addon-24S118.bin",
+        assertEquals(9903776L, p.size);
+        assertTrue(p.sha256.startsWith("20947581"));
+        assertEquals("e12c6bc188a820352ef300f00d95af2bea5df3d9 addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
+                + "6dc5f1375da68d03a30c726ce4a6f712e7406ba4 addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-20947581/hostedwatch-gpu-addon-24S118.bin",
                 HostedAddon.downloadUrl(read(repo("setup/hosted-watch.json")), p, HostedAddonWatch.HOSTED_JSON));
         // the other systems' entries are their own
         assertFalse(HostedAddon.parse(runtime).sha256.equals(p.sha256));

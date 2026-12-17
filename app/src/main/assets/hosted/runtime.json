@@ -79,19 +79,19 @@
   },
   "gpu_addon_watch": {
     "file": "kernel.kc.gpuaddon",
-    "size": 9902368,
-    "sha256": "db209ba2caae7f291c4a0b9ce6f07799cddb64535556da1ba050fbfad7d09984",
+    "size": 9903776,
+    "sha256": "20947581c1e56a91dc6bf1aa020b202a9a97a950c3e25e51822d61fbf72ee0ce",
     "cdhashes": [
       {
-        "cdhash": "26942ab1f2e386c0b19060e9704695967a10aace",
+        "cdhash": "e12c6bc188a820352ef300f00d95af2bea5df3d9",
         "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"
       },
       {
-        "cdhash": "3f95fa65d94569b640f27cff5aec68fe1dfb82e2",
+        "cdhash": "6dc5f1375da68d03a30c726ce4a6f712e7406ba4",
         "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
       }
     ],
-    "what": "watchOS's Metal plug-in (HostedAddonWatch): the add-on db209ba2 of the watch (the bicubic fix, m2v eae4831, asoft/watch-m2v-twoplane; replaces 5afbb4c7: the two-plane blend fix: RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/watch-metal-next 1ea377c, m2v 960195b asoft/watch-m2v-twoplane, build /root/asoft-watch/metal/out-next6; Turnip's sparse ir3_spill next-use sets, watch Mesa patch 0003; the file D:\\watchos-hosted\\image\\24S118-phone\\addon\\kernel.kc.gpuaddon). It needs kernel k11r (960b4664: patch 0164 asoft-display-ready lifts the cover in a Metal run; 0161 asoft-memlimit) and the Metal boot words HostedRun.watchMetalWords gives. It ran on a phone once (S25, 2026-12-15, kernel k10 bedb2caf, add-on 2018d0fe, since replaced by 5afbb4c7: the watch face on the second start, 20 s to guest ready; the first start was black up to 300 s while it compiled pipelines)."
+    "what": "watchOS's Metal plug-in (HostedAddonWatch): the add-on 20947581 of the watch (asoft/watch-tu-gmem-xr10 5c3eb287: db209ba2 with Turnip's GMEM path fixed for the watch's two-plane XR10 frames, which showed the full frame and the changed layer alone in turn, and a priming list of 115 paths for 24S118 in the plug-in, without which priming walked all of /System/Library; ran on the S25 on 2026-12-17 with the engine ac3cfe9: face, Smart Stack and app grid). Before: the add-on db209ba2 (the bicubic fix, m2v eae4831, asoft/watch-m2v-twoplane; replaces 5afbb4c7: the two-plane blend fix: RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/watch-metal-next 1ea377c, m2v 960195b asoft/watch-m2v-twoplane, build /root/asoft-watch/metal/out-next6; Turnip's sparse ir3_spill next-use sets, watch Mesa patch 0003; the file D:\\watchos-hosted\\image\\24S118-phone\\addon\\kernel.kc.gpuaddon). It needs kernel k11r (960b4664: patch 0164 asoft-display-ready lifts the cover in a Metal run; 0161 asoft-memlimit) and the Metal boot words HostedRun.watchMetalWords gives. It ran on a phone once (S25, 2026-12-15, kernel k10 bedb2caf, add-on 2018d0fe, since replaced by 5afbb4c7: the watch face on the second start, 20 s to guest ready; the first start was black up to 300 s while it compiled pipelines)."
   },
   "depac_map": {
     "file": "depac.map",
