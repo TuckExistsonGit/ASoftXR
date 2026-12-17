@@ -6,7 +6,7 @@
 #   METAL=1 check-bootargs.sh    the Metal variant: the set has the add-on (a temporary folder of links to the set's files, with
 #                                kernel.kc.gpuaddon = the add-on in the set or its addon/ folder) and the run line has no gpu=2d, as the app's
 #                                with the add-on. The line is then i10's with oneios-gpu-metal=0 gone and five words after allow_legacy_mach_msg=1:
-#                                native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1 droidvm-gpu-clients=backboardd asoft-memlimit=backboardd:900 oneios-iouc=backboardd,SpringBoard
+#                                native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1 asoft-memlimit=backboardd:900,*:96 oneios-iouc=backboardd,SpringBoard
 # It starts the engine as the app does (HostedRun.command: --mode overlay, the same --set list, the zone joined with the app's words),
 # waits for the "placed:" line (about a quarter of a second after the start), stops the run by its own PID, and compares that line,
 # with the run-specific parts taken out, to i10's. Exit 0: equal (the zone is Europe/Istanbul in both).
@@ -38,8 +38,10 @@ got=$(grep -a 'xnuhost I placed:' $RUN/xnuhost.log | head -1 | sed 's/.*boot-arg
 want=$(grep -a 'xnuhost I placed:' "$I10" | head -1 | sed 's/.*boot-args "//; s/"$//')
 # the set's conf (kernel k9, 0164) carries asoft-display-ready=1 after the PC runs' own words; i10 predates it
 want=$(printf '%s' "$want" | sed 's/ oneios-data-wait=3000 / oneios-data-wait=3000 asoft-display-ready=1 /')
+# the engine adds hidq_force_usage_pair=0xd0004 after oneios-hid16=1 (guests-fix-engine); i10 predates it
+want=$(printf '%s' "$want" | sed 's/ oneios-hid16=1/ oneios-hid16=1 hidq_force_usage_pair=0xd0004/')
 if [ "$METAL" = 1 ]; then
-  want=$(printf '%s' "$want" | sed 's/ oneios-gpu-metal=0//; s/ allow_legacy_mach_msg=1/ allow_legacy_mach_msg=1 native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1 droidvm-gpu-clients=backboardd asoft-memlimit=backboardd:900 oneios-iouc=backboardd,SpringBoard/')
+  want=$(printf '%s' "$want" | sed 's/ oneios-gpu-metal=0//; s/ allow_legacy_mach_msg=1/ allow_legacy_mach_msg=1 native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1 asoft-memlimit=backboardd:900,*:96 oneios-iouc=backboardd,SpringBoard/')
   grep -a -E "ios16: Metal add-on|gpuaddon|gpu:" $RUN/xnuhost.log | head -6 | cut -c1-240
 fi
 echo "$got" > /tmp/bootargs-app.txt; echo "$want" > /tmp/bootargs-i10.txt

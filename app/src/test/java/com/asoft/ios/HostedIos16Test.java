@@ -77,13 +77,13 @@ public class HostedIos16Test {
         List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.IOS16.ramMiB, sets);
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul", "--set", "boot-args-add=asoft-exec-log=1",
                 "--set", "boot-args-add=asoft-exit-log=1", "--set", "boot-args-add=asoft-display-ppi=458"), cmd);
         // the engine keeps the last of a repeated key: the service joins them into the one setting
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0",
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458"),
                 HostedRun.joinBootArgsAdd(cmd));
         // no Wi-Fi, no keyboard, no pointer, no Actuator argument, no render=fast
@@ -163,12 +163,12 @@ public class HostedIos16Test {
         HostedAddon.Pins p = HostedAddon16.pins(runtime);
         assertNotNull(p);
         assertNull(p.problem, p.problem);
-        assertEquals(9870600L, p.size);
-        assertTrue(p.sha256.startsWith("fb8766a5"));
+        assertEquals(9873240L, p.size);
+        assertTrue(p.sha256.startsWith("2ba06bb6"));
         assertEquals(2, p.entries.size());
-        assertEquals("4d7fd5077ab691da58099cee0078661579842cd0 NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
+        assertEquals("0f115160bea6112a5bf7ae855478be5fea168fd0 NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
                 + "cba441ceb634fbb02a37372aacec1917af128911 NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
-        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-gpu-addon-20H392-fb8766a5/hosted16-gpu-addon-20H392.bin",
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted16-gpu-addon-20H392-2ba06bb6/hosted16-gpu-addon-20H392.bin",
                 HostedAddon.downloadUrl(read(repo("setup/hosted16.json")), p, HostedAddon16.HOSTED_JSON));
         // iOS 27's entry is still its own
         HostedAddon.Pins p27 = HostedAddon.parse(runtime);
@@ -225,7 +225,7 @@ public class HostedIos16Test {
         }
         assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
                 "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1", "--set", "cpus=4",
-                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0"),
+                "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
                 HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null));
     }
 

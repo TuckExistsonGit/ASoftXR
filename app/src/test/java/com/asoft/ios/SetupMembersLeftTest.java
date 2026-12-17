@@ -12,10 +12,41 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.After;
 import org.junit.Test;
 
 /** PhoneSetupHosted.membersLeft: whether the fetch step would go to the network (the Wi-Fi-only wait asks it). */
 public class SetupMembersLeftTest {
+    private final List<File> roots = new ArrayList<>();
+
+    /** A new temporary root, deleted (sparse files and all) after the test. */
+    private File newRoot() throws IOException {
+        File root = Files.createTempDirectory("members").toFile();
+        roots.add(root);
+        return root;
+    }
+
+    @After
+    public void deleteRoots() {
+        for (File r : roots) {
+            deleteTree(r);
+        }
+        roots.clear();
+    }
+
+    private static void deleteTree(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) {
+            for (File k : kids) {
+                deleteTree(k);
+            }
+        }
+        f.delete();
+    }
+
     private static HostedSetupPlan plan(String file) throws IOException {
         return HostedSetupPlan.parse(new String(Files.readAllBytes(new File("../setup/" + file).toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n"));
     }
@@ -41,7 +72,7 @@ public class SetupMembersLeftTest {
 
     @Test
     public void nothingThereMeansADownloadIsLeft() throws IOException {
-        File root = Files.createTempDirectory("members").toFile();
+        File root = newRoot();
         for (String p : new String[] {"hosted-watch.json", "hosted16.json"}) {
             assertTrue(PhoneSetupHosted.membersLeft(root, plan(p)));
         }
@@ -51,7 +82,7 @@ public class SetupMembersLeftTest {
     public void everyMemberInPlaceMeansNoneIsLeft() throws IOException {
         for (String p : new String[] {"hosted-watch.json", "hosted16.json"}) {
             HostedSetupPlan plan = plan(p);
-            File root = Files.createTempDirectory("members").toFile();
+            File root = newRoot();
             try {
                 for (HostedSetupPlan.Member m : plan.members) {
                     inPlace(root, plan, m);
@@ -66,7 +97,7 @@ public class SetupMembersLeftTest {
     @Test
     public void aMemberDownloadedAndCheckedCountsWithItsOkMarkerAlone() throws IOException {
         HostedSetupPlan plan = plan("hosted-watch.json");
-        File root = Files.createTempDirectory("members").toFile();
+        File root = newRoot();
         HostedSetupPlan.Member last = plan.members.get(plan.members.size() - 1);
         try {
             for (HostedSetupPlan.Member m : plan.members) {

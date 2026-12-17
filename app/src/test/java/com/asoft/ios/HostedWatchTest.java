@@ -73,7 +73,7 @@ public class HostedWatchTest {
         File image = tmp.newFolder("image2d");
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d", "--set", "asoft-pressure=0"),
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
                 HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.WATCHOS.ramMiB, null));
     }
 
@@ -83,7 +83,8 @@ public class HostedWatchTest {
         assertTrue(new File(image, "kernel.kc.gpuaddon").createNewFile());
         List<String> c = HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, 3072, null);
         assertFalse(c.contains("gpu=2d"));
-        assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "asoft-pressure=0", "input-socket=1")));
+        assertFalse(c.contains("asoft-pressure=0"));
+        assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "input-socket=1")));
         // no Wi-Fi and no Actuator argument: the PC runs that boot the watch had neither
         for (String x : c) {
             assertFalse(x, x.startsWith("wifi") || x.contains("actuator"));
@@ -127,7 +128,7 @@ public class HostedWatchTest {
     public void theConfNamesTheCrashingProcesses() throws IOException {
         String conf = read(repo("tools/watch/xnuhost.conf"));
         assertTrue(conf.contains(" sheng-exc-name=healthlited,identityservices,UserEventAgent,ClockFace,backboardd"));
-        assertTrue(conf.contains(" asoft-memlimit=backboardd:900 "));
+        assertTrue(conf.contains(" asoft-memlimit=backboardd:900,*:96 "));
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -242,7 +243,7 @@ public class HostedWatchTest {
         assertTrue(kv.get("boot-args").startsWith("debug=0x14e serial=3 -v "));
         assertTrue(kv.get("boot-args").contains(" oneios-data-wait=3000 "));
         assertTrue(kv.get("boot-args").endsWith(" sheng-exc-name=healthlited,identityservices,UserEventAgent,ClockFace,backboardd"));
-        assertTrue(words(kv.get("boot-args")).contains("asoft-memlimit=backboardd:900"));
+        assertTrue(words(kv.get("boot-args")).contains("asoft-memlimit=backboardd:900,*:96"));
         assertFalse(kv.get("boot-args").contains("asoft-display-ppi"));
         // the line replaces the engine's default list (config.c of e382534): every word of that list must be in it, the 3D ones too
         List<String> words = Arrays.asList(kv.get("boot-args").split(" "));
@@ -310,19 +311,19 @@ public class HostedWatchTest {
         HostedAddon.Pins p = HostedAddonWatch.pins(runtime);
         assertNotNull(p);
         assertNull(p.problem, p.problem);
-        assertEquals(9900336L, p.size);
-        assertTrue(p.sha256.startsWith("2018d0fe"));
-        assertEquals("01248913d10309b4e3e3dce5b6e67596473a2f28 addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
+        assertEquals(9902368L, p.size);
+        assertTrue(p.sha256.startsWith("db209ba2"));
+        assertEquals("26942ab1f2e386c0b19060e9704695967a10aace addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal\n"
                 + "3f95fa65d94569b640f27cff5aec68fe1dfb82e2 addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib\n", HostedAddon.listText(p));
-        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-2018d0fe/hostedwatch-gpu-addon-24S118.bin",
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedwatch-gpu-addon-24S118-db209ba2/hostedwatch-gpu-addon-24S118.bin",
                 HostedAddon.downloadUrl(read(repo("setup/hosted-watch.json")), p, HostedAddonWatch.HOSTED_JSON));
         // the other systems' entries are their own
         assertFalse(HostedAddon.parse(runtime).sha256.equals(p.sha256));
         assertFalse(HostedAddon16.pins(runtime).sha256.equals(p.sha256));
-        // the kernel kit pins kernel k11r (960b4664), and carries the set's conf as the repository has it
+        // the kernel kit pins kernel k14 (9928c356: k13 3915a50 = k12 + 0090 v2), and carries the set's conf as the repository has it
         HostedSetupPlan plan = HostedSetupPlan.load(repo("setup/hosted-watch.json"));
         assertTrue(plan.system.watch());
-        assertTrue(plan.kernelKit.kernel.sha256.startsWith("960b4664"));
-        assertTrue(plan.kernelKit.kit.sha256.startsWith("a4f653ef"));
+        assertTrue(plan.kernelKit.kernel.sha256.startsWith("9928c356"));
+        assertTrue(plan.kernelKit.kit.sha256.startsWith("35c3470e"));
     }
 }

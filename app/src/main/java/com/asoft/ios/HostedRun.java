@@ -269,7 +269,7 @@ final class HostedRun {
     }
 
     /** watchOS's guest: 4 vCPUs in the layout of the PC runs that boot it (clusters EEPPPP, the first four count). */
-    static final String WATCH_CPUS = "cpus=4", WATCH_CLUSTERS = "clusters=EEPPPP", WATCH_BASEBAND = "baseband=off", WATCH_PRESSURE_OFF = "asoft-pressure=0";
+    static final String WATCH_CPUS = "cpus=4", WATCH_CLUSTERS = "clusters=EEPPPP", WATCH_BASEBAND = "baseband=off";
     /** The Metal add-on next to the kernel: its presence in the set is what turns the guest's 3D path on (watchSets). */
     static final String WATCH_ADDON = "kernel.kc.gpuaddon";
 
@@ -295,9 +295,8 @@ final class HostedRun {
         if (cpuDraw || !new File(image, WATCH_ADDON).isFile()) {
             sets.add(GPU_2D);
         }
-        // the one engine's pressure bridge (it asks the guest to give RAM back) is on unless told: these kernels have no 0093 to answer it,
-        // and the engine takes the switch from the command line only
-        sets.add(WATCH_PRESSURE_OFF);
+        // the one engine's pressure bridge (it asks the guest to give RAM back) stays at its default, on, as for iOS 27: the kernels with
+        // asoft hosted 0171/0173 (the balloon) answer it; one without them never asks and the bridge does nothing
         return sets;
     }
 
@@ -352,7 +351,7 @@ final class HostedRun {
      * The boot arguments only a watch start that draws on the phone's GPU adds, one "boot-args-add=WORD" setting each (joined like iOS
      * 16's): asoft-display-ready=1 (kernel patch 0164: the display driver says the guest is ready at the first frame the CPU copied into
      * the boot video, which lifts the app's cover; a Metal run never was ready without it). The rest of the Metal path's words
-     * (vgpu-3d=1, droidvm-gpu-metal=1, asoft-memlimit=backboardd:900) are in the set's conf line, which keeps the engine's default list
+     * (vgpu-3d=1, droidvm-gpu-metal=1, asoft-memlimit=backboardd:900,*:96) are in the set's conf line, which keeps the engine's default list
      * (setup/phone/watch/xnuhost.conf says why); a CPU drawing start keeps the line as it is.
      */
     static List<String> watchMetalWords() {
