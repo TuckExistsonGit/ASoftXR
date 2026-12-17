@@ -256,5 +256,7 @@ public class HostedVulkanLayerTest {
         assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-vulkan-layer-" + p.sha256.substring(0, 8)
                 + "/hosted27-vulkan-layer.so", url);
         assertTrue(HostedRun.engineKnows(runtime, HostedRun.KEY_ASOFT_GPU_LIB));
+        // the pinned layer carries metal2vulkan's Vulkan 1.3 adapter: the gate offers the way from Vulkan 1.1 on
+        assertEquals((1 << 22) | (1 << 12), HostedRun.vulkanMin(runtime));
     }
 }

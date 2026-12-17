@@ -527,9 +527,9 @@
  "vulkanLayer": {
   "about": "The Metal-to-Vulkan layer of drawing through the phone's own Vulkan driver (G1, a phone without Adreno), which the GPU process libasoftgpuhost.so (in every APK) loads. A release downloads it from url at the first start that draws that way, checks size and SHA-256 and only then names it files/gpu-layer/libreims_vgpu.so, read-only; the engine hands that path to the GPU process (asoft-gpu-lib=PATH). Android runs no program from an app's files folder, but a program it runs may load a library from there: that is why only the layer is downloaded. Its pin is app/src/main/assets/hosted/runtime.json's vulkan_layer (the same size and SHA-256: a mismatch downloads nothing). A debug build carries it as the asset hosted/libreims_vgpu.so instead (pull-g1.sh) and never downloads. A layer that cannot be had never stops a start: that start draws on the CPU with the warning and the next one tries again. NOTHING IS UPLOADED YET: the url follows the kits' scheme (tag = the file's name without its extension, a dash and the first eight hex digits of the SHA-256) and answers 404 until the owner publishes the file. It holds reims-vgpu and metal2vulkan, GPL-2.0-or-later OR LGPL-3.0-or-later code (its complete source is offered with the release), and is not in any release APK.",
   "file": "libreims_vgpu.so",
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-vulkan-layer-781e2b17/hosted27-vulkan-layer.so",
-  "size": 20761568,
-  "sha256": "781e2b175c80e0126f131e461a56bba85a97e3e2438bcc354805201fe8fcc592"
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-vulkan-layer-c84d5de5/hosted27-vulkan-layer.so",
+  "size": 21206808,
+  "sha256": "c84d5de5c18965477d7220c81e289bf26ac559a2dfc01d9c4b26f457631f74b5"
  },
  "files": [
   {

@@ -36,10 +36,11 @@
   },
   "vulkan_layer": {
     "file": "libreims_vgpu.so",
-    "size": 20761568,
-    "sha256": "781e2b175c80e0126f131e461a56bba85a97e3e2438bcc354805201fe8fcc592",
-    "what": "reims-vgpu's Metal-to-Vulkan layer that the GPU process loads: the guest's Metal commands drawn on the phone's Vulkan driver through metal2vulkan's runtime (Vulkan 1.3 or newer)",
-    "source": "reims-vgpu asoft/g1-warm 51ab829 (WSL ios-emu /root/wt/g1-warm-reims: iDroid's base 83b8e3a, then acb4725, the region fd, the lag fixes, the warm-up recorder and its dispatch hints, the escaped-copy gate) against metal2vulkan idroid 30a92ea (/root/wt/metal2vulkan), Android aarch64 release, stripped. These bytes ran G1 on the S25 in run 22 (2026-12-17, APK g1-esc-67288ba5)",
+    "size": 21206808,
+    "sha256": "c84d5de5c18965477d7220c81e289bf26ac559a2dfc01d9c4b26f457631f74b5",
+    "what": "reims-vgpu's Metal-to-Vulkan layer that the GPU process loads: the guest's Metal commands drawn on the phone's Vulkan driver through metal2vulkan's runtime; Vulkan 1.3 as it is, Vulkan 1.1 or 1.2 through metal2vulkan's Vulkan 1.3 adapter (vulkan_min)",
+    "source": "reims-vgpu asoft/g1-vk13 faa6cca (WSL ios-emu /root/wt/g1-vk13/reims: asoft/g1-warm 51ab829, the escaped-copy gate that ran G1 on the S25 in run 22 as 781e2b17, then the instance chooser 29db355 + 0603822 + 1d1fb55: the loader as it is first, else the adapter, with the Mali-G78 r38 shaderInt64 vouch) against metal2vulkan asoft/vk13-on-idroid 9c9c8d1e9 (/root/wt/g1-vk13/metal2vulkan: idroid 30a92ea + rt-port 0001, the adapter crate, new_or_adapted, dual-source blend, 2x MSAA, the small floor, cache versions 1_002_436 / 10_630 of its own), Android aarch64 release, stripped. Not run on a phone; the adapter has run on no Mali (PC tests on lavapipe only)",
+    "vulkan_min": "1.1",
     "shipped_in": "in no APK: a release downloads it at the first start that draws that way (setup/hosted27.json vulkanLayer, the same size and SHA-256; HostedVulkanLayer) into files/gpu-layer, read-only, and the engine hands its path to the GPU process (asoft-gpu-lib); a debug build carries it as the asset hosted/libreims_vgpu.so (pull-g1.sh) instead; a layer that cannot be had draws that start on the CPU, with the warning"
   },
   "gpu_addon": {
