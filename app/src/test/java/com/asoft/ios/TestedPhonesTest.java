@@ -404,13 +404,14 @@ public class TestedPhonesTest {
             }
         }
         assertTrue(open > 0);
-        // the Galaxy S25 Ultra's iOS 27 is a row of its own; its other guests are as they were
+        // the Galaxy S25 Ultra's iOS 27 is a row of its own; the list of the other guests starts anew with 0.2.0 (the reports
+        // of 0.1.9.3 and before, about QEMU, are in devices-0.1.json, which the app does not read)
         List<TestedPhones.Entry> l = TestedPhones.parse(text);
         assertTrue(TestedPhones.listedFor(l, "SM8750", "", "ios27", "SM-S938B"));
         assertFalse(TestedPhones.listedFor(l, "SM8750", "", "ios27", "SM-S948U"));
-        assertEquals(TestedPhones.Verdict.WORKS, TestedPhones.lookup(l, "SM8750", "Turnip Adreno (TM) 830", "ios26"));
-        assertEquals(TestedPhones.Verdict.WORKS, TestedPhones.lookup(l, "SM8750", "", "ios16"));
-        assertEquals(TestedPhones.Verdict.WORKS, TestedPhones.lookup(l, "SM8750", "Turnip Adreno (TM) 830", "watch"));
+        assertEquals(TestedPhones.Verdict.NONE, TestedPhones.lookup(l, "SM8750", "Turnip Adreno (TM) 830", "ios26"));
+        assertEquals(TestedPhones.Verdict.NONE, TestedPhones.lookup(l, "SM8750", "", "ios16"));
+        assertEquals(TestedPhones.Verdict.NONE, TestedPhones.lookup(l, "SM8750", "Turnip Adreno (TM) 830", "watch"));
         assertEquals(TestedPhones.Verdict.WORKS, TestedPhones.lookup(l, "SM8750", "", "ios27"));
     }
 }

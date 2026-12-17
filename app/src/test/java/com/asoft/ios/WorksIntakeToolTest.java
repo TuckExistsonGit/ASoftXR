@@ -180,7 +180,7 @@ public class WorksIntakeToolTest {
                 + "      \"note\": \"one report: iOS 27 ran 21 min on Android 17 with 4 GB; first picture after 55 s;"
                 + " the phone reached thermal status severe; free memory went down to 900 MB\"\n"));
         // it sits with the other iOS 27 rows
-        assertTrue(json.indexOf("Samsung SM-F966B") < json.indexOf("SM8999") && json.indexOf("SM8999") < json.indexOf("Xiaomi 25102PCBEG"));
+        assertTrue(json.indexOf("Samsung SM-F966B") < json.indexOf("SM8999"));
         assertEquals("0", check(py, d)[0]);
     }
 
@@ -290,8 +290,8 @@ public class WorksIntakeToolTest {
         r = run(py, d, b26, "Works: Foo Bar2 (SM1234, Adreno (TM) 111): iOS 26");
         assertEquals(r[2], "0", r[0]);
         assertTrue(read(new File(d, "devices.json")).contains("iOS 26 ran 21 min on Android 17 at the 2x screen with 4 GB, up to 40 fps in its busiest second;"));
-        // SM8750 + Adreno 830 is listed for iOS 26 on the real list
-        r = run(py, d, body("Guest: iOS 26, 4096 MiB RAM, screen 2x", "SM8750", "", "x"), "Works: Foo Bar3 (SM8750, Adreno (TM) 830): iOS 26");
+        // and the same chip and GPU again for iOS 26: refused
+        r = run(py, d, body("Guest: iOS 26, 4096 MiB RAM, screen 2x", "SM1234", "", "x"), "Works: Foo Bar3 (SM1234, Adreno (TM) 111): iOS 26");
         assertEquals("2", r[0]);
         assertTrue(r[2], r[2].contains("already listed"));
         assertEquals("0", check(py, d)[0]);

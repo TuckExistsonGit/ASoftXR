@@ -128,7 +128,7 @@ public class RootedIntakeToolTest {
         assertTrue(md, md.contains("| Phone | SoC | Android | Boot | Touch | 3D | Sound | Wi-Fi | Calls | SMS | Data | Camera | Back to Android | Note |"));
         assertTrue(md, md.contains("| Samsung SM-Z999B (zed) | SM9999 | 16 | yes | yes | yes | yes | \u00b7 | \u00b7 | \u00b7 | partly | \u00b7 | yes | The reporter calls it slow. |"));
         // the section sits right after the iOS 27 one
-        assertTrue(md.indexOf("iOS 27 (native") < md.indexOf("rooted mode (experimental)") && md.indexOf("rooted mode (experimental)") < md.indexOf("<b>iOS 26</b>"));
+        assertTrue(md.indexOf("iOS 27 (native") < md.indexOf("rooted mode (experimental)") && md.indexOf("rooted mode (experimental)") < md.indexOf("<b>iOS 16</b>"));
         assertFalse(json + md, json.contains("evil") || md.contains("evil") || json.contains("Very slow"));
         assertEquals("0", check(py, d)[0]);
         assertTrue(json.endsWith("}\n") && !json.contains("\r"));
