@@ -236,15 +236,10 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-TESTONLY-c38b61e7/hostedmac-kernel-kit-26B131-TESTONLY.tar",
-  "size": 50022400,
-  "sha256": "c38b61e7ff127440aa3a6f6cbb9e1b54cbe6fc0347b7dd8fb0ac0715c9f41292",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-d6ba7701/hostedmac-kernel-kit-26B131.tar.gz",
+  "size": 18197951,
+  "sha256": "d6ba77010a91b3b60fa3b4ce05b1079f468fae1c6cbb0f54806b0d6c079f7e9b",
   "files": [
-   {
-    "path": "bin/oneios-tool",
-    "size": 13775768,
-    "sha256": "c23cf549a9132e52bb642fa0022b75deab33ae773ec2e76ed17500e854e40184"
-   },
    {
     "path": "kernel/xnu.macho",
     "size": 25219248,
