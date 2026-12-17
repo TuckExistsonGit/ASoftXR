@@ -672,6 +672,38 @@
       "state": "works",
       "phone": "Samsung SM-S901B",
       "note": "one report: iOS 16 ran 25 min on Android 16 at 2 GB, up to 18 fps; the setup took 4 h 21 min (Download from Apple 1 h 19 min, Kernel with the iPhone's device tree 16 s, Build the iOS disk 1 h 40 min, Pack the disk 2 min 13 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 19 min); free memory went down to 1357 MB"
+    },
+    {
+      "soc": "Exynos 990",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-G980F",
+      "note": "one report: iOS 16 ran 35 min on Android 13 at 4 GB, up to 47 fps; the setup took 3 h 10 min (Download from Apple 24 min 32 s, Kernel with the iPhone's device tree 28 s, Build the iOS disk 1 h 34 min, Pack the disk 3 min 17 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 8 min); the phone reached thermal status severe; free memory went down to 1177 MB"
+    },
+    {
+      "soc": "T615",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "TECNO TECNO KL4",
+      "note": "one report: iOS 16 ran 24 min on Android 14 at 4 GB, up to 1 fps; free memory went down to 568 MB"
+    },
+    {
+      "soc": "MT6833V/ZA",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH2495",
+      "note": "one report: iOS 16 ran 10 min on Android 15 at 2 GB, up to 1 fps; free memory went down to 1294 MB"
+    },
+    {
+      "soc": "MT6855G",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Motorola moto g56 5G",
+      "note": "one report: iOS 16 ran 4 h 25 min on Android 16 at 2 GB, up to 1 fps; free memory went down to 442 MB"
     }
   ]
 }
