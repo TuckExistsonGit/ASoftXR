@@ -91,6 +91,9 @@ def classify(title, body):
             elif low.startswith("without root") or low.startswith("rootless"):
                 put("mode:rootless", "works-mode-line")
         app_label("works-body")
+        v = APP_VERSION_RE.search(body)
+        if any(triage.works_old(l[len("sys:"):], v.group(1) if v else "") for l, _ in out if l.startswith("sys:")):
+            put("works:old", "works-old-qemu-system")
         return out
     if GPU_CHECK_RE.match(first) or (generated and re.match(r"^GPU check:", title)):
         put("gpu-check", "gpu-check")

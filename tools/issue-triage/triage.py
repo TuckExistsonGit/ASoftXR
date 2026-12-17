@@ -62,6 +62,7 @@ LABELS = {
     "rooted-report": ("006b75", "A rooted-mode test report"),
     "gpu-check": ("c2e0c6", "A GPU check report"),
     "works:partial": ("fef2c0", "A works report that says it works only in part"),
+    "works:old": ("d4c5f9", "A works report of 0.1.9.3 or before about a system that ran in QEMU then"),
     "device:no-room": ("c5def5", "The setup stopped: not enough free storage"),
     "device:no-pac": ("c5def5", "The phone's CPU has no pointer authentication"),
     "device:gpu": ("c5def5", "The phone's GPU is not supported or failed the GPU check"),
@@ -436,6 +437,33 @@ NO_PAC_RE = re.compile(r"This phone's CPU has no pointer authentication")
 GPU_TITLE_RE = re.compile(r"^\s*(?:GPU check:|Your GPU \(|This phone's GPU \()")
 
 
+# 0.2.0 has no QEMU: its iOS 16 and watchOS are other programs than those of 0.1.9.3 and before, and it has no iOS 26.
+# A works report of an older app about one of them says nothing about 0.2.0 (iOS 27 ran the same way before, so it counts).
+QEMU_TIME_SYSTEMS = ("ios26", "ios16", "watchos")
+FIRST_NEW_WORKS = "0.2.0"
+
+
+def works_old(system, app):
+    """True for a works report about iOS 26, iOS 16 or watchOS from an app older than 0.2.0. An unknown version: False."""
+    return system in QEMU_TIME_SYSTEMS and compare_versions(app, FIRST_NEW_WORKS) == -1
+
+
+def plan_old_works(issue):
+    """The labels of a works report that has no marker (an app of 0.1.x wrote it): what the backfill would give it,
+    works:old among them. Labels only. Any other issue without a marker is left to the backfill, which a person starts."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)  # python -I does not put the script's folder on the path
+    import backfill  # it imports this module: taken here, when both exist
+    plan = Plan()
+    if "pull_request" in issue or not backfill.WORKS_RE.match((issue.get("body") or "").lstrip()[:200]):
+        return plan
+    have = label_names(issue)
+    for name, _ in backfill.classify(issue.get("title"), issue.get("body")):
+        plan.add_label(name, have)
+    return plan
+
+
 def refusal_kind(title, body):
     """"no-pac", "no-room", "gpu" or None, from the generated title of a report and its body. The caller makes sure the
     body is the app's (a marker, or the generated template)."""
@@ -470,7 +498,9 @@ def plan_event(issue, comments, latest, open_issues, now=None):
     """What to do after an issue was opened or edited, or a comment was written (workflow 1)."""
     plan = Plan()
     m = parse_marker(issue.get("body"))
-    if not m or "pull_request" in issue:
+    if not m:
+        return plan_old_works(issue)
+    if "pull_request" in issue:
         return plan
     have = label_names(issue)
     done = {n for n in TEXTS if any(is_bot_comment(c, n) for c in comments)}
@@ -514,6 +544,8 @@ def plan_event(issue, comments, latest, open_issues, now=None):
         # labels only: a works report is never commented on or closed
         if works_partial(title, body):
             plan.add_label("works:partial", have)
+        if works_old(m["system"], m["app"]):
+            plan.add_label("works:old", have)
     elif m["kind"] in ("setup", "app", "describe"):
         kind = refusal_kind(title, body)
         if kind:

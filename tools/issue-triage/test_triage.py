@@ -472,7 +472,7 @@ class BackfillTests(unittest.TestCase):
 
     def test_works_rooted_ios16(self):
         body = "This comes from the app's \"works\" report: x\n\nApp: 0.1.5 (7)\nGuest: iOS 16, 2048 MiB RAM\nMode: rooted\n"
-        self.assertEqual(labels_of("Works: Moto: iOS 16", body), ["report:works", "sys:ios16", "mode:rooted", "app:0.1.5"])
+        self.assertEqual(labels_of("Works: Moto: iOS 16", body), ["report:works", "sys:ios16", "mode:rooted", "app:0.1.5", "works:old"])
 
     def test_rooted_report(self):
         body = "This comes from the app's \"how did it go\" report of the rooted mode: x\n\n| Part | How |\n- App: 0.1.9.3 (14)\n"
@@ -703,7 +703,9 @@ class WorksRuleTests(unittest.TestCase):
         i = works_issue()
         i["pull_request"] = {}
         self.assertTrue(ev(i).empty())
-        self.assertTrue(ev(titled("Works: x", "This comes from the app's \"works\" report: x")).empty())
+        # a works report without a marker (an app of 0.1.x) gets its labels, and nothing but labels
+        p = ev(titled("Works: x", "This comes from the app's \"works\" report: x"))
+        self.assertEqual((p.add, p.comments, p.close, p.remove), (["report:works"], [], None, []))
 
     def test_other_kinds_are_not_closed(self):
         for k in ("crash", "describe", "port", "rooted"):
@@ -858,6 +860,52 @@ def old_issue(title, body, number=5, author="alice", state="OPEN", labels=(), co
 
 
 OLD_WORKS = "This comes from the app's \"works\" report: x\n\nApp: 0.1.7 (9)\nGuest: iOS 26, 6144 MiB RAM\n\nAnything that does not work: %s"
+
+
+class OldWorksTests(unittest.TestCase):
+    def test_a_qemu_time_system_from_an_older_app_is_old(self):
+        for s in ("ios26", "ios16", "watchos"):
+            for app in ("0.1.9.3", "0.1.5", "0.1.9.2-dev"):
+                self.assertTrue(triage.works_old(s, app), (s, app))
+            for app in ("0.2.0", "0.2.1", "1.0", "", "unknown"):
+                self.assertFalse(triage.works_old(s, app), (s, app))
+        for app in ("0.1.9.3", "0.2.0"):
+            self.assertFalse(triage.works_old("ios27", app))
+            self.assertFalse(triage.works_old("macos", app))
+            self.assertFalse(triage.works_old("none", app))
+
+    def test_a_marked_works_report_gets_the_label_only(self):
+        body = (WORKS_BODY % "") + marker(kind="works", system="ios16", app="0.1.9.3", sig="-") + "\n"
+        p = triage.plan_event(titled("Works: Foo Bar (SM1): iOS 16", body), [], "0.1.9.3", [])
+        self.assertIn("works:old", p.add)
+        self.assertIsNone(p.close)
+        body = (WORKS_BODY % "") + marker(kind="works", system="ios16", app="0.2.0", sig="-") + "\n"
+        self.assertNotIn("works:old", triage.plan_event(titled("Works: Foo Bar (SM1): iOS 16", body), [], "0.2.0", []).add)
+        body = (WORKS_BODY % "") + marker(kind="works", system="ios27", app="0.1.9.3", sig="-") + "\n"
+        self.assertNotIn("works:old", triage.plan_event(titled("Works: Foo Bar (SM1): iOS 27", body), [], "0.1.9.3", []).add)
+
+    def test_a_works_report_without_a_marker_is_labelled_by_the_event(self):
+        p = triage.plan_event(old_issue("Works: X (SM1, Adreno 1): iOS 26", OLD_WORKS % ""), [], "0.2.0", [])
+        self.assertEqual(sorted(p.add), ["app:0.1.7", "report:works", "sys:ios26", "works:old"])
+        self.assertEqual((p.comments, p.close, p.remove), ([], None, []))
+        # iOS 27 from an older app: the usual labels, not works:old
+        b27 = OLD_WORKS.replace("Guest: iOS 26, 6144 MiB RAM", "Guest: iOS 27 (xnuhost)") % ""
+        p = triage.plan_event(old_issue("Works: X (SM1, Adreno 1): iOS 27", b27), [], "0.2.0", [])
+        self.assertEqual(sorted(p.add), ["app:0.1.7", "report:works", "sys:ios27"])
+        # labels it already has are not added again
+        p = triage.plan_event(old_issue("Works: X: iOS 26", OLD_WORKS % "", labels=["report:works", "works:old"]), [], "0.2.0", [])
+        self.assertEqual(sorted(p.add), ["app:0.1.7", "sys:ios26"])
+
+    def test_nothing_else_without_a_marker_is_touched_by_the_event(self):
+        for t, b in (("iOS 16 is slow", "help"), ("GPU check: x", "ASoftware iOS GPU check\nApp: 0.1.7 (9)"),
+                     ("Works: X: iOS 16", "it works")):
+            self.assertTrue(triage.plan_event(old_issue(t, b), [], "0.2.0", []).empty(), t)
+
+    def test_the_backfill_gives_the_same_label(self):
+        got = [l for l, _ in backfill.classify("Works: X: iOS 26", OLD_WORKS % "")]
+        self.assertIn("works:old", got)
+        b27 = OLD_WORKS.replace("Guest: iOS 26, 6144 MiB RAM", "Guest: iOS 27 (xnuhost)") % ""
+        self.assertNotIn("works:old", [l for l, _ in backfill.classify("Works: X: iOS 27", b27)])
 
 
 class BackfillCloseTests(unittest.TestCase):
