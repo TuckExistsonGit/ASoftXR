@@ -4,6 +4,17 @@ The app's code: MIT (../LICENSE). The APK also carries:
 
 - metal2vulkan (GPL v2 or later, or LGPL v3 or later): its patches are in iOS 27's GPU plug-in (see
   CREDITS.md); sources at https://github.com/alpersamur3/metal2vulkan, branch `asoft-android`.
+- For drawing iOS 27 through the phone's own Vulkan driver (a phone without Adreno):
+  - the GPU process `libasoftgpuhost.so`, in the APK: ours (asoft-gpu-host), LGPL v3 or later, with
+    metal2vulkan's runtime linked in. Its source is in https://github.com/alpersamur3/asoft-hosted, `gpu-host/`
+    (asoft-gpu-host 51c84e3). The metal2vulkan it is built with is
+    https://github.com/alpersamur3/metal2vulkan/tree/asoft/g1-host-m2v (5441206c).
+  - the Metal-to-Vulkan layer `libreims_vgpu.so`, which the app downloads at the first such start (not in the APK):
+    reims-vgpu with metal2vulkan's runtime and its Vulkan 1.3 adapter, both GPL v2 or later, or LGPL v3 or later.
+    Sources: https://github.com/alpersamur3/reims-vgpu/tree/asoft/g1-vk13 (faa6ccaf) and
+    https://github.com/alpersamur3/metal2vulkan/tree/asoft/vk13-on-idroid (9c9c8d1e).
+  - `reims-graphics.bundle` in iOS 27's GPU plug-in: the guest side of reims-vgpu, under the same licences.
+    Source: https://github.com/alpersamur3/reims-vgpu/tree/asoft/g1-bundle-020 (e9bf3880).
 - Mesa's Turnip Vulkan driver (MIT) and the Khronos Vulkan loader (Apache 2.0).
 - For the setup from Apple: the setup's own tool (`tools/setup-native`, MIT) built with OneiOS's prelink and image crates (MIT, its
   `LICENSE`) and the Rust crates they use, each under its own license (MIT, Apache 2.0 or both; `Cargo.lock` of OneiOS's
