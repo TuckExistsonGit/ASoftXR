@@ -54,13 +54,21 @@ GUESTS = [
      "Runs as a program of the app on the phone's own kernel: a Snapdragon phone with an Adreno GPU."
      " Phones of one chip differ (speed, heat, a foldable's touch), so a report is wanted from every phone model:"
      " the app offers it unless your model is named here."),
-    ("ios26", "iOS 26", True, "Needs a GPU that passes the app's GPU check."),
-    ("watch", "watchOS", True, "The same GPU check as iOS 26."),
-    ("ios16", "iOS 16", False, "Does not use the GPU, so a row is about the chip alone."),
+    ("ios16", "iOS 16", True,
+     "Since 0.2.0 it runs as a program of the app, like iOS 27, and the phone's GPU draws its screen."),
+    ("watch", "watchOS (preview)", True,
+     "Since 0.2.0 it runs as a program of the app, like iOS 27, and the phone's GPU draws its screen."),
 ]
 ALL = [g[0] for g in GUESTS]
-# the guests of 0.1.x, which ran in QEMU: 0.2.0 has no QEMU and no iOS 26. Their reports stay, under a heading of their own.
-EARLIER = ("ios26", "watch", "ios16")
+# The guests of 0.1.9.3 and before ran in QEMU: 0.2.0 has no QEMU and no iOS 26, and its iOS 16 and watchOS are other
+# programs under the same keys. Their reports are not in devices.json any more (the app must not read them as reports
+# about 0.2.0): they are kept in devices-0.1.json, which only this page reads, and shown in one closed list at the end.
+EARLIER_FILE = "devices-0.1.json"
+EARLIER_GUESTS = [
+    ("ios26", "iOS 26", True, "Needed a GPU that passed the app's GPU check."),
+    ("watch", "watchOS", True, "The same GPU check as iOS 26."),
+    ("ios16", "iOS 16", False, "Did not use the GPU, so a row is about the chip alone."),
+]
 OPEN27 = "ios27-open"
 
 
@@ -178,6 +186,63 @@ def rooted_section(rooted):
     return out
 
 
+def earlier_load(base=None):
+    """The document of @base's devices-0.1.json (none there: the repository's, and none at all: no rows)."""
+    for d in ([base] if base else []) + [root()]:
+        path = os.path.join(d, EARLIER_FILE)
+        if os.path.exists(path):
+            with open(path, "rb") as f:
+                data = json.loads(f.read().decode("utf-8"))
+            if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("devices"), list):
+                raise ValueError("%s is not {\"version\": 1, \"devices\": [...]}" % EARLIER_FILE)
+            return data
+    return {"version": 1, "devices": []}
+
+
+def table(mine, uses_gpu):
+    """The rows @mine as a table, with a GPU column when the guest uses the GPU."""
+    if not mine:
+        return ["No report yet."]
+    if uses_gpu:
+        return ["| Phone | SoC | GPU | What the reports say |", "| --- | --- | --- | --- |"] + [
+            "| %s | %s | %s | %s |" % (cell(r["phone"]), cell(r["soc"]), cell(gpu_name(r["gpu"])), cell(sentence(r["note"])))
+            for r in mine]
+    return ["| Phone | SoC | What the reports say |", "| --- | --- | --- |"] + [
+        "| %s | %s | %s |" % (cell(r["phone"]), cell(r["soc"]), cell(sentence(r["note"]))) for r in mine]
+
+
+def fails_table(fails, guests):
+    titles = dict((g[0], g[1].split(" (")[0]) for g in guests)
+    out = ["| GPU | SoC | Guests | Why |", "| --- | --- | --- | --- |"]
+    for r in fails:
+        names = ", ".join(titles[k] for k in dict.fromkeys(guest_of(g) for g in (r.get("os") or list(titles))) if k in titles)
+        out.append("| %s | %s | %s | %s |" % (cell(r["gpu"]) or "any", cell(r["soc"]) or "any", names, cell(sentence(r["note"]))))
+    return out
+
+
+def earlier_section(earlier):
+    """One closed list for the reports of 0.1.9.3 and before; nothing when there are none."""
+    rows = earlier["devices"]
+    if not rows:
+        return []
+    works = [r for r in rows if r["state"] == "works"]
+    out = ["<details>",
+           "<summary><b>Works reports from earlier versions</b> (the QEMU time: 0.1.9.3 and before): %s</summary>"
+           % count(len(works), "row", "rows"), "",
+           "In 0.1.9.3 and before, iOS 16, iOS 26 and watchOS ran in QEMU. Version 0.2.0 has no QEMU and no iOS 26, and its"
+           " iOS 16 and watchOS run another way, so these rows say nothing about 0.2.0. They are kept as the record of what"
+           " people saw then; no new row is added here.", ""]
+    for key, title, uses_gpu, blurb in EARLIER_GUESTS:
+        mine = [r for r in works if about(r, key)]
+        out += ["**%s**: %s. %s" % (title, count(len(mine), "chip", "chips"), blurb), ""] + table(mine, uses_gpu) + [""]
+    fails = [r for r in rows if r["state"] == "fails"]
+    if fails:
+        out += ["**Not supported then**: %s. A row without a SoC is a GPU family and covers every phone whose GPU name"
+                " contains it." % count(len(fails), "GPU family", "GPU families"), ""] + fails_table(fails, EARLIER_GUESTS) + [""]
+    out += ["</details>", ""]
+    return out
+
+
 def cell(text):
     return text.replace("|", "\\|").replace("\n", " ").strip()
 
@@ -200,27 +265,21 @@ def count(n, one, many):
     return "%d %s" % (n, one if n == 1 else many)
 
 
-def render(data, rooted=None):
-    """The page; @rooted is rooted-reports.json's document (none given: the repository's, see the top)."""
+def render(data, rooted=None, earlier=None):
+    """The page; @rooted is rooted-reports.json's document and @earlier devices-0.1.json's (none given: the repository's)."""
     rows = data["devices"]
     rooted = rooted if rooted is not None else rooted_load()
+    earlier = earlier if earlier is not None else earlier_load()
     out = []
     out.append("# Tested phones")
     out.append("")
     out.append("The phones people have run a guest on, with what they saw. One list per guest: open the one you want.")
     out.append("A row is about a chip (SoC), so it also speaks for other phones with the same chip (iOS 27 is the exception, below).")
     out.append("macOS (0.2.0) has no list of its own yet: only the Galaxy S25 Ultra has run it.")
+    out.append("The lists of iOS 16 and watchOS start anew with 0.2.0: what earlier versions reported is at the end of the page.")
     out.append("")
-    earlier_open = False
     for key, title, uses_gpu, blurb in GUESTS:
-        if key in EARLIER and not earlier_open:
-            earlier_open = True
-            out.append("## Earlier versions (0.1.x)")
-            out.append("")
-            out.append("These ran in QEMU. Version 0.2.0 has no QEMU and no iOS 26, so these lists are what people saw on 0.1.x;")
-            out.append("they are kept as the record.")
-            out.append("")
-        mine =[r for r in rows if r["state"] == "works" and about(r, key)]
+        mine = [r for r in rows if r["state"] == "works" and about(r, key)]
         out.append("<details>")
         summary = count(len(mine), "chip", "chips")
         if key == "ios27":
@@ -230,19 +289,7 @@ def render(data, rooted=None):
         out.append("")
         out.append(blurb)
         out.append("")
-        if not mine:
-            out.append("No report yet.")
-        elif uses_gpu:
-            out.append("| Phone | SoC | GPU | What the reports say |")
-            out.append("| --- | --- | --- | --- |")
-            for r in mine:
-                out.append("| %s | %s | %s | %s |" % (cell(r["phone"]), cell(r["soc"]), cell(gpu_name(r["gpu"])),
-                                                     cell(sentence(r["note"]))))
-        else:
-            out.append("| Phone | SoC | What the reports say |")
-            out.append("| --- | --- | --- |")
-            for r in mine:
-                out.append("| %s | %s | %s |" % (cell(r["phone"]), cell(r["soc"]), cell(sentence(r["note"]))))
+        out.extend(table(mine, uses_gpu))
         out.append("")
         out.append("</details>")
         out.append("")
@@ -250,21 +297,16 @@ def render(data, rooted=None):
             out.extend(rooted_section(rooted))
     fails = [r for r in rows if r["state"] == "fails"]
     if fails:
-        titles = dict((g[0], g[1].split(" (")[0]) for g in GUESTS)
         out.append("<details>")
         out.append("<summary><b>Not supported yet</b>: %s</summary>" % count(len(fails), "GPU family", "GPU families"))
         out.append("")
         out.append("A row without a SoC is a GPU family and covers every phone whose GPU name contains it.")
         out.append("")
-        out.append("| GPU | SoC | Guests | Why |")
-        out.append("| --- | --- | --- | --- |")
-        for r in fails:
-            guests = ", ".join(titles[k] for k in dict.fromkeys(guest_of(g) for g in (r.get("os") or ALL)))
-            out.append("| %s | %s | %s | %s |" % (cell(r["gpu"]) or "any", cell(r["soc"]) or "any", guests,
-                                                 cell(sentence(r["note"]))))
+        out.extend(fails_table(fails, GUESTS))
         out.append("")
         out.append("</details>")
         out.append("")
+    out.extend(earlier_section(earlier))
     out.append("## How a phone gets onto the list")
     out.append("")
     out.append("After a guest has run on a phone for at least ten minutes and the phone's chip is not on that guest's list as")
@@ -296,7 +338,7 @@ def main(argv):
         return 2
     try:
         with open(os.path.join(base, "devices.json"), "rb") as f:
-            text = render(json.loads(f.read().decode("utf-8")), rooted_load(base))
+            text = render(json.loads(f.read().decode("utf-8")), rooted_load(base), earlier_load(base))
     except ValueError as e:
         sys.stderr.write("devices-md: %s\n" % e)
         return 1

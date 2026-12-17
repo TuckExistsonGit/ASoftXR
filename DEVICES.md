@@ -3,6 +3,7 @@
 The phones people have run a guest on, with what they saw. One list per guest: open the one you want.
 A row is about a chip (SoC), so it also speaks for other phones with the same chip (iOS 27 is the exception, below).
 macOS (0.2.0) has no list of its own yet: only the Galaxy S25 Ultra has run it.
+The lists of iOS 16 and watchOS start anew with 0.2.0: what earlier versions reported is at the end of the page.
 
 <details>
 <summary><b>iOS 27 (native, experimental)</b>: 10 chips, 49 phones</summary>
@@ -68,15 +69,30 @@ Read Back to Android before you try. No means the owner had to restart the phone
 
 </details>
 
-## Earlier versions (0.1.x)
+<details>
+<summary><b>iOS 16</b>: 0 chips</summary>
 
-These ran in QEMU. Version 0.2.0 has no QEMU and no iOS 26, so these lists are what people saw on 0.1.x;
-they are kept as the record.
+Since 0.2.0 it runs as a program of the app, like iOS 27, and the phone's GPU draws its screen.
+
+No report yet.
+
+</details>
 
 <details>
-<summary><b>iOS 26</b>: 15 chips</summary>
+<summary><b>watchOS (preview)</b>: 0 chips</summary>
 
-Needs a GPU that passes the app's GPU check.
+Since 0.2.0 it runs as a program of the app, like iOS 27, and the phone's GPU draws its screen.
+
+No report yet.
+
+</details>
+
+<details>
+<summary><b>Works reports from earlier versions</b> (the QEMU time: 0.1.9.3 and before): 81 rows</summary>
+
+In 0.1.9.3 and before, iOS 16, iOS 26 and watchOS ran in QEMU. Version 0.2.0 has no QEMU and no iOS 26, and its iOS 16 and watchOS run another way, so these rows say nothing about 0.2.0. They are kept as the record of what people saw then; no new row is added here.
+
+**iOS 26**: 15 chips. Needed a GPU that passed the app's GPU check.
 
 | Phone | SoC | GPU | What the reports say |
 | --- | --- | --- | --- |
@@ -96,24 +112,14 @@ Needs a GPU that passes the app's GPU check.
 | Google Pixel 9 | Tensor G4 | Mali-G715 MC7 | One report, on the phone's own driver (r56p1, Android 17): iOS 26 ran 25 min at the 2x screen with 4 GB, up to 26 fps, very slow (one picture every 15 s at the start); the setup took 1 h 37 min; free memory went down to 36 MB. |
 | OnePlus CPH2661 | SM7675 | Adreno 735 | One report: iOS 26 ran 22 min on Android 16 with 3 GB, up to 44 fps in its busiest second; the setup took 3 h 32 min; free memory went down to 653 MB. |
 
-</details>
-
-<details>
-<summary><b>watchOS</b>: 2 chips</summary>
-
-The same GPU check as iOS 26.
+**watchOS**: 2 chips. The same GPU check as iOS 26.
 
 | Phone | SoC | GPU | What the reports say |
 | --- | --- | --- | --- |
 | Samsung SM-S938B | SM8750 | Adreno 830 | Galaxy S25 Ultra. |
 | Samsung SM-S931B | SM8750 | Adreno 830 | One report: watchOS ran 10 min, up to 56 fps; the setup took 13 min 33 s. |
 
-</details>
-
-<details>
-<summary><b>iOS 16</b>: 66 chips</summary>
-
-Does not use the GPU, so a row is about the chip alone.
+**iOS 16**: 66 chips. Did not use the GPU, so a row is about the chip alone.
 
 | Phone | SoC | What the reports say |
 | --- | --- | --- |
@@ -184,12 +190,7 @@ Does not use the GPU, so a row is about the chip alone.
 | Motorola moto g05 | MT6769V/CB | One report: iOS 16 ran 30 min on Android 15 at 2 GB, up to 6 fps; free memory went down to 155 MB. |
 | Samsung SM-S901B | s5e9925 | One report: iOS 16 ran 25 min on Android 16 at 2 GB, up to 18 fps; the setup took 4 h 21 min (Download from Apple 1 h 19 min, Kernel with the iPhone's device tree 16 s, Build the iOS disk 1 h 40 min, Pack the disk 2 min 13 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 19 min); free memory went down to 1357 MB. |
 
-</details>
-
-<details>
-<summary><b>Not supported yet</b>: 3 GPU families</summary>
-
-A row without a SoC is a GPU family and covers every phone whose GPU name contains it.
+**Not supported then**: 3 GPU families. A row without a SoC is a GPU family and covers every phone whose GPU name contains it.
 
 | GPU | SoC | Guests | Why |
 | --- | --- | --- | --- |

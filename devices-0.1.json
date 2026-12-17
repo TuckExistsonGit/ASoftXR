@@ -1,0 +1,677 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "soc": "SM8750",
+      "gpu": "Turnip Adreno (TM) 830",
+      "os": ["ios26", "ios16", "watch"],
+      "state": "works",
+      "phone": "Samsung SM-S938B",
+      "note": "Galaxy S25 Ultra"
+    },
+    {
+      "soc": "SM8850",
+      "gpu": "Turnip Adreno (TM) 840",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Xiaomi 25102PCBEG",
+      "note": "two reports: iOS 26 ran 10 min at the 2x screen, up to 46 fps. A Samsung SM-S948B at 3 GB: up to 60 fps in its busiest second, 10 to 15 fps in use; the phone reached thermal status critical"
+    },
+    {
+      "soc": "SM8850",
+      "gpu": "Turnip Adreno (TM) 840",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OnePlus CPH2745",
+      "note": "two reports: iOS 16 ran 15 min on Android 17 at 7 GB, up to 27 fps; the setup took 1 h 11 min (disk build 39 min, first start 24 min); free memory went down to 1319 MB. A Xiaomi 25128PNA1C (Xiaomi 17 Ultra) at 4 GB: the setup took 1 h 6 min (disk build 22 min, first start 22 min)"
+    },
+    {
+      "soc": "SM8735",
+      "gpu": "Turnip Adreno (TM) 825",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Xiaomi 25053PC47I",
+      "note": "one report: iOS 26 ran 25 min at the 2x screen, up to 53 fps in its busiest second (the reporter saw 3 to 5 fps most of the time); the setup took 4 h 18 min"
+    },
+    {
+      "soc": "SM8735",
+      "gpu": "Turnip Adreno (TM) 825",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "vivo I2405",
+      "note": "two reports: iOS 16 ran 10 min on Android 16 at 4 GB, up to 20 fps; the setup took 3 h 49 min (disk build 2 h 3 min, first start 1 h 40 min); the phone reached thermal status severe. A Nothing A024 at 7 GB: up to 3 fps; the setup took 1 h 40 min (disk build 55 min, first start 33 min)"
+    },
+    {
+      "soc": "SM8635",
+      "gpu": "Turnip Adreno (TM) 735",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Xiaomi 24069PC21G",
+      "note": "one report: ran 25 min at the 2x screen, up to 47 fps in its busiest second; the setup took 4 h 59 min; iOS 16 and watchOS not reported yet"
+    },
+    {
+      "soc": "SM6475",
+      "gpu": "Turnip Adreno (TM) 710",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Samsung SM-A366E",
+      "note": "one report: ran 15 min at the 2x screen with 3 GB for iOS 26, up to 2 fps, so barely usable; the setup took 2 h 57 min (DataMigration and the wallpaper 2 h 29 min); free memory went down to 715 MB"
+    },
+    {
+      "soc": "Kirin",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "HUAWEI LMR-LX9",
+      "note": "one report: iOS 16 ran 10 min, up to 25 fps; the setup took 4 h 18 min (first start 2 h 20 min); the app reads only \"Kirin\" as this phone's SoC, so the row covers every phone that reports it"
+    },
+    {
+      "soc": "SM7675",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi Pad 7 2410CRP4CG",
+      "note": "one report: iOS 16 ran 15 min, up to 21 fps; the setup took 1 h 19 min (first start 37 min)"
+    },
+    {
+      "soc": "s5e8855",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A566E",
+      "note": "one report: iOS 16 ran 10 min on Android 17 at 2 GB, up to 21 fps; the setup took 3 h 41 min (disk build 1 h 49 min, first start 1 h 38 min); free memory went down to 1020 MB"
+    },
+    {
+      "soc": "s5e8845",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A556B",
+      "note": "one report: iOS 16 ran 15 min, up to 12 fps, the reporter says it lags; the setup took 5 h 35 min (disk build 4 h 22 min, first start 1 h 1 min)"
+    },
+    {
+      "soc": "SM8350",
+      "gpu": "Turnip Adreno (TM) 660",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Samsung SM-F926B",
+      "note": "one report: iOS 26 ran 15 min on Android 15 at the 2x screen with 4 GB, up to 39 fps in its busiest second; its setup took 2 h 11 min (DataMigration and the wallpaper 1 h 53 min); the phone reached thermal status severe; free memory went down to 820 MB"
+    },
+    {
+      "soc": "SM8350",
+      "gpu": "Turnip Adreno (TM) 660",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-G990B2",
+      "note": "one report: iOS 16 ran 15 min, up to 37 fps"
+    },
+    {
+      "soc": "MT6899",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 2511FPC34G",
+      "note": "one report: iOS 16 ran 15 min, up to 46 fps"
+    },
+    {
+      "soc": "SM7635",
+      "gpu": "Adreno (TM) 810 (raytracing disabled)",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Nothing A059",
+      "note": "two reports: iOS 26 ran 30 min on Android 17 at the 2x screen with 4 GB, up to 14 fps in its busiest second, slow; its setup took 2 h 22 min (DataMigration and the wallpaper 2 h 5 min); free memory went down to 937 MB. A Nothing A059P at 6 GB: up to 35 fps, slow, touches not always taken; its setup took 7 h 28 min; free memory went down to 1160 MB"
+    },
+    {
+      "soc": "SM7635",
+      "gpu": "Adreno (TM) 810 (raytracing disabled)",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Nothing A059",
+      "note": "one report: iOS 16 ran 40 min, up to 16 fps; the setup took 1 h 53 min (disk build 54 min, first start 54 min)"
+    },
+    {
+      "soc": "SM8150",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi Redmi K20 Pro",
+      "note": "one report: iOS 16 ran 10 min, up to 13 fps; the setup took 3 h 9 min (disk build 1 h 43 min, first start 1 h 11 min); free memory went down to 208 MB"
+    },
+    {
+      "soc": "MT6789",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Infinix X6885",
+      "note": "one report: iOS 16 ran 35 min, up to 6 fps; the setup took 4 h 50 min (disk build 2 h 14 min, first start 1 h 54 min)"
+    },
+    {
+      "soc": "SM8450",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH2305",
+      "note": "one report: iOS 16 ran 15 min, up to 9 fps; the setup took 11 h 38 min (disk build 10 h 14 min on a hot phone, first start 1 h 3 min)"
+    },
+    {
+      "soc": "SM8550",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-S918B",
+      "note": "one report: iOS 16 ran 45 min, up to 21 fps; the first start took 29 min; free memory went down to 709 MB"
+    },
+    {
+      "soc": "SM7125",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH2159",
+      "note": "one report: iOS 16 ran 55 min, up to 34 fps"
+    },
+    {
+      "soc": "MT6769",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 24040RN64Y",
+      "note": "one report: iOS 16 ran 2 h 25 min, up to 39 fps"
+    },
+    {
+      "soc": "SM7325",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Vivo V2250",
+      "note": "one report: iOS 16 ran 1 h 55 min, up to 11 fps; free memory went down to 661 MB"
+    },
+    {
+      "soc": "MT6835",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Motorola moto g - 2026",
+      "note": "one report: iOS 16 ran 15 min, up to 37 fps; free memory went down to 182 MB"
+    },
+    {
+      "soc": "mt6765",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH2179",
+      "note": "one report: iOS 16 ran 3 h 55 min, up to 36 fps, the reporter says it is very laggy and apps do not open by a tap; free memory went down to 333 MB"
+    },
+    {
+      "soc": "SM8650",
+      "gpu": "Turnip Adreno (TM) 750",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "OnePlus CPH2645",
+      "note": "one report: iOS 26 ran 10 min on Android 17 at the 3x screen with 6 GB, up to 53 fps in its busiest second; the phone reached thermal status critical; free memory went down to 358 MB, so 4 GB is safer. Some SM8650 phones restart during the iOS 26 setup (issue 92)"
+    },
+    {
+      "soc": "SM8650",
+      "gpu": "Turnip Adreno (TM) 750",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-S928B",
+      "note": "one report: iOS 16 ran 10 min, up to 24 fps; the phone reached thermal status severe"
+    },
+    {
+      "soc": "SM7435",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 23122PCD1G",
+      "note": "one report: iOS 16 ran 10 min, up to 9 fps; the setup took 3 h 6 min (disk build 1 h 39 min, first start 1 h 12 min)"
+    },
+    {
+      "soc": "SM6225",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 25062RN2DY",
+      "note": "one report: iOS 16 ran 10 min, up to 9 fps; the setup took 4 h 15 min (disk build 2 h 25 min, first start 1 h 20 min); free memory went down to 466 MB"
+    },
+    {
+      "soc": "Exynos 9820",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-G975F",
+      "note": "two reports: iOS 16 ran 10 min, up to 3 fps, very slow; the setup took 6 h 42 min (disk build 2 h 49 min, first start 3 h 39 min). A Samsung SM-G977N ran it 30 min, up to 24 fps, thermal status critical"
+    },
+    {
+      "soc": "SM6475",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 25098RA98G",
+      "note": "one report: iOS 16 ran 10 min, up to 15 fps; the setup took 4 h 9 min (disk build 2 h 29 min, first start 1 h 18 min); free memory went down to 266 MB"
+    },
+    {
+      "soc": "Exynos 2100",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-G998B",
+      "note": "one report: iOS 16 ran 25 min after a save was loaded, but only up to 1 fps, barely usable"
+    },
+    {
+      "soc": "s5e9945",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-S721B",
+      "note": "one report: iOS 16 ran 20 min, up to 51 fps; free memory went down to 722 MB. A Samsung SM-S921B (Galaxy S24) reached the home screen too, laggy"
+    },
+    {
+      "soc": "Exynos 850",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A127F",
+      "note": "one report: iOS 16 ran 40 min, up to 26 fps; free memory went down to 160 MB"
+    },
+    {
+      "soc": "Tensor",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Google Pixel 6",
+      "note": "one report, on the test build 0.1.6-kgsl1: iOS 16 ran 25 min on Android 17 at 2 GB, up to 1 fps, very slow; a save took 19 min to load; free memory went down to 1137 MB"
+    },
+    {
+      "soc": "Tensor G4",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Google Pixel 9a",
+      "note": "one report: iOS 16 ran 55 min, up to 45 fps; free memory went down to 109 MB"
+    },
+    {
+      "soc": "MT8788",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Blackview BV5300 Plus",
+      "note": "one report: iOS 16 ran 15 min, up to 6 fps; the setup took 16 h 51 min (disk build 12 h 57 min, first start 3 h 1 min)"
+    },
+    {
+      "soc": "s5e8865",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A576B",
+      "note": "one report: iOS 16 ran 15 min, up to 32 fps; free memory went down to 668 MB"
+    },
+    {
+      "soc": "T606",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Infinix X6528",
+      "note": "one report: iOS 16 ran 1 h 5 min, up to 26 fps; the setup took 5 h 30 min (disk build 2 h 43 min, first start 2 h 5 min)"
+    },
+    {
+      "soc": "T606/T616/T7200/T7250",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "itel S665L",
+      "note": "one report: iOS 16 ran 4 h 55 min, up to 35 fps; free memory went down to 707 MB; the app reads this chip's whole family name as the SoC, so the row covers every phone that reports it"
+    },
+    {
+      "soc": "s5e9965",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-S942B",
+      "note": "one report: iOS 16 ran 15 min, up to 31 fps; the setup took 1 h 40 min (disk build 28 min, first start 27 min); free memory went down to 788 MB"
+    },
+    {
+      "soc": "SM7550",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "HONOR DNY-NX9",
+      "note": "one report: iOS 16 ran 10 min, up to 13 fps; free memory went down to 1080 MB"
+    },
+    {
+      "soc": "Tensor G5",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Google Pixel 10 Pro",
+      "note": "one report: iOS 16 ran 15 min, up to 35 fps; the setup took 3 h 53 min (disk build 2 h 53 min, first start 47 min); free memory went down to 2804 MB"
+    },
+    {
+      "soc": "mt6771",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH1911",
+      "note": "one report: iOS 16 ran 55 min on Android 10, up to 27 fps in the busiest second and 1-2 fps on the home screen; this CPU has no native mode, so iOS runs the slow way; free memory went down to 520 MB"
+    },
+    {
+      "soc": "MT8775",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-X230",
+      "note": "one report: iOS 16 ran 2 h 25 min, up to 2 fps, very slow; the setup took 3 h 42 min (disk build 1 h 46 min, first start 1 h 41 min); thermal status critical; free memory went down to 744 MB"
+    },
+    {
+      "soc": "SM7750",
+      "gpu": "Turnip Adreno (TM) 722",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Motorola edge 70",
+      "note": "one report: iOS 26 ran 20 min at the 2x screen with 3 GB, up to 44 fps in its busiest second; its setup took 3 h 57 min; free memory went down to 202 MB"
+    },
+    {
+      "soc": "SM7750",
+      "gpu": "Turnip Adreno (TM) 722",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Motorola edge 70",
+      "note": "one report: iOS 16 ran 30 min on Android 17 at 2 GB, up to 41 fps; its setup took 2 h 22 min (disk build 1 h 9 min, first start 1 h 5 min); free memory went down to 427 MB"
+    },
+    {
+      "soc": "GS201",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Google Pixel 7a",
+      "note": "one report: iOS 16 ran 30 min on Android 17 at 4 GB, up to 21 fps; the setup took 2 h 9 min (disk build 1 h 10 min, first start 45 min); free memory went down to 65 MB, so 2 GB is safer"
+    },
+    {
+      "soc": "SM6450",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH2699",
+      "note": "one report: iOS 16 ran 10 min on Android 16 at 4 GB, up to 8 fps, slow; the setup took 7 h 49 min (disk build 3 h 57 min, first start 3 h 32 min); free memory went down to 1543 MB"
+    },
+    {
+      "soc": "SM7475",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 23049PCD8G",
+      "note": "one report: iOS 16 ran 30 min on Android 15 at 4 GB, up to 40 fps; the setup took 2 h 23 min (disk build 1 h 4 min, first start 1 h 9 min); free memory went down to 1470 MB. Some SM7475 phones restart during the iOS 26 setup (issue 92)"
+    },
+    {
+      "soc": "MT6877",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 22101316G",
+      "note": "one report: iOS 16 ran 10 min on Android 16 at 2 GB, up to 16 fps; the setup took 2 h 50 min (disk build 1 h 32 min, first start 1 h 3 min); free memory went down to 1281 MB"
+    },
+    {
+      "soc": "MT6897",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 2311DRK48G",
+      "note": "one report: iOS 16 ran 20 min on Android 17 at 4 GB, up to 41 fps; the setup took 2 h 13 min (disk build 43 min, first start 49 min); free memory went down to 2212 MB"
+    },
+    {
+      "soc": "SM6375",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Motorola moto g84 5G",
+      "note": "one report: iOS 16 ran 10 min on Android 15 at 3 GB, up to 27 fps; the setup took 5 h 59 min (disk build 2 h 36 min, first start 3 h 2 min); free memory went down to 1109 MB"
+    },
+    {
+      "soc": "SM8750",
+      "gpu": "Turnip Adreno (TM) 830",
+      "os": ["watch"],
+      "state": "works",
+      "phone": "Samsung SM-S931B",
+      "note": "one report: watchOS ran 10 min, up to 56 fps; the setup took 13 min 33 s"
+    },
+    {
+      "soc": "SM8750",
+      "gpu": "Turnip Adreno (TM) 830",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Motorola razr ultra 2025",
+      "note": "one report: iOS 26 ran 10 min at the 2x screen with 4 GB, up to 55 fps; the setup took 1 h 51 min; free memory went down to 132 MB"
+    },
+    {
+      "soc": "SM6650",
+      "gpu": "Turnip Adreno (TM) 810",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "HONOR MTN-NX1",
+      "note": "one report: iOS 26 ran 1 h 25 min at the 2x screen with 6 GB, up to 26 fps; the setup took 2 h 13 min; free memory went down to 810 MB"
+    },
+    {
+      "soc": "MT6769V/CZ",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 23100RN82L",
+      "note": "one report, on 0.1.6: iOS 16 ran 25 min, up to 29 fps, with 7 GB for iOS on a 5.9 GB phone, at \"severe\" heat"
+    },
+    {
+      "soc": "Exynos 9611",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-M317F",
+      "note": "one report: iOS 16 ran 15 min, up to 28 fps; the first start took 2 h 37 min (the CPU lacks the fast mode's instructions, iOS is fully emulated)"
+    },
+    {
+      "soc": "MT6989",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 2407FPN8EG",
+      "note": "one report: iOS 16 ran 10 min after a save was loaded, up to 15 fps; the setup took 4 h 49 min (disk build 2 h 24 min, first start 2 h 1 min)"
+    },
+    {
+      "soc": "s5e8835",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A546E",
+      "note": "one report: iOS 16 ran 20 min with 2 GB, but only up to 1 fps, barely usable; a save took 5 min 54 s to load"
+    },
+    {
+      "soc": "MT6855",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "HONOR ABR-NX1",
+      "note": "one report: iOS 16 ran 20 min, up to 6 fps, very slow, at \"emergency\" heat; the setup took 17 h 40 min (disk build 13 h 14 min, first start 4 h 8 min)"
+    },
+    {
+      "soc": "UMS9230E",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 25028RN03A",
+      "note": "one report: iOS 16 ran 10 min with 2 GB on a 4 GB phone, but only up to 1 fps, barely usable; the phone's own cleaner closed the app twice before"
+    },
+    {
+      "soc": "Exynos 9810",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-N770F",
+      "note": "one report: iOS 16 ran 2 h 25 min with 2 GB, up to 26 fps in its busiest second, fully emulated (the fast mode does not run on this chip), the reporter calls it very laggy; the setup took 10 h 8 min (disk build 8 h 5 min, first start 1 h 30 min); the phone reached thermal status critical; free memory went down to 664 MB"
+    },
+    {
+      "soc": "UMS9230H",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Realme RMX3834",
+      "note": "one report: iOS 16 ran 15 min with 2 GB on a 3.9 GB phone, but only up to 1 fps, barely usable"
+    },
+    {
+      "soc": "MT6833",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "TECNO LI9",
+      "note": "one report: iOS 16 ran 1 h 39 min with 4 GB, but only up to 1 fps; a save took 5 min to load"
+    },
+    {
+      "soc": "GS201",
+      "gpu": "Mali-G710",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Google Pixel Fold",
+      "note": "one report, on the phone's own driver (r54p3, Android 17): iOS 26 ran 15 min at the 2x screen with 4 GB, up to 20 fps, slow; the setup took 6 h 59 min; free memory went down to 130 MB"
+    },
+    {
+      "soc": "Tensor G3",
+      "gpu": "Mali-G715",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Google Pixel 8",
+      "note": "one report, on the phone's own driver (r54p3, Android 17): iOS 26 ran 55 min at the 2x screen with 3 GB, up to 37 fps, slow; the setup took 7 h 37 min; free memory went down to 177 MB"
+    },
+    {
+      "soc": "Tensor G4",
+      "gpu": "Mali-G715 MC7",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "Google Pixel 9",
+      "note": "one report, on the phone's own driver (r56p1, Android 17): iOS 26 ran 25 min at the 2x screen with 4 GB, up to 26 fps, very slow (one picture every 15 s at the start); the setup took 1 h 37 min; free memory went down to 36 MB"
+    },
+    {
+      "soc": "SM8475",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Realme RMX3709",
+      "note": "one report: iOS 16 ran 25 min with 4 GB, up to 21 fps; the setup took 2 h 6 min (disk build 1 h 7 min, first start 45 min)"
+    },
+    {
+      "soc": "",
+      "gpu": "Mali",
+      "os": ["ios26", "watch"],
+      "state": "fails",
+      "phone": "",
+      "note": "most fail the GPU check (no VK_EXT_external_memory_host); one that passes runs, slowly so far"
+    },
+    {
+      "soc": "",
+      "gpu": "PowerVR",
+      "os": ["ios26", "watch"],
+      "state": "fails",
+      "phone": "",
+      "note": "the GPU check fails (no VK_EXT_external_memory_host); not supported yet"
+    },
+    {
+      "soc": "",
+      "gpu": "Xclipse",
+      "os": ["ios26", "watch"],
+      "state": "fails",
+      "phone": "",
+      "note": "the GPU check fails or the picture is wrong; not supported yet"
+    },
+    {
+      "soc": "MT6991",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 2506BPN68G",
+      "note": "one report: iOS 16 ran 10 min on Android 17 at 4 GB, up to 24 fps; the setup took 1 h 44 min (Download from Apple 2 min 20 s, Kernel with the iPhone's device tree 15 s, Build the iOS disk 56 min 30 s, Pack the disk 2 min 6 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 42 min 57 s); free memory went down to 2026 MB"
+    },
+    {
+      "soc": "SM7675",
+      "gpu": "Turnip Adreno (TM) 735",
+      "os": ["ios26"],
+      "state": "works",
+      "phone": "OnePlus CPH2661",
+      "note": "one report: iOS 26 ran 22 min on Android 16 with 3 GB, up to 44 fps in its busiest second; the setup took 3 h 32 min; free memory went down to 653 MB"
+    },
+    {
+      "soc": "MT6893",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "OPPO CPH2249",
+      "note": "one report: iOS 16 ran 55 min on Android 13 at 4 GB, up to 22 fps; the setup took 9 h 41 min (Download from Apple 21 min 12 s, Kernel with the iPhone's device tree 1 min 30 s, Build the iOS disk 7 h 4 min, Pack the disk 21 min 23 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 52 min); free memory went down to 3184 MB"
+    },
+    {
+      "soc": "SM6350",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Sony SOG04",
+      "note": "one report: iOS 16 ran 25 min on Android 13 at 2 GB, up to 6 fps; the setup took 10 h 49 min (Build the iOS disk 4 h 40 min, Pack the disk 20 min 25 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 5 h 47 min); the phone reached thermal status severe; free memory went down to 343 MB; the reporter calls the performance not great"
+    },
+    {
+      "soc": "MT6878",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Xiaomi 24095PCADG",
+      "note": "one report: iOS 16 ran 25 min on Android 16 at 2 GB, up to 17 fps; free memory went down to 2086 MB"
+    },
+    {
+      "soc": "MT8781V/CA",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "INFINIX Infinix X1101B",
+      "note": "one report: iOS 16 ran 10 min on Android 14 at 2 GB, up to 14 fps; the setup took 5 h 30 min (Download from Apple 12 min 27 s, Kernel with the iPhone's device tree 59 s, Build the iOS disk 3 h 25 min, Pack the disk 5 min 36 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 46 min); free memory went down to 1631 MB"
+    },
+    {
+      "soc": "SM8250",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Motorola motorola edge 20 pro",
+      "note": "one report: iOS 16 ran 10 min on Android 17 at 4 GB, up to 14 fps; the setup took 2 h 59 min (Download from Apple 19 min 27 s, Kernel with the iPhone's device tree 42 s, Build the iOS disk 1 h 30 min, Pack the disk 2 min 33 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 6 min); free memory went down to 3231 MB"
+    },
+    {
+      "soc": "s5e8535",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A146B",
+      "note": "one report: iOS 16 ran 55 min on Android 15 at 2 GB, up to 46 fps; the phone reached thermal status critical; free memory went down to 251 MB"
+    },
+    {
+      "soc": "s5e8825",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A256U",
+      "note": "one report: iOS 16 ran 20 min on Android 17 at 2 GB, up to 1 fps; free memory went down to 763 MB"
+    },
+    {
+      "soc": "MT6769V/CT",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-A325F",
+      "note": "one report: iOS 16 ran 10 min on Android 13 at 4 GB, up to 21 fps; the setup took 2 h 8 min (First start of iOS (once, about 40 min) 2 h 8 min); the phone reached thermal status severe; free memory went down to 1033 MB"
+    },
+    {
+      "soc": "MT6769V/CB",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Motorola moto g05",
+      "note": "one report: iOS 16 ran 30 min on Android 15 at 2 GB, up to 6 fps; free memory went down to 155 MB"
+    },
+    {
+      "soc": "s5e9925",
+      "gpu": "",
+      "os": ["ios16"],
+      "state": "works",
+      "phone": "Samsung SM-S901B",
+      "note": "one report: iOS 16 ran 25 min on Android 16 at 2 GB, up to 18 fps; the setup took 4 h 21 min (Download from Apple 1 h 19 min, Kernel with the iPhone's device tree 16 s, Build the iOS disk 1 h 40 min, Pack the disk 2 min 13 s, Set it up in the app 0 s, First start of iOS (once, about 40 min) 1 h 19 min); free memory went down to 1357 MB"
+    }
+  ]
+}
