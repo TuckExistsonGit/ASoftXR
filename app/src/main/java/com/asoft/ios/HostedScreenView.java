@@ -278,6 +278,11 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         touch.key(code, press);
     }
 
+    /** The watch's Digital Crown turned by @units of the wheel: false when the guest has no pointer device (nothing sent). */
+    boolean crown(int units) {
+        return hardware.crown(units);
+    }
+
     /** A hardware keyboard's key by its Linux key code (HostedHardware.key): true when it is the guest's. */
     boolean hardwareKey(int scanCode, boolean press, int repeat) {
         return hardware.key(scanCode, press, repeat);

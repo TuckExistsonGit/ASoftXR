@@ -149,6 +149,17 @@ final class HostedTouch {
         endFrame();
     }
 
+    /**
+     * The wheel alone (EV_REL REL_WHEEL, no position, no button): one frame. Positive: the watch's list moves on down. On
+     * watchOS the engine's wheel is the Digital Crown; a pointer position would steal touches there.
+     */
+    void wheel(int units) {
+        if (units != 0) {
+            add(HostedInputLink.EV_REL, HostedInputLink.REL_WHEEL, units);
+            endFrame();
+        }
+    }
+
     /** A view coordinate in the frame's pixels, clamped to the frame (the view shows the whole frame). */
     static int map(float v, int frameSize, int viewSize) {
         int vs = Math.max(1, viewSize);

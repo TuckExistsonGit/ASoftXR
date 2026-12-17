@@ -104,6 +104,18 @@ final class HostedHardware {
         touch.pointer(x, y, pointerButtons, changed, wheel);
     }
 
+    /**
+     * The Digital Crown turned by @units of the wheel (watchOS: positive moves the list on down), the wheel alone. Only when the
+     * guest drives the pointer device (mouse=1): a set without it takes nothing, and false says so (nothing sent).
+     */
+    boolean crown(int units) {
+        if (!pointer) {
+            return false;
+        }
+        touch.wheel(Math.max(-127, Math.min(127, units)));
+        return true;
+    }
+
     private void releaseButtons() {
         if (pointerButtons != 0) {
             int changed = pointerButtons;

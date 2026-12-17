@@ -11,6 +11,7 @@ import android.graphics.Shader;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 
 /**
@@ -20,8 +21,13 @@ import android.view.ViewGroup;
  * mapping is the one it has without the case. The geometry is WatchBox's.
  *
  * <p>The crown and the side button are touched: a tap on the crown is Home (the watch's Digital Crown press, the home key), a hold on
- * it holds the home key down; a tap on the side button is the side button, a hold holds it. The engine has no crown to turn (no
- * input for it), so a drag on the crown does nothing. In the small window the case is not drawn and the screen fills the view.
+ * it holds the home key down; a tap on the side button is the side button, a hold holds it. A vertical drag that starts on the crown
+ * turns it, as the QEMU-era app's did: 18 dp of travel is a notch, a notch is 30 wheel units (HostedCrown), the finger moving up
+ * is a positive turn, and each notch gives a light tick of the phone's haptics. The turn goes to the engine as the wheel alone
+ * (EV_REL REL_WHEEL, no position and no button: watchOS reads the wheel as the Digital Crown, and a pointer would take touches),
+ * which needs the pointer device (xnuhost's mouse=1); in a set without it the drag does nothing. A touch that stays within the
+ * touch slop is still a tap (Home), and a hold (before any movement) still holds Home. The crown's ridges move with the turn.
+ * In the small window the case is not drawn and the screen fills the view.
  */
 final class HostedWatchCase extends ViewGroup {
     /** What the crown and the side button do (the activity knows the guest). */
@@ -31,6 +37,12 @@ final class HostedWatchCase extends ViewGroup {
 
         /** The crown held down (true) and let go (false). */
         void crownHold(boolean down);
+
+        /**
+         * The crown turned by @units of the wheel (positive: the list moves on down). False when the guest has no pointer
+         * device (a set without mouse=1): nothing was sent and the turn does nothing.
+         */
+        boolean crownTurn(int units);
 
         /** A tap on the side button. */
         void sideTap();
@@ -59,8 +71,13 @@ final class HostedWatchCase extends ViewGroup {
 
     private int target = WatchBox.NONE;
     private boolean holding;
+    private final HostedCrown crown = new HostedCrown();
+    private float downY, lastY;
+    private boolean moved;
+    /** The crown's ridges' turn (px), so that the crown shows the finger. */
+    private float phase;
     private final Runnable hold = () -> {
-        if (target != WatchBox.NONE) {
+        if (target != WatchBox.NONE && !moved) {
             holding = true;
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             if (target == WatchBox.CROWN) {
@@ -195,10 +212,10 @@ final class HostedWatchCase extends ViewGroup {
         fill.setShader(null);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeWidth(dp(1.6f));
-        float gap = dp(4.6f);
+        float gap = dp(4.6f), start = r.top + ((phase % gap) + gap) % gap;
         cv.save();
         cv.clipRect(r.left + dp(8), r.top, r.right - dp(3), r.bottom);
-        for (float y = r.top + gap; y < r.bottom; y += gap) {
+        for (float y = start; y < r.bottom; y += gap) {
             float edge = Math.min(y - r.top, r.bottom - y) / (r.height() / 2);
             line.setColor(Color.argb((int) (40 + 150 * Math.min(1, edge * 1.4f)), 0, 0, 0));
             cv.drawLine(r.left, y, r.right, y, line);
@@ -245,9 +262,31 @@ final class HostedWatchCase extends ViewGroup {
             case MotionEvent.ACTION_DOWN:
                 target = WatchBox.target(layout, e.getX(), e.getY(), dp(26), sideRect.height() / 2 + dp(14), dp(90));
                 holding = false;
+                moved = false;
+                downY = lastY = e.getY();
+                crown.reset();
                 if (target != WatchBox.NONE) {
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                     postDelayed(hold, HOLD_MS);
+                }
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (target == WatchBox.CROWN && !holding) {
+                    float y = e.getY();
+                    if (!moved && HostedCrown.moved(y - downY, ViewConfiguration.get(getContext()).getScaledTouchSlop())) {
+                        moved = true;
+                        removeCallbacks(hold);
+                    }
+                    if (moved) {
+                        float dy = y - lastY;
+                        phase += dy;
+                        int notches = crown.drag(dy, dp(HostedCrown.NOTCH_DP));
+                        for (int n = Math.abs(notches); n > 0; n--) {
+                            turn(notches > 0 ? HostedCrown.PER_NOTCH : -HostedCrown.PER_NOTCH);
+                        }
+                        invalidate();
+                    }
+                    lastY = y;
                 }
                 return true;
             case MotionEvent.ACTION_UP:
@@ -261,7 +300,7 @@ final class HostedWatchCase extends ViewGroup {
                         } else {
                             actions.sideHold(false);
                         }
-                    } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                    } else if (e.getActionMasked() == MotionEvent.ACTION_UP && !moved) {
                         if (crown) {
                             actions.crownTap();
                         } else {
@@ -271,9 +310,24 @@ final class HostedWatchCase extends ViewGroup {
                 }
                 target = WatchBox.NONE;
                 holding = false;
+                moved = false;
                 return true;
             default:
                 return true;
         }
+    }
+
+    /**
+     * One notch of the crown (@units of the wheel, signed), from the finger or the phone's volume keys: a tick of the haptics and
+     * the ridges' step when the guest takes it. False when it does not (no pointer device): nothing happens.
+     */
+    boolean turn(int units) {
+        if (!actions.crownTurn(units)) {
+            return false;
+        }
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        phase -= Math.signum(units) * dp(HostedCrown.NOTCH_DP) / 2;
+        invalidate();
+        return true;
     }
 }

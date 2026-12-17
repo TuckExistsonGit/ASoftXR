@@ -68,6 +68,8 @@ public class HostedScreenActivity extends Activity {
     private File session;
     /** In the small window (picture-in-picture) now. */
     private boolean small;
+    /** The volume keys (1 up, 2 down) held that turned the watch's crown: their release is not the guest's. */
+    private int crownKeys;
     /** The window holds the phone's display on (FLAG_KEEP_SCREEN_ON is set). */
     private boolean keepsDisplayOn = true;
     /** The phone has picture-in-picture and took this screen's parameters. */
@@ -148,6 +150,11 @@ public class HostedScreenActivity extends Activity {
                     if (screenView != null) {
                         screenView.sendKey(HostedInputLink.KEY_HOMEPAGE, down);
                     }
+                }
+
+                @Override
+                public boolean crownTurn(int units) {
+                    return screenView != null && screenView.crown(units);
                 }
 
                 @Override
@@ -704,6 +711,13 @@ public class HostedScreenActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        // the watch has no volume buttons: the phone's turn the Digital Crown a notch, and keep turning while held (key
+        // repeats), when the guest has the pointer device that carries the wheel; without it they are the guest's keys as before
+        if (watchCase != null && screenView != null && !small && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+                && watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))) {
+            crownKeys |= keyCode == KeyEvent.KEYCODE_VOLUME_UP ? 1 : 2;
+            return true;
+        }
         int code = guestKey(keyCode);
         if (screenView != null && code != 0) {
             if (event.getRepeatCount() == 0) {
@@ -716,6 +730,11 @@ public class HostedScreenActivity extends Activity {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        int bit = keyCode == KeyEvent.KEYCODE_VOLUME_UP ? 1 : keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ? 2 : 0;
+        if ((crownKeys & bit) != 0) {
+            crownKeys &= ~bit;
+            return true;    // the turn was made on the way down
+        }
         int code = guestKey(keyCode);
         if (screenView != null && code != 0) {
             screenView.sendKey(code, false);
