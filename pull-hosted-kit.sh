@@ -36,6 +36,8 @@ pin() {
 }
 take() {
     local key=$1 src=$2 name=$3 want got
+    # a .tar.gz is carried as NAME.asset: the build tools unpack an asset named .gz and drop the .gz (PhoneSetupHosted.assetName)
+    case "$name" in *.gz) rm -f "$OUT/$name"; name=$name.asset ;; esac
     want=$(pin "$key" sha256)
     got=$(sha256sum "$src" | cut -d' ' -f1)
     if [ "$want" != "$got" ]; then

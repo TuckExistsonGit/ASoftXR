@@ -82,6 +82,14 @@ public class HostedKernelKitPlanTest {
     }
 
     @Test
+    public void aGzKitIsCarriedUnderANameTheBuildToolsLeaveAlone() throws IOException {
+        // the build tools unpack an asset named .gz and drop the .gz, so a .tar.gz kit is carried as .tar.gz.asset
+        HostedSetupPlan.KernelKit k = HostedSetupPlan.load(PINS).needKernelKit();
+        assertEquals("hosted/hosted27-kernel-kit-24A446.tar.gz.asset", PhoneSetupHosted.assetName(k.kit.url));
+        assertEquals("hosted/hosted27-kit-24A446.tar", PhoneSetupHosted.assetName("https://x/y/hosted27-kit-24A446.tar"));
+    }
+
+    @Test
     public void theKitHasEveryFileTheJobScriptStartsWith() throws IOException {
         HostedSetupPlan plan = HostedSetupPlan.load(PINS);
         for (String need : HostedSetupPlan.kernelKitRequired(plan.build)) {

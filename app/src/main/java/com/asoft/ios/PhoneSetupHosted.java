@@ -841,12 +841,22 @@ final class PhoneSetupHosted {
 
     /** hosted/<the last part of @url> when the build's assets have it, else null. */
     private static String assetNamed(Context c, String url) {
-        String name = "hosted/" + url.substring(url.lastIndexOf('/') + 1);
+        String name = assetName(url);
         try (InputStream in = c.getAssets().open(name)) {
             return name;
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /**
+     * The asset a kit of @url is carried as: hosted/<the last part of @url>, and for a .gz (a .tar.gz kit) that name with ".asset" after it,
+     * because the build tools unpack an asset whose name ends in .gz and drop the .gz: the APK would hold the bare tar under another name,
+     * which the pins (the .gz's size and SHA-256) refuse. pull-hosted-kit.sh copies the kit under the same name.
+     */
+    static String assetName(String url) {
+        String base = url.substring(url.lastIndexOf('/') + 1);
+        return "hosted/" + (base.endsWith(".gz") ? base + ".asset" : base);
     }
 
     /** The lowest free space seen since the run started, for the log's "peak" line. */
