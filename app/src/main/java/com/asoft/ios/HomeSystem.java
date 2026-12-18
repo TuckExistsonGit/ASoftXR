@@ -80,6 +80,14 @@ interface HomeSystem {
     /** The Details sheet's rows: today's menu entries, links and extra lines, calling the same handlers. */
     List<Row> detailRows();
 
+    /**
+     * At most two of the Details rows that are used often enough to stand under the button as quiet links (the .ipa install, the
+     * display): the same rows, the same handlers, also still in Details. None by default.
+     */
+    default List<Row> quickRows() {
+        return java.util.Collections.emptyList();
+    }
+
     /** @l runs on the UI thread whenever line(), thumbnail() or the rows may have changed. One listener. */
     void setListener(Runnable l);
 }
