@@ -300,7 +300,7 @@ public class HostedSetupPlanTest {
         HostedSetupPlan.Kit k = p.needKit();
         // a release asset of the app's own repository, under a tag that ends in the tar's own SHA-256: a changed kit is a new address
         assertEquals(HostedK2Fixture.releaseUrl("hosted27-kit-24A446.tar", k.sha256), k.url);
-        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-kit-24A446-d7368375/hosted27-kit-24A446.tar", k.url);
+        assertEquals("https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted27-kit-24A446.tar", k.url);
         assertEquals(36853760L, k.size);
         assertEquals(25, k.files.size());
         assertEquals(m.hookSha256, k.file(HostedSetupPlan.HOOK_IN_KIT).sha256);

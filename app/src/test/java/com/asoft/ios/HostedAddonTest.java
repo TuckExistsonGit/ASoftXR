@@ -530,10 +530,9 @@ public class HostedAddonTest {
         assertNotNull(hp);
         HostedAddon.Pins p = HostedAddon.parse(new String(Files.readAllBytes(rt.toPath()), StandardCharsets.UTF_8));
         String url = HostedAddon.downloadUrl(new String(Files.readAllBytes(hp.toPath()), StandardCharsets.UTF_8), p);
-        // the kits' scheme: the release tag is the file's name without its extension, a dash and the first eight digits of the SHA-256
-        String name = url.substring(url.lastIndexOf('/') + 1);
+        // the kits' scheme since 0.2.0: one pre-release, kits-<version>, holds every kit and add-on of the release
         String tag = url.substring(0, url.lastIndexOf('/')).substring(url.substring(0, url.lastIndexOf('/')).lastIndexOf('/') + 1);
-        assertEquals(name.substring(0, name.lastIndexOf('.')) + "-" + p.sha256.substring(0, 8), tag);
+        assertEquals("kits-0.2.0", tag);
         assertTrue(url, url.startsWith("https://github.com/alpersamur3/asoft-ios-android/releases/download/"));
     }
 

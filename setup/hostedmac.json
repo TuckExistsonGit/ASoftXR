@@ -233,7 +233,7 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hostedmac-kernel-kit-26B131-d6ba7701/hostedmac-kernel-kit-26B131.tar.gz",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedmac-kernel-kit-26B131.tar.gz",
   "size": 18197951,
   "sha256": "d6ba77010a91b3b60fa3b4ce05b1079f468fae1c6cbb0f54806b0d6c079f7e9b",
   "files": [

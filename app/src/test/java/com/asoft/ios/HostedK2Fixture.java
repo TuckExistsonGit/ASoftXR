@@ -27,13 +27,13 @@ final class HostedK2Fixture {
     static final File PINS = new File("../setup/hosted27.json");
 
     /**
-     * Where the kit tar @tarName with the SHA-256 @sha256 is published: an asset of the release of the app's repository whose tag
-     * is the name without ".tar", a dash and the hash's first eight digits. The real pins must name exactly this, so pins that
-     * change without their address fail the build instead of sending a phone to the kit before them.
+     * Where the kit tar @tarName is published: an asset of the app repository's pre-release kits-0.2.0, which holds every kit and
+     * add-on of the release (before 0.2.0 each file had a release of its own, tagged with its hash). A kit that changes after its
+     * upload needs the next release's tag (kits-0.2.1): an asset is never replaced under a tag that phones already read.
      */
     static String releaseUrl(String tarName, String sha256) {
         String ext = tarName.endsWith(".tar.gz") ? ".tar.gz" : ".tar";
-        String tag = tarName.substring(0, tarName.length() - ext.length()) + "-" + sha256.substring(0, 8);
+        String tag = "kits-0.2.0"; // (one pre-release holds every kit and add-on of a release since 0.2.0)
         return "https://github.com/" + CrashReport.REPO + "/releases/download/" + tag + "/" + tarName;
     }
 

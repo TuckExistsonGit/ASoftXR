@@ -28,6 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rangezip import open_zip  # noqa: E402
 
 BASE = 'https://github.com/alpersamur3/asoft-ios-android/releases/download/'
+# since 0.2.0 every kit and add-on of a release goes into one pre-release, kits-<version> (pass --kits-tag for another)
+KITS_TAG = 'kits-0.2.0'
 SYSTEMS = {
     'watch': {
         'id': 'hostedwatch', 'stem': 'hostedwatch', 'title': 'watchOS 27.2 (Watch7,1, 24S118) for the hosted XNU mode',
@@ -58,7 +60,7 @@ def sha256(path):
 def kit_block(kit, kind):
     name = kit['name']
     assert name.endswith('.tar') and kit['kind'] == kind, (name, kit['kind'], kind)
-    tag = f'{name[:-4]}-{kit["sha256"][:8]}'
+    tag = KITS_TAG
     return {'url': f'{BASE}{tag}/{name}', 'size': kit['size'], 'sha256': kit['sha256'],
             'files': [{'path': f['path'], 'size': f['size'], 'sha256': f['sha256']} for f in kit['files']]}
 

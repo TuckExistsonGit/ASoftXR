@@ -291,7 +291,7 @@
   ]
  },
  "kit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-kit-24A446-d7368375/hosted27-kit-24A446.tar",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted27-kit-24A446.tar",
   "size": 36853760,
   "sha256": "d73683755e991f4d05bc4ba429ab770a9fbcdceaeb598bee57e6dec7dfe66bc2",
   "files": [
@@ -423,7 +423,7 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-kernel-kit-24A446-581aedc2/hosted27-kernel-kit-24A446.tar.gz",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted27-kernel-kit-24A446.tar.gz",
   "size": 8363910,
   "sha256": "581aedc29f684514c3182662354ff7747a70792dae77b1b9e06d4e8d8f16906e",
   "files": [
@@ -515,14 +515,14 @@
  "gpuAddon": {
   "about": "iOS 27's GPU plug-in (the Metal add-on) that the app lays beside the kernel as kernel.kc.gpuaddon with its CDHash list (HostedAddon), so that a plug-in fix needs no new Data seed. One file, not a tar. Its CDHashes and the engine it needs are in app/src/main/assets/hosted/runtime.json (gpu_addon, which pins the same size and SHA-256: a mismatch downloads nothing). A release downloads it from url at a start (Rooted: at Set up), checks size and SHA-256 and only then lays it; a debug build carries it as the asset hosted/kernel.kc.gpuaddon instead (pull-gpuaddon.sh) and never downloads. A plug-in that cannot be fetched never stops a start: iOS 27 then starts with the plug-in of its seed. NOTHING IS UPLOADED YET: the url follows the kits' scheme (tag = the file's name without its extension, a dash and the first eight hex digits of the SHA-256) and answers 404 until the owner publishes the file. It holds GPL-2.0+ and LGPL-3.0+ code and is not in any release APK. Since c9436ae8 it also carries the App Store browsing service: oneios/sapd/sapd-ios (OneiOS tools/sapd, MIT, a Rust port of ipatool's SAP engine, with Unicorn 2.1.4 linked in: GPL-2.0, so its complete source is offered with the release) and hakios's two hook libraries in oneios/sapd/lib (APSL-2.0 by hakios's NOTICE.md); Apple's CoreFP files are never in it: sapd fetches them from Apple on the phone.",
   "file": "kernel.kc.gpuaddon",
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-gpu-addon-24A446-08cefd43/hosted27-gpu-addon-24A446.bin",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted27-gpu-addon-24A446.bin",
   "size": 12779360,
   "sha256": "08cefd43acc00b8c7e81e0b83a465e7a58431f420fe93d8a1c98d7d04517b3a4"
  },
  "vulkanLayer": {
   "about": "The Metal-to-Vulkan layer of drawing through the phone's own Vulkan driver (G1, a phone without Adreno), which the GPU process libasoftgpuhost.so (in every APK) loads. A release downloads it from url at the first start that draws that way, checks size and SHA-256 and only then names it files/gpu-layer/libreims_vgpu.so, read-only; the engine hands that path to the GPU process (asoft-gpu-lib=PATH). Android runs no program from an app's files folder, but a program it runs may load a library from there: that is why only the layer is downloaded. Its pin is app/src/main/assets/hosted/runtime.json's vulkan_layer (the same size and SHA-256: a mismatch downloads nothing). A debug build carries it as the asset hosted/libreims_vgpu.so instead (pull-g1.sh) and never downloads. A layer that cannot be had never stops a start: that start draws on the CPU with the warning and the next one tries again. NOTHING IS UPLOADED YET: the url follows the kits' scheme (tag = the file's name without its extension, a dash and the first eight hex digits of the SHA-256) and answers 404 until the owner publishes the file. It holds reims-vgpu and metal2vulkan, GPL-2.0-or-later OR LGPL-3.0-or-later code (its complete source is offered with the release), and is not in any release APK.",
   "file": "libreims_vgpu.so",
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/hosted27-vulkan-layer-c84d5de5/hosted27-vulkan-layer.so",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted27-vulkan-layer.so",
   "size": 21206808,
   "sha256": "c84d5de5c18965477d7220c81e289bf26ac559a2dfc01d9c4b26f457631f74b5"
  },
