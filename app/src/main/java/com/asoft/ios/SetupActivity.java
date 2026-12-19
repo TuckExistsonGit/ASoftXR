@@ -454,6 +454,10 @@ public class SetupActivity extends Activity {
         if (runPage == null || sections == null || false) {
             return;
         }
+        // the ring page's "Use mobile data instead" turns the switch off too
+        if (wifi != null && wifi.isChecked() != SetupService.wifiOnly(this)) {
+            wifi.setChecked(SetupService.wifiOnly(this));
+        }
         SetupService.State s = SetupService.state;
         boolean active = s.running || s.error != null && !s.finished;
         runPage.root.setVisibility(active ? View.VISIBLE : View.GONE);
@@ -534,6 +538,14 @@ public class SetupActivity extends Activity {
     /** The notice of a record not seen yet (RecordNotice), but the one a failed step or import shows under its line. */
     private RecordNotice notice;
 
+    private android.widget.Switch wifi;
+    private TextView wifiNote;
+
+    static String wifiNote(boolean on) {
+        return on ? "Off lets the downloads use mobile data too. iOS 27 alone is about 11.4 GB."
+                : "The downloads use mobile data too when there is no Wi-Fi.";
+    }
+
     private void show() {
         box.removeAllViews();
         // the way back to the home screen, Logs on the other side (there on a fresh app too, where a failed first setup
@@ -553,8 +565,25 @@ public class SetupActivity extends Activity {
         title.setTextSize(26);
         title.setTextColor(Color.WHITE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, Ui.dp(this, 6), 0, 28);
+        title.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
         box.addView(title);
+        // one switch for every system's download, in plain view (it was at the bottom of each section's Details)
+        wifi = new android.widget.Switch(this);
+        wifi.setText("Download on Wi-Fi only");
+        wifi.setTextColor(Ui.TEXT);
+        wifi.setTextSize(15);
+        // iOS's colours: green when on (the dark theme's own switch hardly shows)
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        wifi.setThumbTintList(new android.content.res.ColorStateList(states, new int[] {Color.WHITE, 0xffd0d0d0}));
+        wifi.setTrackTintList(new android.content.res.ColorStateList(states, new int[] {0xff30d158, 0xff48484a}));
+        wifi.setChecked(SetupService.wifiOnly(this));
+        wifi.setOnCheckedChangeListener((v, on) -> {
+            SetupService.setWifiOnly(this, on);
+            wifiNote.setText(wifiNote(on));
+        });
+        box.addView(wifi, Ui.top(Ui.dp(this, 4)));
+        wifiNote = Ui.text(this, box, wifiNote(wifi.isChecked()), 12.5f, Ui.DIM);
+        wifiNote.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 22));
         doneBanner = new LinearLayout(this);
         doneBanner.setOrientation(LinearLayout.VERTICAL);
         doneBanner.setVisibility(View.GONE);

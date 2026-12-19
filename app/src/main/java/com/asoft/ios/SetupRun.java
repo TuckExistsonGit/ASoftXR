@@ -35,6 +35,8 @@ final class SetupRun {
         float ring;
         /** The state is a stall: its button is the white capsule; while it works the button is the quiet outline. */
         boolean stall;
+        /** The download waits for Wi-Fi because the user's switch says so: the page offers mobile data right there. */
+        boolean wifiWait;
     }
 
     static Model of(Input in) {
@@ -60,6 +62,7 @@ final class SetupRun {
             m.title = "Waiting for Wi-Fi";
             m.now = "Download on Wi-Fi only is on. It goes on by itself on Wi-Fi.";
             m.stall = true;
+            m.wifiWait = true;
             m.centre = "Waiting";
         } else if (in.running && in.held) {
             m.title = "On hold";
