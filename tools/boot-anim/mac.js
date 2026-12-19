@@ -9,6 +9,9 @@
   const PD = [0.30, 0.70, 0.55, 0.40, 0.75, 0.25, 0.75, 0.95].map(d => d * 0.87).concat([0.9]), T0 = 0.7, CUM = [0]; PD.forEach(d => CUM.push(CUM[CUM.length - 1] + d));
   const Pof = t => { const s = t - T0; if (s <= 0) return 0; for (let k = 0; k < 9; k++) if (s < CUM[k + 1]) return k + (s - CUM[k]) / PD[k]; return 9; };
   const TS = T0 + CUM[9], TM = TS - 0.15, TBASE = TM + 1.2, TBAR = TM + 1.5, TFLY = TM + 1.8, TDOCK = TM + 2.5, TLEAF = TM + 2.8;
+  // the wait: a loop of its own time after the tail that ends as it began, played again for as long as the boot takes
+  // (rootless only: it looks down at its Dock, the leaves there jump one after the other as a Dock's pictures do, it blinks)
+  const END = TS + 4.3, LOOP = 3.4, bump = x => Math.sin(Math.PI * cl(x));
   const lerp = (a, b, k) => a + (b - a) * k;
   const arc = (cx, cy, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
   const rrP = (w, h, r, n) => { n = n || 12; const p = [], c = [[w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, 1], [-w / 2 + r, -h / 2 + r, 2], [w / 2 - r, -h / 2 + r, 3]]; c.forEach(q => { for (let i = 0; i <= n; i++) { const a = (q[2] + i / n) * Math.PI / 2; p.push(new T.Vector2(q[0] + r * Math.cos(a), q[1] + r * Math.sin(a))); } }); return p; };
@@ -87,7 +90,8 @@
       // pack mode: 'rootless' is the draft; 'rooted' the same with the robot asleep and, at the end, gone (the display stays);
       // 'back' the way back: the draft's second half played backwards in 0.95 s while the robot returns (D.setReturn)
       const MODE = (window.PACK && window.PACK.mode) || 'rootless', rooted = MODE === 'rooted', back = MODE === 'back';
-      let t = t0;
+      let t = t0, w = 0;
+      if (MODE === 'rootless' && t0 > END) { t = END; w = ((t0 - END) / LOOP) % 1; }
       if (back) t = TM + 4.35 * (1 - sm(cl((t0 - 0.15) / 0.95)));
       const P = back ? 9 : Pof(t);
       if (back) D.setReturn(t0); else D.setLine(P, rooted, rooted ? cl((t - (TS + 4.3)) / 1.3) : 0, 0);
@@ -99,7 +103,7 @@
       X.head.position.y += (YT - 50) * m; X.arms[0].position.x = -lerp(104, WD + 14, m); X.arms[1].position.x = lerp(104, WD + 14, m);
       if (shadow) { shadow.position.y = lerp(-76, YB - 9, m); shadow.scale.x = lerp(1, 1.9, m); }
       // surprise, and a look down at what it has become
-      if (!rooted && !back) { const wide = 0.25 * Math.sin(cl((t - TM) / 0.9) * Math.PI), gz = sm(cl((t - TM - 0.3) / 0.5)) * (1 - sm(cl((t - TM - 2.2) / 0.5))); X.eyes.forEach(o => { o.scale.x *= 1 + wide; o.scale.y *= 1 + wide; }); K.gaze(0, -0.26 * gz); }
+      if (!rooted && !back) { const wide = 0.25 * Math.sin(cl((t - TM) / 0.9) * Math.PI), gz = sm(cl((t - TM - 0.3) / 0.5)) * (1 - sm(cl((t - TM - 2.2) / 0.5))) + sm(cl(w / 0.12)) * (1 - sm(cl((w - 0.7) / 0.12))), blink = bump((w - 0.88) / 0.07); X.eyes.forEach(o => { o.scale.x *= 1 + wide; o.scale.y *= (1 + wide) * (1 - 0.86 * blink); }); K.gaze(0, -0.26 * gz); }
       wall.material.opacity = sm(cl((m - 0.6) / 0.4)); wall.scale.set((lerp(84, WD, m) - 3 - 14 * (1 - m)) / (WD - 2), (lerp(124, HH, m) - 6 - 30 * (1 - m)) / (HH - 4), 1); wall.position.y = lerp(-12, YC, m) + 12 * (1 - m); bezelMat.opacity = sm(cl((m - 0.93) / 0.07)); edgeMat.opacity = bezelMat.opacity; bezel.visible = edge.visible = bezelMat.opacity > 0;
       const b = sm(cl((t - TBASE) / 0.8)); base.visible = b > 0.001; base.scale.z = Math.max(0.001, b);
       bar.material.opacity = sm(cl((t - TBAR) / 0.5));
@@ -110,7 +114,8 @@
       // the Dock, and the leaves that fall into it
       dock.material.opacity = sm(cl((t - TDOCK) / 0.5));
       leaves.forEach((o, i) => { const u = cl((t - TLEAF - i * 0.12) / 0.95), d = o.userData; o.visible = u > 0; if (!o.visible) return; const e = u * u, land = cl((u - 0.85) / 0.15), s = 0.82 * (0.3 + 0.7 * sm(cl(u / 0.3)));
-        o.position.set(lerp(d.from.x, d.to.x, sm(u)) + 12 * Math.sin(u * 7 + d.ph) * (1 - u), lerp(d.from.y, d.to.y, e) + 2.2 * Math.sin(land * Math.PI), d.to.z);
+        const hop = Math.abs(Math.sin(2 * Math.PI * cl((w - 0.16 - i * 0.055) / 0.2)));
+        o.position.set(lerp(d.from.x, d.to.x, sm(u)) + 12 * Math.sin(u * 7 + d.ph) * (1 - u), lerp(d.from.y, d.to.y, e) + 2.2 * Math.sin(land * Math.PI) + 6.5 * hop, d.to.z);
         o.rotation.set(0.3 * sm(u), 2.5 * (1 - u) * Math.sin(u * 9 + d.ph), (1 - sm(u)) * (2.4 + d.ph) + 0.12 * Math.sin(d.ph * 3)); o.scale.setScalar(s); });
       // camera: down a little to see the keyboard, and re-centred on the taller picture
       const c = sm(cl((t - TM) / 1.6)); K.cam(0, lerp(62, 31, c), 0, PX, H / 2, 1, lerp(95 / 860, 0.17, c));
@@ -127,7 +132,7 @@
     if (MODE === 'back') return { parts: [[0, 3.1, 3100]], tail: null, ring: [PX, H / 2], hole: true };
     for (let k = 0; k < 9; k++) parts.push([T0 + CUM[k], T0 + CUM[k + 1], k === 0 && MODE === 'rooted' ? 460 : Math.round(PD[k] * 1000)]);
     const len = MODE === 'rooted' ? 5.6 : 4.3;
-    return { parts, tail: [TS, TS + len, Math.round(len * 1000)], ring: [PX, H / 2], hole: true };
+    return { parts, tail: [TS, TS + len, Math.round(len * 1000)], loop: MODE === 'rootless' ? [END, END + LOOP, Math.round(LOOP * 1000)] : null, ring: [PX, H / 2], hole: true };
   };
   // the display's inner rectangle in frame pixels (where the opening onto the guest's picture starts), after the last frame
   K.variant.holeRect = function () {

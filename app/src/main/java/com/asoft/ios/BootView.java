@@ -31,8 +31,8 @@ import java.nio.channels.FileChannel;
  *
  * <p>What it shows is {@link BootPainter}'s picture, as on the rooted mode's screen: the ten-part ring, a title, one
  * line for the stage, the seconds. Each hosted system has its own story in the ring's middle (BootSet): iOS 27's, and the box
- * stories of macOS, watchOS and iOS 16. In the ring's middle a frame sequence (BootPack) plays, driven by the ring's value
- * through {@link BootPlay}. The stage is read from the engine's log by {@link BootStageTail} on a thread of this view's
+ * stories of macOS, watchOS and iOS 16. In the ring's middle a frame sequence (BootPack) plays by the clock
+ * ({@link BootStory}: the stages do not move it). The stage is read from the engine's log by {@link BootStageTail} on a thread of this view's
  * own, which also decodes the frames, one at a time, into a few bitmaps that are used again. Nothing here runs on the
  * UI thread but the drawing itself.
  *
@@ -317,7 +317,8 @@ final class BootView extends View {
         BootPack loaded = pack;
         if (loaded != null && story == null && !storyRefused) {
             try {
-                story = new BootStory(loaded, BootStory.ROOTLESS_HOLD_MS, false);
+                // iOS 27's "after" ends as it began, so it can play again; a box story's pack brings a part 10 for the wait
+                story = new BootStory(loaded, BootStory.ROOTLESS_HOLD_MS, false, !set.box);
             } catch (IllegalArgumentException e) {
                 storyRefused = true;
                 Log.i(TAG, "boot: the picture pack is not the story's: " + e.getMessage());
@@ -329,7 +330,7 @@ final class BootView extends View {
         BootFrames fr = frames;
         if (story != null && fr != null && !fr.broken()) {
             if (snapPlay) {
-                story.snapTo(ring);
+                story.snapToAge(HostedService.runAgeMs());
                 snapPlay = false;
             }
             story.tick(now, ring, false);

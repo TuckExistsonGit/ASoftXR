@@ -75,14 +75,96 @@ public class BootStoryTest {
     }
 
     @Test
-    public void theRootedStoryRunsAheadOfTheRing() {
-        assertEquals(1.0, BootStory.targetOf(0f), 1e-9);
-        assertEquals(4.0, BootStory.targetOf(3f), 1e-9);
-        assertEquals(7.0, BootStory.targetOf(6f), 1e-9);
-        assertEquals(7.75, BootStory.targetOf(6.5f), 1e-9);
-        assertEquals(8.485, BootStory.targetOf(6.99f), 1e-3);
-        assertEquals(9.0, BootStory.targetOf(7f), 1e-9);
-        assertEquals(9.0, BootStory.targetOf(10f), 1e-9);
+    public void theMakingRunsByTheClockAPartAtItsSpeedThenARest() throws IOException {
+        BootPack pack = real("boot-seed.pack");
+        if (pack == null) {
+            return;
+        }
+        BootStory s = new BootStory(pack, 400, false);
+        // parts of 600, 1400, 1100 ... ms, 500 ms of rest after each
+        assertEquals(0.0, s.aimAt(0), 1e-9);
+        assertEquals(0.5, s.aimAt(300), 1e-9);
+        assertEquals(1.0, s.aimAt(600), 1e-9);
+        assertEquals(1.0, s.aimAt(1099), 1e-9);
+        assertEquals(1.5, s.aimAt(1100 + 700), 1e-9);
+        assertEquals(2.0, s.aimAt(2500), 1e-9);
+        assertEquals(2.0, s.aimAt(2999), 1e-9);
+        assertEquals(11_100 + 8 * BootStory.REST_MS, s.buildMs());
+        assertEquals(9.0, s.aimAt(s.buildMs()), 1e-9);
+        assertEquals(9.0, s.aimAt(600_000), 1e-9);
+        assertFalse(BootStory.atEnd(6.99f));
+        assertTrue(BootStory.atEnd(7f));
+    }
+
+    @Test
+    public void aBootThatStandsInOneStageDoesNotHoldThePicture() throws IOException {
+        BootPack pack = real("boot-seed.pack");
+        if (pack == null) {
+            return;
+        }
+        // the ring never leaves stage 1; the picture is whole when its own time is up, and part 9 plays
+        BootStory s = new BootStory(pack, 400, false);
+        for (long t = 0; t <= 20_000; t += 33) {
+            s.tick(t, 1f, false);
+        }
+        assertEquals(9.0, s.position(), 1e-9);
+        assertTrue(s.finished());
+        // and the same picture with the ring full from the first moment: no faster
+        BootStory u = new BootStory(pack, 400, false);
+        long whole = -1;
+        for (long t = 0; t <= 20_000; t += 33) {
+            u.tick(t, 10f, false);
+            if (whole < 0 && u.position() >= 9.0 - 1e-9) {
+                whole = t;
+            }
+        }
+        assertEquals(u.buildMs(), whole, 67);
+    }
+
+    @Test
+    public void whereItIsAskedPartNinePlaysAgainForAsLongAsTheBootTakes() throws IOException {
+        BootPack pack = real("boot-seed.pack");
+        if (pack == null) {
+            return;
+        }
+        BootStory s = new BootStory(pack, 400, false, true);
+        long now = 0;
+        while (!s.finished()) {
+            s.tick(now += 33, 6f, false);
+            assertTrue(now < 30_000);
+        }
+        assertEquals(id(419), s.frameA());
+        assertFalse(s.moving());
+        assertTrue(s.creeping());
+        // the last frame stays for LOOP_EVERY_MS, then part 9 again, then the last frame again; twice over
+        for (int round = 0; round < 2; round++) {
+            long from = now;
+            while (!s.moving()) {
+                s.tick(now += 100, 6f, false);
+                assertTrue(now - from < 10_000);
+            }
+            assertEquals(BootStory.LOOP_EVERY_MS, now - from, 201);
+            assertTrue(s.frameA() >= id(345) && s.frameA() < id(419));
+            long began = now;
+            boolean middle = false;
+            while (s.moving()) {
+                s.tick(now += 33, 6f, false);
+                middle |= s.frameA() > id(360) && s.frameA() < id(410);
+            }
+            assertTrue(middle);
+            assertEquals(2450, now - began, 100);
+            assertEquals(id(419), s.frameA());
+            assertTrue(s.finished());
+        }
+        // the rooted story never does, and neither does one that was not asked to
+        BootPack rooted = real("boot-seed-rooted.pack");
+        BootStory r = new BootStory(rooted, 700, true, true);
+        for (long t = 0; t <= 60_000; t += 33) {
+            r.tick(t, 10f, false);
+        }
+        assertTrue(r.finished());
+        assertFalse(r.moving());
+        assertFalse(r.creeping());
     }
 
     @Test
@@ -109,7 +191,7 @@ public class BootStoryTest {
                     done = t;
                 }
             }
-            assertTrue("whole " + whole, whole >= 35_400);
+            assertEquals(s.buildMs(), whole, 2 * step + 1);
             assertEquals(whole + 400, begun, 2 * step + 1);
             assertEquals(begun + 2450, done, 2 * step + 1);
             assertTrue("done " + done + " step " + step, done <= 41_300);
@@ -129,9 +211,16 @@ public class BootStoryTest {
         for (long step : new long[] {33, 100}) {
             RootedBootMotion ring = new RootedBootMotion();
             BootStory s = new BootStory(pack, BootStory.ROOTED_HOLD_MS, true);
-            long whole = -1, done = -1;
+            long whole = -1, done = -1, begun = -1, end = -1;
             for (long t = 0; t <= 30_000; t += step) {
-                s.tick(t, ring.ring(t, rootedStage(t / 1000.0)), false);
+                float v = ring.ring(t, rootedStage(t / 1000.0));
+                s.tick(t, v, false);
+                if (end < 0 && BootStory.atEnd(v)) {
+                    end = t;
+                }
+                if (begun < 0 && s.tailBegun()) {
+                    begun = t;
+                }
                 if (whole < 0 && s.position() >= 9.0 - 1e-9) {
                     whole = t;
                 }
@@ -141,7 +230,11 @@ public class BootStoryTest {
             }
             assertTrue("whole " + whole, whole > 0);
             assertTrue("done " + done + " step " + step, done > 0 && done <= 27_400 - 2_000);
-            assertEquals(whole + 700 + 1600, done, 2 * step + 1);
+            // the picture is whole by its own time; the robot goes when the ring says the boot is at its end
+            assertEquals(s.buildMs(), whole, 2 * step + 1);
+            assertTrue("end " + end + " whole " + whole, end > whole);
+            assertEquals(end + 700, begun, 2 * step + 1);
+            assertEquals(begun + 1600, done, 2 * step + 1);
             assertEquals(id(405), s.frameA());
         }
     }
@@ -198,6 +291,53 @@ public class BootStoryTest {
             }
         }
         assertTrue(s.position() >= 9.0 - 1e-9);
+    }
+
+    @Test
+    public void aBoxStorysPackBringsItsOwnWaitAndItPlaysAgainAndAgain() throws IOException {
+        for (String name : new String[] {"boot-mac.pack", "boot-watch.pack", "boot-ios16.pack"}) {
+            BootPack pack = real(name);
+            if (pack == null) {
+                return;
+            }
+            assertEquals(name, 11, pack.parts());
+            int w0 = pack.firstFrame(10), last = pack.frames() - 1;
+            assertEquals(last, w0 + pack.frameCount(10));
+            BootStory s = new BootStory(pack, 400, false);
+            long now = 0;
+            while (!s.finished()) {
+                s.tick(now += 33, 3f, false);
+                assertTrue(now < 40_000);
+                assertTrue(name, BootFrames.frameOf(s.frameB()) <= w0);
+            }
+            // part 9 ends on the wait's first picture
+            assertEquals(id(w0), s.frameA());
+            for (int round = 0; round < 3; round++) {
+                long from = now;
+                while (!s.moving()) {
+                    s.tick(now += 100, 3f, false);
+                    assertTrue(now - from < 5_000);
+                }
+                assertEquals(BootStory.WAIT_EVERY_MS, now - from, 201);
+                long began = now;
+                boolean middle = false;
+                while (s.moving()) {
+                    s.tick(now += 33, 3f, false);
+                    int f = BootFrames.frameOf(s.frameA());
+                    assertTrue(name + " " + f, f >= w0 && f <= last);
+                    middle |= f > w0 + 5 && f < last - 5;
+                }
+                assertTrue(middle);
+                assertEquals(pack.durationMs(10), now - began, 100);
+            }
+            // with root the pack's wait is never played
+            BootStory r = new BootStory(pack, 700, true);
+            for (long t = 0; t <= 60_000; t += 33) {
+                r.tick(t, 10f, false);
+                assertTrue(BootFrames.frameOf(r.frameB()) <= w0);
+            }
+            assertFalse(r.moving());
+        }
     }
 
     @Test
@@ -265,7 +405,7 @@ public class BootStoryTest {
     }
 
     @Test
-    public void aFirstStartWaitsInsideItsPart() throws IOException {
+    public void aRootedBootThatStandsKeepsTheRobotAsleepAndOneThatEndsEarlyPlaysOn() throws IOException {
         BootPack pack = real("boot-seed-rooted.pack");
         if (pack == null) {
             return;
@@ -278,9 +418,23 @@ public class BootStoryTest {
             assertTrue(s.position() >= last - 1e-9);
             last = s.position();
         }
-        assertTrue(last < 7.0);
+        // the tree is whole, the robot has not gone: it sleeps (its letters are what moves)
+        assertEquals(9.0, last, 1e-9);
+        assertFalse(s.tailBegun());
         assertFalse(s.finished());
-        assertTrue(s.creeping());
+        assertFalse(s.moving());
+        assertTrue(s.sleeping());
+        // a boot at its end 3 s in: the parts left play at their own speed without the rests, then the robot goes
+        BootStory u = new BootStory(pack, BootStory.ROOTED_HOLD_MS, true);
+        long whole = -1;
+        for (long t = 0; t <= 20_000; t += 33) {
+            u.tick(t, t < 3000 ? 2f : 10f, false);
+            if (whole < 0 && u.position() >= 9.0 - 1e-9) {
+                whole = t;
+            }
+        }
+        assertTrue("whole " + whole, whole > 3000 + 8000 && whole < u.buildMs() - 2000);
+        assertTrue(u.finished());
     }
 
     @Test

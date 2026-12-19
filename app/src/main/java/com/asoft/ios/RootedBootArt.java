@@ -24,7 +24,7 @@ final class RootedBootArt {
     private static final int LOADING = 0, READY = 1, FAILED = 2;
     /** The packs get this long to load; then the logo is drawn instead, for good. */
     private static final long LOAD_MS = 3000;
-    /** The time between two pictures while the playhead only creeps with the ring. */
+    /** The time between two pictures while nothing but the story's clock runs. */
     static final long CREEP_MS = 100;
     private static final long MAX_PACK_BYTES = 64L << 20;
     /** The most bitmaps held at once: the frames wanted, the one before and one to spare; a software canvas has read a bitmap when it is posted. */

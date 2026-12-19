@@ -5,18 +5,30 @@ package com.asoft.ios;
  * classes and no clock of its own, so a test covers it. Both the rootless screen (BootView) and the rooted one
  * (RootedBootArt) play one: a pack of ten parts and a last frame.
  *
- * <p>Parts 0 to 8 are the playhead {@code P} (0 to 9), bound to the ring as {@link BootPlay} says (the rooted screen
- * aims ahead of the ring, {@link #targetOf}, as its stages come faster than the ring fills). When the picture is whole
- * it is held for the hold time, then part 9 plays once at its own speed, time-driven (the rootless "after": the robot
- * rolls its eyes; the rooted "away": it goes and the tree stays), and the last frame stays until iOS's first picture
- * opens the round hole. Part 9 is never played twice in one start, whatever the ring does. A frozen story (a failed
- * start) stays where it is.
+ * <p>The picture runs by the clock, not by the boot's stages: parts 0 to 8 play one after the other at the speed they were
+ * drawn at, with a short rest ({@link #REST_MS}) between two, whatever the ring says. The ring and the line under the title
+ * are what tell how far the boot is; a boot that stands in one stage for minutes no longer leaves the picture on one frame
+ * of the middle of its motion, and a fast one no longer hurries it. When the picture is whole it is held for the hold time,
+ * then part 9 plays at its own speed. Without root that is the "after" (the robot looks down and lifts its lid), right away,
+ * and where the pack's part ends as it began (iOS 27's) it plays again every {@link #LOOP_EVERY_MS} for as long as the boot
+ * takes, so the screen is never still. A pack with an eleventh part (the box stories of macOS, watchOS and iOS 16, whose
+ * part 9 changes the picture for good) brings its wait with it: part 10 ends as it began and plays again every
+ * {@link #WAIT_EVERY_MS} after part 9. With root part 9 is the "away" (the robot goes and the tree stays), which belongs to
+ * the boot's end: it waits for the ring to say so ({@link #atEnd}), the robot asleep with its letters until then, and a
+ * boot that ends before the picture is whole plays the parts left without their rests. A ring that falls is a new boot:
+ * the story starts again, and a part 9 that had begun is not played twice. A frozen story (a failed start) stays where it is.
  */
 final class BootStory {
     /** The whole picture is held this long before part 9 plays. */
     static final long ROOTLESS_HOLD_MS = 400, ROOTED_HOLD_MS = 700;
-    /** The parts bound to the ring. */
+    /** The parts of the picture's making. */
     static final int BUILD_PARTS = 9;
+    /** The rest between two parts of the making. */
+    static final long REST_MS = 500;
+    /** Where part 9 plays again (a pack whose part 9 ends as it began): the time its last frame stays between two plays. */
+    static final long LOOP_EVERY_MS = 6000;
+    /** The same for a pack with a part 10, the wait's own loop (it has its rests in it). */
+    static final long WAIT_EVERY_MS = 1500;
     /** The playhead past which a sleeping robot's "z" letters show (the rooted story). */
     static final double SLEEP_FROM = 0.5;
 
@@ -24,9 +36,13 @@ final class BootStory {
     private static final float FALL = 0.02f;
 
     private final BootPlay play;
-    private final BootClip tail;
-    private final long holdMs, tailMs;
-    private final boolean ahead;
+    private final BootClip tail, wait;
+    private final long holdMs, tailMs, waitMs, everyMs;
+    private final boolean ahead, loop;
+    private final long[] partAt = new long[BUILD_PARTS];
+    private final int[] partMs = new int[BUILD_PARTS];
+    private long storyMs, idleAcc;
+    private boolean again;
 
     private boolean began;
     private long lastMs;
@@ -36,11 +52,17 @@ final class BootStory {
     private boolean frozenNow;
 
     /**
-     * {@code pack}: ten parts and a last frame; throws IllegalArgumentException for any other (the screen then keeps its
-     * logo or goes without a picture). {@code ahead}: the rooted target.
+     * {@code pack}: ten parts (or eleven, the last one the wait's loop) and a last frame; throws IllegalArgumentException for any other (the screen then keeps its
+     * logo or goes without a picture). {@code ahead}: the rooted story, whose part 9 waits for the boot's end.
      */
     BootStory(BootPack pack, long holdMs, boolean ahead) {
-        if (pack.parts() != BUILD_PARTS + 1) {
+        this(pack, holdMs, ahead, false);
+    }
+
+    /** {@code loop}: part 9 plays again every {@link #LOOP_EVERY_MS} (never with {@code ahead}). */
+    BootStory(BootPack pack, long holdMs, boolean ahead, boolean loop) {
+        boolean own = pack.parts() == BUILD_PARTS + 2;
+        if (pack.parts() != BUILD_PARTS + 1 && !own) {
             throw new IllegalArgumentException("not the pack of the story");
         }
         int n = BUILD_PARTS;
@@ -49,31 +71,47 @@ final class BootStory {
             first[i] = pack.firstFrame(i);
             count[i] = pack.frameCount(i);
             ms[i] = pack.durationMs(i);
+            partMs[i] = Math.max(1, ms[i]);
+            partAt[i] = i == 0 ? 0 : partAt[i - 1] + partMs[i - 1] + REST_MS;
         }
         int lastPart = n;
         // the end picture of the build is the first frame of part 9: the whole picture
         this.play = new BootPlay(first, count, ms, pack.firstFrame(lastPart) + 1);
         this.tail = new BootClip(0, pack.firstFrame(lastPart), pack.frameCount(lastPart), pack.durationMs(lastPart),
-                pack.frames() - 1);
+                own ? pack.firstFrame(lastPart + 1) : pack.frames() - 1);
         this.holdMs = holdMs;
         this.tailMs = pack.durationMs(lastPart);
         this.ahead = ahead;
+        this.loop = (loop || own) && !ahead;
+        // what plays again while the boot goes on: the pack's own wait, else part 9
+        this.wait = own ? new BootClip(0, pack.firstFrame(lastPart + 1), pack.frameCount(lastPart + 1),
+                pack.durationMs(lastPart + 1), pack.frames() - 1) : tail;
+        this.waitMs = own ? Math.max(1, pack.durationMs(lastPart + 1)) : tailMs;
+        this.everyMs = own ? WAIT_EVERY_MS : LOOP_EVERY_MS;
         pickBuild();
     }
 
-    /** The rooted story's aim for a ring value: ahead of the ring, as the rooted stages come faster than it fills. */
-    static double targetOf(float ring) {
-        if (ring <= 6f) {
-            return Math.max(0.0, ring + 1.0);
-        }
-        if (ring < 7f) {
-            return 7.0 + 1.5 * (ring - 6.0);
-        }
-        return 9.0;
+    /** The ring's value from which the rooted boot is at its end: the robot may go. */
+    static final float END_RING = 7f;
+
+    /** True where the ring says the boot is at its end (the rooted story's part 9 waits for this). */
+    static boolean atEnd(float ring) {
+        return ring >= END_RING;
     }
 
-    private double aim(float ring) {
-        return ahead ? targetOf(ring) : play.targetOf(ring);
+    /** The playhead (parts, 0 to 9) of the making {@code ms} after its start: each part at its own speed, a rest after it. */
+    double aimAt(long ms) {
+        for (int i = BUILD_PARTS - 1; i >= 0; i--) {
+            if (ms >= partAt[i]) {
+                return i + Math.min(1.0, (ms - partAt[i]) / (double) partMs[i]);
+            }
+        }
+        return 0.0;
+    }
+
+    /** How long the making takes, rests and all. */
+    long buildMs() {
+        return partAt[BUILD_PARTS - 1] + partMs[BUILD_PARTS - 1];
     }
 
     private int a, b, c;
@@ -100,7 +138,15 @@ final class BootStory {
         if (frozen) {
             play.hold(nowMs);
         } else {
-            play.tickTo(nowMs, aim(ring), fell);
+            if (fell) {
+                storyMs = 0;
+            } else {
+                storyMs += dt;
+            }
+            idleAcc = fell ? 0 : idleAcc;
+            again = again && !fell;
+            // a rooted boot at its end with the picture not whole: the parts left play on without their rests
+            play.tickTo(nowMs, ahead && atEnd(ring) ? BUILD_PARTS : aimAt(storyMs), fell);
             if (!play.whole()) {
                 // a new boot while part 9 played ends it for good; otherwise the hold starts again
                 if (tailBegun) {
@@ -109,7 +155,20 @@ final class BootStory {
                 holdAcc = 0;
                 tailAcc = 0;
                 tailBegun = false;
-            } else if (!tailDone) {
+            } else if (tailDone) {
+                // the last frame stays; where part 9 ends as it began it plays again after a while, for as long as the boot takes
+                if (loop) {
+                    idleAcc += dt;
+                    again = idleAcc >= everyMs;
+                    if (idleAcc >= everyMs + waitMs) {
+                        idleAcc = 0;
+                        again = false;
+                    }
+                }
+            } else if (ahead && !atEnd(ring) && !tailBegun) {
+                // the rooted "away" is the boot's end: until the ring says so the robot sleeps on
+                holdAcc = 0;
+            } else {
                 if (holdAcc < holdMs) {
                     holdAcc = Math.min(holdMs, holdAcc + dt);
                 } else {
@@ -124,9 +183,10 @@ final class BootStory {
         choose();
     }
 
-    /** The playhead goes where the ring is at once, no replay (the screen was opened again mid-boot). */
-    void snapTo(float ring) {
-        play.snapTo(aim(ring));
+    /** The story stands where it is {@code ageMs} after the boot's start, no replay (the screen was opened again mid-boot). */
+    void snapToAge(long ageMs) {
+        storyMs = Math.max(0, ageMs);
+        play.snapTo(aimAt(storyMs));
     }
 
     private void choose() {
@@ -134,7 +194,11 @@ final class BootStory {
             pickBuild();
             return;
         }
-        if (tailDone) {
+        BootClip clip = tail;
+        if (tailDone && again) {
+            clip = wait;
+            clip.set((idleAcc - everyMs) / (double) waitMs);
+        } else if (tailDone) {
             tail.set(1.0);
         } else if (holdAcc >= holdMs) {
             tail.set(tailAcc / (double) tailMs);
@@ -142,10 +206,10 @@ final class BootStory {
             pickBuild();
             return;
         }
-        a = tail.frameA();
-        b = tail.frameB();
-        c = tail.frameAhead();
-        fraction = tail.fraction();
+        a = clip.frameA();
+        b = clip.frameB();
+        c = clip.frameAhead();
+        fraction = clip.fraction();
     }
 
     int frameA() {
@@ -180,17 +244,21 @@ final class BootStory {
         return tailBegun || tailDone;
     }
 
-    /** True while the picture moves fast: a part, the hold, or part 9. */
+    /** True while the picture moves fast: the making, the hold, or part 9 (also when it plays again). */
     boolean moving() {
         if (frozenNow) {
             return false;
         }
-        return play.playing() || (play.whole() && !tailDone);
+        return !play.whole() || again || (!tailDone && (holdAcc > 0 || tailBegun || !ahead));
     }
 
-    /** True while the playhead only creeps with the ring (about ten pictures a second are enough). */
+    /**
+     * True while nothing moves but the story still counts time (about ten pictures a second are enough): the last frame
+     * between two plays of part 9. A tick counts at most {@link BootPlay#MAX_STEP_MS}, so a screen that drew once a second
+     * here would make the wait ten times as long.
+     */
     boolean creeping() {
-        return !frozenNow && !play.whole();
+        return !frozenNow && loop && tailDone && !again;
     }
 
     /** True while the robot sleeps: the playhead is past {@link #SLEEP_FROM} and part 9 has not begun, not frozen. */
