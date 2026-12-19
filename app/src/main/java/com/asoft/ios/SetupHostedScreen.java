@@ -3,14 +3,12 @@ package com.asoft.ios;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.File;
@@ -26,7 +24,7 @@ import java.util.Map;
 /**
  * Set up's iOS 27 (the hosted XNU mode, in a build that carries its engine): a section of the setup page
  * (SetupSection) with its state in one line, its one action, and under Details the description, the download with a row
- * per member of Apple's IPSW, every step and the Wi-Fi switch. Reads SetupService.state twice a second, as SetupScreen
+ * per member of Apple's IPSW, and every step (the Wi-Fi switch is the page's, SetupActivity). Reads SetupService.state twice a second, as SetupScreen
  * does for iOS 16. It makes the image set (PhoneSetupHosted); starting iOS 27 is the home panel's (HostedPanel).
  *
  * The same section is macOS's, under iOS 27's (SetupHostedScreen(a, HostedSystem.MACOS)): its words come from HostedSetupWords, its
@@ -189,18 +187,6 @@ final class SetupHostedScreen {
             t.setPadding(0, Ui.dp(a, 5), 0, Ui.dp(a, 5));
             stepRows.put(system.id + ":" + s[0], t);
         }
-
-        Switch wifi = new Switch(a);
-        wifi.setText("Download on Wi-Fi only");
-        wifi.setTextColor(Ui.TEXT);
-        wifi.setTextSize(15);
-        // iOS's colours: green when on (the dark theme's own switch hardly shows)
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        wifi.setThumbTintList(new android.content.res.ColorStateList(states, new int[] {Color.WHITE, 0xffd0d0d0}));
-        wifi.setTrackTintList(new android.content.res.ColorStateList(states, new int[] {0xff30d158, 0xff48484a}));
-        wifi.setChecked(SetupService.wifiOnly(a));
-        wifi.setOnCheckedChangeListener((v, on) -> SetupService.setWifiOnly(a, on));
-        sec.body.addView(wifi, Ui.top(Ui.dp(a, 14)));
     }
 
     // -- the actions

@@ -35,7 +35,7 @@ final class SetupRunPage {
     private final SetupRing ring;
     private final TextView title, now, left, foot;
     private final LinearLayout steps;
-    private final TextView button, showSteps, cancel, details;
+    private final TextView button, mobile, showSteps, cancel, details;
     private boolean stepsOpen, detailsOpen;
 
     SetupRunPage(Activity a, Hooks hooks) {
@@ -61,6 +61,11 @@ final class SetupRunPage {
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
         blp.topMargin = Ui.dp(a, 24);
         root.addView(button, blp);
+        // only while the download waits for Wi-Fi: the way out is here, not in a switch somewhere else
+        mobile = Ui.quietLink(a, "Use mobile data instead", v -> SetupService.setWifiOnly(a, false));
+        mobile.setTextColor(Ui.LINK);
+        mobile.setVisibility(View.GONE);
+        root.addView(mobile, new LinearLayout.LayoutParams(-2, -2));
         showSteps = Ui.quietLink(a, "Show steps", v -> {
             stepsOpen = !stepsOpen;
             apply();
@@ -118,6 +123,7 @@ final class SetupRunPage {
             button.setBackground(Ui.capsule(a, "", true, null).getBackground());
             button.setTextColor(Ui.TEXT);
         }
+        mobile.setVisibility(m.wifiWait ? View.VISIBLE : View.GONE);
         foot.setVisibility(m.stall ? View.GONE : View.VISIBLE);
         steps.removeAllViews();
         for (int i = 0; i < rows.size(); i++) {
