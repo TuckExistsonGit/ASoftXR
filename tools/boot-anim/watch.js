@@ -92,9 +92,13 @@
     { at: 0.86, s: 0.24, ax: 0.2, ay: 1, az: 0.3, dy: 1, spin: 2 }, { at: 0.93, s: 0.2, ax: 0.6, ay: -0.8, az: 0.5, dy: -0.6, spin: 0.7 }], X.droid);
 
   const TA = 3.0, TB = P_END, basis = new T.Matrix4();
+  // the wait: a loop of its own time after the tail that ends as it began, played again for as long as the boot takes
+  // (it looks up from its wrist at you and blinks, looks down again, and the apple on the watch beats twice)
+  const LOOP = 3.4, bump = x => Math.sin(Math.PI * cl(x));
   K.variant = {
     name: 'watchOS draft v2', dur: DUR, sys: 'watchOS',
-    frame(t) {
+    frame(t1) {
+      const t = Math.min(t1, DUR), w = t1 > DUR ? ((t1 - DUR) / LOOP) % 1 : 0, up = sm(cl(w / 0.13)) * (1 - sm(cl((w - 0.42) / 0.13))), beat = bump((w - 0.66) / 0.1) + bump((w - 0.78) / 0.1);
       const P = Pof(t); D.setLine(P, false, 0, 0); X.apple.visible = false;
       // the arm
       const a = sm(cl((t - TA) / 1.5)), E = E0.clone().lerp(E1, a), H = H0.clone().lerp(H1, a), rF = lerp(12, RF, a);
@@ -104,12 +108,12 @@
       const zn = CAM.clone().sub(wp); zn.sub(xa.clone().multiplyScalar(zn.dot(xa))).normalize(); const ya = zn.clone().cross(xa);
       basis.makeBasis(xa, ya, zn); wg.quaternion.setFromRotationMatrix(basis); wg.position.copy(wp); wg.scale.setScalar(rF / RA);
       // the lid opens a little for the branch and stays so; the robot looks down at its wrist
-      const lf = 12 * sm(cl((t - TB + 0.35) / 0.5)), g1 = sm(cl((t - TA - 0.5) / 0.5)) * (1 - sm(cl((t - TA - 2.0) / 0.4))), g2 = sm(cl((t - 7.5) / 0.6)), gz = Math.max(g1, g2), L = 0.13 * gz;
-      X.head.rotation.x += L; X.head.position.y += lf + 56 - 56 * Math.cos(L); X.head.position.z -= 56 * Math.sin(L); K.gaze(0, -0.3 * gz);
+      const lf = 12 * sm(cl((t - TB + 0.35) / 0.5)), g1 = sm(cl((t - TA - 0.5) / 0.5)) * (1 - sm(cl((t - TA - 2.0) / 0.4))), g2 = sm(cl((t - 7.5) / 0.6)), gz = Math.max(g1, g2) * (1 - up), L = 0.13 * gz;
+      X.head.rotation.x += L; X.head.position.y += lf + 56 - 56 * Math.cos(L); X.head.position.z -= 56 * Math.sin(L); K.gaze(0, -0.3 * gz); { const blink = bump((w - 0.24) / 0.07); X.eyes.forEach(o => { o.scale.y *= 1 - 0.86 * blink; }); }
       // the branch, then the twig and the apple in the screen
       const bp = cl((t - TB) / 2.4), bpe = bp * bp * (3 - 2 * bp) * 0.6 + bp * 0.4; branch.grow(bpe); bLeaves(bpe);
       const sp = sm(cl((t - TB - 2.3) / 0.6)); sprout.grow(sp); iLeaves(sp);
-      const set = sm(cl((t - TB - 2.75) / 0.4)), ripe = sm(cl((t - TB - 3.05) / 1.2)), s = set <= 0 ? 0.0001 : 0.165 * (0.25 * set + 0.75 * ripe) * (1 + 0.1 * Math.sin(cl((t - TB - 3.9) / 0.5) * Math.PI));
+      const set = sm(cl((t - TB - 2.75) / 0.4)), ripe = sm(cl((t - TB - 3.05) / 1.2)), s = set <= 0 ? 0.0001 : 0.165 * (0.25 * set + 0.75 * ripe) * (1 + 0.1 * Math.sin(cl((t - TB - 3.9) / 0.5) * Math.PI)) * (1 + 0.14 * beat);
       iApple.visible = set > 0; iApple.scale.set(s, s, s * 0.5); iApple.userData.ripe(ripe);
       iGlow.material.opacity = 0; iGlow.scale.setScalar(0.5 + 9 * ripe);
       const v = t < P_END ? Math.max(0, P - 1) : 7 + 0.9 * bp + 1.1 * ripe + 0.45 * (1 - Math.exp(-Math.max(0, t - TB - 4.25) / 0.6));
@@ -127,7 +131,7 @@
     const parts = [], TAIL0 = P_END + 4.4;
     for (let k = 0; k < 8; k++) parts.push([T0 + CUM[k], T0 + CUM[k + 1], Math.round(PD[k] * 1000)]);
     parts.push([P_END, TAIL0, 4400]);                // the branch runs along the arm, the twig, the apple ripens on the watch
-    return { parts, tail: [TAIL0, DUR, Math.round((DUR - TAIL0) * 1000)], ring: [W / 2, CY0], hole: null };
+    return { parts, tail: [TAIL0, DUR, Math.round((DUR - TAIL0) * 1000)], loop: [DUR, DUR + LOOP, Math.round(LOOP * 1000)], ring: [W / 2, CY0], hole: null };
   };
   K.variant.param = u => u.a;                        // 0..1: how far the texts have dropped to clear the arm
   K.start();

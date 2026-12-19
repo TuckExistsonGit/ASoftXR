@@ -294,6 +294,53 @@ public class BootStoryTest {
     }
 
     @Test
+    public void aBoxStorysPackBringsItsOwnWaitAndItPlaysAgainAndAgain() throws IOException {
+        for (String name : new String[] {"boot-mac.pack", "boot-watch.pack", "boot-ios16.pack"}) {
+            BootPack pack = real(name);
+            if (pack == null) {
+                return;
+            }
+            assertEquals(name, 11, pack.parts());
+            int w0 = pack.firstFrame(10), last = pack.frames() - 1;
+            assertEquals(last, w0 + pack.frameCount(10));
+            BootStory s = new BootStory(pack, 400, false);
+            long now = 0;
+            while (!s.finished()) {
+                s.tick(now += 33, 3f, false);
+                assertTrue(now < 40_000);
+                assertTrue(name, BootFrames.frameOf(s.frameB()) <= w0);
+            }
+            // part 9 ends on the wait's first picture
+            assertEquals(id(w0), s.frameA());
+            for (int round = 0; round < 3; round++) {
+                long from = now;
+                while (!s.moving()) {
+                    s.tick(now += 100, 3f, false);
+                    assertTrue(now - from < 5_000);
+                }
+                assertEquals(BootStory.WAIT_EVERY_MS, now - from, 201);
+                long began = now;
+                boolean middle = false;
+                while (s.moving()) {
+                    s.tick(now += 33, 3f, false);
+                    int f = BootFrames.frameOf(s.frameA());
+                    assertTrue(name + " " + f, f >= w0 && f <= last);
+                    middle |= f > w0 + 5 && f < last - 5;
+                }
+                assertTrue(middle);
+                assertEquals(pack.durationMs(10), now - began, 100);
+            }
+            // with root the pack's wait is never played
+            BootStory r = new BootStory(pack, 700, true);
+            for (long t = 0; t <= 60_000; t += 33) {
+                r.tick(t, 10f, false);
+                assertTrue(BootFrames.frameOf(r.frameB()) <= w0);
+            }
+            assertFalse(r.moving());
+        }
+    }
+
+    @Test
     public void aNewBootWhilePartNinePlaysEndsItForGood() throws IOException {
         BootPack pack = real("boot-seed.pack");
         if (pack == null) {

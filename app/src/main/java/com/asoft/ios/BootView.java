@@ -317,7 +317,7 @@ final class BootView extends View {
         BootPack loaded = pack;
         if (loaded != null && story == null && !storyRefused) {
             try {
-                // iOS 27's "after" ends as it began, so it can play again; the box stories' part 9 changes the picture for good
+                // iOS 27's "after" ends as it began, so it can play again; a box story's pack brings a part 10 for the wait
                 story = new BootStory(loaded, BootStory.ROOTLESS_HOLD_MS, false, !set.box);
             } catch (IllegalArgumentException e) {
                 storyRefused = true;

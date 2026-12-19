@@ -11,7 +11,9 @@ package com.asoft.ios;
  * of the middle of its motion, and a fast one no longer hurries it. When the picture is whole it is held for the hold time,
  * then part 9 plays at its own speed. Without root that is the "after" (the robot looks down and lifts its lid), right away,
  * and where the pack's part ends as it began (iOS 27's) it plays again every {@link #LOOP_EVERY_MS} for as long as the boot
- * takes, so the screen is never still. With root part 9 is the "away" (the robot goes and the tree stays), which belongs to
+ * takes, so the screen is never still. A pack with an eleventh part (the box stories of macOS, watchOS and iOS 16, whose
+ * part 9 changes the picture for good) brings its wait with it: part 10 ends as it began and plays again every
+ * {@link #WAIT_EVERY_MS} after part 9. With root part 9 is the "away" (the robot goes and the tree stays), which belongs to
  * the boot's end: it waits for the ring to say so ({@link #atEnd}), the robot asleep with its letters until then, and a
  * boot that ends before the picture is whole plays the parts left without their rests. A ring that falls is a new boot:
  * the story starts again, and a part 9 that had begun is not played twice. A frozen story (a failed start) stays where it is.
@@ -25,6 +27,8 @@ final class BootStory {
     static final long REST_MS = 500;
     /** Where part 9 plays again (a pack whose part 9 ends as it began): the time its last frame stays between two plays. */
     static final long LOOP_EVERY_MS = 6000;
+    /** The same for a pack with a part 10, the wait's own loop (it has its rests in it). */
+    static final long WAIT_EVERY_MS = 1500;
     /** The playhead past which a sleeping robot's "z" letters show (the rooted story). */
     static final double SLEEP_FROM = 0.5;
 
@@ -32,8 +36,8 @@ final class BootStory {
     private static final float FALL = 0.02f;
 
     private final BootPlay play;
-    private final BootClip tail;
-    private final long holdMs, tailMs;
+    private final BootClip tail, wait;
+    private final long holdMs, tailMs, waitMs, everyMs;
     private final boolean ahead, loop;
     private final long[] partAt = new long[BUILD_PARTS];
     private final int[] partMs = new int[BUILD_PARTS];
@@ -48,7 +52,7 @@ final class BootStory {
     private boolean frozenNow;
 
     /**
-     * {@code pack}: ten parts and a last frame; throws IllegalArgumentException for any other (the screen then keeps its
+     * {@code pack}: ten parts (or eleven, the last one the wait's loop) and a last frame; throws IllegalArgumentException for any other (the screen then keeps its
      * logo or goes without a picture). {@code ahead}: the rooted story, whose part 9 waits for the boot's end.
      */
     BootStory(BootPack pack, long holdMs, boolean ahead) {
@@ -57,7 +61,8 @@ final class BootStory {
 
     /** {@code loop}: part 9 plays again every {@link #LOOP_EVERY_MS} (never with {@code ahead}). */
     BootStory(BootPack pack, long holdMs, boolean ahead, boolean loop) {
-        if (pack.parts() != BUILD_PARTS + 1) {
+        boolean own = pack.parts() == BUILD_PARTS + 2;
+        if (pack.parts() != BUILD_PARTS + 1 && !own) {
             throw new IllegalArgumentException("not the pack of the story");
         }
         int n = BUILD_PARTS;
@@ -73,11 +78,16 @@ final class BootStory {
         // the end picture of the build is the first frame of part 9: the whole picture
         this.play = new BootPlay(first, count, ms, pack.firstFrame(lastPart) + 1);
         this.tail = new BootClip(0, pack.firstFrame(lastPart), pack.frameCount(lastPart), pack.durationMs(lastPart),
-                pack.frames() - 1);
+                own ? pack.firstFrame(lastPart + 1) : pack.frames() - 1);
         this.holdMs = holdMs;
         this.tailMs = pack.durationMs(lastPart);
         this.ahead = ahead;
-        this.loop = loop && !ahead;
+        this.loop = (loop || own) && !ahead;
+        // what plays again while the boot goes on: the pack's own wait, else part 9
+        this.wait = own ? new BootClip(0, pack.firstFrame(lastPart + 1), pack.frameCount(lastPart + 1),
+                pack.durationMs(lastPart + 1), pack.frames() - 1) : tail;
+        this.waitMs = own ? Math.max(1, pack.durationMs(lastPart + 1)) : tailMs;
+        this.everyMs = own ? WAIT_EVERY_MS : LOOP_EVERY_MS;
         pickBuild();
     }
 
@@ -149,8 +159,8 @@ final class BootStory {
                 // the last frame stays; where part 9 ends as it began it plays again after a while, for as long as the boot takes
                 if (loop) {
                     idleAcc += dt;
-                    again = idleAcc >= LOOP_EVERY_MS;
-                    if (idleAcc >= LOOP_EVERY_MS + tailMs) {
+                    again = idleAcc >= everyMs;
+                    if (idleAcc >= everyMs + waitMs) {
                         idleAcc = 0;
                         again = false;
                     }
@@ -184,18 +194,22 @@ final class BootStory {
             pickBuild();
             return;
         }
-        if (tailDone) {
-            tail.set(again ? (idleAcc - LOOP_EVERY_MS) / (double) tailMs : 1.0);
+        BootClip clip = tail;
+        if (tailDone && again) {
+            clip = wait;
+            clip.set((idleAcc - everyMs) / (double) waitMs);
+        } else if (tailDone) {
+            tail.set(1.0);
         } else if (holdAcc >= holdMs) {
             tail.set(tailAcc / (double) tailMs);
         } else {
             pickBuild();
             return;
         }
-        a = tail.frameA();
-        b = tail.frameB();
-        c = tail.frameAhead();
-        fraction = tail.fraction();
+        a = clip.frameA();
+        b = clip.frameB();
+        c = clip.frameAhead();
+        fraction = clip.fraction();
     }
 
     int frameA() {

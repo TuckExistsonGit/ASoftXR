@@ -10,7 +10,8 @@
     const add = (a, b, ms) => { const n = Math.max(2, Math.round(ms * FPS / 1000)); counts.push([n, ms]); for (let j = 0; j < n; j++) jobs.push(a + (b - a) * j / n); };
     S.parts.forEach(p => add(p[0], p[1], p[2]));
     if (S.tail) add(S.tail[0], S.tail[1], S.tail[2]);
-    const endT = S.tail ? S.tail[1] : S.parts[S.parts.length - 1][1]; jobs.push(endT);
+    if (S.loop) add(S.loop[0], S.loop[1], S.loop[2]);                 // the wait's loop: its last picture is its first
+    const endT = S.loop ? S.loop[1] : S.tail ? S.tail[1] : S.parts[S.parts.length - 1][1]; jobs.push(endT);
     const render = t => { const ui = V.frame(t) || {}; D.render(); return ui; };
     // the box: every 4th frame and the last, alpha above a small threshold, on a quarter-size copy
     const q = document.createElement('canvas'); q.width = K.W / 4; q.height = K.H / 4; const qg = q.getContext('2d', { willReadFrequently: true });

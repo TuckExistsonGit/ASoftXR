@@ -10,6 +10,9 @@
   const TRIPE = T0 + CUM[9], TG = T0 + CUM[6] + 0.45;      // the stretch begins while the trunk is rising
   const lerp = (a, b, k) => a + (b - a) * k;
   const STRETCH = 64, KT = 1.0;
+  // the wait: a loop of its own time after the tail that ends as it began, played again for as long as the boot takes
+  // (it looks down at its lock screen, the flashlight button is pressed once, it looks up again and blinks)
+  const END = TRIPE + 2.5, LOOP = 3.2, bump = x => Math.sin(Math.PI * cl(x));
 
   const bodyG = X.droid.children[0].geometry, base = bodyG.attributes.position.array.slice();
   const plane = (w, h, tex, x, y, z, order, depthTest) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, toneMapped: false, depthWrite: false, depthTest })); m.position.set(x, y, z); m.renderOrder = order; X.droid.add(m); return m; };
@@ -28,7 +31,8 @@
 
   K.variant = {
     name: 'iOS 16 draft v2', dur: DUR, sys: 'iOS 16',
-    frame(t) {
+    frame(t1) {
+      const t = Math.min(t1, END), w = t1 > END ? ((t1 - END) / LOOP) % 1 : 0;
       const P = Pof(t); D.setLine(P, false, 0, 0);
       // the jar and the tree grow tall together
       const m = sm(cl((t - TG) / 1.6)), s = STRETCH * m, p = bodyG.attributes.position;
@@ -40,7 +44,9 @@
       const b1 = sm(cl((t - TRIPE - 0.2) / 0.5)), b2 = sm(cl((t - TRIPE - 0.45) / 0.5)), b3 = sm(cl((t - TRIPE - 0.8) / 0.5));
       torch.material.opacity = b1; torch.scale.setScalar(0.7 + 0.3 * K.back(b1)); camera.material.opacity = b2; camera.scale.setScalar(0.7 + 0.3 * K.back(b2)); bar.material.opacity = 0.9 * b3; bar.scale.x = 0.4 + 0.6 * b3;
       // a look down at its own screen
-      { const gz = sm(cl((t - TG - 1.0) / 0.5)) * (1 - sm(cl((t - TG - 2.6) / 0.5))); K.gaze(0, -0.26 * gz); }
+      { const wz = sm(cl(w / 0.14)) * (1 - sm(cl((w - 0.62) / 0.14))), gz = sm(cl((t - TG - 1.0) / 0.5)) * (1 - sm(cl((t - TG - 2.6) / 0.5))) + wz, L = 0.07 * wz;
+        X.head.rotation.x += L; X.head.position.y += 56 - 56 * Math.cos(L); X.head.position.z -= 56 * Math.sin(L); K.gaze(0, -0.26 * gz);
+        const press = bump((w - 0.3) / 0.16), blink = bump((w - 0.84) / 0.07); torch.scale.multiplyScalar(1 - 0.16 * press); X.eyes.forEach(o => { o.scale.y *= 1 - 0.86 * blink; }); }
       const c = m; K.cam(0, lerp(62, 74, c), 0, W / 2, 268 * U, lerp(1, 0.9, c));
       const v = t < TRIPE ? Math.max(0, P - 1) : 8 + 1.4 * sm(cl((t - TRIPE) / 2.6));
       return { v };
@@ -51,7 +57,7 @@
   K.variant.spec = function () {
     const parts = [];
     for (let k = 0; k < 9; k++) parts.push([T0 + CUM[k], T0 + CUM[k + 1], Math.round(PD[k] * 1000)]);
-    return { parts, tail: [TRIPE, TRIPE + 2.5, 2500], ring: [W / 2, 268 * U], hole: null };   // the buttons come up in the tail
+    return { parts, tail: [TRIPE, END, 2500], loop: [END, END + LOOP, Math.round(LOOP * 1000)], ring: [W / 2, 268 * U], hole: null };   // the buttons come up in the tail
   };
   K.variant.param = () => 0;
   K.start();
