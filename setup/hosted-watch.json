@@ -171,14 +171,14 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedwatch-kernel-kit-24S118-nanosettings.tar.gz",
-  "size": 8238696,
-  "sha256": "b27ed27a8c342e582a6a630f042095a87fa6e78e789f35aeac570ac3a63a0f80",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedwatch-kernel-kit-24S118-scan10-k16.tar.gz",
+  "size": 8239387,
+  "sha256": "80b50d9ffef10bc0f47e678b2bba6120b076eee2b2cdda020f929b17e8f2717d",
   "files": [
    {
     "path": "kernel/xnu.macho",
-    "size": 24545568,
-    "sha256": "0752d53fa47b16baccf32618640181dc8fb82b58a777e0f2bdf22bab9252e90c"
+    "size": 24546168,
+    "sha256": "6e4e2b6b843bc01591a797b681f3f1b9558c1358e309f54847871efe271d934a"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -249,11 +249,11 @@
   "result": {
    "kernel": {
     "size": 95764480,
-    "sha256": "35a68fb6b95bb78bae8ef4c51ee9d71c907db301d2e7c3692e26bed246797bf1"
+    "sha256": "78b0da6ef6f8392eb998c07893bf52d402a38c262e9ba7db735e7b21535e81ee"
    },
    "hashes": {
     "size": 2976,
-    "sha256": "599e4b0b5cffaf5acc4bdfbdd1e098e65bdedce5bb6a48b768c7a9b16a15b9df"
+    "sha256": "ff8c43a549f599f663f6127aebf0a6bddd68e08452b248d274b52a8686afc862"
    },
    "summary": {
     "size": 47,
