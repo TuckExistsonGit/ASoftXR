@@ -22,7 +22,7 @@ final class SystemPage extends LinearLayout {
     private final TextView title;
     private final SystemStrip strip;
     private final TextView line, button, link, details, dot;
-    private final LinearLayout linkRow;
+    private final LinearLayout linkRow, quickRow;
     private final List<HomeSystem> systems = new ArrayList<>();
     private int selected;
     private boolean refreshQueued;
@@ -75,7 +75,6 @@ final class SystemPage extends LinearLayout {
         linkRow.setGravity(Gravity.CENTER);
         link = Ui.quietLink(a, "", v -> linkTapped());
         details = Ui.quietLink(a, "Details", v -> showDetails());
-        details.setTextColor(Ui.FAINT);
         dot = Ui.quietLink(a, "·", null);
         dot.setClickable(false);
         dot.setBackground(null);
@@ -86,6 +85,37 @@ final class SystemPage extends LinearLayout {
         LayoutParams rlp = new LayoutParams(-2, -2);
         rlp.topMargin = Ui.dp(a, 4);
         addView(linkRow, rlp);
+        // the system's quick rows (HomeSystem.quickRows): quiet links on one line under the others
+        quickRow = new LinearLayout(a);
+        quickRow.setOrientation(HORIZONTAL);
+        quickRow.setGravity(Gravity.CENTER);
+        addView(quickRow, new LayoutParams(-2, -2));
+    }
+
+    /** The quick links of @s: rebuilt only when their words change (a refresh comes with every poll). */
+    private void setQuick(HomeSystem s) {
+        List<HomeSystem.Row> rows = s.quickRows();
+        StringBuilder key = new StringBuilder(s.name());
+        for (HomeSystem.Row r : rows) {
+            key.append('|').append(r.label);
+        }
+        if (key.toString().equals(quickRow.getTag())) {
+            return;
+        }
+        quickRow.setTag(key.toString());
+        quickRow.removeAllViews();
+        for (HomeSystem.Row r : rows) {
+            if (quickRow.getChildCount() > 0) {
+                TextView d = Ui.quietLink(a, "\u00b7", null);
+                d.setClickable(false);
+                d.setBackground(null);
+                d.setPadding(0, 0, 0, 0);
+                quickRow.addView(d);
+            }
+            final Runnable run = r.action;
+            quickRow.addView(Ui.quietLink(a, r.label, v -> run.run()));
+        }
+        quickRow.setVisibility(rows.isEmpty() ? GONE : VISIBLE);
     }
 
     /**
@@ -182,7 +212,7 @@ final class SystemPage extends LinearLayout {
                 onSelected.accept(systems.get(idx).name());
             }
             // the words under the device come in with a short fade
-            for (View v : new View[] {title, line, button, linkRow}) {
+            for (View v : new View[] {title, line, button, linkRow, quickRow}) {
                 v.setAlpha(0f);
                 v.animate().alpha(1f).setDuration(160).start();
             }
@@ -223,12 +253,14 @@ final class SystemPage extends LinearLayout {
         boolean hasDetails = s.hasDetails();
         boolean linkOn = l.link != SystemLine.Link.NONE && !(l.link == SystemLine.Link.DETAILS && !hasDetails);
         link.setVisibility(linkOn ? VISIBLE : GONE);
-        link.setText(l.linkText);
+        link.setText(l.link == SystemLine.Link.DETAILS ? settingsLabel(s) : l.linkText);
+        details.setText(settingsLabel(s));
         link.setTextColor(l.link == SystemLine.Link.TURN_OFF || l.link == SystemLine.Link.STOP ? Ui.RED : Ui.DIM);
         boolean extra = l.alsoDetails && hasDetails;
         details.setVisibility(extra ? VISIBLE : GONE);
         dot.setVisibility(extra && linkOn ? VISIBLE : GONE);
         linkRow.setVisibility(linkOn || extra ? VISIBLE : GONE);
+        setQuick(s);
     }
 
     private void linkTapped() {
@@ -244,6 +276,14 @@ final class SystemPage extends LinearLayout {
         }
     }
 
+    /**
+     * What the Details link and sheet are called on the page: the system's own settings, by its name ("iOS 27 settings"). Not
+     * "Settings" alone, which reads as the Settings app inside the system.
+     */
+    static String settingsLabel(HomeSystem s) {
+        return s.name() + " settings";
+    }
+
     /** The Details sheet of the selected system: its sentence, and its rows (today's menu, calling the same handlers). */
     void showDetails() {
         HomeSystem s = current();
@@ -255,7 +295,7 @@ final class SystemPage extends LinearLayout {
     static void showDetails(Activity a, HomeSystem s) {
         // one sentence under the title; the long paragraph is its own sheet, behind "About this ..." at the end of the plain rows
         String text = s.detailText();
-        Sheet sh = Sheet.with(a).title(s.name() + " \u00b7 Details").text(DetailText.firstSentence(text));
+        Sheet sh = Sheet.with(a).title(settingsLabel(s)).text(DetailText.firstSentence(text));
         List<HomeSystem.Row> plain = new ArrayList<>(), red = new ArrayList<>();
         for (HomeSystem.Row r : s.detailRows()) {
             (r.danger ? red : plain).add(r);

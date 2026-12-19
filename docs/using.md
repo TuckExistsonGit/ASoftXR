@@ -9,11 +9,12 @@
 - iOS 27 and macOS have no saves. **Start** boots them (iOS 27's first picture after about a minute, the
   lock screen half a minute later) and **Stop** turns them off; what you did stays in the system's own
   data.
-- iOS 27's menu (the three dots on its card) has: the display (its size and the UI size), the small
+- Under iOS 27's button, **Install apps** (.ipa files) and **Display** are one tap away. **iOS 27 settings**,
+  next to them, has: the display (its size and the UI size), the small
   window, frame pacing and the lock to the panel's refresh (both off until you turn them on), the
   storage size of a new iPhone, the memory size, **Install apps from .ipa files…**, Erase the iPhone, Remove from
   this phone, and on a rooted phone the way into the rooted mode.
-- macOS's Details has erasing the Mac, **Remove macOS from this phone…** and the way into the rooted page, whose own Details link
+- **macOS settings** (the link under the button; Details before 0.2.0) has erasing the Mac, **Remove macOS from this phone…** and the way into the rooted page, whose own Details link
   has the rooted start settings (the keyboard on the screen, its look, the trackpad and its pointer speed). Start asks each time whether to run
   with root or without. In macOS a touch lands on what is under the finger; with root the screen can
   be a trackpad instead.

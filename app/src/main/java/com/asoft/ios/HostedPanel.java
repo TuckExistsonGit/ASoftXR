@@ -934,6 +934,34 @@ final class HostedPanel implements HomeSystem {
      * What is rarely needed for iOS 27, as the other panels' menus have it: its start mode (with or without root), its screen,
      * its small window, erasing it; and the lines the card carried under its state: the crash report, the works report's offer.
      */
+    /** The display page's row: its label says the size, the UI size and the quality (2x or full) chosen now. */
+    private Row displayRow() {
+        return Row.of(HostedDisplay.menuItem(HostedPrefs.displaySize(activity),
+                HostedDisplay.plan(HostedPrefs.displaySize(activity), HostedPrefs.displayZoom(activity), HostedPrefs.renderFast(activity),
+                        HostedDisplay.panel(activity)).zoom,
+                HostedPrefs.renderFast(activity)), "", () -> activity.startActivity(new Intent(activity, HostedDisplayActivity.class)));
+    }
+
+    private Row ipaRow() {
+        return Row.of(Ipa27Activity.MENU_ITEM, "", () -> activity.startActivity(new Intent(activity, Ipa27Activity.class)));
+    }
+
+    /**
+     * Under the button, while iOS 27's files are there and no setup runs: installing apps and its display, the two Details rows
+     * people looked for and did not find behind "Details". Short words here; the rows in Details keep their long ones.
+     */
+    @Override
+    public List<Row> quickRows() {
+        List<Row> rows = new ArrayList<>();
+        if (menuShown && setThere && !setupRuns()) {
+            rows.add(new Row(QUICK_IPA, "", ipaRow().action, false));
+            rows.add(new Row(QUICK_DISPLAY, "", displayRow().action, false));
+        }
+        return rows;
+    }
+
+    static final String QUICK_IPA = "Install apps", QUICK_DISPLAY = "Display";
+
     @Override
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
@@ -960,10 +988,7 @@ final class HostedPanel implements HomeSystem {
                         () -> activity.startActivity(new Intent(activity, RootedActivity.class))));
             }
             // iOS 27's display has a page of its own (HostedDisplayActivity)
-            rows.add(Row.of(HostedDisplay.menuItem(HostedPrefs.displaySize(activity),
-                    HostedDisplay.plan(HostedPrefs.displaySize(activity), HostedPrefs.displayZoom(activity), HostedPrefs.renderFast(activity),
-                            HostedDisplay.panel(activity)).zoom,
-                    HostedPrefs.renderFast(activity)), "", () -> activity.startActivity(new Intent(activity, HostedDisplayActivity.class))));
+            rows.add(displayRow());
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 rows.add(Row.of(SmallWindow.menuItem(HostedPrefs.smallWindow(activity)), "", this::chooseSmallWindow));
             }
@@ -977,7 +1002,7 @@ final class HostedPanel implements HomeSystem {
             }
             // apps from .ipa files: picked here, installed by iOS 27 at its next start (Ipa27)
             if (setThere && !setupRuns()) {
-                rows.add(Row.of(Ipa27Activity.MENU_ITEM, "", () -> activity.startActivity(new Intent(activity, Ipa27Activity.class))));
+                rows.add(ipaRow());
             }
         }
         // the works report, whenever a good run of this app version is kept (the menu's rule), or its offer stands (the quiet line's)
