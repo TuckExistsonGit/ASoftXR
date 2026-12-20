@@ -32,9 +32,12 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private Runnable lifted;
     /** The mouse's right button is down: its events are not touches (HostedHardware made the right click). */
     private boolean secondaryDown;
+    /** View pixels from the picture's top and bottom in which a finger coming down is put on the edge (HostedTouch.mapDown); 0: nowhere. */
+    private final float rimBand;
 
-    HostedScreenView(Context context, File sessionFolder, boolean mac) {
+    HostedScreenView(Context context, File sessionFolder, boolean mac, boolean rim) {
         super(context);
+        rimBand = rim ? HostedTouch.RIM_MM * context.getResources().getDisplayMetrics().ydpi / 25.4f : 0f;
         sessionDir = sessionFolder.getPath();
         screen = new HostedScreen(new File(sessionFolder, "display.sock").getPath());
         input = new HostedInputLink(new File(sessionFolder, "input.sock").getPath());
@@ -118,6 +121,12 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private int mapY(float y) {
         final int[] at = pictureAt();
         return HostedTouch.map(y - at[1], pictureHeight(), at[3]);
+    }
+
+    // A finger coming down: on the picture's top or bottom edge when it lands within the band of it.
+    private int mapDownY(float y) {
+        final int[] at = pictureAt();
+        return HostedTouch.mapDown(y - at[1], pictureHeight(), at[3], rimBand);
     }
 
     // Where the picture is in the view: {x, y, width, height}.
@@ -244,7 +253,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
                 int idx = e.getActionIndex();
-                touch.down(e.getPointerId(idx), mapX(e.getX(idx)), mapY(e.getY(idx)));
+                touch.down(e.getPointerId(idx), mapX(e.getX(idx)), mapDownY(e.getY(idx)));
                 break;
             }
             case MotionEvent.ACTION_MOVE: {

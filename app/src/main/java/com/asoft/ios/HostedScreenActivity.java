@@ -134,7 +134,9 @@ public class HostedScreenActivity extends Activity {
         if (getRequestedOrientation() != want) {
             setRequestedOrientation(want);
         }
-        screenView = new HostedScreenView(this, session, HostedService.system() == HostedSystem.MACOS);
+        // an iPhone's picture takes its edge gestures from a finger near the edge; a Mac's and a watch's do not
+        HostedSystem shown = HostedService.system();
+        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch());
         cover = makeCover();
         frame = new FrameLayout(this);
         if (HostedService.system().watch()) {

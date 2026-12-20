@@ -166,6 +166,29 @@ final class HostedTouch {
         return Math.max(0, Math.min(frameSize - 1, (int) (v * frameSize / vs)));
     }
 
+    /** How near the picture's top or bottom a finger comes down to count as coming from the glass's edge. */
+    static final float RIM_MM = 5f;
+
+    /**
+     * Where a finger that came down at view position @v (from the picture's start, as map takes it) goes down in the
+     * frame: within @band view pixels of either end it is the end's own pixel, anywhere else map's. iOS opens Notification
+     * Centre, Control Centre and Home only for a finger that enters at the glass's edge, and Android reports a finger's
+     * first position some millimetres inside, so without this the pull from the top is a pull on what is under it. Only
+     * the first position is moved: the moves after it are the finger's own.
+     */
+    static int mapDown(float v, int frameSize, int viewSize, float band) {
+        int vs = Math.max(1, viewSize);
+        if (band > 0f && band * 2f < vs) {
+            if (v <= band) {
+                return 0;
+            }
+            if (v >= vs - band) {
+                return Math.max(0, frameSize - 1);
+            }
+        }
+        return map(v, frameSize, viewSize);
+    }
+
     /**
      * Where the frame stands in the view, {x, y, width, height}: the largest size that fits, centred, black bars beside or
      * above it. The same numbers as the drawing's (xhd_fit in cpp/xhd.c), so a touch meets what is under the finger: a Mac's

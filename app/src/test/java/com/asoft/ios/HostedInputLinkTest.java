@@ -256,6 +256,25 @@ public class HostedInputLinkTest {
     }
 
     @Test
+    public void aFingerThatComesDownNearTheTopOrBottomGoesDownOnTheEdge() {
+        // a 3120-pixel view of a 2080-line frame, a band of 100 view pixels (5 mm on the S25 Ultra)
+        assertEquals(0, HostedTouch.mapDown(0f, 2080, 3120, 100f));
+        assertEquals(0, HostedTouch.mapDown(100f, 2080, 3120, 100f));
+        assertEquals(67, HostedTouch.mapDown(101f, 2080, 3120, 100f));          // past the band: the finger's own place
+        assertEquals(1040, HostedTouch.mapDown(1560f, 2080, 3120, 100f));
+        assertEquals(2012, HostedTouch.mapDown(3019f, 2080, 3120, 100f));
+        assertEquals(2079, HostedTouch.mapDown(3020f, 2080, 3120, 100f));
+        assertEquals(2079, HostedTouch.mapDown(3119f, 2080, 3120, 100f));
+        // no band (macOS, watchOS): map's numbers
+        assertEquals(33, HostedTouch.mapDown(50f, 2080, 3120, 0f));
+        // a picture smaller than two bands has no edge to choose between
+        assertEquals(50, HostedTouch.mapDown(50f, 150, 150, 100f));
+        // outside the picture is clamped as before
+        assertEquals(0, HostedTouch.mapDown(-30f, 2080, 3120, 100f));
+        assertEquals(2079, HostedTouch.mapDown(4000f, 2080, 3120, 100f));
+    }
+
+    @Test
     public void aViewPositionMapsToTheFramesPixels() {
         assertEquals(0, HostedTouch.map(0f, 1440, 1440));
         assertEquals(720, HostedTouch.map(360f, 1440, 720));
