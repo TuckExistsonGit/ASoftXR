@@ -88,6 +88,14 @@ nothing is migrated.
 
 watchOS 27.2 as an Apple Watch Series 9. Like iOS 27 and macOS it runs as a program of the app, with no
 QEMU, and the phone sets it up from Apple's own file.
+
+Known in 0.2.0:
+
+- While the phone charges or is on a USB cable, the watch goes into its Nightstand mode; after its
+  side button turns the screen off, the screen can stay dark when it wakes. Seen only with the cable
+  in; not tried without it.
+- The first start, and each screen the first time it is shown, stutters while the GPU's programs are
+  built. From the second start on it does not.
 <!-- /0.2.0-PENDING -->
 
 <!-- 0.2.0-PENDING ios16 -->
