@@ -63,11 +63,11 @@
   },
   "gpu_addon_ios16": {
     "file": "kernel.kc.gpuaddon",
-    "size": 9873240,
-    "sha256": "2ba06bb6a6a81c3e895fbbb2a2d09732324c518deebd196033344e95a9302eee",
+    "size": 9882824,
+    "sha256": "e4ef3ee9714f61276e40df64dab62a307149dabe4576d88ea9c583cf7cfe3fef",
     "cdhashes": [
       {
-        "cdhash": "0f115160bea6112a5bf7ae855478be5fea168fd0",
+        "cdhash": "9e8b195b3bc05b0867567f4f03698d966e2d3094",
         "name": "NativeAdrenoMetal.bundle/NativeAdrenoMetal"
       },
       {
@@ -75,7 +75,7 @@
         "name": "NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
       }
     ],
-    "what": "iOS 16's Metal plug-in (HostedAddon16): metal2vulkan + NativeAdrenoMetal with the UChar3 constant fix, the bicubic fix and the two-plane blend fix (the add-on 2ba06bb6: m2v e04d456, asoft/ios16-m2v-twoplane, replaces c103cc00; RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/ios16-metal-next ecb431d, m2v 009fb82 asoft/ios16-m2v-twoplane; notes/IOS16-HOSTED-GPU.md), the file D:\\\\watchos-hosted\\\\image\\\\20H392-phone\\\\addon\\\\kernel.kc.gpuaddon. It needs the kernel with the display-ready patch 0164 (kernel 3daabd59) and the engine above (b0ae28d: no gpu=2d with the add-on, the Metal boot words). Only a run the user chose Metal for lays it (HostedPrefs.ios16Metal); it ran on a phone once (S25, 2026-12-15, kernel 3daabd59, add-on fb8766a5, since replaced by c103cc00: lock screen, 8-9 fps idle)."
+    "what": "iOS 16's Metal plug-in (HostedAddon16), the add-on e4ef3ee9: the add-on 2ba06bb6 described next + the fetch of a surface-backed two-plane frame's alpha plane (Control Centre draws; runtime asoft/ios16-m2v-alphafetch c3facb0) + CoreBrightness's DisplayBrightness answered as a dictionary (the brightness slider no longer ends backboardd; asoft/ios16-alphafetch 42a6fb66); its fetch diagnosis lines are still in; file C:\\asoft-runs\\i16fix2\\ios16-alphafetch-NativeAdrenoMetal.gpuaddon. Before: metal2vulkan + NativeAdrenoMetal with the UChar3 constant fix, the bicubic fix and the two-plane blend fix (the add-on 2ba06bb6: m2v e04d456, asoft/ios16-m2v-twoplane, replaces c103cc00; RGB10A8_2P_XR10 blends that need the destination are fetched in the shader on Turnip; branches asoft/ios16-metal-next ecb431d, m2v 009fb82 asoft/ios16-m2v-twoplane; notes/IOS16-HOSTED-GPU.md), the file D:\\\\watchos-hosted\\\\image\\\\20H392-phone\\\\addon\\\\kernel.kc.gpuaddon. It needs the kernel with the display-ready patch 0164 (kernel 3daabd59) and the engine above (b0ae28d: no gpu=2d with the add-on, the Metal boot words). Only a run the user chose Metal for lays it (HostedPrefs.ios16Metal); it ran on a phone once (S25, 2026-12-15, kernel 3daabd59, add-on fb8766a5, since replaced by c103cc00: lock screen, 8-9 fps idle)."
   },
   "gpu_addon_watch": {
     "file": "kernel.kc.gpuaddon",
