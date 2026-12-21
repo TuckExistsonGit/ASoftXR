@@ -808,6 +808,18 @@ public class HostedService extends Service {
                 // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
                 // kit's and the add-on beside it is the pinned one
                 String kitWords = sys.ios27() ? kitWords(root) : "";
+                if (sys.ios27()) {
+                    // the idle GPU pool of iOS's backboardd from a 4 GiB guest (HostedRun.bbPoolWords); a dev-args word or a word
+                    // above is the user's and wins. They ride with the kit's words (the same boot-args-add, the same name=value check)
+                    List<String> have = new java.util.ArrayList<>(debuggableBuild ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
+                            : java.util.Collections.<String>emptyList());
+                    have.addAll(Arrays.asList(kitWords, words, capWord));
+                    int guestMiB = HostedRam.clampEngine(ramMiB);
+                    String bb = HostedRun.bbPoolWords(sys, guestMiB, have);
+                    note("gpu pool: " + (bb.isEmpty() ? "boot words stay at the defaults (guest RAM " + guestMiB + " MiB)"
+                            : "the engine adds the boot arguments " + bb + " (guest RAM " + guestMiB + " MiB)"));
+                    kitWords = (kitWords + " " + bb).trim();
+                }
                 // (macOS: its kernel sets the zone from asoft_tz, HostedRun.macCommand)
                 cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords, capWord)

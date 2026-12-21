@@ -17,7 +17,7 @@ The app's code: MIT (../LICENSE). The APK also carries:
     Source: https://github.com/alpersamur3/reims-vgpu/tree/asoft/g1-bundle-020 (e9bf3880).
   - `ReimsGraphics`, reims-vgpu's kernel driver (LGPL v3 or later), built into iOS 27's kernel in the kernel kit with our changes:
     its source is with the kernel's in https://github.com/alpersamur3/asoft-hosted, `kernel/` (`gpu/reims` of the hosted
-    patches; kernel branch asoft/g1-kernel-020 593d3f8).
+    patches; kernel branch asoft/g1-kernel-020-anywait 5570566, which is asoft/g1-kernel-020 593d3f8 plus one commit).
 - Mesa's Turnip Vulkan driver (MIT) and the Khronos Vulkan loader (Apache 2.0).
 - For the setup from Apple: the setup's own tool (`tools/setup-native`, MIT) built with OneiOS's prelink and image crates (MIT, its
   `LICENSE`) and the Rust crates they use, each under its own license (MIT, Apache 2.0 or both; `Cargo.lock` of OneiOS's

@@ -188,10 +188,10 @@ public class HostedKernelJobTest {
 
     @Test
     public void theRealJobsSumsFileIsReadAndItsHashesAreThePlansPins() throws Exception {
-        // sums.txt as `asoft-setup kernel` (the app's own tool, built for the PC) wrote it for kit 581aedc2's kernel (asoft/g1-kernel-020
-        // 593d3f8; C:\asoft-runs\g1-020\kit-020, 2026-12-17)
-        String real = "b1ad0cef01412e6f9e3edb3567b0d91a13d78133d6502621020b3c9dad27df13  kernel.kc\n"
-                + "f6c1c1b156e4297dabc4b05e1fcaffebe3cfa854c4c7d9091d9d83886e07a15e  kernel.kc.hashes\n"
+        // sums.txt as `asoft-setup kernel` (the app's own tool, built for the PC) writes it: here the SHA-256 of the files of kit d277f452's kernel (asoft/g1-kernel-020-anywait
+        // 5570566; C:\asoft-runs\catchup\rel020\kit, 2026-12-21; kit 581aedc2's was b1ad0cef + hash list f6c1c1b1)
+        String real = "3ff7067e8983d133ca46476d1f6c9ef20c8ed6756f85dfa62016f40ede977f71  kernel.kc\n"
+                + "10618badd23533410b41090fd7fb39d1bb38d9a7d8c34f2ead77b9bfbf313ce9  kernel.kc.hashes\n"
                 + "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f  kernel.kc.binds.summary\n";
         Map<String, String> sums = HostedKernelJob.parseSums(real);
         HostedSetupPlan.KernelKit pins = HostedSetupPlan.load(HostedK2Fixture.PINS).kernelKit;

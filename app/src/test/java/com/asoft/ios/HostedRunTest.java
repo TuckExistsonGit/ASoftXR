@@ -747,4 +747,42 @@ public class HostedRunTest {
         f.delete();
         dir.delete();
     }
+
+    // -- the GPU pool words of iOS 27's backboardd (bbPoolWords) -----------------------------------------------------
+
+    private static final String BB = "oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128";
+
+    @Test
+    public void theGpuPoolWordsStartAtFourGiB() {
+        List<String> none = Collections.emptyList();
+        assertEquals("", HostedRun.bbPoolWords(HostedSystem.IOS27, 4095, none));
+        assertEquals(BB, HostedRun.bbPoolWords(HostedSystem.IOS27, 4096, none));
+        assertEquals(BB, HostedRun.bbPoolWords(HostedSystem.IOS27, 6144, null));
+        // an unknown size keeps the defaults
+        assertEquals("", HostedRun.bbPoolWords(HostedSystem.IOS27, 0, none));
+        assertEquals("", HostedRun.bbPoolWords(HostedSystem.IOS27, -1, none));
+    }
+
+    @Test
+    public void theGpuPoolWordsAreIos27Only() {
+        for (HostedSystem s : new HostedSystem[]{HostedSystem.IOS16, HostedSystem.WATCHOS, HostedSystem.MACOS, null}) {
+            assertEquals("", HostedRun.bbPoolWords(s, 8192, null));
+        }
+    }
+
+    @Test
+    public void aGpuPoolWordThatIsAlreadyThereIsNotGivenTwice() {
+        assertEquals("oneios-bb-bo-cache-mb=128", HostedRun.bbPoolWords(HostedSystem.IOS27, 6144,
+                Arrays.asList("--set", "boot-args-add=asoft-warm=0 oneios-bb-idle-max-mib=512")));
+        assertEquals("oneios-bb-idle-max-mib=320", HostedRun.bbPoolWords(HostedSystem.IOS27, 4096, Arrays.asList("oneios-bb-bo-cache-mb=64")));
+        assertEquals("", HostedRun.bbPoolWords(HostedSystem.IOS27, 4096,
+                Arrays.asList("oneios-bb-idle-max-mib=1", "x oneios-bb-bo-cache-mb=2", null)));
+    }
+
+    @Test
+    public void theGpuPoolWordsPassTheKitWordCheckOfTheCommand() {
+        File f = new File("/x");
+        List<String> cmd = HostedRun.command("/e", f, f, f, 4096, null, "", ("asoft-jobs-cache=1 " + BB).trim());
+        assertTrue(String.join(" ", cmd).contains("asoft-warm=0 asoft-jobs-cache=1 " + BB));
+    }
 }

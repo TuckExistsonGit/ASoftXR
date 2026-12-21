@@ -182,6 +182,37 @@ final class HostedRun {
         return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit, cap(capWord));
     }
 
+    /** The two boot words that raise iOS's backboardd idle GPU memory pool (defaults 96 and 48 MiB), and the guest RAM they start at. */
+    static final String BB_IDLE_WORD = "oneios-bb-idle-max-mib";
+    static final String BB_CACHE_WORD = "oneios-bb-bo-cache-mb";
+    static final int BB_POOL_MIN_MIB = 4096;
+
+    /**
+     * The boot words "oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128" for @sys with @guestMiB of RAM, "" when none are given:
+     * only iOS 27, only from 4096 MiB (measured as a gain on a 4 GiB guest; below it, or with an unknown size (0 or less), the
+     * defaults stay). A word that is among @present (any argument or word list, e.g. dev-args.txt lines) is the user's choice: it
+     * is not given twice and the other one is still added alone.
+     */
+    static String bbPoolWords(HostedSystem sys, int guestMiB, List<String> present) {
+        if (sys == null || !sys.ios27() || guestMiB < BB_POOL_MIN_MIB) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder();
+        for (String w : new String[]{BB_IDLE_WORD + "=320", BB_CACHE_WORD + "=128"}) {
+            String name = w.substring(0, w.indexOf('=') + 1);
+            boolean given = false;
+            if (present != null) {
+                for (String a : present) {
+                    given |= a != null && a.contains(name);
+                }
+            }
+            if (!given) {
+                out.append(out.length() == 0 ? "" : " ").append(w);
+            }
+        }
+        return out.toString();
+    }
+
     /** @capWord checked as a plan's word (name=value), "" for none. */
     private static String cap(String capWord) {
         String c = capWord == null ? "" : capWord.trim();

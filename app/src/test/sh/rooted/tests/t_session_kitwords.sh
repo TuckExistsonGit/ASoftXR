@@ -102,3 +102,90 @@ test_T174() {
   assert_not_contains "$OUT" "kernel kit boot words"
 }
 reg T-174 inner_kit_words_never_for_macos
+
+# T-175, T-176: the GPU pool words of iOS 27's backboardd (bb_pool in the session script): from a guest of 4096 MiB or more, as the
+# engine's ram=auto sizes it from MemTotal and the floor (4960M: 4096 MiB at MemTotal 9056, 4095 -> 3840 below). Uses _mem
+# (t_76_ram_floor.sh) and _g_mac (t_75_guest_set.sh).
+BB_WORDS='oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128'
+
+test_T175() {
+  # no /proc/meminfo: the size is not known, the defaults stay, and a line says so
+  inner_phone
+  run_inner
+  assert_rc 0
+  assert_eq 'asoft-warm=0' "$(_kw_exec)"
+  assert_contains "$OUT" "gpu pool: the guest RAM is not known; the pool stays at the defaults"
+  # the S25 Ultra (6144 MiB), and the line where it starts
+  inner_phone
+  _mem 11113
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $BB_WORDS" "$(_kw_exec)"
+  assert_contains "$OUT" "gpu pool: the engine adds the boot arguments $BB_WORDS (guest RAM 6144 MiB)"
+  assert_contains "$OUT" "boot words: asoft-warm=0 $BB_WORDS"
+  inner_phone
+  _mem 9056
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $BB_WORDS" "$(_kw_exec)"
+  assert_contains "$OUT" "(guest RAM 4096 MiB)"
+  # one MiB less of MemTotal gives the guest 3840 MiB: the defaults
+  inner_phone
+  _mem 9055
+  run_inner
+  assert_rc 0
+  assert_eq 'asoft-warm=0' "$(_kw_exec)"
+  assert_contains "$OUT" "gpu pool: the guest RAM is 3840 MiB, under 4096 MiB; the pool stays at the defaults"
+  # an "8 GB" phone
+  inner_phone
+  _mem 7500
+  run_inner
+  assert_rc 0
+  assert_eq 'asoft-warm=0' "$(_kw_exec)"
+  # after the kernel kit's words, before the zone
+  _kw_phone 'kit kernel' 'kit add-on' "$KW_WORDS"
+  _mem 11113
+  printf 'Europe/Istanbul\n' > "$TD/prop/persist.sys.timezone"
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $KW_WORDS $BB_WORDS asoft_tz=Europe/Istanbul" "$(_kw_exec)"
+  # a development floor changes the guest's size, and with it the answer
+  inner_phone
+  _mem 8000
+  run_inner
+  assert_eq 'asoft-warm=0' "$(_kw_exec)"
+  inner_phone
+  _mem 8000
+  printf '%s\n' 3584M > "$STAGE/ram-floor.dev"
+  chmod 600 "$STAGE/ram-floor.dev"
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $BB_WORDS" "$(_kw_exec)"
+  assert_contains "$OUT" "(guest RAM 4352 MiB)"
+}
+reg T-175 inner_gpu_pool_words_from_4096_mib
+
+test_T176() {
+  # a word the kit's words already carry is not given twice; the other one is still added
+  _kw_phone 'kit kernel' 'kit add-on' "$KW_WORDS oneios-bb-idle-max-mib=512"
+  _mem 11113
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $KW_WORDS oneios-bb-idle-max-mib=512 oneios-bb-bo-cache-mb=128" "$(_kw_exec)"
+  assert_contains "$OUT" "gpu pool: the engine adds the boot arguments oneios-bb-bo-cache-mb=128 (guest RAM 6144 MiB)"
+  _kw_phone 'kit kernel' 'kit add-on' "oneios-bb-idle-max-mib=512 oneios-bb-bo-cache-mb=64"
+  _mem 11113
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 oneios-bb-idle-max-mib=512 oneios-bb-bo-cache-mb=64" "$(_kw_exec)"
+  assert_contains "$OUT" "gpu pool: both boot words are already given; none are added (guest RAM 6144 MiB)"
+  # macOS never gets them, whatever its RAM
+  inner_phone
+  _g_mac
+  _mem 15000
+  run_inner
+  assert_rc 0
+  assert_no_trace 'oneios-bb'
+  assert_not_contains "$OUT" "gpu pool"
+}
+reg T-176 inner_gpu_pool_words_given_once_never_for_macos
