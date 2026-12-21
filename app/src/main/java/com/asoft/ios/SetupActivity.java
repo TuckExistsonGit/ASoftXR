@@ -461,7 +461,7 @@ public class SetupActivity extends Activity {
         SetupService.State s = SetupService.state;
         boolean active = s.running || s.error != null && !s.finished;
         runPage.root.setVisibility(active ? View.VISIBLE : View.GONE);
-        sections.setVisibility(!active || runPage.detailsOpen() ? View.VISIBLE : View.GONE);
+        sections.setVisibility(active ? View.GONE : View.VISIBLE);
         if (!active) {
             return;
         }
@@ -611,7 +611,7 @@ public class SetupActivity extends Activity {
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(-1, -2);
         nlp.bottomMargin = 28;
         box.addView(n, nlp);
-        // the ring page, and under it the sections (put away while a setup is active, unless "All details" is open)
+        // the ring page, and under it the sections (put away while a setup is active)
         runPage = new SetupRunPage(this, new SetupRunPage.Hooks() {
             @Override
             public void primary() {
@@ -627,11 +627,6 @@ public class SetupActivity extends Activity {
                 if (s != null) {
                     s.askCancel();
                 }
-            }
-
-            @Override
-            public void details(boolean on) {
-                updateRun();
             }
         });
         runPage.root.setVisibility(View.GONE);

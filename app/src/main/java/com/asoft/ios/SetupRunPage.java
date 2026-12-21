@@ -13,8 +13,8 @@ import java.util.List;
  * The setup's ring page (DESIGN.md "Setup"), shown while a setup runs, is paused or stalls, or stopped with a reason: the ring
  * with the percentage inside, "Getting iOS 27", what it does now, what is left (SetupRun says only what the code knows), one
  * button (Pause / Resume / Try again: the setup screen's own handler) and "Show steps". The steps are one list with their state,
- * and at its end the cancel; "All details" opens the setup screens' own sections (downloads file by file, options) below. It
- * only reads SetupService.state and the plans (SetupState); every action is a handler the screens already have.
+ * and at its end the cancel. The setup screens' own sections stay put away while it shows (an "All details" link opened them
+ * under the list until 0.2.0; it only made the page longer). It only reads SetupService.state and the plans (SetupState); every action is a handler the screens already have.
  */
 final class SetupRunPage {
     /** What the page needs from the setup screens. */
@@ -24,9 +24,6 @@ final class SetupRunPage {
 
         /** The question before a cancel (the screen's askCancel). */
         void cancel();
-
-        /** The "All details" sections were asked for or put away. */
-        void details(boolean on);
     }
 
     private final Activity a;
@@ -35,8 +32,8 @@ final class SetupRunPage {
     private final SetupRing ring;
     private final TextView title, now, left, foot;
     private final LinearLayout steps;
-    private final TextView button, mobile, showSteps, cancel, details;
-    private boolean stepsOpen, detailsOpen;
+    private final TextView button, mobile, showSteps, cancel;
+    private boolean stepsOpen;
 
     SetupRunPage(Activity a, Hooks hooks) {
         this.a = a;
@@ -77,13 +74,6 @@ final class SetupRunPage {
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
         slp.topMargin = Ui.dp(a, 8);
         root.addView(steps, slp);
-        details = Ui.quietLink(a, "All details", v -> {
-            detailsOpen = !detailsOpen;
-            hooks.details(detailsOpen);
-            apply();
-        });
-        details.setVisibility(View.GONE);
-        root.addView(details, new LinearLayout.LayoutParams(-2, -2));
         cancel = Ui.quietLink(a, "Cancel the install", v -> hooks.cancel());
         cancel.setTextColor(Ui.RED);
         cancel.setVisibility(View.GONE);
@@ -96,17 +86,10 @@ final class SetupRunPage {
     private void apply() {
         steps.setVisibility(stepsOpen ? View.VISIBLE : View.GONE);
         showSteps.setText(stepsOpen ? "Hide steps" : "Show steps");
-        details.setVisibility(stepsOpen ? View.VISIBLE : View.GONE);
-        details.setText(detailsOpen ? "Hide details" : "All details");
         cancel.setVisibility(stepsOpen ? View.VISIBLE : View.GONE);
         // the ring is smaller beside a long list
         ring.getLayoutParams().width = ring.getLayoutParams().height = Ui.dp(a, stepsOpen ? 110 : 190);
         ring.requestLayout();
-    }
-
-    /** True while the page has the user's "All details" open (the screens' sections show below it). */
-    boolean detailsOpen() {
-        return detailsOpen;
     }
 
     /** Puts the model on screen. @rows the step list (SetupRunPage.Row), @stall dims the ring. */
