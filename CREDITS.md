@@ -95,7 +95,8 @@ fix's commit names. Names are GitHub logins. Everyone who sent a "works" report 
   written and run on their own phone, with what was seen in it (#694).
 - [poohpiggy](https://github.com/poohpiggy): the credits screen, the hosted bar and the logs screen take
   their text from strings.xml, the first steps towards translations (#715, #741), and the settings
-  rows the same way (#843, in 0.1.9.2), then the port request page (#984).
+  rows the same way (#843, in 0.1.9.2), then the port request page (#984) and the setup screen (#1124,
+  in 0.2.0).
 - [babyharpsea](https://github.com/babyharpsea): iOS 27's memory choice in the card's menu (#907) and the
   rooted port for the Nothing Phone (3a) Pro (#906), in 0.1.9.2; the memory sheet's swap line (#967) and the app
   log's GPU line (#966), in 0.1.9.3.
@@ -115,6 +116,10 @@ fix's commit names. Names are GitHub logins. Everyone who sent a "works" report 
   Galaxy S22's iOS 27 with no Metal device and drawing on the CPU (asoft-hosted #1, in 0.1.9.3).
 - [gangg111](https://github.com/gangg111): the first .ipa of a phone no longer fails with "installer.addon.part:
   ENOENT", the folder is made before the installer's part is kept, run on their Galaxy Z Fold7 (#1043, in 0.1.9.3).
+- [R316N-BD](https://github.com/R316N-BD): Logs reports no longer take the app's own stops or a routine
+  pause of the setup as their title, "Not enough room" names the missing megabytes when both amounts round
+  to the same GB, and a download's marker file no longer stands in for a missing or cut file of the IPSW
+  (#1371, in 0.2.0).
 - fasilfaezi: ran iOS 26 on a Mali GPU with our engine and sent what it took, and the cache
   maintenance for the GPU check on such GPUs (#82, in 0.1.6).
 - [ItzPriyatanuDas](https://github.com/ItzPriyatanuDas): found that AMD's Vulkan driver needs one
@@ -184,10 +189,14 @@ Ran a test build on their own phone and sent the result back:
 | The rooted return checks for the home app that was in use at the switch | 0.1.9.2 | TheBrokenG0d (#802) |
 | A missing FCS key says what each of Apple's key addresses answered | 0.1.9.2 | Majed487 (#796) |
 | An app closed by Android during iOS 27 says whether the phone, Android's framework or only the app restarted | 0.1.9.2 | be3uchii (#820), iamfercatapang (#846), TerminalTorture (#859), sumairrahmed (#886), nagasramazan-gif (#913), Giolaboman (#920) |
-| Android's framework no longer restarts when iOS 27 starts on Android 16 (surfaceflinger could not compose the screen's B,G,R,A buffers) | 0.1.9.3 | be3uchii (#820), null00null (#979), Computershik73 (#992) |
+| Android's framework no longer restarts when iOS 27 starts on Android 16 (surfaceflinger could not compose the screen's B,G,R,A buffers) | 0.1.9.3 | be3uchii (#820), null00null (#979), Computershik73 (#992), Technogen59 (#973), borygo77 (#1028, who ran 0.1.9.3 and said it was gone) |
 | iOS 27 finds the GPU of an Adreno 730 (Galaxy S22 and others with an SM8450): it had no Metal device and drew on the CPU | 0.1.9.3 | Hubitski (asoft-hosted #1) |
 | The works report says whether iOS 27 ran rooted or without root | 0.1.9.3 | TheMispeled (#997) |
 | The first .ipa of a phone no longer fails with "installer.addon.part: open failed: ENOENT" | 0.1.9.3 | Noel1703 (#987), kaustik-t (#1024) |
+| The Turnip the app brings knows the Adreno 710, 720 and 825 | 0.2.0 | kosei9987aaa (#1056) |
+| Rooted mode: a folding phone's cover screen can show iOS 27 (a row on the Display page) | 0.2.0 | tongucling (#1185) |
+| "Not enough room" names the missing megabytes when free and needed round to the same GB | 0.2.0 | khankhanjan7575-beep (#1216) |
+| Logs reports no longer take the app's own stops (no room, a wrong file) or a routine pause of the setup as their title | 0.2.0 | fabin840281-gif (#1337), pramodkumar2131990-byte (#1334), senoloksuz486-dot (#1278, #1279), orhanafridi2020-stack (#1231), leee26118-design (#1225), jick111 (#1212) |
 | Windows: a stop when the GPU is lost | 0.3.1 | senna1992 (asoft-ios #12) |
 | Windows: WSL without a distro counts as installed | 0.3.1 | stormerxd (asoft-ios #6), cchunk357 (asoft-ios #11) |
 | Windows: the disk check repeats until it is clean | 0.3.1 | Superedsyt (asoft-ios #13) |
