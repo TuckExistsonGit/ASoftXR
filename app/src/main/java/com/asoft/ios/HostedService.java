@@ -773,6 +773,13 @@ public class HostedService extends Service {
                 boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                         knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
                 sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+                // macOS's frame rate (HostedPrefs.hz60): 60 Hz unless the user chose the panel's
+                List<String> rate = HostedRun.frameRateSets(sys, HostedPrefs.hz60(this, sys));
+                sets.addAll(rate);
+                if (sys == HostedSystem.MACOS) {
+                    note("frame rate: " + (rate.isEmpty() ? "the panel's (chosen in the menu)" : HostedRun.HZ_60 + " (" + sys.name
+                            + " draws at most 60 frames a second)"));
+                }
                 // the phone's own Vulkan driver (HostedGate, G1): the engine starts the GPU process; its failure is watched below. Only
                 // with the add-on that carries the guest's Metal driver for it beside the kernel (laid above; a release has it once the
                 // download worked): without it this start draws on the CPU, with the warning, never silently

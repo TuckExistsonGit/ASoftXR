@@ -544,6 +544,20 @@ final class HostedRun {
     /** The engine's key and value for CPU drawing (config.c: gpu = auto|3d|2d): no 3D half, no GPU pool. */
     static final String KEY_GPU = "gpu", GPU_2D = "gpu=2d";
 
+    /**
+     * The engine's frame rate (config.c: hz, 24..240, taken in place of the panel's rate; the rooted session script passes the same
+     * for its ,hz60 word) at macOS's 60 Hz.
+     */
+    static final String HZ_60 = "hz=60";
+
+    /**
+     * The --set value of the frame rate: hz=60 for macOS while its 60 Hz is chosen (HostedPrefs.hz60, its default); nothing for the
+     * others, whose frame keeps the panel's rate.
+     */
+    static List<String> frameRateSets(HostedSystem s, boolean hz60) {
+        return s == HostedSystem.MACOS && hz60 ? java.util.Collections.singletonList(HZ_60) : java.util.Collections.<String>emptyList();
+    }
+
     /** The --set values of CPU drawing: gpu=2d only in that mode, and only when the pinned engine lists "gpu" (an older one would refuse the key). */
     static List<String> cpuDrawSets(boolean cpuDraw, String runtimeJson) {
         return cpuDraw && engineKnows(runtimeJson, KEY_GPU) ? java.util.Collections.singletonList(GPU_2D) : java.util.Collections.<String>emptyList();

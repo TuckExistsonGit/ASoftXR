@@ -266,6 +266,38 @@ final class HostedPrefs {
         p(c, s).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
     }
 
+    private static final String KEY_HZ60 = "hz60";
+
+    /**
+     * @s draws at most 60 frames a second (the engine's hz=60, HostedRun.frameRateSets); false: the panel's rate. Only macOS has the
+     * choice here, 60 Hz by default as in the rooted mode (RootedPrefs.hz60Default: the panel's 120 Hz made the phone much hotter).
+     * Read when a run starts.
+     */
+    static boolean hz60(Context c, HostedSystem s) {
+        return p(c, s).getBoolean(KEY_HZ60, RootedPrefs.hz60Default(s));
+    }
+
+    static void setHz60(Context c, HostedSystem s, boolean on) {
+        p(c, s).edit().putBoolean(KEY_HZ60, on).apply();
+    }
+
+    static final String FRAME_RATE_TITLE = "Frame rate";
+
+    /** The frame rate's word: "60 Hz" or "the panel's". */
+    static String frameRateLabel(boolean hz60) {
+        return hz60 ? "60 Hz" : "the panel's";
+    }
+
+    /** The menu item: the title, the word, and the dots of an item that asks. */
+    static String frameRateMenu(boolean hz60) {
+        return FRAME_RATE_TITLE + ": " + frameRateLabel(hz60) + "\u2026";
+    }
+
+    /** What the question says: the default and what the panel's rate costs (RootedPrefs.frameRateLine says the same in the rooted mode). */
+    static String frameRateExplain(HostedSystem s) {
+        return s.name + " draws at most 60 frames a second by default. The panel's rate can make the phone much hotter and use much more battery.";
+    }
+
     private static final String KEY_METAL = "metal";
 
     /**

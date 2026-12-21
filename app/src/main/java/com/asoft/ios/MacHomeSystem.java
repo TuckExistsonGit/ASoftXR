@@ -486,6 +486,7 @@ final class MacHomeSystem implements HomeSystem {
         if (st.action == HostedHomeState.Action.OPEN_SCREEN || logThere) {
             rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, SYS)));
         }
+        rows.add(Row.of(HostedPrefs.frameRateMenu(HostedPrefs.hz60(activity, SYS)), "", this::chooseFrameRate));
         rows.add(Row.of(HostedRam.menu(SYS, HostedPrefs.ramMiB(activity, SYS)), "", () -> HostedRamChoice.ask(activity, SYS, this::check)));
         rows.add(Row.of("Rooted mode for macOS", "", () -> openRooted(false)));
         if (dataThere && !removingAll) {
@@ -495,6 +496,22 @@ final class MacHomeSystem implements HomeSystem {
             rows.add(Row.danger(HostedMacRemove.MENU_ITEM, this::askRemoveAll));
         }
         return rows;
+    }
+
+    /** The frame rate (HostedPrefs.hz60): 60 Hz (the default) or the panel's, with what the panel's costs; kept for the next start. */
+    private void chooseFrameRate() {
+        boolean on = HostedPrefs.hz60(activity, SYS);
+        new Ask(activity)
+                .setTitle(HostedPrefs.FRAME_RATE_TITLE + ": " + HostedPrefs.frameRateLabel(on))
+                .setMessage(HostedPrefs.frameRateExplain(SYS))
+                .setPositiveButton(on ? "Use the panel's rate" : "Use 60 Hz", (d, w) -> {
+                    HostedPrefs.setHz60(activity, SYS, !on);
+                    Toast.makeText(activity, HostedPacing.chosen(HostedPrefs.FRAME_RATE_TITLE, HostedPrefs.frameRateLabel(!on),
+                            HostedService.running(SYS)), Toast.LENGTH_LONG).show();
+                    changed();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /** The set's update (PhoneSetupHosted.update in the setup's service): the kernel or the seed of a set this phone made, made again. */
