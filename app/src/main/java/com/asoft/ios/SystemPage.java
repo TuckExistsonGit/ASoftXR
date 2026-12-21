@@ -75,6 +75,9 @@ final class SystemPage extends LinearLayout {
         linkRow.setGravity(Gravity.CENTER);
         link = Ui.quietLink(a, "", v -> linkTapped());
         details = Ui.quietLink(a, "Details", v -> showDetails());
+        // 16 sp: at 14 the settings link was read as a footnote
+        link.setTextSize(16);
+        details.setTextSize(16);
         dot = Ui.quietLink(a, "·", null);
         dot.setClickable(false);
         dot.setBackground(null);

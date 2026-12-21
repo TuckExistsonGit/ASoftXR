@@ -44,6 +44,8 @@ New in 0.2.0:
   turn them on. Frame pacing holds back a frame that would share a refresh of the panel with the one
   before it, so frames are not shown twice in one refresh and skipped in the next. The lock puts the
   guest's display tick on the panel's refresh grid.
+- **Frame rate.** Without root iOS 27 draws at most 60 frames a second until you choose the panel's rate
+  (the **60 Hz** link under the Start button, or **Frame rate** in iOS 27 settings). Used from the next start.
 - **Smoother scrolling on Adreno phones.** The GPU driver iOS 27 brings waits for any of its frames at once.
   It came with a new kernel and GPU plug-in, so a set made before it says **Update needed** once.
 - **A phone without an Adreno GPU** draws iOS 27 through its own Vulkan driver, and on the CPU when that

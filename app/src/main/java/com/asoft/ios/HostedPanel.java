@@ -956,6 +956,8 @@ final class HostedPanel implements HomeSystem {
         if (menuShown && setThere && !setupRuns()) {
             rows.add(new Row(QUICK_IPA, "", ipaRow().action, false));
             rows.add(new Row(QUICK_DISPLAY, "", displayRow().action, false));
+            // the frame rate, by its value: 60 Hz is the default and the page says so
+            rows.add(new Row(HostedPrefs.frameRateQuick(HostedPrefs.hz60(activity, HostedSystem.IOS27)), "", this::chooseFrameRate, false));
         }
         return rows;
     }
@@ -989,6 +991,7 @@ final class HostedPanel implements HomeSystem {
             }
             // iOS 27's display has a page of its own (HostedDisplayActivity)
             rows.add(displayRow());
+            rows.add(Row.of(HostedPrefs.frameRateMenu(HostedPrefs.hz60(activity, HostedSystem.IOS27)), "", this::chooseFrameRate));
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 rows.add(Row.of(SmallWindow.menuItem(HostedPrefs.smallWindow(activity)), "", this::chooseSmallWindow));
             }
@@ -1045,6 +1048,23 @@ final class HostedPanel implements HomeSystem {
                 .setTitle("iOS 27 in a small window: " + SmallWindow.label(on))
                 .setMessage(SmallWindow.explain("iOS 27"))
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> HostedPrefs.setSmallWindow(activity, !on))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** The frame rate (HostedPrefs.hz60): 60 Hz (the default) or the panel's, with what the panel's costs; kept for the next start. */
+    private void chooseFrameRate() {
+        final HostedSystem sys = HostedSystem.IOS27;
+        boolean on = HostedPrefs.hz60(activity, sys);
+        new Ask(activity)
+                .setTitle(HostedPrefs.FRAME_RATE_TITLE + ": " + HostedPrefs.frameRateLabel(on))
+                .setMessage(HostedPrefs.frameRateExplain(sys))
+                .setPositiveButton(on ? "Use the panel's rate" : "Use 60 Hz", (d, w) -> {
+                    HostedPrefs.setHz60(activity, sys, !on);
+                    Toast.makeText(activity, HostedPacing.chosen(HostedPrefs.FRAME_RATE_TITLE, HostedPrefs.frameRateLabel(!on),
+                            HostedService.running()), Toast.LENGTH_LONG).show();
+                    changed();
+                })
                 .setNegativeButton("Cancel", null)
                 .show();
     }

@@ -764,8 +764,15 @@ public class RootedActivity extends Activity {
                 body(shorten(s.message, 140), s.failed ? Ui.RED : Ui.DIM, 6).setTextSize(13.5f);
             }
             primary(primaryText, tapGo);
-            View checkAgain = checkIsPrimary ? null : quiet("Check again", Ui.DIM, check);
-            linkRow(checkAgain, quiet("Details", Ui.FAINT, this::details));
+            TextView checkAgain = checkIsPrimary ? null : quiet("Check again", Ui.DIM, check);
+            // the sheet is the system's settings and is called that, as on the home page (SystemPage.settingsLabel); "Details" in
+            // faint 14 sp was taken for a footnote
+            TextView settings = quiet(sys.name + " settings", Ui.DIM, this::details);
+            settings.setTextSize(16);
+            if (checkAgain != null) {
+                checkAgain.setTextSize(16);
+            }
+            linkRow(checkAgain, settings);
         }
         // the state's own sentence, and what was cut short on the page, are the first things Details says
         stateSentence = sentence;
@@ -868,7 +875,7 @@ public class RootedActivity extends Activity {
         final RootedCheck ck = s.check;
         String sentence = stateSentence.isEmpty() ? "Rooted mode, experimental: " + sys.shortName + " runs on this phone's own kernel, not in an emulator."
                 : stateSentence;
-        final Sheet sh = Sheet.with(this).title(sys.name + " \u00b7 Details").text(sentence);
+        final Sheet sh = Sheet.with(this).title(sys.name + " settings").text(sentence);
         for (String t : stateMore) {
             if (!t.equals(sentence)) {
                 sh.text(t);

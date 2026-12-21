@@ -60,7 +60,7 @@ Version 0.2.0 has no QEMU any more, and iOS 26 is gone. Every system now runs as
 - Apple ID sign-in, App Store downloads and purchases.
 - The camera and the mobile network in iOS 27 without root.
 
-New in iOS 27 in 0.2.0: phones whose CPU has no pointer authentication (PAC) are let through, because the engine makes iOS's code plain; more Adreno GPUs (710, 720 and 825 were added); two switches in iOS 27's menu for smoother frames (frame pacing, and locking to the panel's refresh), both off until you turn them on; smoother scrolling on Adreno phones (the GPU driver waits for any of its frames at once).
+New in iOS 27 in 0.2.0: phones whose CPU has no pointer authentication (PAC) are let through, because the engine makes iOS's code plain; more Adreno GPUs (710, 720 and 825 were added); two switches in iOS 27's menu for smoother frames (frame pacing, and locking to the panel's refresh), both off until you turn them on; a frame rate choice, 60 Hz until you switch to the panel's rate (the **60 Hz** link under the Start button); smoother scrolling on Adreno phones (the GPU driver waits for any of its frames at once).
 
 [What each system does](docs/systems.md), in detail.
 

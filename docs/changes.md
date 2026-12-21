@@ -43,8 +43,10 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
 - **Smoother iOS 27 on Adreno phones.** The GPU driver iOS 27 brings waits for any of its frames at once
   instead of asking for each in turn (new kernel kit and GPU plug-in: an iOS 27 set from an earlier 0.2.0 build
   or from 0.1.x says **Update needed** once). On the Galaxy S25 Ultra, without root, scrolling the home screen's
-  pages went from 71 to 108 frames a second (three runs) to 109 to 112. The engine also no longer queues an
+  pages went from 71 to 108 frames a second (three runs) to 109 to 112, at the panel's rate. The engine also no longer queues an
   unmap of pages it never mapped, and on a guest of 4 GB or more the GPU's idle pool is larger.
+- **iOS 27 without root starts at 60 Hz.** The rate is under the Start button (**60 Hz**) and in **iOS 27
+  settings**; one tap switches to the panel's rate, which is smoother on a 120 Hz screen and warmer.
 - **The App Store's signing service gives up** after eight tries with growing waits when it cannot reach
   Apple, instead of trying every 30 seconds for as long as iOS runs.
 - **A phone without an Adreno GPU** draws iOS 27 through its own Vulkan driver (Vulkan 1.1 or newer; the first

@@ -269,12 +269,30 @@ final class HostedPrefs {
     private static final String KEY_HZ60 = "hz60";
 
     /**
-     * @s draws at most 60 frames a second (the engine's hz=60, HostedRun.frameRateSets); false: the panel's rate. Only macOS has the
-     * choice here, 60 Hz by default as in the rooted mode (RootedPrefs.hz60Default: the panel's 120 Hz made the phone much hotter).
-     * Read when a run starts.
+     * @s draws at most 60 frames a second (the engine's hz=60, HostedRun.frameRateSets); false: the panel's rate. macOS and iOS 27
+     * have the choice here, both 60 Hz until it is switched (hz60Default). Read when a run starts.
      */
     static boolean hz60(Context c, HostedSystem s) {
-        return p(c, s).getBoolean(KEY_HZ60, RootedPrefs.hz60Default(s));
+        return p(c, s).getBoolean(KEY_HZ60, hz60Default(s));
+    }
+
+    /**
+     * The mode without root starts macOS and iOS 27 at 60 Hz: macOS as in the rooted mode (RootedPrefs.hz60Default: the panel's
+     * 120 Hz made the phone much hotter), iOS 27 by the user's word (2026-12-21), with the rate shown on its page so that nobody
+     * takes 60 for the most the phone can do. The rooted mode's iOS 27 keeps its own default (the panel's).
+     */
+    static boolean hz60Default(HostedSystem s) {
+        return s == HostedSystem.MACOS || s == HostedSystem.IOS27;
+    }
+
+    /** Whether @s has the frame rate's choice in the mode without root. */
+    static boolean hasFrameRate(HostedSystem s) {
+        return s == HostedSystem.MACOS || s == HostedSystem.IOS27;
+    }
+
+    /** iOS 27's quick link under its button: the rate it starts at, in the fewest words. */
+    static String frameRateQuick(boolean hz60) {
+        return hz60 ? "60 Hz" : "Panel's rate";
     }
 
     static void setHz60(Context c, HostedSystem s, boolean on) {
@@ -295,7 +313,10 @@ final class HostedPrefs {
 
     /** What the question says: the default and what the panel's rate costs (RootedPrefs.frameRateLine says the same in the rooted mode). */
     static String frameRateExplain(HostedSystem s) {
-        return s.name + " draws at most 60 frames a second by default. The panel's rate can make the phone much hotter and use much more battery.";
+        // the heat was measured for macOS only (RootedPrefs.hz60Default); iOS 27's line claims no more than is known
+        return s.name + " draws at most 60 frames a second by default. " + (s == HostedSystem.MACOS
+                ? "The panel's rate can make the phone much hotter and use much more battery."
+                : "The panel's rate is smoother on a 120 Hz screen, and the phone runs warmer and uses more battery.");
     }
 
     private static final String KEY_METAL = "metal";

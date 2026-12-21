@@ -168,14 +168,22 @@ public class HostedRunTest {
         assertEquals(Collections.singletonList("hz=60"), HostedRun.frameRateSets(HostedSystem.MACOS, true));
         assertTrue(HostedRun.frameRateSets(HostedSystem.MACOS, false).isEmpty());
         for (HostedSystem s : HostedSystem.EVERY) {
-            if (s != HostedSystem.MACOS) {
+            if (!HostedPrefs.hasFrameRate(s)) {
                 assertTrue(s.id, HostedRun.frameRateSets(s, true).isEmpty());
             }
+            assertEquals(s.id, s == HostedSystem.MACOS || s == HostedSystem.IOS27, HostedPrefs.hasFrameRate(s));
+            assertEquals(s.id, HostedPrefs.hasFrameRate(s), HostedPrefs.hz60Default(s));
         }
+        // iOS 27 without root: 60 Hz by default, the panel's rate when chosen
+        assertEquals(Collections.singletonList("hz=60"), HostedRun.frameRateSets(HostedSystem.IOS27, true));
+        assertTrue(HostedRun.frameRateSets(HostedSystem.IOS27, false).isEmpty());
+        assertEquals("60 Hz", HostedPrefs.frameRateQuick(true));
+        assertEquals("Panel's rate", HostedPrefs.frameRateQuick(false));
+        assertTrue(HostedPrefs.frameRateExplain(HostedSystem.IOS27).startsWith("iOS 27 draws at most 60 frames a second by default"));
         List<String> mac = HostedRun.macCommand("/e", new File("i"), new File("d"), new File("s"), 4096,
                 HostedRun.frameRateSets(HostedSystem.MACOS, true), null);
         assertEquals("--set", mac.get(mac.indexOf("hz=60") - 1));
-        // the overlay mode's default is the rooted mode's: 60 Hz for macOS only
+        // macOS's default is the rooted mode's too; iOS 27's 60 Hz is the mode without root's only
         assertTrue(RootedPrefs.hz60Default(HostedSystem.MACOS));
         assertEquals("Frame rate: 60 Hz\u2026", HostedPrefs.frameRateMenu(true));
         assertEquals("Frame rate: the panel's\u2026", HostedPrefs.frameRateMenu(false));

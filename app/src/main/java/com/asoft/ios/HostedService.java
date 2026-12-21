@@ -773,10 +773,10 @@ public class HostedService extends Service {
                 boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                         knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
                 sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
-                // macOS's frame rate (HostedPrefs.hz60): 60 Hz unless the user chose the panel's
+                // macOS's and iOS 27's frame rate (HostedPrefs.hz60): 60 Hz unless the user chose the panel's
                 List<String> rate = HostedRun.frameRateSets(sys, HostedPrefs.hz60(this, sys));
                 sets.addAll(rate);
-                if (sys == HostedSystem.MACOS) {
+                if (HostedPrefs.hasFrameRate(sys)) {
                     note("frame rate: " + (rate.isEmpty() ? "the panel's (chosen in the menu)" : HostedRun.HZ_60 + " (" + sys.name
                             + " draws at most 60 frames a second)"));
                 }

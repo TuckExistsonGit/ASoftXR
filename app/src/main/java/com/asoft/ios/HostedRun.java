@@ -577,16 +577,16 @@ final class HostedRun {
 
     /**
      * The engine's frame rate (config.c: hz, 24..240, taken in place of the panel's rate; the rooted session script passes the same
-     * for its ,hz60 word) at macOS's 60 Hz.
+     * for its ,hz60 word) at 60 Hz.
      */
     static final String HZ_60 = "hz=60";
 
     /**
-     * The --set value of the frame rate: hz=60 for macOS while its 60 Hz is chosen (HostedPrefs.hz60, its default); nothing for the
-     * others, whose frame keeps the panel's rate.
+     * The --set value of the frame rate: hz=60 for macOS and iOS 27 while 60 Hz is chosen (HostedPrefs.hz60, their default); nothing
+     * for the others, whose frame keeps the panel's rate.
      */
     static List<String> frameRateSets(HostedSystem s, boolean hz60) {
-        return s == HostedSystem.MACOS && hz60 ? java.util.Collections.singletonList(HZ_60) : java.util.Collections.<String>emptyList();
+        return HostedPrefs.hasFrameRate(s) && hz60 ? java.util.Collections.singletonList(HZ_60) : java.util.Collections.<String>emptyList();
     }
 
     /** The --set values of CPU drawing: gpu=2d only in that mode, and only when the pinned engine lists "gpu" (an older one would refuse the key). */

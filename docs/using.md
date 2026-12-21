@@ -9,8 +9,9 @@
 - iOS 27 and macOS have no saves. **Start** boots them (iOS 27's first picture after about a minute, the
   lock screen half a minute later) and **Stop** turns them off; what you did stays in the system's own
   data.
-- Under iOS 27's button, **Install apps** (.ipa files) and **Display** are one tap away. **iOS 27 settings**,
-  next to them, has: the display (its size and the UI size), the small
+- Under iOS 27's button, **Install apps** (.ipa files), **Display** and the frame rate (**60 Hz** until you
+  switch it) are one tap away. **iOS 27 settings**,
+  next to them, has: the display (its size and the UI size), the frame rate, the small
   window, frame pacing and the lock to the panel's refresh (both off until you turn them on), the
   storage size of a new iPhone, the memory size, **Install apps from .ipa files…**, Erase the iPhone, Remove from
   this phone, and on a rooted phone the way into the rooted mode.
