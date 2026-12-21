@@ -274,10 +274,49 @@ final class RootedPrefs {
         p.edit().putString(key("render", s), v ? "fast" : "full").apply();
     }
 
-    /** The guest is told the panel runs at 60 Hz, so it draws at most 60 frames a second; false: the panel's own rate. */
+    /**
+     * The guest is told the panel runs at 60 Hz, so it draws at most 60 frames a second; false: the panel's own rate. macOS
+     * starts at 60 Hz until it is switched (see hz60Default); the others take iOS 27's choice, off until it is switched.
+     */
     boolean hz60(HostedSystem s) {
+        if (s == HostedSystem.MACOS) {
+            Boolean once = macHz60Once(p.getAll());
+            if (once != null) {
+                p.edit().putBoolean(key("hz60", s), once).putBoolean(MAC_HZ60_SET, true).apply();
+                return once;
+            }
+            return p.getBoolean(key("hz60", s), hz60Default(s));
+        }
         own("hz60", s, Boolean.FALSE);
-        return p.getBoolean(key("hz60", s), false);
+        return p.getBoolean(key("hz60", s), hz60Default(s));
+    }
+
+    /**
+     * What a system's frame rate is until it is switched. macOS: 60 Hz. Its 3120x1440 frame at the panel's 120 Hz drew
+     * about a quarter more power once warm, the case ended 2.8 C hotter and the guest used 40 % more CPU (S25 Ultra,
+     * the same 15 minutes of pointer moves, 2026-12-21). The others: the panel's rate, as always.
+     */
+    static boolean hz60Default(HostedSystem s) {
+        return s == HostedSystem.MACOS;
+    }
+
+    /** The line under the frame rate's switch: macOS's warns of the panel's rate, since 60 Hz is its default. */
+    static String frameRateLine(HostedSystem s) {
+        return s == HostedSystem.MACOS
+                ? "60 Hz by default. The panel's rate can make the phone much hotter and use much more battery"
+                : "60 Hz: at most 60 frames a second, less heat and battery";
+    }
+
+    /** Marks that macOS's frame rate was set to its 60 Hz default once (macHz60Once). */
+    static final String MAC_HZ60_SET = "hz60_mac_default_set";
+
+    /**
+     * Once per install, before macOS's first read: macOS's frame rate becomes its default (60 Hz). Builds before this one
+     * wrote iOS 27's value (off) as macOS's own at its first read, so a kept "off" says nothing about a choice. Returns the
+     * value to write, or null when that was done already (afterwards the switch is the user's).
+     */
+    static Boolean macHz60Once(java.util.Map<String, ?> all) {
+        return all.containsKey(MAC_HZ60_SET) ? null : hz60Default(HostedSystem.MACOS);
     }
 
     void setHz60(HostedSystem s, boolean v) {

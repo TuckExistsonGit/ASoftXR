@@ -987,7 +987,7 @@ public class RootedActivity extends Activity {
         section(list, "When " + sys.name + " starts");
         toggleRow(list, "Screen", "2x draws smaller: about half the GPU work, a cooler phone", sessionOpen,
                 () -> prefs.fast(sys) ? "2x (faster)" : "Full", () -> prefs.setFast(sys, !prefs.fast(sys)));
-        toggleRow(list, "Frame rate", "60 Hz: at most 60 frames a second, less heat and battery", sessionOpen,
+        toggleRow(list, "Frame rate", RootedPrefs.frameRateLine(sys), sessionOpen,
                 () -> prefs.hz60(sys) ? "60 Hz" : "The panel's", () -> prefs.setHz60(sys, !prefs.hz60(sys)));
         toggleRow(list, "Frame counter", "A line a second in the session log, with the slowest frame", sessionOpen,
                 () -> prefs.fps(sys) ? "On" : "Off", () -> prefs.setFps(sys, !prefs.fps(sys)));
