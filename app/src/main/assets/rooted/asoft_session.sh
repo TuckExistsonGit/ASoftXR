@@ -1560,6 +1560,15 @@ pf_free_space() {
   pf_row_free="free $(awk -v b="$pf_bytes" 'BEGIN { printf "%d", b / 1048576 }')"
 }
 
+# auto_ram_mib <MemTotal kB> <floor MiB>: the guest's RAM in MiB as the engine's ram=auto sizes it (xh_ram_auto): the least of
+# 90 % of MemTotal and MemTotal less the floor, down to 256 MiB steps, 0 when that is negative.
+auto_ram_mib() {
+  awk -v k="$1" -v f="$2" 'BEGIN {
+    t = k * 1024; s = t * 0.9; l = t - f * 1048576; m = s < l ? s : l
+    if (m < 0) m = 0
+    printf "%d", int(m / 268435456) * 256 }'
+}
+
 # pf_memory: R-5.17a. The guest's RAM as the engine's ram=auto will size it: the least of 90 % of MemTotal and MemTotal
 # less this system's floor (ram_floor), down to 256 MiB steps, as xh_ram_auto does. Under 1 GiB the engine refuses to
 # start, and it finds that out only after Android's framework has stopped, so the preflight refuses it while Android
@@ -1571,10 +1580,7 @@ pf_memory() {
   pm_kb=$(awk '$1 == "MemTotal:" { print $2; exit }' "$TR/proc/meminfo" 2> /dev/null)
   is_uint "$pm_kb" || return 0
   pm_t=$(awk -v k="$pm_kb" 'BEGIN { printf "%d", k / 1024 }')
-  pm_g=$(awk -v k="$pm_kb" -v f="${IN_FLOOR%M}" 'BEGIN {
-    t = k * 1024; s = t * 0.9; l = t - f * 1048576; m = s < l ? s : l
-    if (m < 0) m = 0
-    printf "%d", int(m / 268435456) * 256 }')
+  pm_g=$(auto_ram_mib "$pm_kb" "${IN_FLOOR%M}")
   guest_name
   if num_lt "$pm_g" 1024; then
     pf_refuse "this phone has $pm_t MiB of memory: Android keeps $IN_FLOOR while $G_NAME runs, which leaves $G_NAME less than the 1 GiB the engine needs"
@@ -2638,6 +2644,34 @@ kit_words() {
   return 0
 }
 
+# bb_pool: IN_BB = the two boot words that raise the idle GPU memory pool of iOS 27's backboardd (its defaults are 96 and 48
+# MiB; a gain measured on a 4 GiB guest), or nothing. Only iOS 27's set, and only when the guest's RAM, as the engine's ram=auto
+# will size it from MemTotal and IN_FLOOR (auto_ram_mib; no cap sits between), is 4096 MiB or more: a smaller or an unknown size
+# (no MemTotal) keeps the defaults. A word the kernel kit's words (IN_KIT) already carry is not given twice. Run after ram_floor.
+bb_pool() {
+  IN_BB=
+  [ "${SET:-}" = hosted27 ] || return 0
+  bb_kb=$(awk '$1 == "MemTotal:" { print $2; exit }' "$TR/proc/meminfo" 2> /dev/null)
+  is_uint "$bb_kb" || { say "gpu pool: the guest RAM is not known; the pool stays at the defaults"; return 0; }
+  bb_g=$(auto_ram_mib "$bb_kb" "${IN_FLOOR%M}")
+  if [ "$bb_g" -lt 4096 ]; then
+    say "gpu pool: the guest RAM is $bb_g MiB, under 4096 MiB; the pool stays at the defaults"
+    return 0
+  fi
+  for bb_w in oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128; do
+    case " ${IN_KIT:-} " in
+      *" ${bb_w%%=*}="*) ;;
+      *) IN_BB="${IN_BB:+$IN_BB }$bb_w" ;;
+    esac
+  done
+  if [ -n "$IN_BB" ]; then
+    say "gpu pool: the engine adds the boot arguments $IN_BB (guest RAM $bb_g MiB)"
+  else
+    say "gpu pool: both boot words are already given; none are added (guest RAM $bb_g MiB)"
+  fi
+  return 0
+}
+
 mode_inner() {
   if [ $# -ne 2 ] || ! valid_xnuhost "$1" || ! valid_render "$2"; then usage_exit "--inner <xnuhost> <render>"; fi
   in_xnu=$1
@@ -2655,6 +2689,7 @@ mode_inner() {
   ram_floor
   [ -z "$RF_NOTE" ] || say "$RF_NOTE"
   kit_words
+  bb_pool
   # every mount below goes through this copy (the layer uses BB); say so before the first one (R-1.6.4)
   say "busybox $STAGE_L/bin/busybox"
   in_ns=$(readlink "$TR/proc/self/ns/mnt" 2> /dev/null)
@@ -2804,6 +2839,8 @@ mode_inner() {
   esac
   # the kernel kit's words (kit_words) follow, before the zone
   [ -z "${IN_KIT:-}" ] || in_boot="${in_boot:+$in_boot }$IN_KIT"
+  # iOS 27's GPU pool words (bb_pool) follow the kit's
+  [ -z "${IN_BB:-}" ] || in_boot="${in_boot:+$in_boot }$IN_BB"
   if [ -n "$in_tz" ] && [ ${#in_tz} -le 63 ]; then
     in_boot="${in_boot:+$in_boot }asoft_tz=$in_tz"
     say "time zone: the engine adds the boot argument asoft_tz=$in_tz"
