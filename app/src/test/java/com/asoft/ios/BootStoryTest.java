@@ -81,14 +81,14 @@ public class BootStoryTest {
             return;
         }
         BootStory s = new BootStory(pack, 400, false);
-        // parts of 600, 1400, 1100 ... ms, 500 ms of rest after each
+        // parts of 600, 1400, 1100 ... ms, one right after the other (no rest: the stops read as a stutter)
+        assertEquals(0L, BootStory.REST_MS);
         assertEquals(0.0, s.aimAt(0), 1e-9);
         assertEquals(0.5, s.aimAt(300), 1e-9);
         assertEquals(1.0, s.aimAt(600), 1e-9);
-        assertEquals(1.0, s.aimAt(1099), 1e-9);
-        assertEquals(1.5, s.aimAt(1100 + 700), 1e-9);
-        assertEquals(2.0, s.aimAt(2500), 1e-9);
-        assertEquals(2.0, s.aimAt(2999), 1e-9);
+        assertEquals(1.5, s.aimAt(600 + 700), 1e-9);
+        assertEquals(2.0, s.aimAt(2000), 1e-9);
+        assertEquals(2.5, s.aimAt(2000 + 550), 1e-9);
         assertEquals(11_100 + 8 * BootStory.REST_MS, s.buildMs());
         assertEquals(9.0, s.aimAt(s.buildMs()), 1e-9);
         assertEquals(9.0, s.aimAt(600_000), 1e-9);
@@ -433,7 +433,8 @@ public class BootStoryTest {
                 whole = t;
             }
         }
-        assertTrue("whole " + whole, whole > 3000 + 8000 && whole < u.buildMs() - 2000);
+        // (with no rests the build takes its own 11.55 s either way)
+        assertTrue("whole " + whole, whole > 3000 + 8000 && whole <= u.buildMs() + 100);
         assertTrue(u.finished());
     }
 

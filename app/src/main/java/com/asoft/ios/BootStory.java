@@ -6,7 +6,7 @@ package com.asoft.ios;
  * (RootedBootArt) play one: a pack of ten parts and a last frame.
  *
  * <p>The picture runs by the clock, not by the boot's stages: parts 0 to 8 play one after the other at the speed they were
- * drawn at, with a short rest ({@link #REST_MS}) between two, whatever the ring says. The ring and the line under the title
+ * drawn at, with no rest between two ({@link #REST_MS}), whatever the ring says. The ring and the line under the title
  * are what tell how far the boot is; a boot that stands in one stage for minutes no longer leaves the picture on one frame
  * of the middle of its motion, and a fast one no longer hurries it. When the picture is whole it is held for the hold time,
  * then part 9 plays at its own speed. Without root that is the "after" (the robot looks down and lifts its lid), right away,
@@ -23,8 +23,11 @@ final class BootStory {
     static final long ROOTLESS_HOLD_MS = 400, ROOTED_HOLD_MS = 700;
     /** The parts of the picture's making. */
     static final int BUILD_PARTS = 9;
-    /** The rest between two parts of the making. */
-    static final long REST_MS = 500;
+    /**
+     * The rest between two parts of the making: none. With 500 ms here the robot's arm went up in nine short moves with a stop
+     * after each, which read as a picture that stutters (seen in a recording of watchOS's boot on the S25, 2026-12-21).
+     */
+    static final long REST_MS = 0;
     /** Where part 9 plays again (a pack whose part 9 ends as it began): the time its last frame stays between two plays. */
     static final long LOOP_EVERY_MS = 6000;
     /** The same for a pack with a part 10, the wait's own loop (it has its rests in it). */
