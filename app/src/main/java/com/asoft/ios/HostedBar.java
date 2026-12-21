@@ -270,13 +270,24 @@ final class HostedBar {
 
     /** iOS 27 ends the way a TERM ends it (its tasks end, the Data store is synced): behind a question. */
     private void askTurnOff() {
-        new Ask(activity)
+        closeQuestion();
+        offQuestion = new Ask(activity)
                 .setTitle(word(R.string.hosted_bar_off_title, "Turn " + name + " off?"))
                 .setMessage(word(R.string.hosted_bar_off_message, name + " is ended the way a power-off ends it: its apps close and its storage"
                         + " is synced. What is open in it is lost; the next start boots."))
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.hosted_bar_off_confirm_button, (d, w) -> HostedService.stop(activity))
                 .show();
+    }
+
+    private Ask.Shown offQuestion;
+
+    /** The small window has no room for the question (its buttons fell outside it): it is closed, the bar asks again. */
+    void closeQuestion() {
+        if (offQuestion != null && offQuestion.isShowing()) {
+            offQuestion.cancel();
+        }
+        offQuestion = null;
     }
 
     /** The touch lock and pin buttons are red while on; the closed bar's handle too, so a lock is never hidden. */

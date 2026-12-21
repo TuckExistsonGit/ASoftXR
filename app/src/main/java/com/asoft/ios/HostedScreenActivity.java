@@ -491,6 +491,9 @@ public class HostedScreenActivity extends Activity {
         }
         // the bar's buttons could not be touched in the small window, and would cover a third of it
         bar.view().setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
+        if (inSmallWindow) {
+            bar.closeQuestion();
+        }
         if (visionCrown != null) {
             visionCrown.setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
         }
