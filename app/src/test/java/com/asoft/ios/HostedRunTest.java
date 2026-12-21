@@ -164,6 +164,26 @@ public class HostedRunTest {
     }
 
     @Test
+    public void macOSAt60HzPassesHz60AndNothingElseDoes() {
+        assertEquals(Collections.singletonList("hz=60"), HostedRun.frameRateSets(HostedSystem.MACOS, true));
+        assertTrue(HostedRun.frameRateSets(HostedSystem.MACOS, false).isEmpty());
+        for (HostedSystem s : HostedSystem.EVERY) {
+            if (s != HostedSystem.MACOS) {
+                assertTrue(s.id, HostedRun.frameRateSets(s, true).isEmpty());
+            }
+        }
+        List<String> mac = HostedRun.macCommand("/e", new File("i"), new File("d"), new File("s"), 4096,
+                HostedRun.frameRateSets(HostedSystem.MACOS, true), null);
+        assertEquals("--set", mac.get(mac.indexOf("hz=60") - 1));
+        // the overlay mode's default is the rooted mode's: 60 Hz for macOS only
+        assertTrue(RootedPrefs.hz60Default(HostedSystem.MACOS));
+        assertEquals("Frame rate: 60 Hz\u2026", HostedPrefs.frameRateMenu(true));
+        assertEquals("Frame rate: the panel's\u2026", HostedPrefs.frameRateMenu(false));
+        assertTrue(HostedPrefs.frameRateExplain(HostedSystem.MACOS).startsWith("macOS draws at most 60 frames a second by default"));
+        assertTrue(HostedPrefs.frameRateExplain(HostedSystem.MACOS).contains("much hotter"));
+    }
+
+    @Test
     public void gpu2dReachesTheCommandOnlyInCpuDrawingAndOnlyWhenRuntimeJsonListsIt() {
         String lists = "{\"engine\":{\"settings\":[\"depac\",\"gpu\"]}}", not = "{\"engine\":{\"settings\":[\"depac\"]}}", none = "{\"engine\":{}}";
         assertEquals(Collections.singletonList("gpu=2d"), HostedRun.cpuDrawSets(true, lists));
