@@ -104,6 +104,30 @@ public class HostedSystemTest {
     }
 
     @Test
+    public void macOSStartsAt60HzAndTheOthersAtThePanelsRate() {
+        for (HostedSystem s : HostedSystem.EVERY) {
+            assertEquals(s.id, s == HostedSystem.MACOS, RootedPrefs.hz60Default(s));
+        }
+        // its row says that 60 Hz is the default and what the panel's rate costs
+        assertTrue(RootedPrefs.frameRateLine(HostedSystem.MACOS).startsWith("60 Hz by default"));
+        assertTrue(RootedPrefs.frameRateLine(HostedSystem.MACOS).contains("much hotter"));
+        assertEquals("60 Hz: at most 60 frames a second, less heat and battery", RootedPrefs.frameRateLine(HostedSystem.IOS27));
+    }
+
+    @Test
+    public void macOSFrameRateBecomesItsDefaultOnceThenStaysTheUsers() {
+        java.util.Map<String, Object> kept = new java.util.HashMap<>();
+        // an earlier build wrote iOS 27's "off" as macOS's own: the first read of this build turns it to 60 Hz
+        kept.put("hz60_hostedmac", false);
+        assertEquals(Boolean.TRUE, RootedPrefs.macHz60Once(kept));
+        // a fresh install: the same
+        assertEquals(Boolean.TRUE, RootedPrefs.macHz60Once(new java.util.HashMap<>()));
+        // done once: what the switch keeps afterwards is the user's
+        kept.put(RootedPrefs.MAC_HZ60_SET, true);
+        assertNull(RootedPrefs.macHz60Once(kept));
+    }
+
+    @Test
     public void bothSetsUseOneCommandLine() {
         // the set carries what makes it macOS (task-va=macos, its kernel and device tree): the app's argv is iOS 27's
         java.io.File root = new java.io.File("/data/user/0/com.asoft.ios/files/hostedmac");
