@@ -44,6 +44,10 @@ New in 0.2.0:
   turn them on. Frame pacing holds back a frame that would share a refresh of the panel with the one
   before it, so frames are not shown twice in one refresh and skipped in the next. The lock puts the
   guest's display tick on the panel's refresh grid.
+- **Smoother scrolling on Adreno phones.** The GPU driver iOS 27 brings waits for any of its frames at once.
+  It came with a new kernel and GPU plug-in, so a set made before it says **Update needed** once.
+- **A phone without an Adreno GPU** draws iOS 27 through its own Vulkan driver, and on the CPU when that
+  fails. Neither was run on such a phone yet.
 
 ## macOS (experimental)
 
@@ -81,13 +85,14 @@ nothing is migrated.
 - iOS 26 is dropped for good; it was not replaced by another version.
 - The systems 0.2.0 has are set up fresh from Apple's files, on the phone.
 - iOS 27 from 0.1.x keeps its data. After an update that brings a newer kernel its card says
-  **Update needed**: that remakes only the kernel (about a minute, with a 40 MB download).
+  **Update needed**: that remakes only the kernel (under a minute, with an 8 MB download).
 
-<!-- 0.2.0-PENDING watchos -->
 ## watchOS (preview)
 
-watchOS 27.2 as an Apple Watch Series 9. Like iOS 27 and macOS it runs as a program of the app, with no
-QEMU, and the phone sets it up from Apple's own file.
+watchOS 27.2 (24S118, as an Apple Watch Series 9). Like iOS 27 and macOS it runs as a program of the app,
+with no QEMU, and the phone sets it up from Apple's own file: about 5 GB to download, about 13 GB free
+while it installs. It draws on the phone's GPU and gets 3 GB of memory. A drag on the drawn Digital Crown
+turns it, and the volume keys turn it a notch. It has run on a Galaxy S25 Ultra only.
 
 Known in 0.2.0:
 
@@ -96,11 +101,9 @@ Known in 0.2.0:
   in; not tried without it.
 - The first start, and each screen the first time it is shown, stutters while the GPU's programs are
   built. From the second start on it does not.
-<!-- /0.2.0-PENDING -->
 
-<!-- 0.2.0-PENDING ios16 -->
 ## iOS 16
 
-iOS 16.7.16. Like iOS 27 and macOS it runs as a program of the app, with no QEMU, and the phone sets
-it up from Apple's own file.
-<!-- /0.2.0-PENDING -->
+iOS 16.7.16 (20H392, as an iPhone X). Like iOS 27 and macOS it runs as a program of the app, with no QEMU,
+and the phone sets it up from Apple's own file: about 6 GB to download, about 17 GB free while it installs.
+It draws on the phone's GPU and gets 3 GB of memory. It has run on a Galaxy S25 Ultra only.

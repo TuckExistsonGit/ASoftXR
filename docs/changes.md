@@ -27,24 +27,43 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
   only when asked for), and chronod no longer aborts on an early display query.
 - **Smoother frames**: two switches in iOS 27's menu, **Frame pacing** and **Lock to the panel's refresh**,
   both off until you turn them on.
-<!-- 0.2.0-PENDING ram-bridge -->
-- **A memory bridge** in the engine lets iOS give memory back to Android when the phone is short. The merged
-  engine's pin says its host tests passed and that it has not run on a phone yet.
-<!-- /0.2.0-PENDING -->
+- **A memory bridge** in the engine lets a system give memory back to Android when the phone is short. On the
+  Galaxy S25 Ultra iOS 27 was seen to hand back about 250 MB this way.
 - **The new home**: one stage per system, one state line, one button, details in a sheet; a first run
   with a robot and a phone check; setup as a ring; the name is **ASoftware** everywhere, with a new icon,
   boot screens and notification mark; the rooted pages restyled the same way.
 - The rooted mode's ports may name a Bluetooth service as `aidl` or `auto`; the Galaxy S25 Ultra's port
   names `aidl`.
 - Crash reports hide `/Users/NAME` also without a path behind it.
-<!-- 0.2.0-PENDING watchos -->
-- **watchOS 27.2** runs as a program of the app like the others, set up on the phone from Apple's own
-  file.
-<!-- /0.2.0-PENDING -->
-<!-- 0.2.0-PENDING ios16 -->
-- **iOS 16.7.16** runs as a program of the app like the others, set up on the phone from Apple's own
-  file.
-<!-- /0.2.0-PENDING -->
+- **watchOS 27.2** (24S118, as an Apple Watch Series 9) runs as a program of the app like the others, set up
+  on the phone from Apple's own file. It draws on the phone's GPU; a drag on the drawn Digital Crown turns it,
+  and so do the volume keys. Two known problems are in [the details](systems.md#watchos-preview).
+- **iOS 16.7.16** (20H392, as an iPhone X) runs as a program of the app like the others, set up on the phone
+  from Apple's own file. It draws on the phone's GPU.
+- **Smoother iOS 27 on Adreno phones.** The GPU driver iOS 27 brings waits for any of its frames at once
+  instead of asking for each in turn (new kernel kit and GPU plug-in: an iOS 27 set from an earlier 0.2.0 build
+  or from 0.1.x says **Update needed** once). On the Galaxy S25 Ultra, without root, scrolling the home screen's
+  pages went from 71 to 108 frames a second (three runs) to 109 to 112. The engine also no longer queues an
+  unmap of pages it never mapped, and on a guest of 4 GB or more the GPU's idle pool is larger.
+- **The App Store's signing service gives up** after eight tries with growing waits when it cannot reach
+  Apple, instead of trying every 30 seconds for as long as iOS runs.
+- **A phone without an Adreno GPU** draws iOS 27 through its own Vulkan driver (Vulkan 1.1 or newer; the first
+  such start downloads a library of about 20 MB), and on the CPU when that fails. It has run only on a Galaxy
+  S25 Ultra standing in for such a phone.
+- **A finger near the top or bottom edge** of iOS 27 and iOS 16 goes down on the edge, so the Notification
+  Centre and the Control Centre open with a normal swipe.
+- **Engine fixes from other phones' reports**: the little cores are found from the phone's own layout, a GPU
+  driver that refuses the guest's memory is served by address, a stalled CPU thread is noted and kicked again,
+  the display path no longer waits under its lock, and the rooted mode notes what the system changed in the
+  modem's settings.
+- **Rooted macOS starts at 60 Hz** (cooler: about a tenth less power on the Galaxy S25 Ultra); the frame rate
+  row can raise it.
+- **A folding phone's cover screen** can show the system in the rooted mode (a Display row; #1185).
+- **Setup** (by R316N-BD, #1371): a download whose file went missing or short is fetched again instead of
+  being taken as done, the "not enough room" answer says how much is missing when both numbers round the same,
+  and the app's own answers and pauses are no longer offered as crash reports. The Wi-Fi switch is in plain
+  view, and **Install apps** and **Display** sit under iOS 27's button.
+- **The boot pictures** are AV1 video, run by the clock, with a wait loop for every system.
 
 New in 0.1.8: **iOS 27 runs natively**, on the phone's own CPU and GPU with no QEMU and no CPU translation:
 without root as an app, or with root taking the whole phone over. It is experimental and has run on a

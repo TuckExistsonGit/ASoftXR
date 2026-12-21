@@ -21,14 +21,9 @@ It is a research preview: it is slow next to a real iPhone or Mac, a setup can t
 
 - **iOS 27 and macOS:** a Snapdragon phone with an Adreno GPU, 64-bit, Android 10 or newer. The app runs the engine's own check of the CPU and the GPU driver before it downloads anything and says what a phone lacks. A phone with less than about 10 GB of memory gets a note: nobody has tried one. Only the Galaxy S25 Ultra (12 GB) has run them so far; on another model the app says so.
 - A normal phone is enough: no root, no unlocked bootloader, no Termux and no PC. Without root, Android's limit on an app's child processes has to be lifted once; the app shows how. (Root is optional and needs a port for your phone model.)
-- A phone with another GPU (Mali, Xclipse, PowerVR): iOS 27 starts with the CPU alone drawing the screen, after a warning. It is much slower and has no glass effects, and nobody has run it on such a phone yet. macOS does not run there.
-<!-- 0.2.0-PENDING watchos -->
-- **watchOS:** what a phone needs for it is the app's check to say; it is not settled in this text yet.
-<!-- /0.2.0-PENDING -->
-<!-- 0.2.0-PENDING ios16 -->
-- **iOS 16:** what a phone needs for it is the app's check to say; it is not settled in this text yet.
-<!-- /0.2.0-PENDING -->
-- A setup needs about 25 GB free while it installs.
+- A phone with another GPU (Mali, Xclipse, PowerVR): iOS 27 is drawn through the phone's own Vulkan driver, and by the CPU alone when that fails (much slower, no glass effects). Both ways are new and nobody has run them on such a phone yet. macOS is let through with a warning, but its desktop did not come up when it was last tried without the GPU.
+- **watchOS and iOS 16:** the same check as iOS 27. They are smaller: 3 GB of memory for the guest, and about 13 GB (watchOS) or 17 GB (iOS 16) free while they install. Only the Galaxy S25 Ultra has run them.
+- A setup of iOS 27 or macOS needs about 25 GB free while it installs.
 
 [DEVICES.md](DEVICES.md) lists the phones people have run it on, with what they saw. The [full table](docs/requirements.md) has RAM, free space and GPU details.
 
@@ -65,18 +60,14 @@ Version 0.2.0 has no QEMU any more, and iOS 26 is gone. Every system now runs as
 - Apple ID sign-in, App Store downloads and purchases.
 - The camera and the mobile network in iOS 27 without root.
 
-New in iOS 27 in 0.2.0: phones whose CPU has no pointer authentication (PAC) are let through, because the engine makes iOS's code plain; more Adreno GPUs (710, 720 and 825 were added); two switches in iOS 27's menu for smoother frames (frame pacing, and locking to the panel's refresh), both off until you turn them on.
+New in iOS 27 in 0.2.0: phones whose CPU has no pointer authentication (PAC) are let through, because the engine makes iOS's code plain; more Adreno GPUs (710, 720 and 825 were added); two switches in iOS 27's menu for smoother frames (frame pacing, and locking to the panel's refresh), both off until you turn them on; smoother scrolling on Adreno phones (the GPU driver waits for any of its frames at once).
 
 [What each system does](docs/systems.md), in detail.
 
 ## More systems
 
-<!-- 0.2.0-PENDING watchos -->
-- **watchOS** (preview): watchOS 27.2 as an Apple Watch Series 9. Like the others it runs as a program of the app, and the phone sets it up from Apple's own file.
-<!-- /0.2.0-PENDING -->
-<!-- 0.2.0-PENDING ios16 -->
-- **iOS 16**: iOS 16.7.16. Like the others it runs as a program of the app, and the phone sets it up from Apple's own file.
-<!-- /0.2.0-PENDING -->
+- **watchOS** (preview): watchOS 27.2 as an Apple Watch Series 9. Like the others it runs as a program of the app, and the phone sets it up from Apple's own file. The face, the Smart Stack, the app grid and the Digital Crown work; two known problems are in [the details](docs/systems.md#watchos-preview).
+- **iOS 16**: iOS 16.7.16 as an iPhone X. Like the others it runs as a program of the app, and the phone sets it up from Apple's own file.
 
 ## More
 
