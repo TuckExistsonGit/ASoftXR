@@ -61,6 +61,8 @@ public class HostedScreenActivity extends Activity {
     private FrameLayout frame;
     /** The watch's drawn case around the picture and the cover (watchOS only; null for the others). */
     private HostedWatchCase watchCase;
+    /** visionOS's Digital Crown at the right edge of its landscape screen; null for every other system. */
+    private HostedVisionCrown visionCrown;
     private HostedBar bar;
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
@@ -136,7 +138,7 @@ public class HostedScreenActivity extends Activity {
         }
         // an iPhone's picture takes its edge gestures from a finger near the edge; a Mac's and a watch's do not
         HostedSystem shown = HostedService.system();
-        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch());
+        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch() && !shown.vision());
         cover = makeCover();
         frame = new FrameLayout(this);
         if (HostedService.system().watch()) {
@@ -177,6 +179,30 @@ public class HostedScreenActivity extends Activity {
         } else {
             frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        if (shown.vision()) {
+            // visionOS: the guest's frame fills the landscape window (as macOS's does: no case, no band); its Digital Crown (Home, Adjust
+            // Immersion) is a bar at the right edge, above the cover so that it works while the guest starts
+            visionCrown = new HostedVisionCrown(this, new HostedVisionCrown.Actions() {
+                @Override
+                public void crownTap() {
+                    homeAction();
+                }
+
+                @Override
+                public void crownHold(boolean down) {
+                    if (screenView != null) {
+                        screenView.sendKey(HostedInputLink.KEY_HOMEPAGE, down);
+                    }
+                }
+
+                @Override
+                public boolean crownTurn(int units) {
+                    return screenView != null && screenView.crown(units);
+                }
+            });
+            frame.addView(visionCrown, new FrameLayout.LayoutParams(Math.round(HostedVisionCrown.WIDTH_DP * getResources().getDisplayMetrics().density),
+                    Math.round(HostedVisionCrown.HEIGHT_DP * getResources().getDisplayMetrics().density), Gravity.END | Gravity.CENTER_VERTICAL));
         }
         if (HostedService.system() == HostedSystem.MACOS && engineTakesKeys()) {
             HostedScreenView v = screenView;
@@ -229,6 +255,9 @@ public class HostedScreenActivity extends Activity {
         }
         if (small) {
             bar.view().setVisibility(View.GONE);
+            if (visionCrown != null) {
+                visionCrown.setVisibility(View.GONE);
+            }
         }
         pollCover();
         pollSmallWindow();
@@ -462,6 +491,9 @@ public class HostedScreenActivity extends Activity {
         }
         // the bar's buttons could not be touched in the small window, and would cover a third of it
         bar.view().setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
+        if (visionCrown != null) {
+            visionCrown.setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
+        }
         if (!inSmallWindow) {
             bar.view().post(bar::place);
         }
@@ -546,6 +578,9 @@ public class HostedScreenActivity extends Activity {
         back = new HostedBackView(this, HostedService.system());
         frame.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bar.view().setVisibility(View.GONE);
+        if (visionCrown != null) {
+            visionCrown.setVisibility(View.GONE);
+        }
         if (keyboard != null) {
             keyboard.hide();
         }
@@ -572,10 +607,10 @@ public class HostedScreenActivity extends Activity {
         }
         if (coverState == COVER_OFF) {
             wakeGuest();
-        } else if (coverState == COVER_NONE && HostedService.system().watch()) {
-            // a watch has no swipe up: its Home is the Digital Crown's press, which the guest takes as the home key
+        } else if (coverState == COVER_NONE && (HostedService.system().watch() || HostedService.system().vision())) {
+            // a watch and a headset have no swipe up: Home is the Digital Crown's press, which the guest takes as the home key
             pressKey(HostedInputLink.KEY_HOMEPAGE);
-            Log.i(TAG, "screen: bar Home: home key sent (watchOS)");
+            Log.i(TAG, "screen: bar Home: home key sent (" + HostedService.system().name + ")");
         } else if (coverState == COVER_NONE) {
             screenView.swipeHome();
             Log.i(TAG, "screen: bar Home: swipe up sent");
@@ -715,8 +750,10 @@ public class HostedScreenActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // the watch has no volume buttons: the phone's turn the Digital Crown a notch, and keep turning while held (key
         // repeats), when the guest has the pointer device that carries the wheel; without it they are the guest's keys as before
-        if (watchCase != null && screenView != null && !small && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
-                && watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))) {
+        if ((watchCase != null || visionCrown != null) && screenView != null && !small
+                && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+                && (watchCase != null ? watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))
+                : visionCrown.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP)))) {
             crownKeys |= keyCode == KeyEvent.KEYCODE_VOLUME_UP ? 1 : 2;
             return true;
         }

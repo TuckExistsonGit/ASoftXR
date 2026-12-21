@@ -12,7 +12,7 @@ import java.util.List;
  */
 interface HomeSystem {
     /** What its device looks like. */
-    enum Device { IPHONE, IPHONE_NOTCH, WATCH, MAC }
+    enum Device { IPHONE, IPHONE_NOTCH, WATCH, MAC, VISION }
 
     /** One row of the Details sheet: a label, a value at the right, and what a tap does (null: a plain fact). */
     final class Row {

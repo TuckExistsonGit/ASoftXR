@@ -37,6 +37,10 @@ final class BootSet {
         if (s == HostedSystem.IOS16) {
             return new BootSet(s, "iOS 16", PACK_IOS16, false, true);
         }
+        if (s == HostedSystem.VISIONOS) {
+            // no picture pack of its own: the iOS 16 story (a plain box story with no device in it), said with visionOS's name
+            return new BootSet(s, "visionOS 27", PACK_IOS16, false, true);
+        }
         return new BootSet(HostedSystem.IOS27, BootText.TITLE, BootPack.ASSET, false, false);
     }
 
@@ -54,6 +58,10 @@ final class BootSet {
         }
         if (mac) {
             return RootedBootStage.caption(stage, true);
+        }
+        if (system.vision()) {
+            // backboardd draws it; its home process is SurfBoard, not SpringBoard
+            return RootedBootStage.caption(stage, "visionOS", "home view").replace("SpringBoard", "SurfBoard");
         }
         return system.watch() ? RootedBootStage.watchCaption(stage) : RootedBootStage.caption(stage, "iOS 16", "lock screen");
     }

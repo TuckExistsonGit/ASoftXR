@@ -58,7 +58,7 @@ public class HostedIos16Test {
         }
         // ALL is what it was (the setup and kit loops); iOS 16 is in EVERY, which of() reads
         assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.ALL));
-        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16),
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.VISIONOS),
                 Arrays.asList(HostedSystem.EVERY));
         assertNull(HostedSystem.of("hosted160"));
         assertTrue(HostedSystem.WATCHOS.own());

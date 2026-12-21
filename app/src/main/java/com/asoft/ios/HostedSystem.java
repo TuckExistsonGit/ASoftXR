@@ -58,10 +58,18 @@ final class HostedSystem {
      */
     static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
 
+    /**
+     * visionOS 27.2 (Apple Vision Pro), the fifth: 6 GiB (its runs use --ram 6G), rootless only, a landscape screen. It has no setup:
+     * its set (kernel, the GPU plug-in kernel.kc.gpuaddon listed in its manifest.json, its dev-args.txt) is put into files/hostedvision
+     * by hand. It runs on the one engine, started the lean way (own()) like the watch, but it never takes the watch's add-on update
+     * (HostedAddonWatch): its plug-in is part of the set.
+     */
+    static final HostedSystem VISIONOS = new HostedSystem("hostedvision", "visionOS", "visionOS", "Apple Vision Pro", "many", "hostedvision", 6144);
+
     /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
     static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
-    /** Every system the hosted mode starts: ALL, and watchOS and iOS 16, which are put on the phone from a PC and have no setup. */
-    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16};
+    /** Every system the hosted mode starts: ALL, and watchOS, iOS 16 and visionOS, which are put on the phone from a PC and have no setup. */
+    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16, VISIONOS};
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
     static HostedSystem of(String id) {
@@ -105,12 +113,16 @@ final class HostedSystem {
         return this == IOS16;
     }
 
+    boolean vision() {
+        return this == VISIONOS;
+    }
+
     /**
      * The lean start (no Wi-Fi, no keyboard or pointer, no render=fast, no GPU plug-in or depac of iOS 27's; the set's settings, the
-     * phone's zone and the CPU layout of the PC runs): watchOS and iOS 16 (HostedRun.command, HostedService).
+     * phone's zone and the CPU layout of the PC runs): watchOS, iOS 16 and visionOS (HostedRun.command, HostedService).
      */
     boolean own() {
-        return watch() || ios16();
+        return watch() || ios16() || vision();
     }
 
     /**

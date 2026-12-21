@@ -48,7 +48,9 @@ public class HostedWatchTest {
             assertFalse(o.watch());
         }
         assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.ALL));
-        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.EVERY));
+        // visionOS is started like the watch but has no setup: EVERY has it, ALL does not
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.VISIONOS),
+                Arrays.asList(HostedSystem.EVERY));
         assertNull(HostedSystem.of("hostedwatch2"));
         // watchOS has a setup since guests-setup (the PC script still works): a setup target names it
         assertEquals(w, SetupService.hostedTarget(w.id));

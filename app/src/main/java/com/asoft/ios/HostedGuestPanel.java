@@ -21,7 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
+ * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) or visionOS 27 (HostedSystem.VISIONOS: no setup, its set is put there by hand;
+ * no kernel or add-on update, its GPU plug-in is part of its set) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
  * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
@@ -34,6 +35,8 @@ final class HostedGuestPanel implements HomeSystem {
     static final int[] TINT_16 = {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9};
     /** watchOS: graphite into teal, the colours of its rings' ground. */
     static final int[] TINT_WATCH = {0xff49d6b8, 0xff2a8f9e, 0xff243b7a};
+    /** visionOS: its living room's dusk, graphite into blue. */
+    static final int[] TINT_VISION = {0xff8aa4d6, 0xff4a5f9e, 0xff23284a};
 
     private final HostedSystem sys;
     private final Activity activity;
@@ -82,7 +85,8 @@ final class HostedGuestPanel implements HomeSystem {
      * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
      */
     static boolean shown(Context c, HostedSystem s) {
-        return s.own() && HostedDevice.carried(c);
+        // visionOS has no setup to offer ("Not on this phone yet" with a Get): its card is there when its set is (the manifest in files/hostedvision/image)
+        return s.own() && HostedDevice.carried(c) && (!s.vision() || new File(HostedRun.image(HostedRun.root(c, s)), HostedImage.MANIFEST).isFile());
     }
 
     // -- HomeSystem
@@ -94,12 +98,12 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : Device.IPHONE_NOTCH;
+        return sys.watch() ? Device.WATCH : sys.vision() ? Device.VISION : Device.IPHONE_NOTCH;
     }
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : TINT_WATCH;
+        return sys.ios16() ? TINT_16 : sys.vision() ? TINT_VISION : TINT_WATCH;
     }
 
     @Override
@@ -188,7 +192,7 @@ final class HostedGuestPanel implements HomeSystem {
         }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         if (dataThere && !erasing) {
-            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
+            rows.add(Row.danger("Erase " + thing(true) + "…", this::askErase));
         }
         return rows;
     }
@@ -307,7 +311,7 @@ final class HostedGuestPanel implements HomeSystem {
         sf.system = sys;
         sf.checking = image == null;
         sf.gate = f.gate;
-        sf.noPlan = noPlan;
+        sf.noPlan = noPlan && !sys.vision();    // visionOS never has a plan: an incomplete set says what is missing (HostedHomeState.notWhole)
         sf.setWhole = f.setWhole;
         sf.imageProblem = image == null || image.ok ? "" : image.problem;
         sf.started = setupStarted;
@@ -415,7 +419,14 @@ final class HostedGuestPanel implements HomeSystem {
 
     /** The user's graphics choice: true (the default) is the phone's GPU through Metal. */
     private boolean metalChosen() {
-        return sys.watch() ? HostedPrefs.watchMetal(activity) : HostedPrefs.ios16Metal(activity);
+        // visionOS has no choice: the phone's GPU through the plug-in of its set, unless the gate says CPU drawing
+        return sys.vision() || (sys.watch() ? HostedPrefs.watchMetal(activity) : HostedPrefs.ios16Metal(activity));
+    }
+
+    /** What the Erase words call the system: "the watch", "iOS 16", "visionOS" (@lower: as in a sentence). */
+    private String thing(boolean lower) {
+        String t = sys.watch() ? "the watch" : sys.vision() ? sys.name : "iOS 16";
+        return lower || !sys.watch() ? t : "The watch";
     }
 
     /** The warning of a start that falls to CPU drawing for the kernel (the choice is the phone's GPU, the GPU is usable, the kernel waits), or null. */
@@ -512,9 +523,8 @@ final class HostedGuestPanel implements HomeSystem {
             Toast.makeText(activity, "Turn " + sys.name + " off first", Toast.LENGTH_LONG).show();
             return;
         }
-        String thing = sys.watch() ? "The watch" : "iOS 16";
-        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : "iOS 16") + "?")
-                .setMessage(thing + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
+        new AlertDialog.Builder(activity).setTitle("Erase " + thing(true) + "?")
+                .setMessage(thing(false) + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
                         + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
                 .setPositiveButton("Erase", (d, w) -> {
                     erasing = true;

@@ -106,6 +106,9 @@ final class StageView extends FrameLayout {
                 case WATCH:
                     v = new DeviceView(getContext(), DeviceView.WATCH, s.tint());
                     break;
+                case VISION:
+                    v = new DeviceView(getContext(), DeviceView.VISION, s.tint());
+                    break;
                 case IPHONE_NOTCH:
                     v = new DeviceView(getContext(), DeviceView.NOTCH, s.tint());
                     break;
@@ -210,6 +213,7 @@ final class StageView extends FrameLayout {
         float[] asp = new float[devices.size()];
         for (int i = 0; i < asp.length; i++) {
             asp[i] = kinds.get(i) == HomeSystem.Device.MAC ? MacView.ASPECT
+                    : kinds.get(i) == HomeSystem.Device.VISION ? DeviceView.VISION_ASPECT
                     : kinds.get(i) == HomeSystem.Device.WATCH ? 0.62f : StageGeometry.PHONE_ASPECT;
         }
         boxes = asp.length == 0 ? new StageGeometry.Box[0] : StageGeometry.boxes(asp, r - l, b - t);

@@ -16,12 +16,14 @@ import android.view.View;
  * front, and on its screen what the system last showed (ScreenActivity keeps a small picture, Guest.thumbFile).
  * iOS 27 is an iPhone with the island, iOS 16 the iPhone X its 1125x2436 screen belongs to (iPhone10,3: the wide notch, no
  * Home button), and
- * watchOS a watch with its crown and band (macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
+ * watchOS a watch with its crown and band, visionOS a headset seen from the front (a wide visor with its band; macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
  * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings); a system that is
  * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View implements ShotDevice {
-    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3;
+    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3, VISION = 4;
+    /** A headset's width over its height (the visor). */
+    static final float VISION_ASPECT = 2.05f;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
     private static final int FRONT = 0xff0a0c11;
@@ -106,6 +108,8 @@ final class DeviceView extends View implements ShotDevice {
             watch(c, w, h);
         } else if (kind == MAC) {
             mac(c, w, h);
+        } else if (kind == VISION) {
+            vision(c, w, h);
         } else {
             phone(c, w, h);
         }
@@ -185,6 +189,38 @@ final class DeviceView extends View implements ShotDevice {
         r.inset(f, f);
         c.drawRoundRect(r, rad - f, rad - f, p);
         float b = Math.max(dp(2.2f), cw * 0.05f);
+        s.set(r);
+        s.inset(b, b);
+        screen(c, rad - f - b);
+    }
+
+    /**
+     * A headset seen from the front, wider than tall: the strap off both sides, the metal frame with its rounded visor, and the
+     * screen as the glass (the last picture, else the wash). Drawn in the style of the others: the metal gradient, the black front.
+     */
+    private void vision(Canvas c, float w, float h) {
+        float vw = w * 0.80f, vh = vw / VISION_ASPECT;
+        if (vh > h * 0.84f) {
+            vh = h * 0.84f;
+            vw = vh * VISION_ASPECT;
+        }
+        float x = (w - vw) / 2, y = (h - vh) / 2;
+        // the strap, off both sides
+        float sh = vh * 0.34f, sy = y + (vh - sh) / 2;
+        p.setShader(new LinearGradient(0, sy, 0, sy + sh, new int[] {0xff16171c, 0xff2a2c33, 0xff16171c}, null, Shader.TileMode.CLAMP));
+        p.setAlpha(present ? 255 : 80);
+        c.drawRoundRect(-dp(8), sy, x + vw * 0.08f, sy + sh, dp(5), dp(5), p);
+        c.drawRoundRect(x + vw * 0.92f, sy, w + dp(8), sy + sh, dp(5), dp(5), p);
+        // the frame and its front
+        float rad = vh * 0.46f;
+        metal(x, x + vw);
+        r.set(x, y, x + vw, y + vh);
+        c.drawRoundRect(r, rad, rad, p);
+        float f = Math.max(dp(1.2f), vh * 0.03f);
+        flat(FRONT);
+        r.inset(f, f);
+        c.drawRoundRect(r, rad - f, rad - f, p);
+        float b = Math.max(dp(2f), vh * 0.07f);
         s.set(r);
         s.inset(b, b);
         screen(c, rad - f - b);

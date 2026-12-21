@@ -97,10 +97,10 @@ final class HostedBar {
 
     /**
      * Mid right edge: iOS keeps nothing there on the lock screen, home screen or dock. The watch's right edge is its crown's and
-     * side button's (HostedWatchCase), so its bar is on the left.
+     * side button's (HostedWatchCase), so its bar is on the left. visionOS's Digital Crown is at the right edge (HostedVisionCrown): its bar is on the left too.
      */
     FrameLayout.LayoutParams layoutParams() {
-        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (HostedService.system().watch() ? Gravity.START : Gravity.END));
+        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (HostedService.system().watch() || HostedService.system().vision() ? Gravity.START : Gravity.END));
     }
 
     View view() {

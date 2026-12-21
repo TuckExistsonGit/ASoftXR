@@ -22,15 +22,30 @@ public class HostedOrientationTest {
     public TemporaryFolder tmp = new TemporaryFolder();
 
     @Test
-    public void everySystemButMacosStaysPortrait() {
+    public void everySystemButMacosAndVisionosStaysPortrait() {
         for (HostedSystem s : HostedSystem.EVERY) {
-            if (s == HostedSystem.MACOS) {
+            if (s == HostedSystem.MACOS || s == HostedSystem.VISIONOS) {
                 continue;
             }
             for (int turn = 0; turn < 4; turn++) {
                 assertEquals(s.id + " turn " + turn, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, HostedOrientation.forSystem(s, turn));
             }
         }
+    }
+
+    @Test
+    public void visionosIsLandscapeWhateverTheTurn() throws IOException {
+        for (int turn = 0; turn < 4; turn++) {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, HostedOrientation.forSystem(HostedSystem.VISIONOS, turn));
+        }
+        assertTrue(HostedOrientation.landscape(HostedOrientation.forSystem(HostedSystem.VISIONOS, 0)));
+        // the set's conf has no say (a rotate= of 90 would make macOS's landscape a fixed one)
+        File image = tmp.newFolder("visionimage");
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, HostedOrientation.forSet(HostedSystem.VISIONOS, image));
+        write(new File(image, "xnuhost.conf"), "rotate=90\n");
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, HostedOrientation.forSet(HostedSystem.VISIONOS, image));
+        // the other watch-like system stays portrait
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, HostedOrientation.forSet(HostedSystem.WATCHOS, image));
     }
 
     @Test

@@ -355,17 +355,18 @@ final class HostedGate {
     }
 
     /**
-     * The Metal add-on line of a guest panel (watchOS, iOS 16): iOS 16 draws on the CPU always; watchOS does when the set has no add-on
+     * The Metal add-on line of a guest panel (watchOS, iOS 16, visionOS: its add-on is part of its set): iOS 16 draws on the CPU always; watchOS does when the set has no add-on
      * or when @cpuDraw (the add-on stays in the set but the engine gets gpu=2d, so the guest is not offered 3D).
      */
     static String guestDrawLine(HostedSystem s, boolean addonInSet, boolean cpuDraw) {
         if (s.ios16()) {
             return s.name + " draws on the CPU (2D).";
         }
+        String who = s.vision() ? s.name : "the watch";
         if (cpuDraw) {
-            return (addonInSet ? "The Metal add-on is in the set, but this phone's GPU cannot be used: " : "") + "the watch draws on the CPU.";
+            return (addonInSet ? "The Metal add-on is in the set, but this phone's GPU cannot be used: " : "") + who + " draws on the CPU.";
         }
-        return addonInSet ? "The Metal add-on is in the set: the watch gets the phone's GPU." : "No Metal add-on in the set: the watch draws on the CPU.";
+        return addonInSet ? "The Metal add-on is in the set: " + who + " gets the phone's GPU." : "No Metal add-on in the set: " + who + " draws on the CPU.";
     }
 
     /** The phone the mode ran on: the Galaxy S25 Ultra (SM-S938B, -S938U ...). */

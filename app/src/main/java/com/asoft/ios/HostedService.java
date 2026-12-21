@@ -712,6 +712,26 @@ public class HostedService extends Service {
                         note(warning);
                         ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
                     }
+                } else if (sys.vision()) {
+                    // visionOS: the lean start of the watch (below: cpus, clusters, baseband, 2D without a plug-in) with what is the watch's
+                    // alone left out: no phone time zone (asoft-timezone is patch 0092 of the watch's kernel, and the set's dev-args.txt
+                    // carries visionOS's own boot arguments), no display-ready word (the set ran without it), no shader cap word, and no
+                    // add-on of this build: the GPU plug-in is the one in its set (kernel.kc.gpuaddon, listed in its manifest.json), never
+                    // fetched, never replaced (HostedAddonWatch is the watch's). The crown's pointer device and the screen's size are the set's
+                    // own settings (xnuhost.conf), as the watch's are
+                    sets = new java.util.ArrayList<>();
+                    boolean addonThere = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
+                    ios16Cpu = ownCpuDraw || !addonThere;
+                    metalRun = !ios16Cpu;
+                    note("visionOS: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ios16Cpu)) + " | graphics: "
+                            + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
+                            : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"
+                            : "CPU drawing: the set has no GPU plug-in (kernel.kc.gpuaddon): 2D only, nothing is fetched"));
+                    if (!ownCpuDraw && !addonThere) {
+                        String warning = HostedGate.cpuDrawWarning(sys, "visionOS's GPU plug-in is not in its set (kernel.kc.gpuaddon).");
+                        note(warning);
+                        ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
+                    }
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot

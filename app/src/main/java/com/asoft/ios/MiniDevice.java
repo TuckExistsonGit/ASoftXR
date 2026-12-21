@@ -48,6 +48,8 @@ final class MiniDevice extends View {
                 return new int[] {42, 44};
             case MAC:
                 return new int[] {74, 44};
+            case VISION:
+                return new int[] {74, 44};
             default:
                 return new int[] {32, 44};
         }
@@ -82,6 +84,12 @@ final class MiniDevice extends View {
             round(lidL + f, y0 + f, lidR - f, y0 + lidH - f * 0.8f, 1.6f * d, SCREEN);
             round(x0, y0 + lidH, x1, y1, 2 * d, BASE);
             round(cx - dw * 0.1f, y0 + lidH, cx + dw * 0.1f, y0 + lidH + 1.6f * d, 1 * d, FRAME_DARK);
+        } else if (kind == HomeSystem.Device.VISION) {
+            // the visor: a lighter frame round a dark screen, a strap off each side
+            float vh = dh * 0.72f, vt = y0 + (dh - vh) / 2, f = 2 * d;
+            round(x0, vt + vh * 0.3f, x1, vt + vh * 0.7f, 1.5f * d, BAND);
+            round(x0 + dw * 0.1f, vt, x1 - dw * 0.1f, vt + vh, vh * 0.45f, FRAME);
+            round(x0 + dw * 0.1f + f, vt + f, x1 - dw * 0.1f - f, vt + vh - f, vh * 0.38f, SCREEN);
         } else if (kind == HomeSystem.Device.WATCH) {
             // the case is a rounded square in the middle (the crown is outside it, both sides keep room so the case is centred)
             float cw = dw - 2 * 3.5f * d, ch = cw * 1.12f, cy = (y0 + y1) / 2, bw = cw * 0.58f;
