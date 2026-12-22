@@ -438,7 +438,24 @@ final class HostedRun {
     }
 
     /**
-     * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS and iOS 16: the same start
+     * The boot arguments iOS 7's start adds to the set's own (its conf's boot-args=), as ios16BootArgsAdd does for iOS 16: the
+     * phone's zone, the diagnostic switches of the test set and the density of the iPhone 5s's panel. The engine adds the kernel
+     * switches of build 11D257 itself.
+     */
+    static List<String> ios7BootArgsAdd(String zoneId) {
+        List<String> a = new ArrayList<>();
+        String zone = watchZoneSet(zoneId);
+        if (zone != null) {
+            a.add(zone);
+        }
+        a.add("boot-args-add=asoft-exec-log=1");
+        a.add("boot-args-add=asoft-exit-log=1");
+        a.add("boot-args-add=asoft-display-ppi=326");
+        return a;
+    }
+
+    /**
+     * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS, iOS 16 and iOS 7: the same start
      * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) without
      * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image) and
      * @extraSets.

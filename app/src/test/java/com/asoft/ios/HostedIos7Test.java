@@ -1,0 +1,154 @@
+package com.asoft.ios;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+/** iOS 7.1.2 (11D257), the hosted mode's fifth system (HostedSystem.IOS7): no setup, the CPU, a Home button, one OS volume. */
+public class HostedIos7Test {
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
+    private static final File DATA = new File("/f/run/data"), SESSION = new File("/f/run/session");
+
+    @Test
+    public void ownFolderAndNoSetup() {
+        HostedSystem s = HostedSystem.IOS7;
+        assertSame(s, HostedSystem.of("hosted7"));
+        assertEquals("hosted7", s.prefs);
+        assertEquals("iOS 7", s.name);
+        assertEquals("iOS", s.shortName);
+        assertEquals("iPhone", s.device);
+        assertEquals("hosted_hosted7", s.channelId());
+        assertTrue(s.ios7() && s.own() && s.homeKey() && s.cpuOnly());
+        assertFalse(s.hasSetup() || s.metalChoice() || s.edgeGestures() || s.bootScreen() || s.ios27() || s.ios16() || s.watch());
+        assertFalse(Arrays.asList(HostedSystem.ALL).contains(s));
+        assertTrue(Arrays.asList(HostedSystem.EVERY).contains(s));
+        // in ALL is what "has a setup" means
+        for (HostedSystem o : HostedSystem.EVERY) {
+            assertEquals(o.id, Arrays.asList(HostedSystem.ALL).contains(o), o.hasSetup());
+        }
+        assertEquals(HostedSystem.IOS7, HostedRam.named("iOS 7"));
+        assertEquals("ios7", LogsFilter.of(s));
+    }
+
+    @Test
+    public void ramIsTwoOrThreeGiB() {
+        assertArrayEquals(new int[] {2048, 3072}, HostedRam.choices(HostedSystem.IOS7));
+        assertEquals(3072, HostedRam.clamp(HostedSystem.IOS7, 4096));
+        assertEquals(2048, HostedRam.clamp(HostedSystem.IOS7, 2048));
+        assertFalse(HostedRam.triedOnPhone(HostedSystem.IOS7, 3072));
+    }
+
+    @Test
+    public void startArguments() throws IOException {
+        File image = tmp.newFolder("image");
+        List<String> cmd = HostedRun.command(HostedSystem.IOS7, "/e", image, DATA, SESSION, 3072,
+                HostedRun.ios7BootArgsAdd("Europe/Istanbul"), true);
+        // no width, height, kernel or boot-args: they are the set's conf's
+        assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
+                "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1",
+                "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=326"),
+                HostedRun.joinBootArgsAdd(cmd));
+        // an add-on lying in the folder does not give it a GPU
+        assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
+        assertTrue(HostedRun.command(HostedSystem.IOS7, "/e", image, DATA, SESSION, 3072, null, true).contains("gpu=2d"));
+        assertEquals(3, HostedRun.ios7BootArgsAdd("GMT+03:00").size());
+    }
+
+    @Test
+    public void neverFastMemory() throws IOException {
+        assertFalse(HostedSystem.IOS7.fastMemory());
+        // no cache table, so no asoft-cache-file settings
+        assertNull(HostedCacheFile.of(HostedSystem.IOS7));
+        for (String x : HostedRun.command(HostedSystem.IOS7, "/e", tmp.newFolder("i"), DATA, SESSION, 3072,
+                HostedRun.ios7BootArgsAdd("UTC"), true)) {
+            assertFalse(x, x.contains("asoft-vm-16k") || x.contains("asoft-cache-file"));
+        }
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16}) {
+            assertTrue(s.id, s.fastMemory());
+        }
+    }
+
+    @Test
+    public void theHomeKeyIsLinuxHomepage() {
+        assertEquals(172, HostedInputLink.KEY_HOMEPAGE);
+        assertTrue(HostedSystem.WATCHOS.homeKey());
+        assertFalse(HostedSystem.IOS16.homeKey() || HostedSystem.IOS27.homeKey() || HostedSystem.MACOS.homeKey());
+    }
+
+    @Test
+    public void theSetWithItsKernelIsAccepted() throws IOException {
+        File image = tmp.newFolder("set");
+        String[][] files = {{"os.img", "os"}, {"os.img.hashes", "hashes"}, {"data.seed", "data-seed"}, {"data.container", "data-container"},
+                {"trust/static.trustcache", "trust-static"}, {"kernel.kc", "kernel"}, {"kernel.kc.hashes", "hashes"}, {"xnuhost.conf", "conf"},
+                {"overlay/userland/xnuhost.conf", "overlay"}};
+        assertTrue(HostedImage.check(write(image, files, null), HostedSystem.IOS7).ok);
+        // the other systems' rules are what they were: iOS 16 and iOS 27 still need SystemOS and AppOS
+        assertFalse(HostedImage.check(image, HostedSystem.IOS16).ok);
+        assertFalse(HostedImage.check(image, HostedSystem.IOS27).ok);
+        for (String role : HostedImage.IOS7_REQUIRED_ROLES) {
+            HostedImage.Check c = HostedImage.check(write(image, files, role), HostedSystem.IOS7);
+            assertEquals("manifest.json lists no " + role + " file", c.problem);
+        }
+    }
+
+    /** A set of @files ({path, role}), one byte each, without the one of @without. */
+    private static File write(File dir, String[][] files, String without) throws IOException {
+        List<String> entries = new ArrayList<>();
+        for (String[] f : files) {
+            if (!f[1].equals(without)) {
+                File file = new File(dir, f[0]);
+                file.getParentFile().mkdirs();
+                Files.write(file.toPath(), new byte[1]);
+                entries.add("{\"path\":\"" + f[0] + "\",\"size\":1,\"role\":\"" + f[1] + "\"}");
+            }
+        }
+        Files.write(new File(dir, HostedImage.MANIFEST).toPath(), ("{\"format\":1,\"os\":\"iOS\",\"version\":\"7.1.2\",\"kernel\":\"kernel.kc\","
+                + "\"files\":[" + String.join(",", entries) + "]}").getBytes(StandardCharsets.UTF_8));
+        return dir;
+    }
+
+    @Test
+    public void theCardsWordsAndThePicturesShape() {
+        assertEquals("the lock screen", HostedHomeState.firstPicture(HostedSystem.IOS7));
+        String words = HostedHomeState.notWhole(HostedSystem.IOS7, "x", "/d");
+        assertTrue(words, words.endsWith("It goes in /d (made on a PC)."));
+        assertEquals("iOS 7 draws on the CPU (2D).", HostedGate.guestDrawLine(HostedSystem.IOS7, false, true));
+        assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS7, 640, 1136, 1440, 3120));
+        assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS7, 640, 1136, 2000, 2000));
+        assertTrue(HostedDisplay.otherScreen(HostedSystem.IOS7, 1136, 640, 1136, 640));
+    }
+
+    @Test
+    public void theGateDrawsOnTheCpuAndAsksNothing() {
+        HostedGate.Facts f = new HostedGate.Facts();
+        f.abi = "arm64-v8a";
+        f.sdk = 37;
+        f.release = "17";
+        f.selftest = HostedSelftest.parse(HostedSelftestTest.S25_APP, 0, false);
+        f.gpu = HostedGate.GPU_ADRENO;
+        f.kernelRelease = "6.6.30-android15-8-g3a1e2b0c4d5f-abogki373145874-4k";
+        f.model = "SM-S938B";
+        f.totalRamBytes = 12L << 30;
+        HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS7);
+        assertTrue(v.reasons.toString(), v.ok() && v.cpuDraw);
+        assertNull(v.note);
+    }
+}

@@ -140,7 +140,7 @@ public class HostedScreenActivity extends Activity {
         }
         // an iPhone's picture takes its edge gestures from a finger near the edge; a Mac's and a watch's do not
         HostedSystem shown = HostedService.system();
-        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch());
+        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, shown.edgeGestures());
         cover = makeCover();
         frame = new FrameLayout(this);
         if (HostedService.system().watch()) {
@@ -313,7 +313,7 @@ public class HostedScreenActivity extends Activity {
      * replaces it.
      */
     private void showBoot(int before) {
-        if (coverState == COVER_STARTING) {
+        if (coverState == COVER_STARTING && HostedService.system().bootScreen()) {
             if (boot != null) {
                 dropBoot();
             }
@@ -339,16 +339,18 @@ public class HostedScreenActivity extends Activity {
         }
     }
 
-    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one. */
+    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one (and iOS 7's start). */
     private void showCover() {
         if (cover == null) {
             return;
         }
-        if (coverState == COVER_OFF) {
+        // a start without a boot screen (iOS 7) says that it is starting
+        boolean words = coverState == COVER_OFF || coverState == COVER_STARTING && !HostedService.system().bootScreen();
+        if (words) {
             cover.setTextSize(SmallWindow.textSize(small, 16));
             cover.setText(SmallWindow.coverText(coverState, small, HostedService.system()));
         }
-        cover.setVisibility(coverState == COVER_OFF ? View.VISIBLE : View.GONE);
+        cover.setVisibility(words ? View.VISIBLE : View.GONE);
     }
 
     /** FLAG_KEEP_SCREEN_ON as SmallWindow.keepsDisplayOn says: always on the full screen, in the small window while iOS's display is on. */
@@ -579,17 +581,17 @@ public class HostedScreenActivity extends Activity {
         }
     }
 
-    /** The bar's Home: iOS's display off, it wakes (Home key); starting, nothing; else the swipe up from the bottom edge. */
+    /** The bar's Home (and Android's back on iOS 7): iOS's display off, it wakes (Home key); starting, nothing; else the swipe up from the bottom edge. */
     private void homeAction() {
         if (screenView == null) {
             return;
         }
         if (coverState == COVER_OFF) {
             wakeGuest();
-        } else if (coverState == COVER_NONE && HostedService.system().watch()) {
-            // a watch has no swipe up: its Home is the Digital Crown's press, which the guest takes as the home key
+        } else if (coverState == COVER_NONE && HostedService.system().homeKey()) {
+            // no swipe up: the watch's Home is the Digital Crown's press, iOS 7's the Home button; both are the home key
             pressKey(HostedInputLink.KEY_HOMEPAGE);
-            Log.i(TAG, "screen: bar Home: home key sent (watchOS)");
+            Log.i(TAG, "screen: Home: home key sent (" + HostedService.system().name + ")");
         } else if (coverState == COVER_NONE) {
             screenView.swipeHome();
             Log.i(TAG, "screen: bar Home: swipe up sent");
@@ -763,9 +765,14 @@ public class HostedScreenActivity extends Activity {
     // Android's back (the side-edge gesture) would finish the activity and leave the guest without a screen: it is
     // dropped (the edges' middle bands go to the guest, HostedScreenView). The way out is Home; the guest ends from
     // the notification's button or the panel's Stop.
+    // iOS 7 has a Home button and takes no edge swipes, so there back is that button.
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        if (screenView != null && HostedService.system().ios7()) {
+            homeAction();
+            return;
+        }
         if (screenView != null) {
             Log.i(TAG, "back ignored while the screen is shown");
             return;

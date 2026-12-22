@@ -13,7 +13,7 @@ final class HostedSystem {
     final String id;
     /** What the screens call it. */
     final String name;
-    /** What a sentence calls it when "iOS 27" would be more than it needs: "iOS" or "macOS". */
+    /** What a sentence calls it when "iOS 27" would be more than it needs: "iOS", "macOS" or "watchOS". */
     final String shortName;
     /** What its data belongs to, as the erase and the store's refusals say it: "iPhone" or "Mac". */
     final String device;
@@ -58,10 +58,17 @@ final class HostedSystem {
      */
     static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
 
+    /**
+     * iOS 7.1.2 (11D257, iPhone6,1, 640 x 1136 @2x, a Home button), the fifth: 3 GiB as its PC runs had, rootless, drawn by the
+     * CPU. Its set is put into files/hosted7 from a PC; there is no setup plan for it yet, so it is in EVERY and not in ALL, and
+     * nothing of it shows while there is no set. One OS volume, as the watch's; panel size and boot arguments are the set's conf.
+     */
+    static final HostedSystem IOS7 = new HostedSystem("hosted7", "iOS 7", "iOS", "iPhone", "many", "hosted7", 3072);
+
     /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
     static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
-    /** Every system the hosted mode starts: ALL, and watchOS and iOS 16, which are put on the phone from a PC and have no setup. */
-    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16};
+    /** Every system the hosted mode starts: ALL, and iOS 7, which has no setup. */
+    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16, IOS7};
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
     static HostedSystem of(String id) {
@@ -105,12 +112,54 @@ final class HostedSystem {
         return this == IOS16;
     }
 
+    boolean ios7() {
+        return this == IOS7;
+    }
+
+    /** It is in ALL: a setup plan, and with it a kernel kit. */
+    boolean hasSetup() {
+        return !ios7();
+    }
+
+    /**
+     * It has "Fast memory" (16 KiB pages and the cache file) and its menu row. iOS 7 never: its programs are built for 4 KiB pages
+     * only, whatever the kernel in its set offers.
+     */
+    boolean fastMemory() {
+        return !ios7();
+    }
+
+    /** Its start has a boot screen of its own (BootSet); without one the cover's words stand while it starts. */
+    boolean bootScreen() {
+        return !ios7();
+    }
+
+    /** It has the Graphics choice (the CPU, or the phone's GPU through a Metal add-on) and the kernel update that goes with it. */
+    boolean metalChoice() {
+        return ios16() || watch();
+    }
+
+    /** It draws on the CPU on every phone: there is no GPU path for it, so there is nothing to warn about. */
+    boolean cpuOnly() {
+        return ios7();
+    }
+
+    /** Its Home is a key (the watch's crown, the iPhone 5s's Home button: KEY_HOMEPAGE), not a swipe up. */
+    boolean homeKey() {
+        return watch() || ios7();
+    }
+
+    /** iOS takes gestures from the screen's edges (an iPhone without a Home button). */
+    boolean edgeGestures() {
+        return ios27() || ios16();
+    }
+
     /**
      * The lean start (no Wi-Fi, no keyboard or pointer, no render=fast, no GPU plug-in or depac of iOS 27's; the set's settings, the
-     * phone's zone and the CPU layout of the PC runs): watchOS and iOS 16 (HostedRun.command, HostedService).
+     * phone's zone and the CPU layout of the PC runs): watchOS, iOS 16 and iOS 7 (HostedRun.command, HostedService).
      */
     boolean own() {
-        return watch() || ios16();
+        return watch() || ios16() || ios7();
     }
 
     /**

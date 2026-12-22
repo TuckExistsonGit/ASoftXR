@@ -105,7 +105,8 @@ final class HostedHomeState {
 
     /** The words before a set that is not whole is told where it goes. */
     static String notWhole(HostedSystem s, String problem, String folder) {
-        String where = s.watch() || s.ios16() ? " (Set up on the Setup page makes it from Apple's file on this phone)." : " (made on a PC from the macOS restore image).";
+        String where = !s.hasSetup() ? " (made on a PC)." : s.watch() || s.ios16() ? " (Set up on the Setup page makes it from Apple's file on this phone)."
+                : " (made on a PC from the macOS restore image).";
         return "The " + s.name + " image set is not whole: " + problem + ". It goes in " + folder + where;
     }
 
@@ -116,9 +117,9 @@ final class HostedHomeState {
     static final String BOOTING_LINE = "The desktop comes when the boot is done.";
     static final String STOPPING_LINE = "Saving macOS's data.";
 
-    /** What the first picture is of: the desktop, the watch's clock face, iOS 16's lock screen. */
+    /** What the first picture is of: the desktop, the watch's clock face, iOS 16's and 7's lock screen. */
     static String firstPicture(HostedSystem s) {
-        return s.watch() ? "the clock face" : s.ios16() ? "the lock screen" : "the desktop";
+        return s.watch() ? "the clock face" : s.ios16() || s.ios7() ? "the lock screen" : "the desktop";
     }
 
     static String bootingLine(HostedSystem s) {

@@ -21,11 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
+ * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) or iOS 7 (HostedSystem.IOS7) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
  * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
  * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
+ * iOS 7 has no setup: it is listed only while a set is in files/hosted7, and has no Graphics or "Fast memory" row.
  * It follows the service and the files between resume() and pause() (MainActivity's onResume and onPause).
  */
 final class HostedGuestPanel implements HomeSystem {
@@ -79,10 +80,11 @@ final class HostedGuestPanel implements HomeSystem {
 
     /**
      * The page lists @s: this build carries the engine. A system that is not on the phone yet is listed too, as iOS 27 and macOS are:
-     * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
+     * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition. A system
+     * without a setup (iOS 7) is listed only while its set is there.
      */
     static boolean shown(Context c, HostedSystem s) {
-        return s.own() && HostedDevice.carried(c);
+        return s.own() && HostedDevice.carried(c) && (s.hasSetup() || HostedImage.present(c, s));
     }
 
     // -- HomeSystem
@@ -94,12 +96,12 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : Device.IPHONE_NOTCH;
+        return sys.watch() ? Device.WATCH : sys.ios7() ? Device.IPHONE : Device.IPHONE_NOTCH;
     }
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : TINT_WATCH;
+        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : null;
     }
 
     @Override
@@ -186,11 +188,13 @@ final class HostedGuestPanel implements HomeSystem {
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
-        rows.add(HostedFastMemory.row(activity, sys, this::check));
+        if (sys.fastMemory()) {
+            rows.add(HostedFastMemory.row(activity, sys, this::check));
+        }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::check)));
         if (dataThere && !erasing) {
-            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
+            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase " + sys.name + "…", this::askErase));
         }
         return rows;
     }
@@ -244,7 +248,8 @@ final class HostedGuestPanel implements HomeSystem {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
-            boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, sys), startedNow = PhoneSetupHosted.started(activity, sys);
+            boolean noPlanNow = !sys.hasSetup() || !PhoneSetupHosted.hasPlan(activity, sys),
+                    startedNow = sys.hasSetup() && PhoneSetupHosted.started(activity, sys);
             PhoneSetupHosted.UpdateState us = hasGraphics() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
@@ -320,7 +325,8 @@ final class HostedGuestPanel implements HomeSystem {
         sf.updating = SetupService.hostedUpdate();
         sf.progress = sf.running ? SetupState.runningHosted(activity, sys) : null;
         sf.error = !ss.running && mine ? ss.error : null;
-        f.setup = f.up ? null : HostedSetupHome.line(sf);
+        // (without a setup a set that is not whole is told by the card's own words)
+        f.setup = f.up || !sys.hasSetup() ? null : HostedSetupHome.line(sf);
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;
@@ -412,7 +418,7 @@ final class HostedGuestPanel implements HomeSystem {
 
     /** The system has the Graphics choice and the kernel update row (iOS 16 and the watch). */
     private boolean hasGraphics() {
-        return sys.ios16() || sys.watch();
+        return sys.metalChoice();
     }
 
     /** The user's graphics choice: true (the default) is the phone's GPU through Metal. */
@@ -514,8 +520,8 @@ final class HostedGuestPanel implements HomeSystem {
             Toast.makeText(activity, "Turn " + sys.name + " off first", Toast.LENGTH_LONG).show();
             return;
         }
-        String thing = sys.watch() ? "The watch" : "iOS 16";
-        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : "iOS 16") + "?")
+        String thing = sys.watch() ? "The watch" : sys.name;
+        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : sys.name) + "?")
                 .setMessage(thing + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
                         + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
                 .setPositiveButton("Erase", (d, w) -> {

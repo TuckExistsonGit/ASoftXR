@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     private HostedPanel hosted;
     private MacHomeSystem mac;
     /** watchOS 27 and iOS 16 on the hosted engine: a page each, from the moment their folder is on the phone (HostedGuestPanel.shown). */
-    private HostedGuestPanel hostedWatch, hosted16;
+    private HostedGuestPanel hostedWatch, hosted16, hosted7;
     private RecordNotice recordNotice;
     private TextView footer;
     /** The home's one quiet line (QuietLine) and what it chooses from: the update, a record the user has not seen, the CPU's state. */
@@ -264,6 +264,7 @@ public class MainActivity extends Activity {
         if (HostedDevice.carried(this)) {
             hostedWatch = new HostedGuestPanel(this, HostedSystem.WATCHOS);
             hosted16 = new HostedGuestPanel(this, HostedSystem.IOS16);
+            hosted7 = new HostedGuestPanel(this, HostedSystem.IOS7);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         homePage.setOnSelected(name -> HomeChoice.keep(this, name));
@@ -358,7 +359,7 @@ public class MainActivity extends Activity {
 
     /**
      * Every system the page lists, in order: iOS 27 (a build that carries its engine), macOS beside it while the build shows it
-     * (Brand.MACOS_ON_HOME), then watchOS and iOS 16 (HostedGuestPanel.shown: whenever the build carries the engine, set up or not). The stage shows one at a time; the strip at the
+     * (Brand.MACOS_ON_HOME), then watchOS and iOS 16 (HostedGuestPanel.shown: whenever the build carries the engine, set up or not) and iOS 7 (only with its set on the phone). The stage shows one at a time; the strip at the
      * bottom has one small device each.
      */
     private List<HomeSystem> systems() {
@@ -374,6 +375,9 @@ public class MainActivity extends Activity {
         }
         if (hosted16 != null && HostedGuestPanel.shown(this, HostedSystem.IOS16)) {
             l.add(hosted16);
+        }
+        if (hosted7 != null && HostedGuestPanel.shown(this, HostedSystem.IOS7)) {
+            l.add(hosted7);
         }
         return l;
     }
@@ -437,6 +441,7 @@ public class MainActivity extends Activity {
         if (hostedWatch != null) {
             hostedWatch.resume();
             hosted16.resume();
+            hosted7.resume();
         }
     }
 
@@ -450,6 +455,7 @@ public class MainActivity extends Activity {
         if (hostedWatch != null) {
             hostedWatch.pause();
             hosted16.pause();
+            hosted7.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);

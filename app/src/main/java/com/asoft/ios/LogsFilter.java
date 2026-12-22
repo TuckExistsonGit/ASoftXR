@@ -27,8 +27,8 @@ final class LogsFilter {
     private LogsFilter() {}
 
     /** The ids the marker line of a report uses, and the names the page shows, in the order of the choice. */
-    static final String[] IDS = {"ios27", "macos", "ios16", "watchos"};
-    static final String[] NAMES = {"iOS 27", "macOS", "iOS 16", "watchOS"};
+    static final String[] IDS = {"ios27", "macos", "ios16", "watchos", "ios7"};
+    static final String[] NAMES = {"iOS 27", "macOS", "iOS 16", "watchOS", "iOS 7"};
 
     /**
      * A minute before a start: what the app wrote on the way to it (the child process limit, the display, the start command)
@@ -41,11 +41,15 @@ final class LogsFilter {
     /** A run whose end the log does not show lasts no longer than this in the cut. */
     static final long OPEN_RUN_MAX_MS = 12 * 3600_000L;
 
-    /** The choice's labels, "All" first. */
-    static String[] choiceLabels() {
-        String[] l = new String[NAMES.length + 1];
+    /**
+     * The choice's labels, "All" first. iOS 7, the last of NAMES, is offered only with @ios7 (its set is on the phone, or it is the
+     * choice already): it has no setup, so without a set nothing of it shows.
+     */
+    static String[] choiceLabels(boolean ios7) {
+        int n = ios7 ? NAMES.length : NAMES.length - 1;
+        String[] l = new String[n + 1];
         l[0] = "All";
-        System.arraycopy(NAMES, 0, l, 1, NAMES.length);
+        System.arraycopy(NAMES, 0, l, 1, n);
         return l;
     }
 
@@ -80,7 +84,7 @@ final class LogsFilter {
             return null;
         }
         return s == HostedSystem.IOS27 ? IDS[0] : s == HostedSystem.MACOS ? IDS[1] : s == HostedSystem.IOS16 ? IDS[2]
-                : s == HostedSystem.WATCHOS ? IDS[3] : null;
+                : s == HostedSystem.WATCHOS ? IDS[3] : s == HostedSystem.IOS7 ? IDS[4] : null;
     }
 
     /** The id the intent extra @id names, or null when it is no system's. */
@@ -89,7 +93,7 @@ final class LogsFilter {
     }
 
     /**
-     * The system a record belongs to: the one its "guest" names ("iOS 27", "macOS", "iOS 16", "watchOS", with or without " (setup
+     * The system a record belongs to: the one its "guest" names ("iOS 27", "macOS", "iOS 16", "watchOS", "iOS 7", with or without " (setup
      * boot)"); a record with no guest line is iOS 27's when its os is 127 (HostedService.OS) and iOS 16's when it is 16. Anything
      * else (the app's own end, an import, iOS 26) has none: null.
      */
