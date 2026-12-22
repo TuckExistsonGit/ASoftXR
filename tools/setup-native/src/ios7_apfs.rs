@@ -1,6 +1,6 @@
 //! A small APFS writer: one container with one checkpoint and one volume, plain, unencrypted, case-sensitive (names compared
-//! normalization-insensitively, as newfs_apfs of iOS makes such a volume), not sealed, no snapshots. It is made to be mounted
-//! read-only. Layouts: Apple's "Apple File System Reference"; the values that are a matter of choice follow a volume newfs_apfs
+//! normalization-insensitively, as newfs_apfs of iOS makes such a volume), not sealed, no snapshots. [Image::create] makes one to be
+//! mounted read-only, just large enough; [blank_blocks] makes an empty one to be written to, with the checkpoint areas newfs_apfs gives it. Layouts: Apple's "Apple File System Reference"; the values that are a matter of choice follow a volume newfs_apfs
 //! made. File data comes first and is written as it arrives, each file in one extent; the trees, the object maps and the space
 //! manager follow it, then free space.
 //!
@@ -17,11 +17,33 @@ use std::os::unix::fs::FileExt;
 pub const BS: usize = 4096;
 const BS64: u64 = BS as u64;
 const DESC_BASE: u64 = 1;
-const DESC_BLOCKS: u64 = 8;
-const DATA_BASE: u64 = DESC_BASE + DESC_BLOCKS;
-const DATA_BLOCKS: u64 = 52;
-/// The first block that is allocated like any other.
-const FIRST_BLOCK: u64 = DATA_BASE + DATA_BLOCKS;
+
+/// The checkpoint areas, and the container's size when it is given.
+#[derive(Clone, Copy)]
+struct Room {
+    desc: u64,
+    data: u64,
+    total: Option<u64>,
+}
+
+/// A container that is only read: its one checkpoint and little more.
+const READ_ONLY: Room = Room { desc: 8, data: 52, total: None };
+
+impl Room {
+    fn data_base(&self) -> u64 {
+        DESC_BASE + self.desc
+    }
+    /// The first block that is allocated like any other.
+    fn first(&self) -> u64 {
+        self.data_base() + self.data
+    }
+}
+
+/// The size of the hosted engine's Data store (xnuhost, blk.c: DATA_DEFAULT_BYTES), in blocks.
+pub const STORE_BLOCKS: u64 = 8_388_608;
+/// The areas newfs_apfs (iOS 16) gave a container of [STORE_BLOCKS] (read from one it made): each change of the volume writes a
+/// checkpoint into them, the space manager's free queues included.
+const STORE: Room = Room { desc: 188, data: 18_448, total: Some(STORE_BLOCKS) };
 const XID: u64 = 2;
 
 const BLOCKS_PER_CHUNK: u64 = 32768;
@@ -366,6 +388,7 @@ fn build_tree(kind: TreeKind, records: Vec<Record>, alloc: &mut dyn FnMut() -> (
 pub struct Image {
     file: File,
     next: u64,
+    room: Room,
 }
 
 fn is_zero(b: &[u8]) -> bool {
@@ -381,8 +404,12 @@ pub struct Extent {
 
 impl Image {
     pub fn create(path: &str) -> Result<Image, String> {
+        Image::with_room(path, READ_ONLY)
+    }
+
+    fn with_room(path: &str, room: Room) -> Result<Image, String> {
         let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(path).map_err(|e| format!("{path}: {e}"))?;
-        Ok(Image { file, next: FIRST_BLOCK })
+        Ok(Image { file, next: room.first(), room })
     }
 
     fn write_at(&self, at: u64, data: &[u8]) -> Result<(), String> {
@@ -728,13 +755,13 @@ impl Image {
     fn container(self, spec: &VolumeSpec, nx_omap: u64, next_oid: u64, data_blocks: u64, fs_nodes: usize) -> Result<Made, String> {
         let ip_bm_base = self.next;
         // the size: what is used and about 5 % free; the space manager's own room depends on it
-        let mut total = ip_bm_base;
+        let mut total = self.room.total.unwrap_or(ip_bm_base);
         let (mut chunks, mut cibs, mut used);
         loop {
             chunks = total.div_ceil(BLOCKS_PER_CHUNK);
             cibs = chunks.div_ceil(CHUNKS_PER_CIB);
             used = ip_bm_base + IP_BM_BLOCKS + 3 * (chunks + cibs);
-            let want = used + (used / 20).max(2048);
+            let want = self.room.total.unwrap_or(used + (used / 20).max(2048));
             if want == total {
                 break;
             }
@@ -847,7 +874,7 @@ impl Image {
         map.u32(32, 1); // the last map of the checkpoint
         map.u32(36, ephemerals.len() as u32);
         for (i, (oid, kind, subtype, data)) in ephemerals.iter().enumerate() {
-            let paddr = DATA_BASE + i as u64;
+            let paddr = self.room.data_base() + i as u64;
             self.put(paddr, data)?;
             let e = 40 + 40 * i;
             map.u32(e, *kind);
@@ -867,10 +894,10 @@ impl Image {
         n.bytes(72, &spec.container_uuid);
         n.u64(88, next_oid);
         n.u64(96, XID + 1);
-        n.u32(104, DESC_BLOCKS as u32);
-        n.u32(108, DATA_BLOCKS as u32);
+        n.u32(104, self.room.desc as u32);
+        n.u32(108, self.room.data as u32);
         n.u64(112, DESC_BASE);
-        n.u64(120, DATA_BASE);
+        n.u64(120, self.room.data_base());
         n.u32(128, 2); // next free of the descriptor area
         n.u32(132, ephemerals.len() as u32);
         n.u32(136, 0);
@@ -890,6 +917,47 @@ impl Image {
         self.file.sync_all().map_err(|e| format!("writing the image: {e}"))?;
         Ok(Made { blocks: total, used, data_blocks, fs_nodes })
     }
+}
+
+/// The blocks of an empty container of [STORE_BLOCKS] with one empty volume, for a Data store that is written to: for each block that
+/// is not all zeros its number (u64) and its 4096 bytes, block 0 (the container superblock) last. `scratch` is a file it makes and removes.
+pub fn blank_blocks(scratch: &str, spec: &VolumeSpec) -> Result<Vec<u8>, String> {
+    let made = Image::with_room(scratch, STORE)?.finish(spec, Vec::new());
+    let read = made.and_then(|made| {
+        let file = File::open(scratch).map_err(|e| format!("{scratch}: {e}"))?;
+        let mut out = Vec::new();
+        let mut block = vec![0u8; BS];
+        for at in (1..made.used).chain([0]) {
+            file.read_exact_at(&mut block, at * BS64).map_err(|e| format!("reading the blank container: {e}"))?;
+            if !is_zero(&block) {
+                out.extend(at.to_le_bytes());
+                out.extend(&block);
+            }
+        }
+        Ok(out)
+    });
+    let _ = std::fs::remove_file(scratch);
+    read
+}
+
+#[test]
+fn a_blank_store_is_what_newfs_apfs_makes_of_one() {
+    let scratch = std::env::temp_dir().join(format!("asoft-blank-{}", std::process::id()));
+    let spec = VolumeSpec { name: "Data".into(), uuid: [7; 16], container_uuid: [8; 16], time: 1, root_mode: 0o755, root_uid: 0, root_gid: 0, root_xattrs: Vec::new() };
+    let out = blank_blocks(scratch.to_str().unwrap(), &spec).unwrap();
+    assert!(!scratch.exists());
+    let blocks: Vec<(u64, &[u8])> = out.chunks(8 + BS).map(|r| (u64::from_le_bytes(r[..8].try_into().unwrap()), &r[8..])).collect();
+    let get = |n: u64| blocks.iter().find(|b| b.0 == n).unwrap().1;
+    let u64_at = |b: &[u8], at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap());
+    assert!(blocks.len() < 40, "{} blocks", blocks.len());
+    let nx = blocks.last().unwrap();
+    assert_eq!((nx.0, &nx.1[32..36], u64_at(nx.1, 40)), (0, &b"NXSB"[..], STORE_BLOCKS));
+    assert_eq!((u64_at(nx.1, 104), u64_at(nx.1, 112), u64_at(nx.1, 120)), (18_448 << 32 | 188, 1, 189));
+    assert_eq!(get(2), nx.1); // the checkpoint's own superblock
+    let sm = get(189);
+    // chunks, chunk info blocks, the pool's size and the free queues' limits, as in the container newfs_apfs made
+    assert_eq!((u64_at(sm, 48), u64_at(sm, 56), sm[64], u64_at(sm, 152)), (STORE_BLOCKS, 256, 3, 777));
+    assert_eq!((sm[224], u16::from_le_bytes([sm[264], sm[265]])), (1, 512));
 }
 
 fn set_bits(bm: &mut [u8], n: usize) {

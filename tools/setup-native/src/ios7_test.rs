@@ -480,6 +480,7 @@ fn the_set_of_a_synthetic_volume_reads_back() {
     assert!(tar.windows(29).any(|w| w == b"LIBARCHIVE.xattr.com.apple.x="));
     let manifest = std::fs::read_to_string(dir.join("set/manifest.json")).unwrap();
     assert!(manifest.contains("\"uuid\": \"0F0E0D0C-0B0A-4908-8706-050403020100\"") && manifest.contains("\"entries\": 5"));
+    assert!(manifest.contains("\"role\": \"data-container\"") && !dir.join("set/data.container.new").exists());
     oneios_image::apfs::apfs_info(os.to_str().unwrap()).map_err(|e| e.to_string()).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
 }

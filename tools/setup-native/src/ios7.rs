@@ -682,6 +682,17 @@ pub fn run(a: &Args) -> Result<(), String> {
     let spec = VolumeSpec { name: VOLUME_NAME.into(), uuid, container_uuid: cuuid, time: MTIME * 1_000_000_000, root_mode: 0o755, root_uid: 0, root_gid: 0, root_xattrs: Vec::new() };
     let made = img.finish(&spec, nodes)?;
 
+    // the Data store's empty file system: iOS 7 has no newfs_apfs for the kernel to run on a new store (the engine writes this one)
+    let id = |what: &str| -> [u8; 16] {
+        let mut u: [u8; 16] = Sha256::digest([what.as_bytes(), &uuid].concat())[..16].try_into().unwrap();
+        u[6] = u[6] & 0x0f | 0x40;
+        u[8] = u[8] & 0x3f | 0x80;
+        u
+    };
+    let data_spec = VolumeSpec { name: "Data".into(), uuid: id("asoft ios7 data volume"), container_uuid: id("asoft ios7 data container"), time: MTIME * 1_000_000_000, root_mode: 0o755, root_uid: 0, root_gid: 0, root_xattrs: Vec::new() };
+    let blank = apfs::blank_blocks(a.out.join("data.container.new").to_str().ok_or("the set's folder has a name that is not UTF-8")?, &data_spec)?;
+    write(&a.out.join("data.container"), &blank)?;
+
     let trust = trust_cache(&cdhashes);
     write(&a.out.join("trust/static.trustcache"), &trust)?;
     if let Some(p) = &a.cdhashes {
@@ -724,6 +735,7 @@ fn manifest(a: &Args, os: &Hashed, seed_entries: u64) -> Result<String, String> 
         file("os.img", os, "os", vec![("format", s("apfs-raw")), ("read_only", Value::Bool(true)), ("hashes", s("os.img.hashes")), ("apfs", dict(vec![("volumes", Value::List(vec![volume]))]))]),
         file("os.img.hashes", &h("os.img.hashes")?, "hashes", vec![]),
         file("data.seed", &h("data.seed")?, "data-seed", vec![("format", s("tar")), ("root", s("/private/var")), ("entries", n(seed_entries))]),
+        file("data.container", &h("data.container")?, "data-container", vec![("format", s("apfs-blocks"))]),
         file("trust/static.trustcache", &h("trust/static.trustcache")?, "trust-static", vec![("format", s("img4-payload"))]),
         file("overlay/userland/xnuhost.conf", &h("overlay/userland/xnuhost.conf")?, "overlay", vec![]),
     ];
