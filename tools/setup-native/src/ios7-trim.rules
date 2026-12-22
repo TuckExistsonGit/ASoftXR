@@ -1,0 +1,29 @@
+# Files left out of the iOS 7.1.2 n51 root (sizes are on-disk, compressed, measured
+# with hfsdu.py on 3.hfsx). Folders always stay. Every Mach-O on the image has an arm64 slice
+# (hfsscan.py: 461 arm64+armv7s, 319 arm64 only), so the 32-bit shared cache is not needed.
+drop /System/Library/Caches/com.apple.dyld/dyld_shared_cache_armv7s
+drop /private/var/mobile/Library/PreinstalledAssets
+drop /System/Library/PreinstalledAssets
+drop /System/Library/Fonts/Cache/STHeiti-*
+drop /System/Library/Fonts/Cache/Hiragino*
+drop /System/Library/Fonts/Cache/AppleSDGothicNeo*
+drop /System/Library/Fonts/Cache/AppleGothic.otf
+drop /usr/share/mecabra/zh
+drop /usr/share/mecabra/ja
+drop /usr/share/tokenizer/zh
+drop /usr/share/tokenizer/ja
+drop /System/Library/TextInput/TextInput_*.bundle
+keep /System/Library/TextInput/TextInput_en.bundle
+keep /System/Library/TextInput/TextInput_tr.bundle
+keep /System/Library/TextInput/TextInput_emoji.bundle
+drop /usr/standalone/update
+drop /System/Library/LinguisticData
+drop /System/Library/PrivateFrameworks/iWorkImport.framework/iWorkImport
+drop /System/Library/PrivateFrameworks/VoiceServices.framework/TTSResources
+drop /System/Library/PrivateFrameworks/VoiceServices.framework/RecognitionResources
+drop /System/Library/PrivateFrameworks/SportsWorkout.framework
+drop /System/Library/PrivateFrameworks/CoreHandwriting.framework/model_zh.bin
+drop /System/Library/PrivateFrameworks/FaceCore.framework/*.dat
+drop /.journal
+drop /.journal_info_block
+keep */Info.plist

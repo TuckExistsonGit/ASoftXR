@@ -6,11 +6,21 @@
 //!   asoft-setup kernel ...    the kernel job (setup/phone/jobs/hosted27-kernel.sh and its three siblings), in Rust: kernel.kc,
 //!                             its chunk hash list, the audit's counts and sums.txt; see kernel.rs
 //!
+//!   asoft-setup ios7-root ... iOS 7's root volume (raw HFS+) out of Apple's encrypted DMG (ios7_dmg.rs)
+//!   asoft-setup ios7-image ...the iOS 7 image set from that volume, the APFS volume written here (ios7.rs, ios7_apfs.rs)
+//!
 //! The first two are the same code as the `oneios-tool` the kernel kit carries, reached through the same clap layout, so a step
 //! gives the same bytes and the same exit status. `kernel` runs them as child processes of this binary (as the script did), so
 //! a step's memory goes back to the phone when it ends and a stopped job leaves no child behind (kernel::spawn).
 
 mod apfscopy;
+mod ios7;
+mod ios7_apfs;
+mod ios7_dmg;
+mod ios7_hfs;
+mod ios7_sign;
+#[cfg(test)]
+mod ios7_test;
 mod kernel;
 mod macseed;
 mod plist;
@@ -54,6 +64,10 @@ enum Tool {
     HookDir(HookDirArgs),
     /// image-hook-ios16 / image-hook-watchos over folders (the tests'), and make-identity
     GuestDir(GuestDirArgs),
+    /// The HFS+ root volume out of iOS 7's encrypted root file system DMG
+    Ios7Root(ios7_dmg::Args),
+    /// The iOS 7 image set (os.img, os.img.hashes, trust cache, data.seed, manifest.json) from the HFS+ root volume
+    Ios7Image(ios7::Args),
 }
 
 #[derive(clap::Args, Debug)]
@@ -194,6 +208,8 @@ fn main() {
             Tool::SeedHook(a) => seedhook::main(a),
             Tool::HookDir(a) => hook_dir(a),
             Tool::GuestDir(a) => guest_dir(a),
+            Tool::Ios7Root(a) => ios7_dmg::main(a),
+            Tool::Ios7Image(a) => ios7::main(a),
         },
         Err(e) if !e.use_stderr() => {
             let _ = e.print();

@@ -16,6 +16,13 @@ sha2 = { workspace = true }
 libc = { workspace = true }
 rayon = { workspace = true }
 base64 = "0.22"
+# the iOS 7 set (ios7*.rs), all pure Rust: the DMG's AES and HMAC-SHA1, zlib for decmpfs and UDIF, the partition's CRC-32, the
+# decomposed form of names for APFS's directory hashes
+aes = "0.8"
+sha1 = "0.11"
+flate2 = "1"
+crc32fast = "1"
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse", "preserve_order"] }
 
 [[bin]]
