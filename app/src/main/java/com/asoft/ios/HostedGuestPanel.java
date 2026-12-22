@@ -305,7 +305,7 @@ final class HostedGuestPanel implements HomeSystem {
         String extra = hasGraphics() && metalChosen() && !gateCpu
                 ? activity.getString(kernelWaits ? (sys.watch() ? R.string.watch_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal_kernel)
                         : (sys.watch() ? R.string.watch_graphics_line_metal : R.string.ios16_graphics_line_metal), sys.name)
-                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !metalChosen());
+                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !sys.ios7() && !metalChosen());
         boolean metalUsed = hasGraphics() && metalChosen() && !gateCpu && !kernelWaits;
         HostedGuestFacts.fill(f, sys, f.setWhole, us, metalChosen(), metalUsed, HostedPrefs.metalCacheMade(activity, sys), extra,
                 activity::getString);

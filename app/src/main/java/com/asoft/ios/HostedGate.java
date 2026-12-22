@@ -195,11 +195,11 @@ final class HostedGate {
         boolean wantVulkan = s.ios27() && !f.devCpuDraw && (noAdreno || f.devVulkanDraw);
         String vulkan = wantVulkan ? vulkanProblem(f) : null;
         v.vulkanDraw = wantVulkan && vulkan == null;
-        v.cpuDraw = !v.vulkanDraw && (s.cpuOnly() || noAdreno || driver != null || f.devCpuDraw);
+        v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw);
         if (v.ok() && v.vulkanDraw) {
             v.note = vulkanNote(s, f);
         }
-        if (v.ok() && v.cpuDraw && !s.cpuOnly()) {
+        if (v.ok() && v.cpuDraw) {
             String why = f.devCpuDraw && f.gpu == GPU_ADRENO ? "CPU drawing was asked for in dev-gate.txt on this Adreno phone."
                     : vulkan != null ? vulkan
                     : f.gpu != GPU_ADRENO ? gpuName(f) + " has no GPU path in the app yet."
@@ -355,10 +355,14 @@ final class HostedGate {
     }
 
     /**
-     * The Metal add-on line of a guest panel (watchOS, iOS 16, iOS 7): iOS 16 and 7 say they draw on the CPU; watchOS does when the set has no add-on
+     * The Metal add-on line of a guest panel (watchOS, iOS 16, iOS 7): iOS 16 says it draws on the CPU; iOS 7 has no add-on, its GL draws on
+     * the GPU by itself; watchOS does when the set has no add-on
      * or when @cpuDraw (the add-on stays in the set but the engine gets gpu=2d, so the guest is not offered 3D).
      */
     static String guestDrawLine(HostedSystem s, boolean addonInSet, boolean cpuDraw) {
+        if (s.ios7() && !cpuDraw) {
+            return s.name + " draws on the phone's GPU.";
+        }
         if (s.ios16() || s.ios7()) {
             return s.name + " draws on the CPU (2D).";
         }

@@ -35,7 +35,7 @@ public class HostedIos7Test {
         assertEquals("iOS", s.shortName);
         assertEquals("iPhone", s.device);
         assertEquals("hosted_hosted7", s.channelId());
-        assertTrue(s.ios7() && s.own() && s.homeKey() && s.cpuOnly());
+        assertTrue(s.ios7() && s.own() && s.homeKey());
         assertFalse(s.hasSetup() || s.metalChoice() || s.edgeGestures() || s.bootScreen() || s.ios27() || s.ios16() || s.watch());
         assertFalse(Arrays.asList(HostedSystem.ALL).contains(s));
         assertTrue(Arrays.asList(HostedSystem.EVERY).contains(s));
@@ -59,17 +59,34 @@ public class HostedIos7Test {
     public void startArguments() throws IOException {
         File image = tmp.newFolder("image");
         List<String> cmd = HostedRun.command(HostedSystem.IOS7, "/e", image, DATA, SESSION, 3072,
-                HostedRun.ios7BootArgsAdd("Europe/Istanbul"), true);
+                HostedRun.ios7BootArgsAdd("Europe/Istanbul", false), true);
         // no width, height, kernel or boot-args: they are the set's conf's
         assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
                 "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1",
                 "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
-                "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=326"),
+                "--set", "boot-args-add=asoft-timezone=Asia/Riyadh asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=326"),
                 HostedRun.joinBootArgsAdd(cmd));
-        // an add-on lying in the folder does not give it a GPU
+        // on the phone's GPU: no gpu=2d, with or without an add-on in the folder, and the words that publish it
+        cmd = HostedRun.command(HostedSystem.IOS7, "/e", image, DATA, SESSION, 3072, HostedRun.ios7BootArgsAdd("Europe/Istanbul", true), false);
+        assertFalse(cmd.contains("gpu=2d"));
+        assertTrue(HostedRun.joinBootArgsAdd(cmd).contains("boot-args-add=asoft-timezone=Asia/Riyadh asoft-exec-log=1 asoft-exit-log=1"
+                + " asoft-display-ppi=326 native-source-storage=1 vgpu-3d=1 droidvm-gpu-metal=1 oneios-gpu-metal=1 asoft-memlimit=backboardd:900,*:96"));
+        // on the CPU an add-on lying in the folder changes nothing
         assertTrue(new File(image, HostedRun.WATCH_ADDON).createNewFile());
         assertTrue(HostedRun.command(HostedSystem.IOS7, "/e", image, DATA, SESSION, 3072, null, true).contains("gpu=2d"));
-        assertEquals(3, HostedRun.ios7BootArgsAdd("GMT+03:00").size());
+        assertEquals(3, HostedRun.ios7BootArgsAdd("GMT+03:00", false).size());
+    }
+
+    @Test
+    public void oldZoneDataStillGivesTheRightTime() {
+        assertEquals("Asia/Riyadh", Zones7.of("Europe/Istanbul"));
+        assertEquals("Asia/Riyadh", Zones7.of("Europe/Moscow"));
+        assertEquals("America/Phoenix", Zones7.of("America/Vancouver"));
+        // the same clock as in 2014: the zone itself; one with no stand-in and a custom id too
+        for (String same : new String[] {"Europe/Berlin", "America/New_York", "UTC", "Africa/Cairo", "GMT+03:00"}) {
+            assertEquals(same, Zones7.of(same));
+        }
+        assertNull(Zones7.of(null));
     }
 
     @Test
@@ -78,7 +95,7 @@ public class HostedIos7Test {
         // no cache table, so no asoft-cache-file settings
         assertNull(HostedCacheFile.of(HostedSystem.IOS7));
         for (String x : HostedRun.command(HostedSystem.IOS7, "/e", tmp.newFolder("i"), DATA, SESSION, 3072,
-                HostedRun.ios7BootArgsAdd("UTC"), true)) {
+                HostedRun.ios7BootArgsAdd("UTC", true), false)) {
             assertFalse(x, x.contains("asoft-vm-16k") || x.contains("asoft-cache-file"));
         }
         for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16}) {
@@ -131,13 +148,14 @@ public class HostedIos7Test {
         String words = HostedHomeState.notWhole(HostedSystem.IOS7, "x", "/d");
         assertTrue(words, words.endsWith("It goes in /d (made on a PC)."));
         assertEquals("iOS 7 draws on the CPU (2D).", HostedGate.guestDrawLine(HostedSystem.IOS7, false, true));
+        assertEquals("iOS 7 draws on the phone's GPU.", HostedGate.guestDrawLine(HostedSystem.IOS7, false, false));
         assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS7, 640, 1136, 1440, 3120));
         assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS7, 640, 1136, 2000, 2000));
         assertTrue(HostedDisplay.otherScreen(HostedSystem.IOS7, 1136, 640, 1136, 640));
     }
 
     @Test
-    public void theGateDrawsOnTheCpuAndAsksNothing() {
+    public void theGateDrawsOnTheAdrenoAndAsksNothing() {
         HostedGate.Facts f = new HostedGate.Facts();
         f.abi = "arm64-v8a";
         f.sdk = 37;
@@ -148,7 +166,7 @@ public class HostedIos7Test {
         f.model = "SM-S938B";
         f.totalRamBytes = 12L << 30;
         HostedGate.Verdict v = HostedGate.decide(f, HostedSystem.IOS7);
-        assertTrue(v.reasons.toString(), v.ok() && v.cpuDraw);
+        assertTrue(v.reasons.toString(), v.ok() && !v.cpuDraw);
         assertNull(v.note);
     }
 }

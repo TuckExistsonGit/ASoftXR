@@ -732,13 +732,12 @@ public class HostedService extends Service {
                         ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
                     }
                 } else if (sys.ios7()) {
-                    // iOS 7: the set's conf has the panel and the boot arguments; the start adds the words below and always draws on
-                    // the CPU (gpu=2d, HostedRun.watchSets)
+                    // iOS 7: the set's conf has the panel and the boot arguments; the start adds the words below; it draws on
+                    // the phone's GPU, or on the CPU where that cannot be used (gpu=2d, HostedRun.ios7Sets)
                     String zoneId = java.util.TimeZone.getDefault().getID();
-                    sets = new java.util.ArrayList<>(HostedRun.ios7BootArgsAdd(zoneId));
-                    ios16Cpu = true;
-                    note("ios7: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)")
-                            + " | " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), true)) + " | graphics: CPU");
+                    sets = new java.util.ArrayList<>(HostedRun.ios7BootArgsAdd(zoneId, !ownCpuDraw));
+                    note("ios7: time zone " + zoneId + (Zones7.of(zoneId).equals(zoneId) ? "" : " as " + Zones7.of(zoneId)) + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)")
+                            + " | " + String.join(" ", HostedRun.ios7Sets(ownCpuDraw)) + " | graphics: " + (ownCpuDraw ? "CPU" : "GPU"));
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot

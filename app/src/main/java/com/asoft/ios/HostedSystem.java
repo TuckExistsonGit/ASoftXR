@@ -60,7 +60,7 @@ final class HostedSystem {
 
     /**
      * iOS 7.1.2 (11D257, iPhone6,1, 640 x 1136 @2x, a Home button), the fifth: 3 GiB as its PC runs had, rootless, drawn by the
-     * CPU. Its set is put into files/hosted7 from a PC; there is no setup plan for it yet, so it is in EVERY and not in ALL, and
+     * phone's GPU (its GL is ours, in the set: no add-on). Its set is put into files/hosted7 from a PC; there is no setup plan for it yet, so it is in EVERY and not in ALL, and
      * nothing of it shows while there is no set. One OS volume, as the watch's; panel size and boot arguments are the set's conf.
      */
     static final HostedSystem IOS7 = new HostedSystem("hosted7", "iOS 7", "iOS", "iPhone", "many", "hosted7", 3072);
@@ -137,11 +137,6 @@ final class HostedSystem {
     /** It has the Graphics choice (the CPU, or the phone's GPU through a Metal add-on) and the kernel update that goes with it. */
     boolean metalChoice() {
         return ios16() || watch();
-    }
-
-    /** It draws on the CPU on every phone: there is no GPU path for it, so there is nothing to warn about. */
-    boolean cpuOnly() {
-        return ios7();
     }
 
     /** Its Home is a key (the watch's crown, the iPhone 5s's Home button: KEY_HOMEPAGE), not a swipe up. */

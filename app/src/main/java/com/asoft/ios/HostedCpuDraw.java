@@ -27,7 +27,7 @@ final class HostedCpuDraw {
 
     /** Asks if it must, in @s's words, then runs @go (on the UI thread); a "no" runs nothing. */
     static void askThen(Activity a, HostedSystem s, Runnable go) {
-        if (s.cpuOnly() || !HostedDevice.cpuDraw(s) || HostedPrefs.cpuDrawConfirmed(a, s)) {
+        if (!HostedDevice.cpuDraw(s) || HostedPrefs.cpuDrawConfirmed(a, s)) {
             go.run();
             return;
         }
