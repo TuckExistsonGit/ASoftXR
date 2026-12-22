@@ -58,10 +58,18 @@ final class HostedSystem {
      */
     static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
 
+    /**
+     * The iPhone Duo (iPhone19,4, iOS 27.3 24C69): a system of its own beside iOS 27, with its own set, store, preferences and
+     * logs in files/hostedduo; nothing of it is read from or written to files/hosted27. 4 GiB as its first runs on the S25 had
+     * (2026-12-23), rootless only. It starts the way iOS 27 does (full()), with its own kernel and GPU plug-in from its set and the
+     * settings of its cfg/duo.conf (HostedDuo). It has no setup yet: a set found in files/hostedduo is used as it is.
+     */
+    static final HostedSystem DUO = new HostedSystem("hostedduo", "iPhone Duo", "iOS", "iPhone", "about 250", "hostedduo", 4096);
+
     /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
     static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
-    /** Every system the hosted mode starts: ALL, and watchOS and iOS 16, which are put on the phone from a PC and have no setup. */
-    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16};
+    /** Every system the hosted mode starts: ALL, and the iPhone Duo, whose set is put on the phone from a PC. */
+    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16, DUO};
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
     static HostedSystem of(String id) {
@@ -103,6 +111,20 @@ final class HostedSystem {
 
     boolean ios16() {
         return this == IOS16;
+    }
+
+    boolean duo() {
+        return this == DUO;
+    }
+
+    /** The start of iOS 27's kind: its boot words, Wi-Fi, keyboard, GPU pool and frame rate (HostedRun.command): iOS 27 and the Duo. */
+    boolean full() {
+        return ios27() || duo();
+    }
+
+    /** It has a card of its own that asks no "with root or without": the lean systems and the Duo (HostedGuestPanel). */
+    boolean guest() {
+        return own() || duo();
     }
 
     /**

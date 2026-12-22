@@ -823,7 +823,7 @@ final class CrashReport {
     static String pendingKey(Context c) {
         return pendingId(c, GuestOs.IOS26) + " " + pendingId(c, GuestOs.WATCH) + " " + pendingId(c, GuestOs.IOS16) + " "
                 + pendingId(c, HostedService.OS) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.MACOS)) + " "
-                + pendingId(c, HostedCrash.osOf(HostedSystem.IOS16)) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.WATCHOS));
+                + pendingId(c, HostedCrash.osOf(HostedSystem.IOS16)) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.WATCHOS)) + " " + pendingId(c, HostedCrash.osOf(HostedSystem.DUO));
     }
 
     /** @os's newest record while its notice stands (until @os is started again), else null. */

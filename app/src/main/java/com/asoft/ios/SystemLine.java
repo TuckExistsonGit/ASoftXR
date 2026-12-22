@@ -91,7 +91,8 @@ final class SystemLine {
         Link det = details ? Link.DETAILS : Link.NONE;
         switch (kind) {
             case UNAVAILABLE:
-                return new SystemLine(kind, "", Tone.PLAIN, "Not on this phone yet", "", false, false, Link.NONE, "", false);
+                // (no build has a setup for the iPhone Duo yet: "yet" would sound like something to do)
+                return new SystemLine(kind, "", Tone.PLAIN, HostedSetupWords.DUO_SOON.equals(t) ? t : "Not on this phone yet", "", false, false, Link.NONE, "", false);
             case NOT_THERE:
                 // the hint under the button ("from Apple · about an hour") is a plain line; a tap on it opens Details
                 return new SystemLine(kind, "", Tone.PLAIN, "Not on this phone yet", "Set up".equals(p) ? "Get " + name : p, true, true,

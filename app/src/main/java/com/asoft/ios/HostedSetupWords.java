@@ -20,8 +20,11 @@ final class HostedSetupWords {
     static final double MARGIN_GB = 1.5;
 
     /** A build without the system's plan (assets/setup/<id>.json): its words, which are an own answer (no record). */
+    /** The Duo's card and Details while its set is not on the phone. */
+    static final String DUO_SOON = "Not ready yet";
+
     static String noSetup(HostedSystem s) {
-        return "This build has no " + s.name + " setup yet.";
+        return s.duo() ? DUO_SOON : "This build has no " + s.name + " setup yet.";
     }
 
     /** The marks of the stops that are answers and not errors (OwnAnswer): what to do is in the words, and nothing was changed. */

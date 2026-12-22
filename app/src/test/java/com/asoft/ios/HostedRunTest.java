@@ -171,7 +171,7 @@ public class HostedRunTest {
             if (!HostedPrefs.hasFrameRate(s)) {
                 assertTrue(s.id, HostedRun.frameRateSets(s, true).isEmpty());
             }
-            assertEquals(s.id, s == HostedSystem.MACOS || s == HostedSystem.IOS27, HostedPrefs.hasFrameRate(s));
+            assertEquals(s.id, s == HostedSystem.MACOS || s == HostedSystem.IOS27 || s == HostedSystem.DUO, HostedPrefs.hasFrameRate(s));
             assertEquals(s.id, HostedPrefs.hasFrameRate(s), HostedPrefs.hz60Default(s));
         }
         // iOS 27 without root: 60 Hz by default, the panel's rate when chosen

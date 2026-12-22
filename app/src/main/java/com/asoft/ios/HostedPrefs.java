@@ -247,6 +247,9 @@ final class HostedPrefs {
      */
     static boolean renderFast(Context c, HostedSystem s) {
         android.content.SharedPreferences own = p(c, s);
+        if (s.duo()) {
+            return false;           // its frames are its panels' own; and nothing of it is read from iOS 27's file
+        }
         if (!s.ios27()) {
             Object first = PrefsCarry.inherit(own.getAll(), KEY_RENDER_FAST, p(c, HostedSystem.IOS27).getAll(), KEY_RENDER_FAST, Boolean.TRUE);
             if (first != null) {
@@ -282,12 +285,12 @@ final class HostedPrefs {
      * takes 60 for the most the phone can do. The rooted mode's iOS 27 keeps its own default (the panel's).
      */
     static boolean hz60Default(HostedSystem s) {
-        return s == HostedSystem.MACOS || s == HostedSystem.IOS27;
+        return s == HostedSystem.MACOS || s.full();
     }
 
     /** Whether @s has the frame rate's choice in the mode without root. */
     static boolean hasFrameRate(HostedSystem s) {
-        return s == HostedSystem.MACOS || s == HostedSystem.IOS27;
+        return s == HostedSystem.MACOS || s.full();
     }
 
     /** iOS 27's quick link under its button: the rate it starts at, in the fewest words. */

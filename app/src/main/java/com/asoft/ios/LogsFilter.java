@@ -27,8 +27,8 @@ final class LogsFilter {
     private LogsFilter() {}
 
     /** The ids the marker line of a report uses, and the names the page shows, in the order of the choice. */
-    static final String[] IDS = {"ios27", "macos", "ios16", "watchos"};
-    static final String[] NAMES = {"iOS 27", "macOS", "iOS 16", "watchOS"};
+    static final String[] IDS = {"ios27", "macos", "ios16", "watchos", "duo"};
+    static final String[] NAMES = {"iOS 27", "macOS", "iOS 16", "watchOS", "iPhone Duo"};
 
     /**
      * A minute before a start: what the app wrote on the way to it (the child process limit, the display, the start command)
@@ -80,7 +80,17 @@ final class LogsFilter {
             return null;
         }
         return s == HostedSystem.IOS27 ? IDS[0] : s == HostedSystem.MACOS ? IDS[1] : s == HostedSystem.IOS16 ? IDS[2]
-                : s == HostedSystem.WATCHOS ? IDS[3] : null;
+                : s == HostedSystem.WATCHOS ? IDS[3] : s == HostedSystem.DUO ? of("iPhone Duo") : null;
+    }
+
+    /** The id behind @name in the list; null for none. */
+    private static String of(String name) {
+        for (int i = 0; i < NAMES.length; i++) {
+            if (NAMES[i].equals(name)) {
+                return IDS[i];
+            }
+        }
+        return null;
     }
 
     /** The id the intent extra @id names, or null when it is no system's. */

@@ -24,7 +24,7 @@ public class HostedOrientationTest {
     @Test
     public void everySystemButMacosStaysPortrait() {
         for (HostedSystem s : HostedSystem.EVERY) {
-            if (s == HostedSystem.MACOS) {
+            if (s == HostedSystem.MACOS || s == HostedSystem.DUO) {     // (the Duo: DuoMode; it turns with the phone)
                 continue;
             }
             for (int turn = 0; turn < 4; turn++) {

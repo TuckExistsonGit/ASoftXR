@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     private HostedPanel hosted;
     private MacHomeSystem mac;
     /** watchOS 27 and iOS 16 on the hosted engine: a page each, from the moment their folder is on the phone (HostedGuestPanel.shown). */
-    private HostedGuestPanel hostedWatch, hosted16;
+    private HostedGuestPanel hostedWatch, hosted16, hostedDuo;
     private RecordNotice recordNotice;
     private TextView footer;
     /** The home's one quiet line (QuietLine) and what it chooses from: the update, a record the user has not seen, the CPU's state. */
@@ -264,6 +264,7 @@ public class MainActivity extends Activity {
         if (HostedDevice.carried(this)) {
             hostedWatch = new HostedGuestPanel(this, HostedSystem.WATCHOS);
             hosted16 = new HostedGuestPanel(this, HostedSystem.IOS16);
+            hostedDuo = new HostedGuestPanel(this, HostedSystem.DUO);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         homePage.setOnSelected(name -> HomeChoice.keep(this, name));
@@ -375,6 +376,9 @@ public class MainActivity extends Activity {
         if (hosted16 != null && HostedGuestPanel.shown(this, HostedSystem.IOS16)) {
             l.add(hosted16);
         }
+        if (hostedDuo != null && HostedGuestPanel.shown(this, HostedSystem.DUO)) {
+            l.add(hostedDuo);
+        }
         return l;
     }
 
@@ -437,6 +441,7 @@ public class MainActivity extends Activity {
         if (hostedWatch != null) {
             hostedWatch.resume();
             hosted16.resume();
+            hostedDuo.resume();
         }
     }
 
@@ -450,6 +455,7 @@ public class MainActivity extends Activity {
         if (hostedWatch != null) {
             hostedWatch.pause();
             hosted16.pause();
+            hostedDuo.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);

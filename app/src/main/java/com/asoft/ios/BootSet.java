@@ -37,6 +37,10 @@ final class BootSet {
         if (s == HostedSystem.IOS16) {
             return new BootSet(s, "iOS 16", PACK_IOS16, false, true);
         }
+        if (s == HostedSystem.DUO) {
+            // iOS 27's story with the Duo's name
+            return new BootSet(s, s.name, BootPack.ASSET, false, false);
+        }
         return new BootSet(HostedSystem.IOS27, BootText.TITLE, BootPack.ASSET, false, false);
     }
 

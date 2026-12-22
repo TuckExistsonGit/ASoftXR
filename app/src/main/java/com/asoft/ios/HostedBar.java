@@ -174,6 +174,35 @@ final class HostedBar {
                 .show();
     }
 
+    /** The bar as a row (the Duo held upright): it stands under the picture, at @rowTop, and is not moved. */
+    private boolean across;
+    private int rowTop;
+
+    /** A row with its top at @top, or (false) the column at the edge. The Duo's (DuoCase). */
+    void across(boolean row, int top) {
+        if (across == row && rowTop == top) {
+            return;
+        }
+        across = row;
+        rowTop = top;
+        int way = row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
+        bar.setOrientation(way);
+        bar.setGravity(row ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        items.setOrientation(way);
+        brand.setPadding(row ? dp(10) : 0, row ? 0 : dp(5), 0, 0);
+        tab.setLayoutParams(new LinearLayout.LayoutParams(dp(row ? LINE_LONG_DP + 16 : STRIP_DP), dp(row ? STRIP_DP : LINE_LONG_DP + 16)));
+        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(dp(row ? LINE_LONG_DP : LINE_DP), dp(row ? LINE_DP : LINE_LONG_DP),
+                row ? Gravity.CENTER : Gravity.CENTER_VERTICAL | Gravity.END);
+        ll.setMarginEnd(row ? 0 : dp(2));
+        line.setLayoutParams(ll);
+        bar.post(this::place);
+    }
+
+    /** The key of the bar's place: the Duo's bar has a strip of its own, so its place is its own too. */
+    private static String placeKey() {
+        return HostedService.system().duo() ? "bar-y-duo" : "bar-y";
+    }
+
     /** Opens or closes the bar: which of the line, the handle, the name and the buttons there are, and its ground. */
     private void show(boolean open) {
         boolean thin = !open && slim(activity);
@@ -275,6 +304,14 @@ final class HostedBar {
                     return true;
                 }
                 // the thin line: a pull away from the edge opens the bar
+                if (across) {
+                    if (v == tab && Math.hypot(e.getRawX() - downX, dy) > 2 * ViewConfiguration.get(activity).getScaledTouchSlop()) {
+                        pulled = true;
+                        v.setPressed(false);
+                        open(true);
+                    }
+                    return true;
+                }
                 if (!moved && v == tab && pullsOpen(e.getRawX() - downX, dy, ViewConfiguration.get(activity).getScaledTouchSlop(),
                         HostedService.system().watch())) {
                     pulled = true;
@@ -303,7 +340,7 @@ final class HostedBar {
                     lineTop = -1;
                     int h = ((View) bar.getParent()).getHeight();
                     if (h > 0) {
-                        prefs().edit().putFloat("bar-y", (float) lp.topMargin / h).apply();
+                        prefs().edit().putFloat(placeKey(), (float) lp.topMargin / h).apply();
                     }
                 } else if (android.os.SystemClock.uptimeMillis() - downAt >= ViewConfiguration.getLongPressTimeout()) {
                     toast(activity.getString(R.string.hosted_bar_handle_toast));
@@ -327,6 +364,12 @@ final class HostedBar {
     }
 
     private void open(boolean open) {
+        if (across) {
+            show(open);
+            prefs().edit().putBoolean("bar-open", open).apply();
+            place();
+            return;
+        }
         int before = wholeHeight();
         show(open);
         prefs().edit().putBoolean("bar-open", open).apply();
@@ -348,7 +391,7 @@ final class HostedBar {
         }
         lp.topMargin = top(want, h, now);
         bar.setLayoutParams(lp);
-        prefs().edit().putFloat("bar-y", (float) lp.topMargin / h).apply();
+        prefs().edit().putFloat(placeKey(), (float) lp.topMargin / h).apply();
     }
 
     /** The settings changed the closed bar's look while this screen stood. */
@@ -379,9 +422,11 @@ final class HostedBar {
             return;
         }
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
-        int want = topFor(prefs().getFloat("bar-y", -1f), h, bh);
-        if (lp.topMargin != want) {
+        int want = across ? top(rowTop + Math.max(0, (dp(DuoGeometry.BAR_DP) - bh) / 2), h, bh) : topFor(prefs().getFloat(placeKey(), -1f), h, bh);
+        int gravity = across ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : layoutParams().gravity;
+        if (lp.topMargin != want || lp.gravity != gravity) {
             lp.topMargin = want;
+            lp.gravity = gravity;
             bar.setLayoutParams(lp);
         }
     }

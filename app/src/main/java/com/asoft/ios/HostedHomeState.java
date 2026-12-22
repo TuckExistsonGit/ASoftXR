@@ -105,7 +105,7 @@ final class HostedHomeState {
 
     /** The words before a set that is not whole is told where it goes. */
     static String notWhole(HostedSystem s, String problem, String folder) {
-        String where = s.watch() || s.ios16() ? " (Set up on the Setup page makes it from Apple's file on this phone)." : " (made on a PC from the macOS restore image).";
+        String where = s.duo() ? " (put there from a PC: its setup is not in this version yet)." : s.watch() || s.ios16() ? " (Set up on the Setup page makes it from Apple's file on this phone)." : " (made on a PC from the macOS restore image).";
         return "The " + s.name + " image set is not whole: " + problem + ". It goes in " + folder + where;
     }
 
@@ -118,7 +118,7 @@ final class HostedHomeState {
 
     /** What the first picture is of: the desktop, the watch's clock face, iOS 16's lock screen. */
     static String firstPicture(HostedSystem s) {
-        return s.watch() ? "the clock face" : s.ios16() ? "the lock screen" : "the desktop";
+        return s.watch() ? "the clock face" : s.ios16() || s.duo() ? "the lock screen" : "the desktop";
     }
 
     static String bootingLine(HostedSystem s) {
@@ -175,7 +175,7 @@ final class HostedHomeState {
         String last = f.startError != null ? "Did not run: " + firstLines(f.startError, 2) : f.lastRun;
         String what = f.setWhole ? f.imageName + " · " + HostedImage.gb(f.imageBytes) + "\n" + (data.isEmpty() ? "" : data + "\n") : "";
         int ram = f.ramMiB > 0 ? f.ramMiB : f.system.ramMiB;
-        String how = f.system.own() ? "RAM " + ram / 1024 + " GB. It runs in the app, next to Android."
+        String how = f.system.guest() ? "RAM " + ram / 1024 + " GB. It runs in the app, next to Android."
                 : "RAM " + ram / 1024 + " GB. Start asks: with root (" + name
                 + " takes the phone over: Android stops while it runs and comes back after it) or without (it runs in the app, next to Android).";
         if (why == null && f.updateLine != null) {

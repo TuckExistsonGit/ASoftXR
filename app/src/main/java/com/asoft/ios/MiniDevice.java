@@ -17,6 +17,7 @@ final class MiniDevice extends View {
     private final HomeSystem.Device kind;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
+    private final android.graphics.Path fold = new android.graphics.Path();
     private boolean on, there = true;
     private float bright = 1f;
 
@@ -48,6 +49,8 @@ final class MiniDevice extends View {
                 return new int[] {42, 44};
             case MAC:
                 return new int[] {74, 44};
+            case DUO:
+                return new int[] {48, 44};
             default:
                 return new int[] {32, 44};
         }
@@ -92,6 +95,23 @@ final class MiniDevice extends View {
             round(l, t, l + cw, t + ch, cw * 0.30f, FRAME);
             float f = 2 * d;
             round(l + f, t + f, l + cw - f, t + ch - f, cw * 0.24f, SCREEN);
+        } else if (kind == HomeSystem.Device.DUO) {
+            // the Duo a little open: the back half looks out to the left of the cover, its far edge lower
+            float bw = dh * 0.62f, r0 = x1 - bw, f = 2 * d, out = x0 + 1 * d;
+            fold.rewind();
+            fold.moveTo(r0 + 3 * d, y0);
+            fold.lineTo(out + 1.5f * d, y0 + 3.4f * d);
+            fold.quadTo(out, y0 + 3.8f * d, out, y0 + 5.6f * d);
+            fold.lineTo(out, y1 - 5.6f * d);
+            fold.quadTo(out, y1 - 3.8f * d, out + 1.5f * d, y1 - 3.4f * d);
+            fold.lineTo(r0 + 3 * d, y1);
+            fold.close();
+            fill(FRAME_DARK, bright);
+            c.drawPath(fold, p);
+            round(r0, y0, x1, y1, bw * 0.2f, FRAME);
+            round(r0 + f, y0 + f, x1 - f, y1 - f, bw * 0.14f, SCREEN);
+            fill(0xff000000, bright);
+            c.drawCircle(x1 - f - 4.4f * d, y0 + f + 4.4f * d, 1.7f * d, p);
         } else {
             boolean notch = kind == HomeSystem.Device.IPHONE_NOTCH;
             float bw = Math.min(dw, dh * 0.56f), l = cx - bw / 2, f = 2 * d;
@@ -106,6 +126,9 @@ final class MiniDevice extends View {
             }
         }
         if (!there) {
+            if (kind == HomeSystem.Device.DUO) {
+                cx = x1 - dh * 0.31f;           // the cover's middle
+            }
             float k = 4 * d, py = kind == HomeSystem.Device.MAC ? y0 + (dh - 4 * d) / 2 : (y0 + y1) / 2;
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.5f * d);

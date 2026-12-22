@@ -152,7 +152,7 @@ public class HostedGuestSetupTest {
 
     @Test
     public void everySystemWithASetupHasItsPlanFile() {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             assertTrue(s.planFile(), new File("../setup/" + s.planFile()).isFile());
         }
     }

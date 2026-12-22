@@ -21,6 +21,7 @@ final class HostedRam {
     static final int[] MACOS = {4096, 6144};
     static final int[] IOS16 = {2048, 3072};
     static final int[] WATCHOS = {1024, 2048, 3072};
+    static final int[] DUO = {4096, 6144};
 
     /**
      * The sizes that have run on a phone (the S25 Ultra); every other size in the lists above is "not tried on a phone yet". The
@@ -31,6 +32,7 @@ final class HostedRam {
             {HostedSystem.MACOS, 4096},
             {HostedSystem.IOS16, 3072},
             {HostedSystem.WATCHOS, 3072},
+            {HostedSystem.DUO, 4096},
     };
 
     /**
@@ -59,7 +61,7 @@ final class HostedRam {
 
     /** What @s offers, smallest first (a copy). */
     static int[] choices(HostedSystem s) {
-        return (s.ios27() ? IOS27 : s.mac() ? MACOS : s.ios16() ? IOS16 : WATCHOS).clone();
+        return (s.ios27() ? IOS27 : s.mac() ? MACOS : s.ios16() ? IOS16 : s.duo() ? DUO : WATCHOS).clone();
     }
 
     /** The size @s starts with on a phone where it fits (the table's default). */
