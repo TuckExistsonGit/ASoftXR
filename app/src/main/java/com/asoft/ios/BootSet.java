@@ -27,14 +27,14 @@ final class BootSet {
         this.box = box;
     }
 
-    /** iPhone Duo: the book that opens. Its system is known by its id, so this stands on its own. */
+    /** iPhone Duo: the book that opens. */
     static BootSet duo(HostedSystem s) {
         return new BootSet(s, "iPhone Duo", PACK_DUO, false, true);
     }
 
     /** The set of {@code s}; iOS 27's for null. */
     static BootSet of(HostedSystem s) {
-        if (s != null && s.id.endsWith("duo")) {
+        if (s == HostedSystem.DUO) {
             return duo(s);
         }
         if (s == HostedSystem.MACOS) {
@@ -45,10 +45,6 @@ final class BootSet {
         }
         if (s == HostedSystem.IOS16) {
             return new BootSet(s, "iOS 16", PACK_IOS16, false, true);
-        }
-        if (s == HostedSystem.DUO) {
-            // iOS 27's story with the Duo's name
-            return new BootSet(s, s.name, BootPack.ASSET, false, false);
         }
         return new BootSet(HostedSystem.IOS27, BootText.TITLE, BootPack.ASSET, false, false);
     }
