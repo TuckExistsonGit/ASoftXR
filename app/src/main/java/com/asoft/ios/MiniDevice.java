@@ -3,6 +3,7 @@ package com.asoft.ios;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.View;
 
@@ -71,6 +72,32 @@ final class MiniDevice extends View {
 
     private Canvas c;
 
+    private VisorShape visorShape;
+    private float[] visorNub;
+    private final Path visorFrame = new Path(), visorGlass = new Path();
+
+    /** The strip's visor for this place, its two paths made again only when the place changes. */
+    private VisorShape visor(float cx, float top, float hw, float gh) {
+        VisorShape v = visorShape;
+        if (v == null || v.cx != cx || v.top != top || v.hw != hw || v.gh != gh) {
+            v = visorShape = new VisorShape(cx, top, hw, gh, VisorShape.NOSE_SMALL);
+            trace(visorFrame, v);
+            trace(visorGlass, v.inset(2 * Ui.dp(getContext(), 1)));
+            visorNub = v.onTop(0.42f, -1, -0.5f * Ui.dp(getContext(), 1));
+        }
+        return v;
+    }
+
+    private static void trace(Path out, VisorShape v) {
+        float[] o = v.outline();
+        out.reset();
+        out.moveTo(o[0], o[1]);
+        for (int i = 2; i + 5 < o.length; i += 6) {
+            out.cubicTo(o[i], o[i + 1], o[i + 2], o[i + 3], o[i + 4], o[i + 5]);
+        }
+        out.close();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         c = canvas;
@@ -85,11 +112,21 @@ final class MiniDevice extends View {
             round(x0, y0 + lidH, x1, y1, 2 * d, BASE);
             round(cx - dw * 0.1f, y0 + lidH, cx + dw * 0.1f, y0 + lidH + 1.6f * d, 1 * d, FRAME_DARK);
         } else if (kind == HomeSystem.Device.VISION) {
-            // the visor: a lighter frame round a dark screen, a strap off each side
-            float vh = dh * 0.72f, vt = y0 + (dh - vh) / 2, f = 2 * d;
-            round(x0, vt + vh * 0.3f, x1, vt + vh * 0.7f, 1.5f * d, BAND);
-            round(x0 + dw * 0.1f, vt, x1 - dw * 0.1f, vt + vh, vh * 0.45f, FRAME);
-            round(x0 + dw * 0.1f + f, vt + f, x1 - dw * 0.1f - f, vt + vh - f, vh * 0.38f, SCREEN);
+            // the visor's own outline, simpler and with a deeper nose than the stage's (VisorShape): the frame round the dark
+            // glass as the others have it, a stub of the band off each side, the crown's nub on top
+            VisorShape v = visor(cx, y0 + (dh - 30 * d) / 2 + 1.5f * d, 27 * d, 30 * d);
+            float by = v.top + v.gh * VisorShape.MY;
+            round(x0, by - 3.5f * d, v.left() + d, by + 3.5f * d, 2 * d, BAND);
+            round(v.right() - d, by - 3.5f * d, x1, by + 3.5f * d, 2 * d, BAND);
+            float[] at = visorNub;
+            c.save();
+            c.rotate(at[2], at[0], at[1]);
+            round(at[0] - 3.5f * d, at[1] - 2.6f * d, at[0] + 3.5f * d, at[1] + d, 1.2f * d, BASE);
+            c.restore();
+            fill(FRAME, bright);
+            c.drawPath(visorFrame, p);
+            fill(SCREEN, bright);
+            c.drawPath(visorGlass, p);
         } else if (kind == HomeSystem.Device.WATCH) {
             // the case is a rounded square in the middle (the crown is outside it, both sides keep room so the case is centred)
             float cw = dw - 2 * 3.5f * d, ch = cw * 1.12f, cy = (y0 + y1) / 2, bw = cw * 0.58f;
@@ -115,6 +152,9 @@ final class MiniDevice extends View {
         }
         if (!there) {
             float k = 4 * d, py = kind == HomeSystem.Device.MAC ? y0 + (dh - 4 * d) / 2 : (y0 + y1) / 2;
+            if (kind == HomeSystem.Device.VISION) {
+                py -= d;                        // the middle of the glass over the nose
+            }
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.5f * d);
             p.setColor(Ui.TEXT);
