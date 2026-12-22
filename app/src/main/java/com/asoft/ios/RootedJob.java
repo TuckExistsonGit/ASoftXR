@@ -44,6 +44,8 @@ final class RootedJob {
         /** The step in words while busy; afterwards the result, or why it failed. */
         String message;
         boolean failed;
+        /** Root was allowed just now and nothing was asked of it since: the screen reads what is staged next ({@link #readNext}). */
+        boolean fresh;
         long done, total;
 
         State copy() {
@@ -57,6 +59,7 @@ final class RootedJob {
             s.openLines = openLines;
             s.message = message;
             s.failed = failed;
+            s.fresh = fresh;
             s.done = done;
             s.total = total;
             return s;
@@ -64,6 +67,45 @@ final class RootedJob {
 
         boolean busy() {
             return phase != Phase.IDLE;
+        }
+
+        /** This state when a job of @next begins, with its first line. */
+        State begun(Phase next, String first) {
+            State s = copy();
+            s.phase = next;
+            s.message = first;
+            s.failed = false;
+            s.fresh = false;
+            s.done = 0;
+            s.total = 0;
+            return s;
+        }
+
+        /** This state when its job has ended: with @why it failed, else with @result (or null). */
+        State ended(String result, String why) {
+            State s = copy();
+            s.phase = Phase.IDLE;
+            s.message = why != null ? why : result;
+            s.failed = why != null;
+            s.done = 0;
+            s.total = 0;
+            return s;
+        }
+
+        /** This state with the root manager's answer. */
+        State answered(RootedGrant.Reading g) {
+            State s = copy();
+            s.grant = g;
+            s.fresh = g.isRoot();
+            return s;
+        }
+
+        /**
+         * The grant's own line is on the page and nothing of the stage was read yet: a check has to follow by itself, or the
+         * page keeps asking for root that it already has. Not after a check that failed: that page says why and waits.
+         */
+        boolean readNext() {
+            return fresh && !busy() && status == null;
         }
     }
 
@@ -127,13 +169,7 @@ final class RootedJob {
             return false;
         }
         final Context app = ctx.getApplicationContext();
-        State s = state.copy();
-        s.phase = phase;
-        s.message = first;
-        s.failed = false;
-        s.done = 0;
-        s.total = 0;
-        update(s);
+        update(state.begun(phase, first));
         EXEC.execute(() -> {
             String result = null, why = null;
             try {
@@ -147,13 +183,7 @@ final class RootedJob {
             } finally {
                 current = null;
             }
-            State n = state.copy();
-            n.phase = Phase.IDLE;
-            n.message = why != null ? why : result;
-            n.failed = why != null;
-            n.done = 0;
-            n.total = 0;
-            update(n);
+            update(state.ended(result, why));
         });
         return true;
     }
@@ -175,14 +205,15 @@ final class RootedJob {
 
     // --- what the screen calls --------------------------------------------------------------------------
 
-    /** The one `su -c id`: the root manager's question comes now, and only now. Reads what is staged when it is allowed. */
+    /**
+     * The one `su -c id`: the root manager's question comes now, and only now. It reads nothing more: when it is allowed, the
+     * rooted screen starts the check ({@link State#readNext}).
+     */
     static void grant(Context ctx) {
         final Context app = ctx.getApplicationContext();
         start(ctx, Phase.GRANTING, "Waiting for the root manager's answer…", false, (c, r) -> {
             RootedGrant.Reading g = RootedGrant.ask();
-            State s = state.copy();
-            s.grant = g;
-            update(s);
+            update(state.answered(g));
             if (!g.isRoot()) {
                 throw new Failed(g.line());
             }
