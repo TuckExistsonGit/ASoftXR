@@ -25,13 +25,16 @@
     const cw = bx1 - bx0, ch = by1 - by0, ow = Math.round(cw * SCALE), oh = Math.round(ch * SCALE);
     await post('/meta', JSON.stringify({ counts, rect: [bx0, by0, bx1, by1], out: [ow, oh], ring: S.ring, size: [K.W, K.H], frames: jobs.length }));
     const out = document.createElement('canvas'); out.width = ow; out.height = oh; const og = out.getContext('2d'); og.imageSmoothingQuality = 'high';
+    const at = [];
     for (let i = 0; i < jobs.length; i++) {
-      const ui = render(jobs[i]); og.clearRect(0, 0, ow, oh); og.drawImage(D.canvas, bx0, by0, cw, ch, 0, 0, ow, oh);
+      const ui = render(jobs[i]); if (V.track) at.push(V.track().slice()); og.clearRect(0, 0, ow, oh); og.drawImage(D.canvas, bx0, by0, cw, ch, 0, 0, ow, oh);
       const b = await new Promise(r => out.toBlob(r, 'image/png'));
       await post('/f/' + i + '/' + Math.round(255 * Math.max(0, Math.min(1, V.param ? V.param(ui) : 0))), b);
       // the opening: the display of the last picture (the way back closes onto the display of its first)
       if (S.hole && V.holeRect && i === (window.PACK.mode === 'back' ? 0 : jobs.length - 1)) await post('/hole', JSON.stringify(V.holeRect()));
     }
+    if (V.track) await post('/track', JSON.stringify({ at, hooks: V.hooks() }));
+    if (V.appleOnly) for (const [k, n] of [[0, 'green'], [1, 'red']]) { V.appleOnly(k); D.render(); const b = await new Promise(r => D.canvas.toBlob(r, 'image/png')); await post('/apple/' + n, b); }
     await post('/done', 'ok');
   } catch (e) { await post('/done', String(e.stack || e)); }
 })();

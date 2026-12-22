@@ -21,6 +21,7 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
     static final String EXTRA_AGAIN = "again";
     static final String EXTRA_DEMO = "demo", EXTRA_PAGE = "page", EXTRA_STILL = "still";
 
+    private WhatsNewView view;
     private boolean record;
     private boolean gone;
 
@@ -50,6 +51,7 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
 
     private void open(WhatsNewText.Facts f, int page, boolean still) {
         WhatsNewView v = new WhatsNewView(this, this, f, page, still);
+        view = v;
         v.setFitsSystemWindows(true);
         setContentView(v);
     }
@@ -96,6 +98,9 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
 
     @Override
     public void onBackPressed() {
+        if (view != null && view.back()) {
+            return;
+        }
         leave();
     }
 

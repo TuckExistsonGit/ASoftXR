@@ -25,16 +25,26 @@ public class WhatsNewTextTest {
     @Test
     public void thePagesAndTheirWords() {
         List<WhatsNewText.Page> p = WhatsNewText.pages(all(), "Name");
-        assertEquals(4, p.size());
+        assertEquals(5, p.size());
         assertEquals("Name 0.2.0", p.get(0).heading);
         assertEquals("A new name, a new look, and more than one system.", p.get(0).line);
         assertEquals("macOS", p.get(1).heading);
         assertEquals("A Mac desktop on this phone, beside iOS 27.", p.get(1).line);
-        assertEquals("One way to run them all", p.get(2).heading);
-        assertEquals("watchOS and iOS 16 now run like iOS 27, on the phone's own chip. The emulator is out of the app, so the app is much smaller.",
-                p.get(2).line);
-        assertEquals("On this phone", p.get(3).heading);
-        assertEquals("watchOS and iOS 16 now run like iOS 27, on the phone's own chip.", WhatsNewText.familyLine(false));
+        assertEquals("watchOS", p.get(2).heading);
+        assertEquals("An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.", p.get(2).line);
+        assertEquals("iOS 16", p.get(3).heading);
+        assertEquals("Now on the phone's own chip too. The emulator is out of the app, so the app is much smaller.", p.get(3).line);
+        assertEquals("On this phone", p.get(4).heading);
+        assertEquals("Now on the phone's own chip too.", WhatsNewText.ios16Line(false));
+    }
+
+    @Test
+    public void aPageAboutASystemOpensThatSystemsApple() {
+        for (WhatsNewText.Page p : WhatsNewText.pages(all(), "Name")) {
+            if (p.art.apple >= 0) {
+                assertEquals(p.heading, OrchardStage.SYSTEMS[p.art.apple].name);
+            }
+        }
     }
 
     @Test

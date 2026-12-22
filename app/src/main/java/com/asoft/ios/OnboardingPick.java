@@ -202,6 +202,35 @@ import java.util.List;
         }
         return p;
     }
+    // -- the answer's words on the tree
+
+    /** The answer's heading: which systems this phone can run. */
+    static String heading(Pick p) {
+        List<String> yes = new ArrayList<>();
+        for (Row r : p.systems) {
+            if (r.yes) {
+                yes.add(r.name);
+            }
+        }
+        if (yes.isEmpty()) {
+            return p.any() ? "This phone can run iOS 27" : p.systems.size() > 1 || p.title.isEmpty() ? "None of them fits this phone" : p.title;
+        }
+        if (yes.size() == SYSTEMS.length) {
+            return "This phone can run all four";
+        }
+        String last = yes.remove(yes.size() - 1);
+        return "This phone can run " + (yes.isEmpty() ? last : String.join(", ", yes) + " and " + last);
+    }
+
+    /** Under an opened apple: size, time and note of a system that runs here, the whole reason of one that does not. */
+    static String opened(Row r) {
+        if (r.yes) {
+            return r.info.isEmpty() ? r.detail : r.info;
+        }
+        String s = r.detail.startsWith(r.name + ": ") ? r.detail.substring(r.name.length() + 2) : r.detail;
+        return s.isEmpty() ? r.value : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
     // -- the answer page's rows
 
     /** At most this many words of a reason go into a row (the sheet behind the row has the whole sentence). */

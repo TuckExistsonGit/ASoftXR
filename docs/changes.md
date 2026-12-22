@@ -30,7 +30,7 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
 - **A memory bridge** in the engine lets a system give memory back to Android when the phone is short. On the
   Galaxy S25 Ultra iOS 27 was seen to hand back about 250 MB this way.
 - **The new home**: one stage per system, one state line, one button, details in a sheet; a first run
-  with a robot and a phone check; setup as a ring; the name is **ASoftware** everywhere, with a new icon,
+  where the phone check grows a tree with an apple for each system; setup as a ring; the name is **ASoftware** everywhere, with a new icon,
   boot screens and notification mark; the rooted pages restyled the same way.
 - The rooted mode's ports may name a Bluetooth service as `aidl` or `auto`; the Galaxy S25 Ultra's port
   names `aidl`.

@@ -10,18 +10,18 @@ import android.os.Bundle;
  * check and does not mark it seen, so the next start offers it again. The page is portrait and keeps itself through
  * rotation (see the manifest), so the check and the animation are never restarted by the system.
  *
- * <p>A debuggable build also takes {@code --es demo strong|weak} from adb: the screen then plays a scripted check
+ * <p>A debuggable build also takes {@code --es demo strong|some|weak} from adb: the screen then plays a scripted check
  * ({@link OnboardingDemo}) and its buttons only close the page, so the look can be seen without the logic.
  */
 public class OnboardingActivity extends Activity implements OnboardingView.Host, OnboardingProbe.Listener {
-    /** The adb extra of the demo, and its two values. */
+    /** The adb extra of the demo, and its values (strong, some, weak). */
     static final String EXTRA_DEMO = "demo";
 
     private OnboardingView view;
     private OnboardingProbe probe;
     private Runnable demoStop;
     private boolean demo;
-    private boolean strong;
+    private String script;
     private boolean leaving;
 
     @Override
@@ -30,8 +30,8 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
         DevNight.apply(this);
         String want = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 ? getIntent().getStringExtra(EXTRA_DEMO) : null;
-        demo = "strong".equals(want) || "weak".equals(want);
-        strong = "strong".equals(want);
+        demo = "strong".equals(want) || "some".equals(want) || "weak".equals(want);
+        script = want;
         view = new OnboardingView(this, this);
         view.setFitsSystemWindows(true);
         setContentView(view);
@@ -40,7 +40,7 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
     @Override
     public void check() {
         if (demo) {
-            demoStop = OnboardingDemo.play(strong, this);
+            demoStop = OnboardingDemo.play(script, this);
         } else {
             probe = new OnboardingProbe(this, this);
             probe.start();
@@ -72,16 +72,11 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
         leave(guest);
     }
 
-    /** The existing port request (it asks what it reads and asks for root first); this page stays under it. */
-    @Override
-    public void tellUs() {
-        if (!demo) {
-            PortRequestFlow.forNewPort(this);
-        }
-    }
-
     @Override
     public void onBackPressed() {
+        if (view.back()) {
+            return;
+        }
         skip();
     }
 
