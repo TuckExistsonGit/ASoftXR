@@ -133,6 +133,36 @@
     "source": "file C:\\asoft-runs\\native-speed\\combo2\\kernel.kc.cachetab",
     "shipped_in": "every build (app/src/main/assets/hosted/cachefile-24A446.tab, tracked): the app copies it to files/hosted27/cachefile/ at a start, and into the rooted mode's runtime"
   },
+  "cache_table_ios16": {
+    "file": "cachefile-20H392.tab",
+    "size": 19669,
+    "sha256": "f3de5ac7ca797f9f77fdc90585049287bb1b6ab3aeaeea46d52f7972e1bab9a5",
+    "made_for": {
+      "build": "20H392",
+      "device": "iPhone10,3",
+      "image_files": {
+        "systemos": "9cd738f3b0169055549df84ad6d8d13e50a2da39af618ce0522ca4e06df86849"
+      }
+    },
+    "what": "the table of iOS 16's cache file, as cache_table is iOS 27's: which pages of the shared cache the host maps straight from systemos.img. Only for this image, with the kernel kit that reads it (asoft-vm-16k=1 is given) and an engine that lists the two settings; a start without it goes on as before.",
+    "source": "made and compared with the image on the PC, 2026-12-22 (0 differences): C:\\asoft-runs\\native-speed\\guests16k\\kits\\hosted16-20H392.kernel.kc.cachetab",
+    "shipped_in": "every build (app/src/main/assets/hosted/cachefile-20H392.tab, tracked): the app copies it to files/hosted16/cachefile/ at a start"
+  },
+  "cache_table_watch": {
+    "file": "cachefile-24S118.tab",
+    "size": 42224,
+    "sha256": "21c92175acf61978d648f0134ab5c5c6631b89617ce3976894f2f0ee752b23b9",
+    "made_for": {
+      "build": "24S118",
+      "device": "Watch7,1",
+      "image_files": {
+        "os": "2a488089b438e78750df9eb7a6a2a7c23e792309111278801172ab9011f8a5c1"
+      }
+    },
+    "what": "the table of watchOS's cache file, as cache_table is iOS 27's: which pages of the shared cache the host maps straight from os.img. Only for this image, with the kernel kit that reads it (asoft-vm-16k=1 is given) and an engine that lists the two settings; a start without it goes on as before.",
+    "source": "made and compared with the image on the PC, 2026-12-22 (0 differences): C:\\asoft-runs\\native-speed\\guests16k\\kits\\hostedwatch-24S118.kernel.kc.cachetab",
+    "shipped_in": "every build (app/src/main/assets/hosted/cachefile-24S118.tab, tracked): the app copies it to files/hostedwatch/cachefile/ at a start"
+  },
   "screen": {
     "library": "libxhscreen.so",
     "source": "app/src/main/cpp/xhscreen.c (adapted from OneiOS runtime/display/src/jni.c) + xhd.c / xhd.h (as they are)",

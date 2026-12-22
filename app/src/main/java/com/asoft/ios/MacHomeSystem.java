@@ -500,6 +500,7 @@ final class MacHomeSystem implements HomeSystem {
             rows.add(Row.of("Show logs", "", () -> HostedGuestPanel.showLogs(activity, SYS)));
         }
         rows.add(Row.of(HostedPrefs.frameRateMenu(HostedPrefs.hz60(activity, SYS)), "", this::chooseFrameRate));
+        rows.add(HostedFastMemory.row(activity, SYS, this::changed));
         rows.add(Row.of(HostedRam.menu(SYS, HostedPrefs.ramMiB(activity, SYS)), "", () -> HostedRamChoice.ask(activity, SYS, this::check)));
         rows.add(Row.of("Rooted mode for macOS", "", () -> openRooted(false)));
         if (dataThere && !removingAll) {

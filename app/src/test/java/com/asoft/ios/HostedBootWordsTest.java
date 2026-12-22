@@ -62,12 +62,57 @@ public class HostedBootWordsTest {
         assertNotNull(HostedBootWords.runtimeLine(plan, pins.sha256));
     }
 
+    private static final String[] OTHERS = {"../setup/hosted16.json", "../setup/hosted-watch.json", "../setup/hostedmac.json"};
+
     @Test
-    public void macOsHasNoWords() throws IOException {
-        HostedSetupPlan mac = HostedSetupPlan.load(new File("../setup/hostedmac.json"));
-        assertNull(mac.kernelKit.bootWords);
-        assertEquals("", HostedBootWords.words(mac, mac.kernelKit.kernel.sha256, ADDON));
-        assertNull(HostedBootWords.runtimeLine(mac, ADDON));
+    public void theOtherSystemsHaveThePagesWordForTheirKernelAlone() throws IOException {
+        for (String name : OTHERS) {
+            HostedSetupPlan plan = HostedSetupPlan.load(new File(name));
+            assertFalse(plan.system.ios27());
+            assertNotNull(name, plan.kernelKit.bootWords);
+            assertEquals(name, "asoft-vm-16k=1", plan.kernelKit.bootWords.words);
+            assertNull(name, plan.kernelKit.bootWords.gpuAddon);
+            String kernel = plan.kernelKit.kernel.sha256;
+            // whatever add-on is there, or none: only the kernel counts
+            assertEquals("asoft-vm-16k=1", HostedBootWords.words(plan, kernel, null));
+            assertEquals("asoft-vm-16k=1", HostedBootWords.words(plan, kernel, ADDON));
+            assertEquals("", HostedBootWords.words(plan, KIT_KERNEL, null));
+            assertEquals("", HostedBootWords.words(plan, null, null));
+            // the set on disk: the kit's kernel in its manifest, and the kernel an older set has
+            assertEquals(name, "asoft-vm-16k=1", HostedBootWords.forSet(plan, set(manifest(kernel), null, null), null));
+            assertEquals("", HostedBootWords.forSet(plan, set(manifest(OLD_KERNEL), null, null), null));
+            assertEquals("", HostedBootWords.forSet(plan, set(null, null, null), null));
+            // the rooted lines: iOS 27's is not theirs, macOS has its own, the watch and iOS 16 have no rooted mode
+            assertNull(HostedBootWords.runtimeLine(plan, ADDON));
+            assertEquals(plan.system.mac() ? "  \"boot_words_mac\": {\"kernel\": \"" + kernel + "\", \"words\": \"asoft-vm-16k=1\"}" : null,
+                    HostedBootWords.macRuntimeLine(plan));
+        }
+        assertNull(HostedBootWords.macRuntimeLine(real()));
+        assertNull(HostedBootWords.macRuntimeLine(null));
+    }
+
+    @Test
+    public void onlyIos27sWordsNameAnAddon() throws IOException {
+        for (String name : OTHERS) {
+            Map<String, Object> d = tree(name);
+            HostedK2Fixture.block(HostedK2Fixture.block(d, "kernelKit"), "bootWords").put("gpuAddon", ADDON);
+            assertThrows(name, IOException.class, () -> HostedSetupPlan.parse(HostedManifest.dumps(d)));
+            // a plan of before, without words, is still read and gives none
+            Map<String, Object> old = tree(name);
+            HostedK2Fixture.block(old, "kernelKit").remove("bootWords");
+            HostedSetupPlan plan = HostedSetupPlan.parse(HostedManifest.dumps(old));
+            assertNull(plan.kernelKit.bootWords);
+            assertEquals("", HostedBootWords.words(plan, plan.kernelKit.kernel.sha256, null));
+            assertNull(HostedBootWords.macRuntimeLine(plan));
+        }
+        Map<String, Object> ios = HostedK2Fixture.tree();
+        HostedK2Fixture.block(HostedK2Fixture.block(ios, "kernelKit"), "bootWords").remove("gpuAddon");
+        assertThrows(IOException.class, () -> HostedSetupPlan.parse(HostedManifest.dumps(ios)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> tree(String path) throws IOException {
+        return (Map<String, Object>) MiniJson.parse(file(path));
     }
 
     // -- the pair ----------------------------------------------------------------------------------------------
@@ -161,6 +206,12 @@ public class HostedBootWordsTest {
         assertEquals("bin/xnuhost", RootedSet.runtime(json).xnuhost);
         assertEquals(RootedRuntime.json("bfdc036caa18"), RootedRuntime.json("bfdc036caa18", null));
         assertFalse(RootedRuntime.json("bfdc036caa18").contains(HostedBootWords.JSON_KEY));
+        // with macOS's line after it: both are there, each on its own line
+        String mac = HostedBootWords.macRuntimeLine(HostedSetupPlan.load(new File("../setup/hostedmac.json")));
+        String both = RootedRuntime.json("bfdc036caa18", RootedRuntime.lines(line, mac));
+        assertTrue(both, both.contains(",\n" + line + ",\n" + mac + "\n}\n"));
+        assertEquals("bin/xnuhost", RootedSet.runtime(both).xnuhost);
+        assertEquals(mac, RootedRuntime.lines(null, mac));
     }
 
     // -- the rootless command ----------------------------------------------------------------------------------
@@ -193,6 +244,18 @@ public class HostedBootWordsTest {
         }
         for (String bad : new String[] {"a b", "x=1;y", "Z=1", "x=$(id)", "--set"}) {
             assertThrows(bad, IllegalArgumentException.class, () -> HostedRun.command("/e", f, f, f, 4096, null, "", bad));
+            assertThrows(bad, IllegalArgumentException.class, () -> HostedRun.macCommand("/e", f, f, f, 4096, null, "", bad, ""));
+            assertThrows(bad, IllegalArgumentException.class, () -> HostedRun.kitSets(bad));
         }
+        // macOS's word: after the actuator's, before the plug-in's cache cap and the locale words; none is the command as it was
+        String cap = RamCaps.SHADER_CAP_WORD + "=64";
+        List<String> mac = HostedRun.macCommand("/e", f, f, f, 4096, null, locale, "asoft-vm-16k=1", cap);
+        assertEquals("boot-args-add=oneios-actuator=0 asoft-vm-16k=1" + " " + cap + " " + locale, bootArgsAdd(mac));
+        for (String none : new String[] {"", null, "  "}) {
+            assertEquals(HostedRun.macCommand("/e", f, f, f, 4096, null, locale, cap), HostedRun.macCommand("/e", f, f, f, 4096, null, locale, none, cap));
+        }
+        assertEquals(java.util.Arrays.asList("boot-args-add=a=1", "boot-args-add=b=2"), HostedRun.kitSets("a=1 b=2"));
+        assertEquals(Collections.emptyList(), HostedRun.kitSets(null));
+        assertEquals(Collections.emptyList(), HostedRun.kitSets(""));
     }
 }

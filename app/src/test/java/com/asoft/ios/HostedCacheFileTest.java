@@ -20,8 +20,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 /**
- * The cache file table's pin and its use (HostedCacheFile): which starts get the two settings. The repository's own runtime.json,
- * asset and setup/hosted27.json are read, so a change of one without the others fails here.
+ * The cache file tables' pins and their use (HostedCacheFile): which starts get the two settings. The repository's own runtime.json,
+ * assets and plans (setup/hosted27.json, hosted16.json, hosted-watch.json) are read, so a change of one without the others fails here.
  */
 public class HostedCacheFileTest {
     @Rule
@@ -47,21 +47,35 @@ public class HostedCacheFileTest {
     }
 
     private static File asset() {
-        return find("src/main/assets/hosted/" + HostedCacheFile.FILE, "app/src/main/assets/hosted/" + HostedCacheFile.FILE);
+        return asset(HostedCacheFile.IOS27);
+    }
+
+    private static File asset(HostedCacheFile.Table t) {
+        return find("src/main/assets/" + t.asset(), "app/src/main/assets/" + t.asset());
     }
 
     private static HostedDepac.Subject good() throws IOException {
-        return HostedDepac.ofSetup(text(find("../setup/hosted27.json", "setup/hosted27.json")), "");
+        return good("hosted27.json");
     }
 
-    /** runtime.json whose engine lists @settings, with the repository's table entry. */
+    private static HostedDepac.Subject good(String plan) throws IOException {
+        return HostedDepac.ofSetup(text(find("../setup/" + plan, "setup/" + plan)), "");
+    }
+
+    private static HostedSetupPlan plan(String name) throws IOException {
+        return HostedSetupPlan.load(find("../setup/" + name, "setup/" + name));
+    }
+
+    /** runtime.json whose engine lists @settings, with the repository's table entries. */
     private static String engine(String... settings) throws IOException {
         java.util.Map<?, ?> real = (java.util.Map<?, ?>) MiniJson.parse(runtime());
         java.util.Map<String, Object> top = new java.util.LinkedHashMap<>();
         java.util.Map<String, Object> e = new java.util.LinkedHashMap<>();
         e.put("settings", Arrays.asList((Object[]) settings));
         top.put("engine", e);
-        top.put(HostedCacheFile.ENTRY, real.get(HostedCacheFile.ENTRY));
+        for (HostedCacheFile.Table t : new HostedCacheFile.Table[] {HostedCacheFile.IOS27, HostedCacheFile.IOS16, HostedCacheFile.WATCHOS}) {
+            top.put(t.entry, real.get(t.entry));
+        }
         return HostedManifest.dumps(top);
     }
 
@@ -82,8 +96,56 @@ public class HostedCacheFileTest {
         assertTrue(head, head.contains("build 24A446\n"));
     }
 
+    /** iOS 16's and the watch's table: pinned for the image their plan installs, and taken with the word their plan's kernel reads. */
+    @Test
+    public void theOtherSystemsTablesFitTheirOwnPlansAndNoOther() throws IOException {
+        String[] plans = {"hosted27.json", "hosted16.json", "hosted-watch.json"};
+        HostedCacheFile.Table[] tables = {HostedCacheFile.IOS27, HostedCacheFile.IOS16, HostedCacheFile.WATCHOS};
+        String[] heads = {"build 24A446\n", "build 20H392\n", "build 24S118\n"};
+        String[] images = {"\nimage systemos.img\nrole systemos\n", "\nimage systemos.img\nrole systemos\n", "\nimage os.img\nrole os\n"};
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 3; i++) {
+            HostedCacheFile.Table t = tables[i];
+            HostedSetupPlan plan = plan(plans[i]);
+            assertEquals(t, HostedCacheFile.of(plan.system));
+            HostedCacheFile.Pin pin = HostedCacheFile.parse(runtime(), t);
+            assertNotNull(t.entry, pin);
+            assertNull(pin.problem, pin.problem);
+            assertEquals(pin.size, asset(t).length());
+            assertEquals(pin.sha256, HostedRun.sha256(asset(t)));
+            String head = text(asset(t)).substring(0, 200);
+            assertTrue(head, head.contains(heads[i]) && head.contains(images[i]));
+            assertTrue(seen.add(pin.sha256) && seen.add(t.file) && seen.add(t.entry));
+            // the plan's own word and the real engine: taken; the switch off, or an older set's kernel (no word): not
+            String words = plan.kernelKit.bootWords.words;
+            assertNull(HostedCacheFile.whyNot(true, words, runtime(), good(plans[i]), t));
+            assertNotNull(HostedCacheFile.whyNot(false, words, runtime(), good(plans[i]), t));
+            assertNotNull(HostedCacheFile.whyNot(true, "", runtime(), good(plans[i]), t));
+            // another system's set never fits this table
+            for (int k = 0; k < 3; k++) {
+                if (k != i) {
+                    assertNotNull(plans[k], HostedCacheFile.whyNot(true, words, runtime(), good(plans[k]), t));
+                }
+            }
+            // the same build with other image bytes: not
+            HostedDepac.Subject s = good(plans[i]);
+            s.files.put(t.role, "00" + pin.image.substring(2));
+            assertNotNull(HostedCacheFile.whyNot(true, words, runtime(), s, t));
+            // laid under its own name, from its own bytes only
+            File to = HostedCacheFile.tableFile(tmp.newFolder(), t);
+            assertEquals(t.file, to.getName());
+            HostedCacheFile.lay(pin, to, () -> Files.newInputStream(asset(t).toPath()));
+            assertEquals(pin.sha256, HostedRun.sha256(to));
+        }
+        // macOS has none: its cache files are stored compressed
+        assertNull(HostedCacheFile.of(HostedSystem.MACOS));
+        assertEquals("the systems of this app", 4, HostedSystem.ALL.length);
+    }
+
     @Test
     public void aWrongEntryIsAProblemAndNoEntryIsNone() {
+        assertNull(HostedCacheFile.parse("{\"cache_table\":{}}", HostedCacheFile.IOS16));
+        assertNotNull(HostedCacheFile.parse("{\"cache_table_ios16\":{\"file\":\"cachefile-24A446.tab\"}}", HostedCacheFile.IOS16).problem);
         assertNull(HostedCacheFile.parse("{}"));
         assertNotNull(HostedCacheFile.parse("{\"cache_table\":3}").problem);
         assertNotNull(HostedCacheFile.parse("{\"cache_table\":{\"file\":\"x.tab\"}}").problem);
@@ -107,7 +169,7 @@ public class HostedCacheFileTest {
         s.device = "iPhone17,1";
         assertNotNull(HostedCacheFile.mismatch(pin, s));
         s = good();
-        s.files.put("systemos", "00" + pin.systemos.substring(2));
+        s.files.put("systemos", "00" + pin.image.substring(2));
         assertNotNull(HostedCacheFile.mismatch(pin, s));
         s.files.remove("systemos");
         assertNotNull(HostedCacheFile.mismatch(pin, s));
@@ -156,14 +218,14 @@ public class HostedCacheFileTest {
     @Test
     public void theTableIsLaidOnlyFromThePinnedBytes() throws IOException {
         HostedCacheFile.Pin pin = HostedCacheFile.parse(runtime());
-        File to = HostedCacheFile.tableFile(tmp.newFolder());
+        File to = HostedCacheFile.tableFile(tmp.newFolder(), HostedCacheFile.IOS27);
         HostedCacheFile.lay(pin, to, () -> Files.newInputStream(asset().toPath()));
         assertEquals(pin.sha256, HostedRun.sha256(to));
         // there already: the source is not opened
         HostedCacheFile.lay(pin, to, () -> {
             throw new IOException("opened");
         });
-        File other = HostedCacheFile.tableFile(tmp.newFolder());
+        File other = HostedCacheFile.tableFile(tmp.newFolder(), HostedCacheFile.IOS27);
         try {
             HostedCacheFile.lay(pin, other, () -> new ByteArrayInputStream(new byte[] {1}));
             fail();
@@ -174,12 +236,30 @@ public class HostedCacheFileTest {
     }
 
     @Test
-    public void onlyIos27sCommandCanCarryThemAndTheOthersAreAsTheyWere() {
+    public void everySystemsCommandCarriesThemAndWithoutThemIsAsItWas() {
         File f = new File("x");
         List<String> extra = HostedCacheFile.sets(new File("/data/x/cachefile.tab"), null);
         String ios = String.join(" ", HostedRun.command("/e", f, f, f, 4096, extra, "", WORDS));
         assertTrue(ios, ios.contains("asoft-vm-16k=1") && ios.contains("--set asoft-cache-file=2 --set asoft-cache-file-table="));
-        // the other systems' commands, as HostedService makes them, have neither the word nor the settings
+        // iOS 16 and the watch, as HostedService makes them: the word joins the start's other boot words in one setting, after them
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS16, HostedSystem.WATCHOS}) {
+            List<String> sets = new java.util.ArrayList<>(Arrays.asList("boot-args-add=asoft-timezone=Europe/Istanbul"));
+            sets.addAll(extra);
+            sets.addAll(HostedRun.kitSets("asoft-vm-16k=1"));
+            List<String> c = HostedRun.joinBootArgsAdd(HostedRun.command(s, "/e", f, f, f, s.ramMiB, sets));
+            int words = 0;
+            for (String a : c) {
+                words += a.startsWith("boot-args-add=") ? 1 : 0;
+            }
+            assertEquals(s.name, 1, words);
+            String line = String.join(" ", c);
+            assertTrue(line, line.contains("--set boot-args-add=asoft-timezone=Europe/Istanbul asoft-vm-16k=1"));
+            assertTrue(line, line.contains("--set asoft-cache-file=2 --set asoft-cache-file-table="));
+        }
+        // macOS: the word alone
+        String mac = String.join(" ", HostedRun.macCommand("/e", f, f, f, 4096, null, "", "asoft-vm-16k=1", ""));
+        assertTrue(mac, mac.contains("asoft-vm-16k=1") && !mac.contains("cache-file"));
+        // a set whose kernel is not the kit's: the commands have neither the word nor the settings
         List<String> others = new java.util.ArrayList<>();
         others.add(String.join(" ", HostedRun.macCommand("/e", f, f, f, 4096, null, "", "")));
         for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS16, HostedSystem.WATCHOS}) {
@@ -194,9 +274,9 @@ public class HostedCacheFileTest {
     public void theRootedRuntimeCarriesTheLineOnlyForTheTableAndAnEngineThatKnows() throws Exception {
         HostedCacheFile.Pin pin = HostedCacheFile.parse(runtime());
         String line = HostedCacheFile.runtimeLine(knowing(), pin.sha256);
-        assertEquals("  \"cache_file\": {\"systemos\": \"" + pin.systemos + "\", \"table\": \"lib/cachefile-24A446.tab\"}", line);
+        assertEquals("  \"cache_file\": {\"systemos\": \"" + pin.image + "\", \"table\": \"lib/cachefile-24A446.tab\"}", line);
         assertNull(HostedCacheFile.runtimeLine(knowing(), null));
-        assertNull(HostedCacheFile.runtimeLine(knowing(), pin.systemos));
+        assertNull(HostedCacheFile.runtimeLine(knowing(), pin.image));
         assertNull(HostedCacheFile.runtimeLine(engine(HostedCacheFile.KEY), pin.sha256));
         String boot = "  \"boot_words\": {}";
         String json = RootedRuntime.json("bfdc036caa18", RootedRuntime.lines(boot, line));
@@ -211,5 +291,14 @@ public class HostedCacheFileTest {
     public void theMenusWords() {
         assertEquals("Fast memory: On\u2026", HostedPrefs.fastMemoryMenu(true));
         assertEquals("Fast memory: Off\u2026", HostedPrefs.fastMemoryMenu(false));
+        // every system says what it does itself: macOS has no cache file, so its words do not name one
+        for (HostedSystem s : HostedSystem.ALL) {
+            String t = HostedPrefs.fastMemoryExplain(s);
+            assertTrue(t, t.startsWith(s.name + " uses larger memory pages") && t.endsWith("Turn it off if " + s.name + " does badly on this phone."));
+            assertEquals(t, HostedCacheFile.of(s) != null, t.contains("straight from their image"));
+            assertTrue(HostedPrefs.fastMemoryLine(s).startsWith(s.name + " starts sooner."));
+        }
+        assertEquals("iOS 27 uses larger memory pages and reads Apple's system files straight from their image, so it starts sooner. "
+                + "Turn it off if iOS 27 does badly on this phone.", HostedPrefs.fastMemoryExplain(HostedSystem.IOS27));
     }
 }

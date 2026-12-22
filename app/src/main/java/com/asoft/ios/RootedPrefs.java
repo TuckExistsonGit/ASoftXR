@@ -187,7 +187,7 @@ final class RootedPrefs {
      * macOS's takes its input switches too (RootedLauncher.macInput).
      */
     String render(HostedSystem s) {
-        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s), coverScreen(), s.ios27() && !fastMemory());
+        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s), coverScreen(), !fastMemory(s));
         return s == HostedSystem.MACOS ? screen + RootedLauncher.macInput(macTrackpad(), macSpeed(), macKeyboard(), macKeyboardLook())
                 : screen;
     }
@@ -361,15 +361,15 @@ final class RootedPrefs {
     }
 
     /**
-     * iOS 27's "Fast memory": 16 KiB pages and the cache file. On until it is switched off (the word's ",nofastmem"); the mode
-     * without root keeps its own switch (HostedPrefs.fastMemory).
+     * @s's "Fast memory": 16 KiB pages and iOS 27's cache file. On until it is switched off (the word's ",nofastmem"); each system
+     * has its own, and the mode without root keeps its own switches (HostedPrefs.fastMemory).
      */
-    boolean fastMemory() {
-        return p.getBoolean("fast_memory", true);
+    boolean fastMemory(HostedSystem s) {
+        return p.getBoolean(key("fast_memory", s), true);
     }
 
-    void setFastMemory(boolean v) {
-        p.edit().putBoolean("fast_memory", v).apply();
+    void setFastMemory(HostedSystem s, boolean v) {
+        p.edit().putBoolean(key("fast_memory", s), v).apply();
     }
 
     /** The marker of the image set root last listed ({@link RootedRuntime#imageStamp}); "" = never kept. */

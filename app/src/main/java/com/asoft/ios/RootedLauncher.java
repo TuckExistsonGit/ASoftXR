@@ -36,7 +36,7 @@ final class RootedLauncher {
     /** The only identity word {@code runtime} takes today (R-14.9). */
     static final String RUNTIME_IDENTITY = "none";
     /**
-     * The start's word (R-4.7): "full" or "fast" (the render size), then ",nofastmem" (iOS 27's Fast memory switched off:
+     * The start's word (R-4.7): "full" or "fast" (the render size), then ",nofastmem" (the system's Fast memory switched off:
      * no 16 KiB word and no cache file), ",hz60" (iOS is told the panel runs at 60 Hz),
      * ",fps" (the engine's frame counter), ",cell" (iOS gets the phone's modem) and ",swap" (the guest's RAM is not kept out
      * of the phone's swap: the session script gives the engine ASOFT_RAM_LOCK=0) when wanted, in that order. Every word the
@@ -162,7 +162,7 @@ final class RootedLauncher {
                 + (cover ? ",cover" : "");
     }
 
-    /** The same, with ",nofastmem" when iOS 27's Fast memory is off (RootedPrefs.fastMemory). */
+    /** The same, with ",nofastmem" when the system's Fast memory is off (RootedPrefs.fastMemory). */
     static String screen(boolean fast, boolean hz60, boolean fps, boolean cell, boolean swap, boolean cover, boolean fastMemoryOff) {
         String word = screen(fast, hz60, fps, cell, swap, cover);
         return fastMemoryOff ? noFastMemory(word) : word;

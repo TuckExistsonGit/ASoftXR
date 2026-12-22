@@ -591,15 +591,34 @@ public class HostedService extends Service {
         return HostedLimitText.refusal(limitState, warned, system);
     }
 
-    /** iOS 27's kernel kit words for this set (HostedBootWords.forSet), "" when it gets none; the app's log says which. */
-    private String kitWords(File root) {
+    /**
+     * @sys's kernel kit words for this start with "Fast memory" (HostedPrefs.fastMemory) in them: off takes the kit's 16 KiB word
+     * away, on adds the cache file's two settings to @sets when the set, the kernel and the engine all fit (HostedCacheFile; macOS
+     * has none).
+     */
+    private String fastMemoryWords(HostedSystem sys, File root, List<String> sets, boolean debuggableBuild) {
+        final boolean fastMemory = HostedPrefs.fastMemory(this, sys);
+        String w = kitWords(sys, root);
+        if (!fastMemory) {
+            w = HostedBootWords.withoutVm16k(w);
+            note("fast memory: turned off in the menu: no " + HostedBootWords.VM_16K + "1");
+        }
+        sets.addAll(HostedCacheFile.startSets(this, sys, fastMemory, w, debuggableBuild
+                ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS)) : java.util.Collections.<String>emptyList(), this::note));
+        return w;
+    }
+
+    /** @sys's kernel kit words for this set (HostedBootWords.forSet), "" when it gets none; the app's log says which. */
+    private String kitWords(HostedSystem sys, File root) {
         String w = "";
         try {
-            w = HostedBootWords.forSet(PhoneSetupHosted.plan(this), HostedRun.image(root), HostedAddon.parse(HostedRun.runtimeJson(this)));
+            w = HostedBootWords.forSet(PhoneSetupHosted.plan(this, sys), HostedRun.image(root),
+                    sys.ios27() ? HostedAddon.parse(HostedRun.runtimeJson(this)) : null);
         } catch (IOException | RuntimeException e) {
             note("kernel kit boot words: the plan could not be read: " + e.getMessage());
         }
-        note("kernel kit boot words: " + (w.isEmpty() ? "none (the set's kernel or add-on is not the pair they are for)" : w));
+        note("kernel kit boot words: " + (w.isEmpty() ? sys.ios27() ? "none (the set's kernel or add-on is not the pair they are for)"
+                : "none (the set's kernel is not the kit's)" : w));
         return w;
     }
 
@@ -738,6 +757,8 @@ public class HostedService extends Service {
                 if (metalRun && !capWord.isEmpty()) {
                     sets.add("boot-args-add=" + capWord);       // joins the other boot-args-add settings below (joinBootArgsAdd)
                 }
+                // the kernel kit's 16 KiB pages and the cache file ("Fast memory")
+                sets.addAll(HostedRun.kitSets(fastMemoryWords(sys, root, sets, debuggableBuild)));
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
                         HostedRun.session(root), ramMiB, sets, sys.own() ? ios16Cpu : ownCpuDraw);
                 noteDraw(ios16Cpu, root);
@@ -814,18 +835,8 @@ public class HostedService extends Service {
                 note("boot words: " + words);
                 // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
                 // kit's and the add-on beside it is the pinned one
-                String kitWords = sys.ios27() ? kitWords(root) : "";
+                String kitWords = fastMemoryWords(sys, root, sets, debuggableBuild);
                 if (sys.ios27()) {
-                    // "Fast memory" (HostedPrefs.fastMemory): off takes the kit's 16 KiB word away, on adds the cache file's two
-                    // settings when the set, the kernel and the engine all fit (HostedCacheFile)
-                    final boolean fastMemory = HostedPrefs.fastMemory(this);
-                    if (!fastMemory) {
-                        kitWords = HostedBootWords.withoutVm16k(kitWords);
-                        note("fast memory: turned off in the menu: no " + HostedBootWords.VM_16K + "1");
-                    }
-                    sets.addAll(HostedCacheFile.startSets(this, fastMemory, kitWords, debuggableBuild
-                            ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
-                            : java.util.Collections.<String>emptyList(), this::note));
                     // the idle GPU pool of iOS's backboardd from a 4 GiB guest (HostedRun.bbPoolWords); a dev-args word or a word
                     // above is the user's and wins. They ride with the kit's words (the same boot-args-add, the same name=value check)
                     List<String> have = new java.util.ArrayList<>(debuggableBuild ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
@@ -841,7 +852,7 @@ public class HostedService extends Service {
                 cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords, capWord)
                         : sys == HostedSystem.MACOS ? HostedRun.macCommand(HostedRun.engineFile(this).getPath(),
-                        HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, capWord)
+                        HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords, capWord)
                         : HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets);
             }

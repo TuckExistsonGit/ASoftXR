@@ -48,6 +48,10 @@ SYSTEMS = {
     },
 }
 
+BOOT_WORDS_ABOUT = ("The boot word that this kit's kernel reads (patch 0182: 16 KiB VM pages). The app gives it only when the set's kernel is "
+                    "result.kernel above; a set made with an older kit gets none. The menu's \"Fast memory\" turns it off. No gpuAddon here: "
+                    "unlike iOS 27's words it needs none.")
+
 
 def sha256(path):
     h = hashlib.sha256()
@@ -97,6 +101,7 @@ def main():
     for a in ('ref-set', 'profile', 'ipsw', 'kit-json', 'kernel-kit-json', 'kernel-result', 'seed-result', 'ios27'):
         ap.add_argument('--' + a, required=True)
     ap.add_argument('--ref-kernel', default='', help='folder with the kernel.kc and kernel.kc.hashes the kernel job must reproduce (default: --ref-set)')
+    ap.add_argument('--vm16k', action='store_true', help='the kernel has patch 0182 (16 KiB VM pages): the app gives it asoft-vm-16k=1')
     ap.add_argument('--out', default='')
     a = ap.parse_args()
     S = SYSTEMS[a.system]
@@ -200,6 +205,9 @@ def main():
     assert sha256(f'{kr}/kernel.kc') == sha256(os.path.join(a.ref_kernel or a.ref_set, 'kernel.kc')), 'the kernel job made another kernel.kc than the reference set has'
     assert sha256(f'{kr}/kernel.kc.hashes') == sha256(os.path.join(a.ref_kernel or a.ref_set, 'kernel.kc.hashes'))
     kk['build'] = ios27['build']   # the prelink data and the profile in the kit are of this build, not of the guest's
+    # the 16 KiB pages' word (HostedBootWords): only for a kernel with patch 0182
+    if a.vm16k:
+        kk['bootWords'] = {'words': 'asoft-vm-16k=1', 'about': BOOT_WORDS_ABOUT}
     kk['kernelcache'] = {'member': kmem['name'], 'decodedSha256': ios27['kernelKit']['kernelcache']['decodedSha256']}
     kk['result'] = {
         'kernel': {'size': os.path.getsize(f'{kr}/kernel.kc'), 'sha256': sha256(f'{kr}/kernel.kc')},

@@ -171,6 +171,11 @@ final class HostedRun {
      */
     static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, String kitWords, String capWord) {
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit(kitWords), cap(capWord));
+    }
+
+    /** @kitWords, each checked as a plan's word (name=value); "" for none. */
+    private static String kit(String kitWords) {
         String kit = kitWords == null ? "" : kitWords.trim();
         if (!kit.isEmpty()) {
             for (String w : kit.split(" ")) {
@@ -179,7 +184,22 @@ final class HostedRun {
                 }
             }
         }
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, true, kit, cap(capWord));
+        return kit;
+    }
+
+    /**
+     * watchOS's and iOS 16's kernel kit words (HostedBootWords.forSet), one "boot-args-add=WORD" setting each: they join the start's
+     * other ones (joinBootArgsAdd). None for "" or null.
+     */
+    static List<String> kitSets(String kitWords) {
+        List<String> a = new ArrayList<>();
+        String kit = kit(kitWords);
+        if (!kit.isEmpty()) {
+            for (String w : kit.split(" ")) {
+                a.add("boot-args-add=" + w);
+            }
+        }
+        return a;
     }
 
     /** The two boot words that raise iOS's backboardd idle GPU memory pool (defaults 96 and 48 MiB), and the guest RAM they start at. */
@@ -236,7 +256,13 @@ final class HostedRun {
     /** macOS's command with the Metal plug-in's cache cap (RamCaps.shaderWord) after ACTUATOR_OFF, before the locale words. */
     static List<String> macCommand(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, String capWord) {
-        return command(engine, image, data, session, ramMiB, extraSets, guestWords, false, "", cap(capWord));
+        return macCommand(engine, image, data, session, ramMiB, extraSets, guestWords, "", capWord);
+    }
+
+    /** The same with @kitWords (HostedBootWords.forSet; "" or null: none) after ACTUATOR_OFF, before the cap. */
+    static List<String> macCommand(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
+            String guestWords, String kitWords, String capWord) {
+        return command(engine, image, data, session, ramMiB, extraSets, guestWords, false, kit(kitWords), cap(capWord));
     }
 
     private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
@@ -247,7 +273,7 @@ final class HostedRun {
     private static List<String> command(String engine, File image, File data, File session, int ramMiB, List<String> extraSets,
             String guestWords, boolean ios27, String kitWords, String capWord) {
         String add = ios27 ? ACTUATOR_OFF + " " + WARM_OFF : ACTUATOR_OFF;
-        if (ios27 && !kitWords.isEmpty()) {
+        if (!kitWords.isEmpty()) {
             add = add + " " + kitWords;
         }
         if (!capWord.isEmpty()) {

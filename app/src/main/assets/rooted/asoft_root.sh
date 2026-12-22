@@ -1371,7 +1371,7 @@ verb_put() {
 
 # ---- preflight and start -----------------------------------------------------------------------
 
-# valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,nofastmem (iOS 27's Fast memory
+# valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,nofastmem (the system's Fast memory
 # off), ,hz60 (iOS told the panel runs
 # at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem), ,swap (the guest's RAM is not kept out of the
 # phone's swap), ,cover (a folding phone's cover screen shows the guest) and macOS's input words when wanted, in that order. The parts
