@@ -440,7 +440,7 @@ final class HostedSetupPlan {
          * (24A446: the job's BUILD, the kit's prelink data and profile). Null: the plan's build.
          */
         final String build;
-        /** The guest boot words this kernel needs from the Metal add-on of {@link BootWords#gpuAddon}; null when it needs none. */
+        /** The guest boot words that only this kernel reads (iOS 27's: with the Metal add-on of {@link BootWords#gpuAddon}); null when it has none. */
         final BootWords bootWords;
 
         KernelKit(Kit kit, String member, String decodedSha256, KitFile kernel, KitFile hashes, KitFile summary) {
@@ -480,14 +480,14 @@ final class HostedSetupPlan {
     }
 
     /**
-     * Boot words that only this kernel kit reads, for the Metal add-on that needs them: given exactly when the set's kernel is
-     * the kit's result and the add-on is the pinned one with this SHA-256 (HostedBootWords). A set made with another kit never
-     * gets them.
+     * Boot words that only this kernel kit reads: given exactly when the set's kernel is the kit's result and, for iOS 27 (whose
+     * Metal add-on needs some of them), the add-on is the pinned one with this SHA-256 (HostedBootWords). A set made with another
+     * kit never gets them.
      */
     static final class BootWords {
         /** Space-separated name=value words. */
         final String words;
-        /** SHA-256 of the add-on the words were made for (the plan's gpuAddon and runtime.json's gpu_addon pin the same one). */
+        /** SHA-256 of the add-on iOS 27's words were made for (the plan's gpuAddon and runtime.json's gpu_addon pin the same one); null for another system. */
         final String gpuAddon;
 
         BootWords(String words, String gpuAddon) {
@@ -1431,15 +1431,16 @@ final class HostedSetupPlan {
         }
         BootWords bootWords = null;
         if (m.containsKey("bootWords")) {
-            if (!ios) {
-                throw bad(what + " has bootWords: only iOS 27's kernel has them");
-            }
             Map<?, ?> bm = object(m.get("bootWords"), what + "'s bootWords");
             String words = text(bm, "words", what + "'s bootWords");
             if (!words.matches("[a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}( [a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}){0,3}")) {
                 throw bad(what + "'s bootWords.words \"" + words + "\" is not one to four name=value words");
             }
-            bootWords = new BootWords(words, hex(bm, "gpuAddon", 64, what + "'s bootWords", true));
+            // iOS 27's words belong to the kernel and one Metal add-on; another system's to the kernel alone
+            if (!system.ios27() && bm.containsKey("gpuAddon")) {
+                throw bad(what + "'s bootWords name a gpuAddon: only iOS 27's words belong to one");
+            }
+            bootWords = new BootWords(words, system.ios27() ? hex(bm, "gpuAddon", 64, what + "'s bootWords", true) : null);
         }
         return new KernelKit(kit, member, decoded, new KitFile("kernel.kc", kernel.size, kernel.sha256),
                 hashes == null ? null : new KitFile("kernel.kc.hashes", hashes.size, hashes.sha256),

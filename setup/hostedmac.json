@@ -233,14 +233,14 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedmac-kernel-kit-26B131.tar.gz",
-  "size": 18197951,
-  "sha256": "d6ba77010a91b3b60fa3b4ce05b1079f468fae1c6cbb0f54806b0d6c079f7e9b",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedmac-kernel-kit-26B131-vm16k.tar.gz",
+  "size": 18198651,
+  "sha256": "ee4b93f787bcd7a29b9975a7dd57dab3b5ba6581f465afc6dbb41fc19a51153c",
   "files": [
    {
     "path": "kernel/xnu.macho",
-    "size": 25219248,
-    "sha256": "1ec56be707df87cdf63e31c05d9dea1805a4e7ba034ffa4ddce998e77c995099"
+    "size": 25221408,
+    "sha256": "753ce89662be79ddafd6c666ceaf5ca2bf3eb1075eef36ce8859c3b9b3fa4727"
    },
    {
     "path": "macos/kernel.kc.gpuaddon",
@@ -310,11 +310,11 @@
   "result": {
    "kernel": {
     "size": 100499456,
-    "sha256": "ef948d97e28b6b31f35532e6bf917235be74fd46d29781488a46c59ea9fb6cc4"
+    "sha256": "2edfc91ced933d54718cef4ce9ae30885d4be11f63b00c4a43647d4a3c7ddfe4"
    },
    "hashes": {
     "size": 3104,
-    "sha256": "413982f2b1058202c6a82d575ec31d28c465c0cef69d8c63c63ce02aa05b7ff2"
+    "sha256": "8f58987dfabf2457f04a7bb12a2adac13d6fdb2908afaf490ceea22c5725c38c"
    },
    "summary": {
     "size": 35,
@@ -339,7 +339,11 @@
     "to": "overlay/userland/owner-trust.json",
     "role": "owner-trust"
    }
-  ]
+  ],
+  "bootWords": {
+   "words": "asoft-vm-16k=1",
+   "about": "The boot word that this kit's kernel reads (patch 0182: 16 KiB VM pages). The app gives it only when the set's kernel is result.kernel above; a set made with an older kit gets none. The menu's \"Fast memory\" turns it off. No gpuAddon here: unlike iOS 27's words it needs none."
+  }
  },
  "files": [
   {

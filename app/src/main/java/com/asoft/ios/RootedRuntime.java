@@ -290,14 +290,24 @@ final class RootedRuntime {
         return new Plan(null, list, listSha(list), Collections.unmodifiableMap(new TreeMap<>(shas)), json);
     }
 
-    /** The runtime.json line of iOS 27's kernel kit boot words (HostedBootWords.runtimeLine), null when this build has none. */
+    /**
+     * The runtime.json lines of the kernel kits' boot words: iOS 27's (HostedBootWords.runtimeLine) and macOS's (macRuntimeLine), each
+     * left out when this build has none; null when it has neither.
+     */
     private static String bootWordsLine(Context c) {
+        String ios = null, mac = null;
         try {
             HostedAddon.Pins pins = HostedAddon.parse(HostedRun.runtimeJson(c));
-            return pins == null || pins.problem != null ? null : HostedBootWords.runtimeLine(PhoneSetupHosted.plan(c), pins.sha256);
+            ios = pins == null || pins.problem != null ? null : HostedBootWords.runtimeLine(PhoneSetupHosted.plan(c), pins.sha256);
         } catch (IOException | RuntimeException e) {
-            return null;
+            ios = null;
         }
+        try {
+            mac = HostedBootWords.macRuntimeLine(PhoneSetupHosted.plan(c, HostedSystem.MACOS));
+        } catch (IOException | RuntimeException e) {
+            mac = null;
+        }
+        return lines(ios, mac);
     }
 
     /**

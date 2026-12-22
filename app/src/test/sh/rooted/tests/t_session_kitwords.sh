@@ -1,6 +1,7 @@
-# T-171 to T-174: the boot words of iOS 27's kernel kit (kit_words in the session script). The app writes a "boot_words" line
+# T-171 to T-174, T-180: the boot words of the set's kernel kit (kit_words in the session script). The app writes a "boot_words" line
 # into the runtime.json root copies: a kernel.kc and a kernel.kc.gpuaddon SHA-256 and the words for that pair. The guest gets
-# them only when the set's own list (image.sha256 in the stage) names exactly that pair; macOS never does.
+# them only when the set's own list (image.sha256 in the stage) names exactly that pair. macOS reads its own line,
+# "boot_words_mac" (a kernel.kc alone), and never iOS 27's.
 
 KW_WORDS='asoft-jobs-cache=1 launchd_unsecure_cache=1'
 
@@ -83,7 +84,7 @@ test_T173() {
 reg T-173 inner_kit_words_only_well_formed
 
 test_T174() {
-  # macOS's set never gets them, even when its list names the pair
+  # macOS's set never gets iOS 27's words, even when its list names the pair
   _kw_phone 'kit kernel' 'kit add-on' "$KW_WORDS"
   _g_mac
   printf 'kit kernel\n' > "$IMG/kernel.kc"
@@ -101,7 +102,58 @@ test_T174() {
   assert_no_trace 'launchd_unsecure_cache'
   assert_not_contains "$OUT" "kernel kit boot words"
 }
-reg T-174 inner_kit_words_never_for_macos
+reg T-174 inner_kit_words_of_ios27_never_for_macos
+
+# _km_phone <kernel text>: macOS's set with that kernel (fake bytes) and a runtime.json with both lines: iOS 27's pair and words,
+# and macOS's "boot_words_mac" for "mac kit kernel"
+_km_phone() {
+  _kw_phone 'kit kernel' 'kit add-on' "$KW_WORDS"
+  _km_k=$(printf '%s\n' 'mac kit kernel' | sha256sum | cut -d' ' -f1)
+  { printf '{\n  "format": 1,\n  "version": "x",\n  "session_abi": 1,\n  "image_formats": [1],\n  "xnuhost": "bin/xnuhost",\n'
+    printf '  "boot_words": {"kernel": "%s", "gpu_addon": "%s", "words": "%s"},\n' "$_kw_k" "$_kw_a" "$KW_WORDS"
+    printf '  "boot_words_mac": {"kernel": "%s", "words": "asoft-vm-16k=1"}\n}\n' "$_km_k"; } > "$STAGE/runtime/runtime.json"
+  chmod 600 "$STAGE/runtime/runtime.json"
+  ph_runtime_sums
+  [ "$1" != ios ] || return 0
+  _g_mac
+  printf '%s\n' "$1" > "$IMG/kernel.kc"
+  chmod 600 "$IMG/kernel.kc"
+  ph_image_sums
+  mv "$STAGE/image.sha256" "$STAGE/image-hostedmac.sha256"
+  mv "$STAGE/image.ids" "$STAGE/image-hostedmac.ids"
+  cp "$TW/ios.sha" "$STAGE/image.sha256"
+  cp "$TW/ios.ids" "$STAGE/image.ids"
+  chmod 600 "$STAGE/image.sha256" "$STAGE/image.ids"
+}
+
+test_T180() {
+  # macOS's kit kernel: its own word, no cache file, and none of iOS 27's words
+  _km_phone 'mac kit kernel'
+  run_inner
+  assert_rc 0
+  assert_contains "$(_kw_exec)" 'asoft-vm-16k=1'
+  assert_contains "$OUT" "is the kit's: asoft-vm-16k=1"
+  assert_no_trace 'asoft-jobs-cache'
+  assert_no_trace 'asoft-cache-file'
+  # switched off: the word is gone
+  _km_phone 'mac kit kernel'
+  run_inner bin/xnuhost full,nofastmem
+  assert_rc 0
+  assert_no_trace 'asoft-vm-16k'
+  assert_contains "$OUT" "fast memory: the start's word has ,nofastmem"
+  # a set made with an older kit: none
+  _km_phone 'older mac kernel'
+  run_inner
+  assert_rc 0
+  assert_no_trace 'asoft-vm-16k'
+  assert_contains "$OUT" "kernel kit boot words: none"
+  # iOS 27's set beside the same two lines: its own words, not macOS's
+  _km_phone ios
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $KW_WORDS" "$(_kw_exec)"
+}
+reg T-180 inner_kit_words_macos_has_its_own_line
 
 # T-175, T-176: the GPU pool words of iOS 27's backboardd (bb_pool in the session script): from a guest of 4096 MiB or more, as the
 # engine's ram=auto sizes it from MemTotal and the floor (4960M: 4096 MiB at MemTotal 9056, 4095 -> 3840 below). Uses _mem
@@ -261,6 +313,40 @@ test_T178() {
   assert_contains "$OUT" "this runtime has none"
 }
 reg T-178 inner_cache_file_not_for_another_set_or_runtime
+
+# T-181: the two lines with kit_words alone, so that it runs where T-180 cannot (no links, no mode bits)
+test_T181() {
+  (
+    say() { printf '%s\n' "$*"; }
+    is_roots() { return 0; }
+    for _f in list_parse kit_words fast_memory; do
+      eval "$(sed -n "/^$_f() {/,/^}/p" "$SCRIPTS/asoft_session.sh")"
+    done
+    STAGE=$TW/stage181
+    mkdir -p "$STAGE/runtime"
+    _i=$(printf 'ios kernel\n' | sha256sum | cut -d' ' -f1)
+    _a=$(printf 'add-on\n' | sha256sum | cut -d' ' -f1)
+    _m=$(printf 'mac kernel\n' | sha256sum | cut -d' ' -f1)
+    printf '{\n  "boot_words": {"kernel": "%s", "gpu_addon": "%s", "words": "a=1 b=2"},\n  "boot_words_mac": {"kernel": "%s", "words": "asoft-vm-16k=1"}\n}\n' "$_i" "$_a" "$_m" > "$STAGE/runtime/runtime.json"
+    printf '%s  kernel.kc\n%s  kernel.kc.gpuaddon\n' "$_i" "$_a" > "$STAGE/image.sha256"
+    printf '%s  kernel.kc\n' "$_m" > "$STAGE/image-hostedmac.sha256"
+    SET=hosted27; ILIST=image
+    kit_words > /dev/null; [ "$IN_KIT" = 'a=1 b=2' ] || exit 11
+    SET=hostedmac; ILIST=image-hostedmac
+    kit_words > /dev/null; [ "$IN_KIT" = 'asoft-vm-16k=1' ] || exit 12
+    fast_memory full,nofastmem > /dev/null; [ -z "$IN_KIT" ] || exit 13
+    # another kernel in macOS's set, a runtime without macOS's line, a set of another system
+    printf '%s  kernel.kc\n' "$_i" > "$STAGE/image-hostedmac.sha256"
+    kit_words > /dev/null; [ -z "$IN_KIT" ] || exit 14
+    printf '%s  kernel.kc\n' "$_m" > "$STAGE/image-hostedmac.sha256"
+    printf '{\n  "boot_words": {"kernel": "%s", "gpu_addon": "%s", "words": "a=1 b=2"}\n}\n' "$_m" "$_a" > "$STAGE/runtime/runtime.json"
+    kit_words > /dev/null; [ -z "$IN_KIT" ] || exit 15
+    SET=hosted16; kit_words > /dev/null; [ -z "$IN_KIT" ] || exit 16
+    exit 0
+  )
+  assert_eq 0 "$?"
+}
+reg T-181 kit_words_function_two_lines portable
 
 # T-179: the same decisions with the functions alone, so that they run where T-177 cannot (no links, no mode bits)
 test_T179() {

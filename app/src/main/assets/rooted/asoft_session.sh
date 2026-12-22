@@ -974,7 +974,7 @@ valid_xnuhost() {
   printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9._+-]*(/[A-Za-z0-9_][A-Za-z0-9._+-]*)*$'
 }
 
-# valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,nofastmem (iOS 27's Fast memory
+# valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,nofastmem (the system's Fast memory
 # off), ,hz60 (iOS told the panel runs
 # at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem), ,swap (the guest's RAM is not kept out of the
 # phone's swap), ,cover (a folding phone's cover screen shows the guest) and macOS's input words when wanted, in that order. The parts
@@ -2612,17 +2612,21 @@ ram_floor() {
   return 0
 }
 
-# kit_words: IN_KIT = the boot words of iOS 27's kernel kit, or nothing. The runtime.json root copied (the app writes its
+# kit_words: IN_KIT = the boot words of the set's kernel kit, or nothing. The runtime.json root copied (the app writes its
 # "boot_words" line from setup/hosted27.json, HostedBootWords) names a kernel.kc and a kernel.kc.gpuaddon SHA-256 and the words
-# that belong to that pair. They count only when the image set's own list in the stage (checked against the folder by the
+# that belong to that pair; macOS's own line, "boot_words_mac" (setup/hostedmac.json), names a kernel.kc alone. They count only when the image set's own list in the stage (checked against the folder by the
 # preflight and the re-check) says its kernel.kc and its kernel.kc.gpuaddon are exactly those: a set made with an older kit, or
-# with another add-on, gets none. Only iOS 27's set; read before the cover, the stage is out of reach after it.
+# with another add-on, gets none. Each set reads its own line only; read before the cover, the stage is out of reach after it.
 kit_words() {
   IN_KIT=
-  [ "${SET:-}" = hosted27 ] || return 0
+  case ${SET:-} in
+    hosted27) kw_e='s/.*"boot_words": *{"kernel": "\([0-9a-f]\{64\}\)", "gpu_addon": "\([0-9a-f]\{64\}\)", "words": "\([^"]*\)"}.*/\1 \2 \3/p' ;;
+    hostedmac) kw_e='s/.*"boot_words_mac": *{"kernel": "\([0-9a-f]\{64\}\)", "words": "\([^"]*\)"}.*/\1 - \2/p' ;;
+    *) return 0 ;;
+  esac
   kw_j=$STAGE/runtime/runtime.json
   { [ -f "$kw_j" ] && [ ! -L "$kw_j" ] && is_roots "$kw_j"; } || return 0
-  kw_p=$(tr '\n\r' '  ' < "$kw_j" | sed -n 's/.*"boot_words": *{"kernel": "\([0-9a-f]\{64\}\)", "gpu_addon": "\([0-9a-f]\{64\}\)", "words": "\([^"]*\)"}.*/\1 \2 \3/p')
+  kw_p=$(tr '\n\r' '  ' < "$kw_j" | sed -n "$kw_e")
   [ -n "$kw_p" ] || return 0
   kw_k=${kw_p%% *}
   kw_r=${kw_p#* }
@@ -2636,6 +2640,16 @@ kit_words() {
   { [ -f "$kw_l" ] && [ ! -L "$kw_l" ] && is_roots "$kw_l"; } || return 0
   kw_g=$(list_parse "$kw_l")
   kw_hk=$(printf '%s\n' "$kw_g" | awk '$1 == "G" && $3 == "kernel.kc" { print $2 }')
+  if [ "$kw_a" = - ]; then
+    # words of the kernel alone
+    if [ "$kw_hk" = "$kw_k" ]; then
+      IN_KIT=$kw_w
+      say "kernel kit boot words: the set's kernel ${kw_k%${kw_k#????????}} is the kit's: $kw_w"
+    else
+      say "kernel kit boot words: none (the set's kernel ${kw_hk%${kw_hk#????????}} is not the kit's)"
+    fi
+    return 0
+  fi
   kw_ha=$(printf '%s\n' "$kw_g" | awk '$1 == "G" && $3 == "kernel.kc.gpuaddon" { print $2 }')
   if [ "$kw_hk" = "$kw_k" ] && [ "$kw_ha" = "$kw_a" ]; then
     IN_KIT=$kw_w

@@ -249,9 +249,9 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted16-kernel-kit-20H392-scan10.tar.gz",
-  "size": 8248277,
-  "sha256": "021f4ea8fa7004281e7b14365065e57bf20462e42dd685be1db8927ea294ae1e",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted16-kernel-kit-20H392-vm16k.tar.gz",
+  "size": 8252445,
+  "sha256": "568fe92e2e9b26ea46e9c270395774a9d94a4416dc0038fdd41825e1866be12f",
   "files": [
    {
     "path": "ios16/xnuhost.conf",
@@ -260,8 +260,8 @@
    },
    {
     "path": "kernel/xnu.macho",
-    "size": 24565664,
-    "sha256": "81caa4534f6dc5f2f17e52720c86d7dd24f64ecddcdabf82888206fc11ed69e4"
+    "size": 24568800,
+    "sha256": "5cc35cfc286abe832a1111c26c2e7ca3482b557cb4f5839714832b129c2b53b1"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -327,11 +327,11 @@
   "result": {
    "kernel": {
     "size": 95764480,
-    "sha256": "a2b80047df5bd625161eb601d6ec8f0bd40a31ba462d4c3daaa98097e82e0ecf"
+    "sha256": "a15e7dccb3368dac4d58b6f2bb80885d3b5195d34957c6ff9790afa23297e12f"
    },
    "hashes": {
     "size": 2976,
-    "sha256": "f0ac0de84fd8cb41bc5fd7488556303ec90a855c1b3a33e090728f6961afd509"
+    "sha256": "0e443171268e55cbe89da66d945753f6542bde47d58ca82e58ea7ccc2ae18e0a"
    },
    "summary": {
     "size": 47,
@@ -344,7 +344,11 @@
     "to": "xnuhost.conf",
     "role": "conf"
    }
-  ]
+  ],
+  "bootWords": {
+   "words": "asoft-vm-16k=1",
+   "about": "The boot word that this kit's kernel reads (patch 0182: 16 KiB VM pages). The app gives it only when the set's kernel is result.kernel above; a set made with an older kit gets none. The menu's \"Fast memory\" turns it off. No gpuAddon here: unlike iOS 27's words it needs none."
+  }
  },
  "gpuAddon": {
   "about": "iOS 16's GPU plug-in (the Metal add-on), the file the app lays beside the kernel as kernel.kc.gpuaddon with its CDHash list (HostedAddon16) when the user chooses Graphics: Phone GPU in iOS 16's details. One file, not a tar. runtime.json's gpu_addon_ios16 pins the same size and SHA-256 and holds the CDHashes: a mismatch downloads nothing. A release downloads it from url at the first Metal start, checks size and SHA-256, and only then lays it; a debug build carries it as the asset hosted/kernel.kc.gpuaddon.ios16 instead (pull-gpuaddon16.sh) and never downloads. A plug-in that cannot be fetched never stops a start: iOS 16 then draws on the CPU. NOTHING IS UPLOADED YET: the url follows the scheme of hosted27.json's gpuAddon (tag = the file's name without its extension, a dash and the first eight hex digits of the SHA-256) and answers 404 until the owner publishes the file. It holds GPL-2.0+ and LGPL-3.0+ code (Mesa's freedreno, metal2vulkan) and is in no release APK.",

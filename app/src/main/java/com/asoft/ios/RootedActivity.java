@@ -1002,10 +1002,8 @@ public class RootedActivity extends Activity {
                 () -> prefs.cell(sys) ? "On" : "Off", () -> prefs.setCell(sys, !prefs.cell(sys)));
         toggleRow(list, "Keep memory out of swap", "Smoother while the phone has room; turn off if " + os + " is closed for memory", sessionOpen,
                 () -> prefs.ramLock(sys) ? "On" : "Off", () -> prefs.setRamLock(sys, !prefs.ramLock(sys)));
-        if (sys.ios27()) {
-            toggleRow(list, HostedPrefs.FAST_MEMORY_TITLE, "iOS 27 starts sooner. Turn off if it does badly on this phone", sessionOpen,
-                    () -> HostedPrefs.fastMemoryLabel(prefs.fastMemory()), () -> prefs.setFastMemory(!prefs.fastMemory()));
-        }
+        toggleRow(list, HostedPrefs.FAST_MEMORY_TITLE, HostedPrefs.fastMemoryLine(sys), sessionOpen,
+                () -> HostedPrefs.fastMemoryLabel(prefs.fastMemory(sys)), () -> prefs.setFastMemory(sys, !prefs.fastMemory(sys)));
         // only a phone with a hinge has a second panel to choose
         if (getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle")) {
             toggleRow(list, "Display", "Fold the phone before starting on the cover screen. Touch follows the screen chosen", sessionOpen,

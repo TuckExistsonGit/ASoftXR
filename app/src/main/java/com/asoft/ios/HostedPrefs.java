@@ -322,21 +322,30 @@ final class HostedPrefs {
     private static final String KEY_FAST_MEMORY = "fast_memory";
 
     /**
-     * iOS 27's "Fast memory": 16 KiB pages (the kernel kit's word) and the cache file (HostedCacheFile). On until the user turns
-     * it off, the way back for a phone that does badly with it. Read when a run starts.
+     * @s's "Fast memory": 16 KiB pages (the kernel kit's word) and the cache file (HostedCacheFile; macOS has none). On until the
+     * user turns it off, the way back for a phone that does badly with it. Each system has its own; read when a run starts.
      */
-    static boolean fastMemory(Context c) {
-        return p(c, HostedSystem.IOS27).getBoolean(KEY_FAST_MEMORY, true);
+    static boolean fastMemory(Context c, HostedSystem s) {
+        return p(c, s).getBoolean(KEY_FAST_MEMORY, true);
     }
 
-    static void setFastMemory(Context c, boolean on) {
-        p(c, HostedSystem.IOS27).edit().putBoolean(KEY_FAST_MEMORY, on).apply();
+    static void setFastMemory(Context c, HostedSystem s, boolean on) {
+        p(c, s).edit().putBoolean(KEY_FAST_MEMORY, on).apply();
     }
 
     static final String FAST_MEMORY_TITLE = "Fast memory";
-    /** What the question says under the title, in either mode. */
-    static final String FAST_MEMORY_EXPLAIN = "iOS 27 uses larger memory pages and reads Apple's system files straight from their "
-            + "image, so it starts sooner. Turn it off if iOS 27 does badly on this phone.";
+
+    /** What the question says under the title: what @s does with it, and when to turn it off. */
+    static String fastMemoryExplain(HostedSystem s) {
+        return s.name + " uses larger memory pages" + (HostedCacheFile.of(s) == null ? ""
+                : " and reads Apple's system files straight from their image") + ", so it starts sooner. Turn it off if " + s.name
+                + " does badly on this phone.";
+    }
+
+    /** The rooted screen's line under the switch. */
+    static String fastMemoryLine(HostedSystem s) {
+        return s.name + " starts sooner. Turn off if it does badly on this phone";
+    }
 
     static String fastMemoryLabel(boolean on) {
         return on ? "On" : "Off";
