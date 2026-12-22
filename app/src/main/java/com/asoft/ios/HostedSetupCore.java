@@ -122,6 +122,8 @@ final class HostedSetupCore {
          * environment cannot (a PC test without one), and the kernel step falls back to the kernel the user brings.
          */
         volatile KernelJob kernelJob;
+        /** The native setup tool, for iOS 7's own steps (HostedIos7). Null: this environment cannot run it. */
+        volatile HostedIos7.Tool tool;
         /**
          * Makes the Data seed and the overlay somewhere else than the set (the shell's: the helper VM), for an update of a
          * finished set. Null: this environment cannot (the setup's own seed step does not go through it).

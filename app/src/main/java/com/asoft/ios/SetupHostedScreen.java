@@ -60,6 +60,8 @@ final class SetupHostedScreen {
     private TextView primary, cancel, remove;
     /** "Choose kernel file…" and the optional hash list's link: shown while the kernel step is next and no kernel is in the image folder. */
     private TextView chooseKernel, chooseHashes;
+    /** iOS 7 only (null elsewhere): the IPSW the user has already. */
+    private TextView chooseIpsw;
     private volatile boolean copying;
     /** macOS's questions before Set up run (off the UI thread): a second tap waits for them. */
     private boolean checkingStart;
@@ -86,7 +88,7 @@ final class SetupHostedScreen {
         this.a = a;
         this.system = system;
         sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.ios16() ? DeviceView.NOTCH
-                : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
+                : system.ios27() || system.ios7() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
         build();
         tick();
     }
@@ -151,6 +153,11 @@ final class SetupHostedScreen {
         chooseHashes = Ui.link(a, "Choose kernel.kc.hashes (optional)", Ui.DIM, v -> pickKernel(true));
         sec.main.addView(chooseHashes, Ui.top(Ui.dp(a, 2)));
         ((LinearLayout.LayoutParams) chooseHashes.getLayoutParams()).width = -2;
+        if (system.ios7()) {
+            chooseIpsw = Ui.link(a, "Choose Apple's IPSW file instead of the download…", Ui.DIM, v -> pickIpsw());
+            sec.main.addView(chooseIpsw, Ui.top(Ui.dp(a, 6)));
+            ((LinearLayout.LayoutParams) chooseIpsw.getLayoutParams()).width = -2;
+        }
         storeNote = Ui.text(a, sec.main, "", 12.5f, Ui.DIM);
         storeNote.setLineSpacing(Ui.dp(a, 1.5f), 1f);
         storeNote.setVisibility(View.GONE);
@@ -273,6 +280,8 @@ final class SetupHostedScreen {
                 Battery.askOnce(a, "The setup takes about an hour", true, () -> {
                     if (o.kind == HostedSetupStart.Kind.ASK) {
                         HostedAccountDialog.ask(a, PhoneSetupHosted.root(c, system), () -> SetupService.startHosted(a, system));
+                    } else if (needsKey(c)) {
+                        Ios7KeyDialog.ask(a, PhoneSetupHosted.root(c, system), () -> SetupService.startHosted(a, system));
                     } else {
                         SetupService.startHosted(a, system);
                     }
@@ -282,6 +291,65 @@ final class SetupHostedScreen {
     }
 
 
+
+    /** iOS 7's disk image is still to be opened and there is no key for it yet. */
+    private boolean needsKey(Context c) {
+        File root = PhoneSetupHosted.root(c, system);
+        return system.ios7() && !PhoneSetupHosted.done(c, system, "root") && !HostedIos7.rootFs(root).isFile() && !Ios7Key.there(root);
+    }
+
+    private void pickIpsw() {
+        if (!copying) {
+            a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
+                    SetupActivity.PICK_IPSW_7);
+        }
+    }
+
+    /**
+     * The IPSW the user picked, copied into import/ off the UI thread through a .part file. Only Apple's file by its length is kept;
+     * the fetch step then checks what it takes from it.
+     */
+    void takeIpsw(Uri uri) {
+        if (copying || plan == null) {
+            return;
+        }
+        copying = true;
+        tell("Copying the IPSW file…");
+        Context c = a.getApplicationContext();
+        long want = plan.ipswBytes;
+        new Thread(() -> {
+            String say = null;
+            File dir = HostedKernelImport.importDir(PhoneSetupHosted.root(c, system));
+            File to = new File(dir, HostedIos7.PICKED), part = new File(to.getPath() + ".part");
+            try {
+                dir.mkdirs();
+                if (dir.getUsableSpace() < want + (long) (HostedSetupWords.MARGIN_GB * 1e9)) {
+                    throw new IOException(String.format(Locale.ROOT, "a copy needs about %.1f GB free", want / 1e9));
+                }
+                try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                    if (in == null) {
+                        throw new IOException("the file cannot be opened");
+                    }
+                    TarIo.copy(in, part);
+                }
+                if (part.length() != want) {
+                    throw new IOException("it is not Apple's IPSW of this version (" + plan.title() + "): " + part.length()
+                            + " bytes, not " + want);
+                }
+                if (!part.renameTo(to)) {
+                    throw new IOException("cannot keep " + to.getName());
+                }
+            } catch (IOException | RuntimeException e) {
+                part.delete();
+                say = "The IPSW file was not taken: " + e.getMessage();
+                AppLog.note(c, "setup-hosted: choosing an IPSW: " + e);
+            } finally {
+                copying = false;
+            }
+            String shown = say != null ? say : "The IPSW file is taken: Set up uses it.";
+            a.runOnUiThread(() -> tell(shown));
+        }, "setup-hosted-ipsw").start();
+    }
 
     private void onRemove() {
         said = "";
@@ -308,7 +376,7 @@ final class SetupHostedScreen {
      * @go what Remove does when confirmed. The setup screen's link and the home cards ask the same.
      */
     static void askRemove(Activity a, HostedSystem system, long bytes, String extra, Runnable go) {
-        String size = bytes > 0 ? SetupState.size(bytes) : system.ios27() ? "about 17 GB" : "about 20 GB";
+        String size = bytes > 0 ? SetupState.size(bytes) : system.ios27() ? "about 17 GB" : system.ios7() ? "about 2 GB" : "about 20 GB";
         // what the user is told about the iPhone's data: it stays, but the files it was started from go with the set, and a set made
         // with other files makes iOS 27 start the iPhone over (HostedStoreSeed)
         File data = HostedRun.data(HostedRun.root(a, system));
@@ -548,6 +616,12 @@ final class SetupHostedScreen {
         chooseKernel.setVisibility(askKernel ? View.VISIBLE : View.GONE);
         chooseKernel.setEnabled(!copying);
         chooseHashes.setVisibility(askKernel ? View.VISIBLE : View.GONE);
+        if (chooseIpsw != null) {
+            boolean offer = !there && !running && !other && !removing && !noPlan && !PhoneSetupHosted.done(a, system, "fetch")
+                    && HostedIos7.localIpsw(PhoneSetupHosted.root(a, system), plan) == null;
+            chooseIpsw.setVisibility(offer ? View.VISIBLE : View.GONE);
+            chooseIpsw.setEnabled(!copying);
+        }
         errorButtons.setVisibility(mine && s.error != null && s.record != null && !s.running ? View.VISIBLE : View.GONE);
 
         // the buttons: only the download and the decrypt pause at once (the hash lists and the check would have to start over:
