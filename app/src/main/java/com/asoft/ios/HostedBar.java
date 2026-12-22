@@ -64,6 +64,8 @@ final class HostedBar {
     private final GradientDrawable ground;
     private float downX;
     private boolean pulled;
+    /** Where the line was when it opened the bar (-1: not known, or the open bar was moved): closing puts it back there. */
+    private int lineTop = -1;
     private boolean touchLocked;
     /** The running system's name (iOS 27 or macOS) for the buttons' words. */
     private final String name;
@@ -287,7 +289,7 @@ final class HostedBar {
                 }
                 if (moved) {
                     int h = ((View) bar.getParent()).getHeight();
-                    lp.topMargin = top(from + Math.round(dy), h, bar.getHeight());
+                    lp.topMargin = top(from + Math.round(dy), h, wholeHeight());
                     bar.setLayoutParams(lp);
                 }
                 return true;
@@ -298,6 +300,7 @@ final class HostedBar {
                     return true;
                 }
                 if (moved) {
+                    lineTop = -1;
                     int h = ((View) bar.getParent()).getHeight();
                     if (h > 0) {
                         prefs().edit().putFloat("bar-y", (float) lp.topMargin / h).apply();
@@ -316,23 +319,36 @@ final class HostedBar {
         }
     }
 
+    /** The bar's height when nothing cuts it: near the bottom the parent lays out only what fits under its top margin. */
+    private int wholeHeight() {
+        int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        bar.measure(free, free);
+        return bar.getMeasuredHeight();
+    }
+
     private void open(boolean open) {
-        // the open bar is taller than the line: it stays around the same middle (the round handle stays under the finger)
-        int before = bar.getHeight();
+        int before = wholeHeight();
         show(open);
         prefs().edit().putBoolean("bar-open", open).apply();
-        bar.post(() -> {
-            View parent = (View) bar.getParent();
-            int h = parent == null ? 0 : parent.getHeight(), now = bar.getHeight();
-            if (slim(activity) && h > 0 && now > 0 && before > 0 && now != before) {
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
-                lp.topMargin = top(lp.topMargin + (before - now) / 2, h, now);
-                bar.setLayoutParams(lp);
-                prefs().edit().putFloat("bar-y", (float) lp.topMargin / h).apply();
-            } else {
-                place();
-            }
-        });
+        View parent = (View) bar.getParent();
+        int h = parent == null ? 0 : parent.getHeight(), now = wholeHeight();
+        if (h <= 0 || now <= 0) {
+            bar.post(this::place);
+            return;
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
+        // the open bar is taller than the line: it stays around the same middle (the round handle stays under the finger),
+        // and whole on the screen
+        int want = lp.topMargin + (slim(activity) ? (before - now) / 2 : 0);
+        if (slim(activity) && open) {
+            lineTop = lp.topMargin;
+        } else if (slim(activity) && lineTop >= 0) {
+            want = lineTop;
+            lineTop = -1;
+        }
+        lp.topMargin = top(want, h, now);
+        bar.setLayoutParams(lp);
+        prefs().edit().putFloat("bar-y", (float) lp.topMargin / h).apply();
     }
 
     /** The settings changed the closed bar's look while this screen stood. */
@@ -357,7 +373,7 @@ final class HostedBar {
         if (parent == null) {
             return;
         }
-        int h = parent.getHeight(), bh = bar.getHeight();
+        int h = parent.getHeight(), bh = wholeHeight();
         if (h == 0 || bh == 0) {
             bar.post(this::place);
             return;
