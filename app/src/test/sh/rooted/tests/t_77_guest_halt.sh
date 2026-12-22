@@ -1,4 +1,4 @@
-# T-173: R-7.8a, the guest's own halt. A session whose engine ended (control/watch.why "engine") after macOS's Shut Down or
+# T-184: R-7.8a, the guest's own halt. A session whose engine ended (control/watch.why "engine") after macOS's Shut Down or
 # Restart came back because the guest asked, not because the engine failed: the return reads the end of session/xnuhost.log.
 
 # _gh_log <name>: session/xnuhost.log of the case (the lines are the ones of phone run cmb14, 2026-12-14)
@@ -46,7 +46,7 @@ _gh_case() {
   assert_match "^$3\$" "$(ret_cause)" "return.cause for watch.why '$1', log '$2'"
 }
 
-test_T173() {
+test_T184() {
   _gh_case engine shutdown 'guest [0-9]+ booted shutdown'
   _gh_case engine shutdown-panic 'guest [0-9]+ booted shutdown'
   _gh_case engine restart 'guest [0-9]+ booted restart'
@@ -68,9 +68,9 @@ test_T173() {
   _gh_case nostart shutdown 'nostart [0-9]+ booted'
   _gh_case request shutdown 'asked [0-9]+ booted'
 }
-reg T-173 return_cause_guest_halt
+reg T-184 return_cause_guest_halt
 
-# T-174: R-7.8a, the engine killed for memory: the kernel log names the engine's pid (control/xnuhost.pid)
+# T-185: R-7.8a, the engine killed for memory: the kernel log names the engine's pid (control/xnuhost.pid)
 _oom_dmesg() { # <body of the fake dmesg: lines printed>
   write_fake dmesg <<EOS
 #!/bin/sh
@@ -96,7 +96,7 @@ _oom_case() {
   assert_match "^$5\$" "$(ret_cause)" "return.cause for watch.why '$1', dmesg '$2', pid '$3'"
 }
 
-test_T174() {
+test_T185() {
   _k='[294267.781331] Out of memory: Killed process 20009 (xnuhost) total-vm:127627952kB, anon-rss:240kB, file-rss:0kB, shmem-rss:6502280kB, UID:0 pgtables:14600kB oom_score_adj:500'
   _o='[1.000] some other kernel line
 [2.000] Killed process 31 (other) total-vm:1kB
@@ -127,4 +127,4 @@ EOS
   _oom_case engine "$_k" 20009 shutdown 'guest [0-9]+ booted shutdown'
   _oom_case nostart "$_k" 20009 none 'nostart [0-9]+ booted'
 }
-reg T-174 return_cause_engine_oom
+reg T-185 return_cause_engine_oom
