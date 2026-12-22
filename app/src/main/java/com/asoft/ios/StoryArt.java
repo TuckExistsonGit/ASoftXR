@@ -23,7 +23,7 @@ final class StoryArt {
         box.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        float gap = wideDp * 0.035f, unit = (wideDp - 3 * gap) / (0.21f + 0.42f + 0.16f + 0.21f);
+        float gap = wideDp * 0.035f, unit = (wideDp - 4 * gap) / (0.21f + 0.42f + 0.16f + 0.21f + 0.18f);
         float phoneW = unit * 0.21f, phoneH = phoneW / 0.488f;
         // a short screen: everything shrinks together so the phone fits the picture's height
         float k = Math.min(1f, (artDp - 14) / phoneH);
@@ -35,8 +35,12 @@ final class StoryArt {
         mac.setTint(MacHomeSystem.TINT);
         DeviceView watch = new DeviceView(c, DeviceView.WATCH, HostedGuestPanel.TINT_WATCH);
         DeviceView ios16 = new DeviceView(c, DeviceView.NOTCH, HostedGuestPanel.TINT_16);
-        View[] all = {ios27, mac, watch, ios16};
-        float[] ws = {phoneW, macW, watchW, phoneW * 0.94f}, hs = {phoneH, macH, watchH, phoneH * 0.94f};
+        DeviceView ios7 = new DeviceView(c, DeviceView.HOME, HostedGuestPanel.TINT_7);
+        ios7.setLabel("7");
+        // the iPhone 5s is the smallest of the phones
+        float homeW = phoneW * 0.86f, homeH = homeW / PhoneBox.ASPECT;
+        View[] all = {ios27, mac, watch, ios16, ios7};
+        float[] ws = {phoneW, macW, watchW, phoneW * 0.94f, homeW}, hs = {phoneH, macH, watchH, phoneH * 0.94f, homeH};
         for (int i = 0; i < all.length; i++) {
             ((ShotDevice) all[i]).show(null, true, false);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(c, ws[i]), Ui.dp(c, hs[i]));
@@ -49,7 +53,7 @@ final class StoryArt {
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Ui.RING_A, Ui.RING_B});
         g.setCornerRadius(Ui.dp(c, 1));
         rule.setBackground(g);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(c, (phoneW + macW + watchW + phoneW * 0.94f) + 3 * gap * k + 16), Math.max(2, Ui.dp(c, 2)));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(Ui.dp(c, (phoneW + macW + watchW + phoneW * 0.94f + homeW) + 4 * gap * k + 16), Math.max(2, Ui.dp(c, 2)));
         rl.topMargin = Ui.dp(c, 9);
         rl.gravity = Gravity.CENTER_HORIZONTAL;
         box.addView(rule, rl);

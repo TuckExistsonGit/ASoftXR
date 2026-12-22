@@ -56,10 +56,9 @@ public class HostedIos16Test {
             assertNotEquals(o.prefs, s.prefs);
             assertFalse(o.ios16());
         }
-        // ALL is what it was (the setup and kit loops); iOS 16 is in both; iOS 7 only in EVERY, which of() reads
-        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.ALL));
+        // the home page's order
         assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.IOS7),
-                Arrays.asList(HostedSystem.EVERY));
+                Arrays.asList(HostedSystem.ALL));
         assertNull(HostedSystem.of("hosted160"));
         assertTrue(HostedSystem.WATCHOS.own());
         assertFalse(HostedSystem.IOS27.own());

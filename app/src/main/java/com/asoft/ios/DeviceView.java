@@ -15,13 +15,16 @@ import android.view.View;
  * One of the home screen's devices, drawn the way the app's logo draws its iPhone: a metal frame, a black
  * front, and on its screen what the system last showed (ScreenActivity keeps a small picture, Guest.thumbFile).
  * iOS 27 is an iPhone with the island, iOS 16 the iPhone X its 1125x2436 screen belongs to (iPhone10,3: the wide notch, no
- * Home button), and
+ * Home button),
+ * iOS 7 the iPhone 5s (iPhone6,1: a 4-inch 640x1136 screen between wide bezels, the Home button with its metal ring), and
  * watchOS a watch with its crown and band (macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
- * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings); a system that is
+ * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings, iOS 7 has a bright
+ * one of its own with a thin number); a system that is
  * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View implements ShotDevice {
-    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3;
+    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3, HOME = 4;
+    private final PhoneBox.Layout home = new PhoneBox.Layout();
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
     private static final int FRONT = 0xff0a0c11;
@@ -106,6 +109,8 @@ final class DeviceView extends View implements ShotDevice {
             watch(c, w, h);
         } else if (kind == MAC) {
             mac(c, w, h);
+        } else if (kind == HOME) {
+            homePhone(c, w, h);
         } else {
             phone(c, w, h);
         }
@@ -156,6 +161,31 @@ final class DeviceView extends View implements ShotDevice {
             float iw = s.width() * 0.30f, ih = s.width() * 0.088f, top = s.top + s.width() * 0.05f, cx = s.centerX();
             c.drawRoundRect(cx - iw / 2, top, cx + iw / 2, top + ih, ih / 2, ih / 2, p);
         }
+    }
+
+    /** The iPhone 5s (Phone5s), in the finish the frame around iOS 7's running screen has. */
+    private void homePhone(Canvas c, float w, float h) {
+        float side = dp(2);                              // room for the buttons on the edges
+        float bw = w - 2 * side, bh = bw / PhoneBox.ASPECT;
+        if (bh > h - 2 * side) {
+            bh = h - 2 * side;
+            bw = bh * PhoneBox.ASPECT;
+        }
+        PhoneBox.Layout l = home;
+        l.bodyL = (w - bw) / 2;
+        l.bodyT = (h - bh) / 2;
+        l.bodyR = l.bodyL + bw;
+        l.bodyB = l.bodyT + bh;
+        PhoneBox.parts(l, bw, bh);
+        int finish = HostedPrefs.ios7Finish(getContext()), alpha = present ? 255 : 80;
+        Phone5s.buttons(c, l, finish, d, alpha, p);
+        Phone5s.body(c, l, finish, Math.max(dp(1.8f), bw * 0.026f), alpha, p, r);
+        Phone5s.camera(c, l, finish, alpha, p);
+        Phone5s.earpiece(c, l, finish, d, alpha, p, r);
+        // the screen: 640 x 1136, square-cornered, centred between the two bezels
+        s.set(l.screenL, l.screenT, l.screenR, l.screenB);
+        screen(c, dp(0.5f));
+        Phone5s.home(c, l, finish, false, d, alpha, p);
     }
 
     private void watch(Canvas c, float w, float h) {
@@ -255,6 +285,8 @@ final class DeviceView extends View implements ShotDevice {
             }
             src.set((shot.getWidth() - sw) / 2, (shot.getHeight() - sh) / 2, (shot.getWidth() + sw) / 2, (shot.getHeight() + sh) / 2);
             c.drawBitmap(shot, src, s, p);
+        } else if (kind == HOME) {
+            Wallpaper.drawBright(c, s, label, p);
         } else {
             // no picture (none, or one flat colour): every kind falls back the same way, a calm wash in the system's own colours
             Wallpaper.draw(c, s, label, tint, p, d);

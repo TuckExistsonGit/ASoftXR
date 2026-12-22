@@ -86,7 +86,11 @@ final class SetupHostedScreen {
         this.a = a;
         this.system = system;
         sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.ios16() ? DeviceView.NOTCH
-                : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
+                : system.ios7() ? DeviceView.HOME : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC,
+                system.mac() ? MacHomeSystem.TINT : system.ios7() ? HostedGuestPanel.TINT_7 : HostedPanel.TINT);
+        if (system.ios7()) {
+            sec.device.setLabel(ScreenLook.label(system.name));
+        }
         build();
         tick();
     }
@@ -308,7 +312,7 @@ final class SetupHostedScreen {
      * @go what Remove does when confirmed. The setup screen's link and the home cards ask the same.
      */
     static void askRemove(Activity a, HostedSystem system, long bytes, String extra, Runnable go) {
-        String size = bytes > 0 ? SetupState.size(bytes) : system.ios27() ? "about 17 GB" : "about 20 GB";
+        String size = bytes > 0 ? SetupState.size(bytes) : system.ios27() ? "about 17 GB" : system.ios7() ? "about 2 GB" : "about 20 GB";
         // what the user is told about the iPhone's data: it stays, but the files it was started from go with the set, and a set made
         // with other files makes iOS 27 start the iPhone over (HostedStoreSeed)
         File data = HostedRun.data(HostedRun.root(a, system));

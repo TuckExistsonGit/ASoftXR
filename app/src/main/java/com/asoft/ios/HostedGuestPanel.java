@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -26,13 +27,15 @@ import java.util.List;
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
  * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
  * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
- * iOS 7 has no setup: it is listed only while a set is in files/hosted7, and has no Graphics or "Fast memory" row.
+ * iOS 7 has no Graphics and no "Fast memory" row; its line when ready says which chip runs it.
  * It follows the service and the files between resume() and pause() (MainActivity's onResume and onPause).
  */
 final class HostedGuestPanel implements HomeSystem {
     private static final long POLL_MS = 1500;
     /** iOS 16's device tint; the watch has the device's own. */
     static final int[] TINT_16 = {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9};
+    /** iOS 7: light blue, violet and pink, as bright as the system it stands for. */
+    static final int[] TINT_7 = {0xff6fd3f5, 0xff6a6be0, 0xfff2628f};
     /** watchOS: graphite into teal, the colours of its rings' ground. */
     static final int[] TINT_WATCH = {0xff49d6b8, 0xff2a8f9e, 0xff243b7a};
 
@@ -80,11 +83,10 @@ final class HostedGuestPanel implements HomeSystem {
 
     /**
      * The page lists @s: this build carries the engine. A system that is not on the phone yet is listed too, as iOS 27 and macOS are:
-     * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition. A system
-     * without a setup (iOS 7) is listed only while its set is there.
+     * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
      */
     static boolean shown(Context c, HostedSystem s) {
-        return s.own() && HostedDevice.carried(c) && (s.hasSetup() || HostedImage.present(c, s));
+        return s.own() && HostedDevice.carried(c);
     }
 
     // -- HomeSystem
@@ -96,12 +98,12 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : sys.ios7() ? Device.IPHONE : Device.IPHONE_NOTCH;
+        return sys.watch() ? Device.WATCH : sys.ios7() ? Device.IPHONE_HOME : Device.IPHONE_NOTCH;
     }
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : null;
+        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : TINT_7;
     }
 
     @Override
@@ -248,8 +250,7 @@ final class HostedGuestPanel implements HomeSystem {
             boolean there = HostedData.exists(dataDir);
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
-            boolean noPlanNow = !sys.hasSetup() || !PhoneSetupHosted.hasPlan(activity, sys),
-                    startedNow = sys.hasSetup() && PhoneSetupHosted.started(activity, sys);
+            boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, sys), startedNow = PhoneSetupHosted.started(activity, sys);
             PhoneSetupHosted.UpdateState us = hasGraphics() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
@@ -296,6 +297,8 @@ final class HostedGuestPanel implements HomeSystem {
         File imageDir = HostedRun.image(HostedRun.root(activity, sys));
         f.imageFolder = imageDir.getPath();
         f.crashCause = crash == null ? null : crash.cause;
+        // iOS 7's ready line names the chip, as iOS 27's does
+        f.chipLine = sys.ios7() ? HostedCard.chipLine(Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null, verdict != null && verdict.cpuDraw) : null;
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
@@ -325,8 +328,7 @@ final class HostedGuestPanel implements HomeSystem {
         sf.updating = SetupService.hostedUpdate();
         sf.progress = sf.running ? SetupState.runningHosted(activity, sys) : null;
         sf.error = !ss.running && mine ? ss.error : null;
-        // (without a setup a set that is not whole is told by the card's own words)
-        f.setup = f.up || !sys.hasSetup() ? null : HostedSetupHome.line(sf);
+        f.setup = f.up ? null : HostedSetupHome.line(sf);
         st = HostedHomeState.decide(f);
         ready = st.ready;
         stopVisible = st.turnOff;

@@ -19,11 +19,11 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Debug builds only (it lives in src/debug, so a release build does not carry it): the home page with four made-up systems, to
+ * Debug builds only (it lives in src/debug, so a release build does not carry it): the home page with five made-up systems, to
  * look at the stage, the swipe and the strip without any engine. Start it with
- * adb -s emulator-5554 shell am start -n com.asoft.ios.dev/com.asoft.ios.HomePreviewActivity [--ei sel 0..3] [--ei n 1..4]
- * [--ez nopic true]. The four: iOS 27 ready with a picture (with nopic: ready without one), macOS ready without a picture, watchOS
- * running, iOS 16 not set up. Buttons only show a toast.
+ * adb -s emulator-5554 shell am start -n com.asoft.ios.dev/com.asoft.ios.HomePreviewActivity [--ei sel 0..4] [--ei n 1..5]
+ * [--ez nopic true] [--ez noset7 true]. The five: iOS 27 ready with a picture (with nopic: ready without one), macOS ready without
+ * a picture, watchOS running, iOS 16 not set up, iOS 7 ready without a picture (with noset7: not set up). Buttons only show a toast.
  */
 public class HomePreviewActivity extends Activity {
     @Override
@@ -63,7 +63,11 @@ public class HomePreviewActivity extends Activity {
         all.add(new Fake("macOS", HomeSystem.Device.MAC, MacHomeSystem.TINT, null, true, SystemLine.Kind.READY, "on this phone's own chip", "Start"));
         all.add(new Fake("watchOS", HomeSystem.Device.WATCH, HostedGuestPanel.TINT_WATCH, null, true, SystemLine.Kind.RUNNING, "", "Open"));
         all.add(new Fake("iOS 16", HomeSystem.Device.IPHONE_NOTCH, HostedGuestPanel.TINT_16, null, false, SystemLine.Kind.NOT_THERE, "from Apple", "Set up"));
-        int n = Math.max(1, Math.min(4, getIntent().getIntExtra("n", 4)));
+        boolean noset7 = getIntent().getBooleanExtra("noset7", false);
+        all.add(new Fake("iOS 7", HomeSystem.Device.IPHONE_HOME, HostedGuestPanel.TINT_7, null, !noset7,
+                noset7 ? SystemLine.Kind.NOT_THERE : SystemLine.Kind.READY, noset7 ? "from Apple" : "on this phone's Snapdragon 8 Elite",
+                noset7 ? "Set up" : "Start"));
+        int n = Math.max(1, Math.min(5, getIntent().getIntExtra("n", 5)));
         List<HomeSystem> list = new ArrayList<>(all.subList(0, n));
         // the n=1 case keeps the first system; a way to see just the macOS or the watch: --ei only 1
         if (getIntent().hasExtra("only")) {

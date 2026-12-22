@@ -266,6 +266,27 @@ final class HostedPrefs {
         p(c, s).edit().putBoolean(KEY_RENDER_FAST, fast).apply();
     }
 
+    private static final String KEY_PHONE_FRAME = "phone_frame";
+    /** The choices of "Phone around the screen", by their stored number: Phone5s's finishes, and off. */
+    static final int PHONE_FRAME_OFF = 3;
+    static final String[] PHONE_FRAMES = {"Space grey", "Silver", "Gold", "Off"};
+
+    /** What iOS 7's running screen has around it: a finish of Phone5s (space grey unless chosen), or PHONE_FRAME_OFF. */
+    static int phoneFrame(Context c) {
+        int f = p(c, HostedSystem.IOS7).getInt(KEY_PHONE_FRAME, Phone5s.SPACE_GREY);
+        return f >= 0 && f <= PHONE_FRAME_OFF ? f : Phone5s.SPACE_GREY;
+    }
+
+    static void setPhoneFrame(Context c, int f) {
+        p(c, HostedSystem.IOS7).edit().putInt(KEY_PHONE_FRAME, f).apply();
+    }
+
+    /** The finish of the drawn iPhone 5s: the frame's, space grey while there is none. */
+    static int ios7Finish(Context c) {
+        int f = phoneFrame(c);
+        return f == PHONE_FRAME_OFF ? Phone5s.SPACE_GREY : f;
+    }
+
     private static final String KEY_HZ60 = "hz60";
 
     /**

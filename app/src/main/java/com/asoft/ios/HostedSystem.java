@@ -60,22 +60,20 @@ final class HostedSystem {
 
     /**
      * iOS 7.1.2 (11D257, iPhone6,1, 640 x 1136 @2x, a Home button), the fifth: 3 GiB as its PC runs had, rootless, drawn by the
-     * phone's GPU (its GL is ours, in the set: no add-on). Its set is put into files/hosted7 from a PC; there is no setup plan for it yet, so it is in EVERY and not in ALL, and
-     * nothing of it shows while there is no set. One OS volume, as the watch's; panel size and boot arguments are the set's conf.
+     * phone's GPU (its GL is ours, in the set: no add-on). Its set is made by Set up (hosted7.json) or put into files/hosted7 from a
+     * PC. One OS volume, as the watch's; panel size and boot arguments are the set's conf.
      */
     static final HostedSystem IOS7 = new HostedSystem("hosted7", "iOS 7", "iOS", "iPhone", "many", "hosted7", 3072);
 
-    /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
-    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
-    /** Every system the hosted mode starts: ALL, and iOS 7, which has no setup. */
-    static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16, IOS7};
+    /** Every system the hosted mode starts and sets up, in the home page's order. */
+    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, IOS7};
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
     static HostedSystem of(String id) {
         if (id == null) {
             return IOS27;
         }
-        for (HostedSystem s : EVERY) {
+        for (HostedSystem s : ALL) {
             if (s.id.equals(id)) {
                 return s;
             }
@@ -114,11 +112,6 @@ final class HostedSystem {
 
     boolean ios7() {
         return this == IOS7;
-    }
-
-    /** It is in ALL: a setup plan, and with it a kernel kit. */
-    boolean hasSetup() {
-        return !ios7();
     }
 
     /**

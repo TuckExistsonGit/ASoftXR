@@ -34,6 +34,7 @@ public class SetupActivity extends Activity {
     static final int PICK_KERNEL_MAC = 4, PICK_KERNEL_HASHES_MAC = 5;
     /** watchOS's and iOS 16's file pickers (the other import is 1). */
     static final int PICK_KERNEL_WATCH = 6, PICK_KERNEL_HASHES_WATCH = 7, PICK_KERNEL_16 = 8, PICK_KERNEL_HASHES_16 = 9;
+    static final int PICK_KERNEL_7 = 10, PICK_KERNEL_HASHES_7 = 11;
 
     /** The request code of the kernel file picker of @system (the kernel, or its hash list). */
     static int pickCode(HostedSystem system, boolean hashes) {
@@ -43,6 +44,9 @@ public class SetupActivity extends Activity {
         if (system.ios16()) {
             return hashes ? PICK_KERNEL_HASHES_16 : PICK_KERNEL_16;
         }
+        if (system.ios7()) {
+            return hashes ? PICK_KERNEL_HASHES_7 : PICK_KERNEL_7;
+        }
         return system.ios27() ? hashes ? PICK_KERNEL_HASHES : PICK_KERNEL : hashes ? PICK_KERNEL_HASHES_MAC : PICK_KERNEL_MAC;
     }
 
@@ -50,7 +54,7 @@ public class SetupActivity extends Activity {
     /** iOS 27's section (a build that carries its engine, HostedDevice.panelShown), null elsewhere. */
     private SetupHostedScreen hosted;
     /** macOS's section, under iOS 27's (same rule). */
-    private SetupHostedScreen hostedMac, hostedWatch, hosted16;
+    private SetupHostedScreen hostedMac, hostedWatch, hosted16, hosted7;
 
     /** The hosted setup screen of a setup target: the run page's buttons go to the screen of the setup that runs. */
     private SetupHostedScreen screenOf(String target) {
@@ -62,6 +66,9 @@ public class SetupActivity extends Activity {
         }
         if (HostedSystem.IOS16.id.equals(target)) {
             return hosted16;
+        }
+        if (HostedSystem.IOS7.id.equals(target)) {
+            return hosted7;
         }
         return hosted;
     }
@@ -137,7 +144,8 @@ public class SetupActivity extends Activity {
         // above it change size after the first layout, so it follows that part's place for 3 s, until the first touch
         boolean toHosted = getIntent().getBooleanExtra(EXTRA_HOSTED, false), toMac = getIntent().getBooleanExtra(EXTRA_HOSTEDMAC, false);
         boolean toWatch = getIntent().getBooleanExtra(EXTRA_HOSTEDWATCH, false), to16 = getIntent().getBooleanExtra(EXTRA_HOSTED16, false);
-        if (state == null && (toHosted || toMac || toWatch || to16)) {
+        boolean to7 = getIntent().getBooleanExtra(EXTRA_HOSTED7, false);
+        if (state == null && (toHosted || toMac || toWatch || to16 || to7)) {
             long until = android.os.SystemClock.uptimeMillis() + 3000;
             boolean[] touched = {false};
             scroll.setOnTouchListener((v, e) -> {
@@ -154,7 +162,8 @@ public class SetupActivity extends Activity {
                     // (the section sits inside a column: its place in the page is the sum up to the page)
                     int y = 0;
                     View target = toMac && hostedMac != null ? hostedMac.section() : toWatch && hostedWatch != null ? hostedWatch.section()
-                            : to16 && hosted16 != null ? hosted16.section() : toHosted && hosted != null ? hosted.section() : null;
+                            : to16 && hosted16 != null ? hosted16.section() : to7 && hosted7 != null ? hosted7.section()
+                            : toHosted && hosted != null ? hosted.section() : null;
                     for (View v = target; v != null && v != box && v.getParent() instanceof View; v = (View) v.getParent()) {
                         y += v.getTop();
                     }
@@ -170,11 +179,14 @@ public class SetupActivity extends Activity {
     static final String EXTRA_HOSTEDMAC = "hostedmac";
     /** Intent extras: open at watchOS, or at iOS 16. */
     static final String EXTRA_HOSTEDWATCH = "hostedwatch", EXTRA_HOSTED16 = "hosted16";
+    /** Intent extra: open at iOS 7. */
+    static final String EXTRA_HOSTED7 = "hosted7";
 
     /** The intent that opens this page at @system's section (EXTRA_HOSTED for iOS 27, as it was). */
     static Intent openAt(Context c, HostedSystem system) {
         return new Intent(c, SetupActivity.class).putExtra(system.ios27() ? EXTRA_HOSTED : system.watch() ? EXTRA_HOSTEDWATCH
-                : system.ios16() ? EXTRA_HOSTED16 : EXTRA_HOSTEDMAC, true);
+                : system.ios16() ? EXTRA_HOSTED16
+                : system.ios7() ? EXTRA_HOSTED7 : EXTRA_HOSTEDMAC, true);
     }
     /** Intent action of the setup notification's Cancel: this page asks the question first, as its own Cancel does. */
     static final String ACTION_ASK_CANCEL = "com.asoft.ios.ASK_CANCEL";
@@ -218,6 +230,8 @@ public class SetupActivity extends Activity {
                 hostedWatch.askCancel();
             } else if (HostedSystem.IOS16.id.equals(target) && hosted16 != null) {
                 hosted16.askCancel();
+            } else if (HostedSystem.IOS7.id.equals(target) && hosted7 != null) {
+                hosted7.askCancel();
             }
             // (show() builds the screens before this runs: no screen means the page is gone, and nothing is cancelled)
         });
@@ -526,7 +540,7 @@ public class SetupActivity extends Activity {
                 text = HostedUpdate.doneText(done, new RootedPrefs(this).grantedBefore());
             } else if (done != null) {
                 // (iOS 27 starts only from a whole set: the four setup steps alone leave out the Data seed and the kernel)
-                SetupHostedScreen screen = done.ios27() ? hosted : done.mac() ? hostedMac : done.watch() ? hostedWatch : hosted16;
+                SetupHostedScreen screen = screenOf(done.id);
                 text = HostedSetupText.banner(done, screen != null && screen.setOk());
                 tail = "";
             }
@@ -658,6 +672,11 @@ public class SetupActivity extends Activity {
             }
             sections.addView(hosted16.view());
             Ui.line(this, sections, 22, 22);
+            if (hosted7 == null) {
+                hosted7 = new SetupHostedScreen(this, HostedSystem.IOS7);
+            }
+            sections.addView(hosted7.view());
+            Ui.line(this, sections, 22, 22);
         }
         updateRun();
     }
@@ -665,10 +684,11 @@ public class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req >= PICK_KERNEL && req <= PICK_KERNEL_HASHES_16) {
-            boolean list = req == PICK_KERNEL_HASHES || req == PICK_KERNEL_HASHES_MAC || req == PICK_KERNEL_HASHES_WATCH || req == PICK_KERNEL_HASHES_16;
+        if (req >= PICK_KERNEL && req <= PICK_KERNEL_HASHES_7) {
+            boolean list = req == PICK_KERNEL_HASHES || req == PICK_KERNEL_HASHES_MAC || req == PICK_KERNEL_HASHES_WATCH || req == PICK_KERNEL_HASHES_16
+                    || req == PICK_KERNEL_HASHES_7;
             SetupHostedScreen to = req <= PICK_KERNEL_HASHES ? hosted : req <= PICK_KERNEL_HASHES_MAC ? hostedMac
-                    : req <= PICK_KERNEL_HASHES_WATCH ? hostedWatch : hosted16;
+                    : req <= PICK_KERNEL_HASHES_WATCH ? hostedWatch : req <= PICK_KERNEL_HASHES_16 ? hosted16 : hosted7;
             if (to != null && res == RESULT_OK && data != null && data.getData() != null) {
                 to.takePicked(data.getData(), list);
             }

@@ -31,10 +31,10 @@ public class WhatsNewTextTest {
         assertEquals("macOS", p.get(1).heading);
         assertEquals("A Mac desktop on this phone, beside iOS 27.", p.get(1).line);
         assertEquals("One way to run them all", p.get(2).heading);
-        assertEquals("watchOS and iOS 16 now run like iOS 27, on the phone's own chip. The emulator is out of the app, so the app is much smaller.",
+        assertEquals("watchOS and iOS 16 now run like iOS 27, on the phone's own chip, and iOS 7 joins them. The emulator is out of the app, so the app is much smaller.",
                 p.get(2).line);
         assertEquals("On this phone", p.get(3).heading);
-        assertEquals("watchOS and iOS 16 now run like iOS 27, on the phone's own chip.", WhatsNewText.familyLine(false));
+        assertEquals("watchOS and iOS 16 now run like iOS 27, on the phone's own chip, and iOS 7 joins them.", WhatsNewText.familyLine(false));
     }
 
     @Test

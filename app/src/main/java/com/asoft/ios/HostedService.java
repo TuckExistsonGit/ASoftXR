@@ -1324,7 +1324,7 @@ public class HostedService extends Service {
         // every system's own session: the run's system first, then the others (a leftover may be any system's xnuhost)
         final List<File> sessions = new java.util.ArrayList<>();
         sessions.add(HostedRun.session(HostedRun.root(c, system())));
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (s != system()) {
                 sessions.add(HostedRun.session(HostedRun.root(c, s)));
             }

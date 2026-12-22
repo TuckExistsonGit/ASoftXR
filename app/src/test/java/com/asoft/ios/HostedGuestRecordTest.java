@@ -48,7 +48,7 @@ public class HostedGuestRecordTest {
         assertEquals(HostedService.OS, HostedCrash.osOf(HostedSystem.IOS27));
         assertEquals(127, HostedCrash.osOf(HostedSystem.IOS27));
         List<Integer> seen = new ArrayList<>();
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             int os = HostedCrash.osOf(s);
             assertFalse(seen.contains(os));
             seen.add(os);
@@ -58,7 +58,7 @@ public class HostedGuestRecordTest {
 
     @Test
     public void theGuestLineNamesTheSystemAndLogsFilterFindsIt() {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             HostedCrash.End e = end(s, 4 << 8);
             LinkedHashMap<String, String> h = HostedCrash.header(e.os, e, "c", null, phone());
             assertEquals(s.name, h.get("guest"));
@@ -85,7 +85,7 @@ public class HostedGuestRecordTest {
 
     @Test
     public void anEndNobodyAskedForIsRecordedForEverySystemAndAStopIsNot() {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             HostedCrash.End e = end(s, 4 << 8);
             assertTrue(HostedCrash.recorded(e));
             assertTrue(HostedCrash.crash(e));

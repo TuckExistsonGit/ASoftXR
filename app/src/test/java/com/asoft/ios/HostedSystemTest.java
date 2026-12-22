@@ -105,7 +105,7 @@ public class HostedSystemTest {
 
     @Test
     public void macOSStartsAt60HzAndTheOthersAtThePanelsRate() {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             assertEquals(s.id, s == HostedSystem.MACOS, RootedPrefs.hz60Default(s));
         }
         // its row says that 60 Hz is the default and what the panel's rate costs

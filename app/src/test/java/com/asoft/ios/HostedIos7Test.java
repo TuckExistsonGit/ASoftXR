@@ -19,7 +19,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-/** iOS 7.1.2 (11D257), the hosted mode's fifth system (HostedSystem.IOS7): no setup, the CPU, a Home button, one OS volume. */
+/** iOS 7.1.2 (11D257), the hosted mode's fifth system (HostedSystem.IOS7): a Home button, one OS volume. */
 public class HostedIos7Test {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -27,7 +27,7 @@ public class HostedIos7Test {
     private static final File DATA = new File("/f/run/data"), SESSION = new File("/f/run/session");
 
     @Test
-    public void ownFolderAndNoSetup() {
+    public void ownFolderAndASetupLikeTheOthers() {
         HostedSystem s = HostedSystem.IOS7;
         assertSame(s, HostedSystem.of("hosted7"));
         assertEquals("hosted7", s.prefs);
@@ -36,12 +36,15 @@ public class HostedIos7Test {
         assertEquals("iPhone", s.device);
         assertEquals("hosted_hosted7", s.channelId());
         assertTrue(s.ios7() && s.own() && s.homeKey());
-        assertFalse(s.hasSetup() || s.metalChoice() || s.edgeGestures() || s.bootScreen() || s.ios27() || s.ios16() || s.watch());
-        assertFalse(Arrays.asList(HostedSystem.ALL).contains(s));
-        assertTrue(Arrays.asList(HostedSystem.EVERY).contains(s));
-        // in ALL is what "has a setup" means
-        for (HostedSystem o : HostedSystem.EVERY) {
-            assertEquals(o.id, Arrays.asList(HostedSystem.ALL).contains(o), o.hasSetup());
+        assertFalse(s.metalChoice() || s.edgeGestures() || s.bootScreen() || s.ios27() || s.ios16() || s.watch());
+        assertTrue(Arrays.asList(HostedSystem.ALL).contains(s));
+        assertEquals("hosted7.json", s.planFile());
+        // the setup's notification, its Cancel and its section find it
+        assertEquals(s, SetupService.hostedTarget(s.id));
+        assertEquals(SetupActivity.PICK_KERNEL_7, SetupActivity.pickCode(s, false));
+        assertEquals(SetupActivity.PICK_KERNEL_HASHES_7, SetupActivity.pickCode(s, true));
+        for (HostedSystem o : HostedSystem.ALL) {
+            assertTrue(o.id, o == s || SetupActivity.pickCode(o, false) != SetupActivity.PICK_KERNEL_7);
         }
         assertEquals(HostedSystem.IOS7, HostedRam.named("iOS 7"));
         assertEquals("ios7", LogsFilter.of(s));
@@ -146,12 +149,50 @@ public class HostedIos7Test {
     public void theCardsWordsAndThePicturesShape() {
         assertEquals("the lock screen", HostedHomeState.firstPicture(HostedSystem.IOS7));
         String words = HostedHomeState.notWhole(HostedSystem.IOS7, "x", "/d");
-        assertTrue(words, words.endsWith("It goes in /d (made on a PC)."));
+        assertTrue(words, words.endsWith("It goes in /d (Set up on the Setup page makes it from Apple's file on this phone)."));
         assertEquals("iOS 7 draws on the CPU (2D).", HostedGate.guestDrawLine(HostedSystem.IOS7, false, true));
         assertEquals("iOS 7 draws on the phone's GPU.", HostedGate.guestDrawLine(HostedSystem.IOS7, false, false));
         assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS7, 640, 1136, 1440, 3120));
         assertFalse(HostedDisplay.otherScreen(HostedSystem.IOS7, 640, 1136, 2000, 2000));
         assertTrue(HostedDisplay.otherScreen(HostedSystem.IOS7, 1136, 640, 1136, 640));
+    }
+
+    /** A ready one's line names the chip, as iOS 27's does; the last run and the data stay in Details. */
+    @Test
+    public void theReadyLineNamesTheChipAndDetailsSaysWhatItIsNot() {
+        HostedHomeState.Facts f = new HostedHomeState.Facts();
+        f.system = HostedSystem.IOS7;
+        f.checked = f.setWhole = f.engine = true;
+        f.lastRun = "Last run: yesterday, stopped";
+        f.chipLine = HostedCard.chipLine("SM8750");
+        HostedGuestFacts.fill(f, f.system, true, null, true, false, false, "iOS 7 draws on the phone's GPU.", (id, args) -> "");
+        HostedHomeState.State s = HostedHomeState.decide(f);
+        assertEquals(SystemLine.Kind.READY, s.kind);
+        assertEquals("on this phone's Snapdragon 8 Elite", s.line);
+        assertTrue(s.full, s.full.contains(HostedGuestFacts.IOS7) && s.full.contains("Last run: yesterday"));
+        assertTrue(HostedGuestFacts.IOS7, HostedGuestFacts.IOS7.contains("iPhone 5s") && HostedGuestFacts.IOS7.contains("No phone calls")
+                && HostedGuestFacts.IOS7.contains("no App Store"));
+        // another system's card says nothing of the kind
+        HostedHomeState.Facts other = new HostedHomeState.Facts();
+        HostedGuestFacts.fill(other, HostedSystem.IOS16, true, null, true, false, true, "x", (id, args) -> "");
+        assertEquals("x", other.extra);
+    }
+
+    /** Before it is set up: Set up, "from Apple" without a time, and what it is in Details. */
+    @Test
+    public void notThereOffersSetUp() {
+        HostedSetupHome.Facts sf = new HostedSetupHome.Facts();
+        sf.system = HostedSystem.IOS7;
+        sf.imageProblem = HostedSetupText.NOTHING;
+        HostedHomeState.Facts f = new HostedHomeState.Facts();
+        f.system = HostedSystem.IOS7;
+        f.checked = true;
+        f.setup = HostedSetupHome.line(sf);
+        HostedHomeState.State s = HostedHomeState.decide(f);
+        assertEquals(SystemLine.Kind.NOT_THERE, s.kind);
+        assertEquals("from Apple", s.line);
+        assertEquals(HostedGuestFacts.IOS7, s.full);
+        assertEquals("Get iOS 7", SystemLine.of(s.kind, "iOS 7", s.line, s.button, 0, true, false).button);
     }
 
     @Test
