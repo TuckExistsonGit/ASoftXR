@@ -125,8 +125,12 @@ def linked(o):
 pc,py=linked('/root/ios7/props.o'); PA=0x1825d7cec+8; assert len(pc)<=3068-8,len(pc)
 P(0x1825d7cec,struct.pack('<II',0xd2800000,0xd65f03c0),'no kernel extensions to link'); P(PA,pc,'registry properties: binary to XML')
 assert (c.u(0x1825eca28),c.u(0x1825eca7c))==(0x52800000|0xafb<<5|9,0x7100001f|0xb5f<<10|8<<5) and c.u(0x18259ccd0)==struct.unpack('<I',bl(0x18259ccd0,0x1825ec9e0))[0]
-P(0x1825eca28,struct.pack('<I',0x52800000|0xb51<<5|9),'registry properties: the binary form'); P(0x1825eca7c,struct.pack('<I',0x7100001f|0xbb5<<10|8<<5),'registry properties: the binary form')
-P(0x18259ccd0,bl(0x18259ccd0,PA+py['_a7_props']),'registry properties: binary to XML')
+P(0x1825eca28,struct.pack('<I',0x52800000|2878<<5|9),'registry properties: the binary form'); P(0x1825eca7c,struct.pack('<I',0x7100001f|2978<<10|8<<5),'registry properties: the binary form')
+P(0x18259ccd0,bl(0x18259ccd0,PA+py['_a7_props_probed' if '--probe' in sys.argv else '_a7_props']),'registry properties: binary to XML')
+if '--probe' in sys.argv:      # diagnosis only (props.c, A7_PROBE)
+    assert c.u(0x18167c6e4)==struct.unpack('<I',bl(0x18167c6e4,0x1816e15e0))[0]; P(0x18167c6e4,bl(0x18167c6e4,PA+py['_a7_log']),'probe: CFLog to the console')
+    assert c.u(0x1802ce140)==struct.unpack('<I',bl(0x1802ce140,0x1802cebcc))[0] and c.u(0x1802ce210)==struct.unpack('<I',bl(0x1802ce210,0x1802cea34))[0]
+    P(0x1802ce140,bl(0x1802ce140,PA+py['_a7_open']),'probe'); P(0x1802ce210,bl(0x1802ce210,PA+py['_a7_scalar']),'probe')
 # no modem: libTelephonyBaseband finds no driver, gives CommCenter NULL for its controller, and CommCenter uses it all the same (address 0x10, 0x18...). The library
 # knows a controller with no connection: its calls fail one by one. Give that one instead of NULL.
 assert c.u(0x18d1ab7cc)==0x36000060
@@ -187,6 +191,9 @@ if '--launchd-debug' in sys.argv:      # diagnosis only: all launchd says goes t
     lf='sbin/launchd'; x=open('/root/ios7/launchd','rb').read(); w=lambda o: struct.unpack_from('<I',x,o)[0]
     assert x[:4]==b'\xcf\xfa\xed\xfe' and w(0x1f820)&0xff00001f==0x5400000a and w(0x1f930)&0xff00001f==0xb4000015
     add(lf,x,[(0x1f820,struct.pack('<I',0xd503201f)),(0x1f930,struct.pack('<I',0x14000000|(w(0x1f930)>>5&0x7ffff)))],'console log')
+if '--probe' in sys.argv:      # backboardd's own log of every kind (BackBoardLogging)
+    bx=open('/root/ios7/backboardd.orig','rb').read(); assert bx[:4]==b'\xcf\xfa\xed\xfe' and struct.unpack_from('<I',bx,0xd70c)[0]==0x910003fd
+    add('usr/libexec/backboardd',bx,[(0xd708,struct.pack('<II',0x52800020,0xd65f03c0))],'probe: all of its log')
 for k,v in table.items():
     v['runs'].sort(); print(k,v['size'],len(v['runs']))
     for a,b in zip(v['runs'],v['runs'][1:]): assert a[0]+len(a[1])//2<=b[0]
