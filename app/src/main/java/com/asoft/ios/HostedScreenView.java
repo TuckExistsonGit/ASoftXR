@@ -297,6 +297,26 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         input.postPose(w, x, y, z);
     }
 
+    /** The goggles' button: a finger on the middle of the picture, down or up, whatever the touch lock says. */
+    void click(boolean down) {
+        if (down) {
+            int[] at = HostedLens.click(pictureWidth(), pictureHeight());
+            touch.down(0, at[0], at[1]);
+        } else {
+            touch.up(0);
+        }
+    }
+
+    /** A connection to the guest's display is open. */
+    boolean picture() {
+        return screen.connected();
+    }
+
+    /** The frames come in the app's own buffers (HostedScreen.fitted), which is what the goggles draw from. */
+    boolean ownBuffers() {
+        return screen.fitted();
+    }
+
     /** A hardware keyboard's key by its Linux key code (HostedHardware.key): true when it is the guest's. */
     boolean hardwareKey(int scanCode, boolean press, int repeat) {
         return hardware.key(scanCode, press, repeat);

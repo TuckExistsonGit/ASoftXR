@@ -2,6 +2,7 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -68,6 +69,8 @@ public class HostedScreenActivity extends Activity {
     private HostedVisionCrown visionCrown;
     /** visionOS's head, from the phone's rotation sensor; null for every other system and on a phone without one. */
     private HostedHeadSensor head;
+    /** visionOS in phone goggles; null for every other system. */
+    private HostedGoggles goggles;
     /** Between onResume and onPause. */
     private boolean resumed;
     private HostedBar bar;
@@ -108,6 +111,9 @@ public class HostedScreenActivity extends Activity {
             pollOtherScreen();
             pollGuest();
             pollPointer();
+            if (goggles != null) {
+                goggles.poll();
+            }
             if (watchCase != null) {
                 watchCase.setFrame(screenView.frameWidth(), screenView.frameHeight());
             }
@@ -219,6 +225,7 @@ public class HostedScreenActivity extends Activity {
         if (shown.vision()) {
             HostedScreenView v = screenView;
             head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v::headPose);
+            goggles = makeGoggles(v);
         }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
@@ -260,6 +267,13 @@ public class HostedScreenActivity extends Activity {
                     head.sendIdentity();
                 }
             }
+
+            @Override
+            public void goggles() {
+                if (goggles != null) {
+                    goggles.enter(frame, screenView);
+                }
+            }
         }, keyboard != null, head != null);
         frame.addView(bar.view(), bar.layoutParams());
         frame.addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> {
@@ -289,6 +303,40 @@ public class HostedScreenActivity extends Activity {
         pollSmallWindow();
         ui.post(poll);
         Log.i(TAG, "screen: showing " + session.getPath());
+    }
+
+    private HostedGoggles makeGoggles(HostedScreenView v) {
+        return new HostedGoggles(this, v, new HostedGoggles.Host() {
+            @Override
+            public void gogglesClick(boolean down) {
+                v.click(down);
+            }
+
+            @Override
+            public void gogglesRecentre() {
+                if (head != null) {
+                    head.recentre();
+                }
+            }
+
+            @Override
+            public boolean gogglesHead() {
+                return head != null && HostedPrefs.headTracking(HostedScreenActivity.this);
+            }
+
+            @Override
+            public void gogglesShown(boolean on) {
+                int over = on || small ? View.GONE : View.VISIBLE;
+                bar.view().setVisibility(over);
+                visionCrown.setVisibility(over);
+                if (over == View.VISIBLE) {
+                    bar.view().post(bar::place);
+                }
+                // a head that leans must not turn the picture over: the way the phone lies now stays while it is in the goggles
+                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : HostedOrientation.forSet(HostedService.system(),
+                        HostedRun.image(HostedRun.root(HostedScreenActivity.this, HostedService.system()))));
+            }
+        });
     }
 
     private boolean engineTakesKeys() {
@@ -514,6 +562,9 @@ public class HostedScreenActivity extends Activity {
         }
         if (inSmallWindow && keyboard != null) {
             keyboard.hide();
+        }
+        if (inSmallWindow && goggles != null) {
+            goggles.leave();
         }
         updateHead();
         // the bar's buttons could not be touched in the small window, and would cover a third of it
@@ -818,6 +869,10 @@ public class HostedScreenActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        if (goggles != null && goggles.on()) {
+            goggles.leave();
+            return;
+        }
         if (screenView != null) {
             Log.i(TAG, "back ignored while the screen is shown");
             return;
@@ -884,6 +939,10 @@ public class HostedScreenActivity extends Activity {
         if (back != null) {
             back.release();
             back = null;
+        }
+        if (goggles != null) {
+            goggles.leave();
+            goggles = null;
         }
         if (head != null) {
             head.release();

@@ -306,6 +306,26 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_HEAD_TRACKING, on).apply();
     }
 
+    private static final String KEY_GOGGLE_EYES = "goggles-eyes-mm", KEY_GOGGLE_SIZE = "goggles-size";
+
+    /** The goggles' lenses (HostedGoggles): the distance between them in mm. */
+    static int goggleEyes(Context c) {
+        return HostedLens.eyes(p(c, HostedSystem.VISIONOS).getInt(KEY_GOGGLE_EYES, HostedLens.EYES_MM));
+    }
+
+    static void setGoggleEyes(Context c, int mm) {
+        p(c, HostedSystem.VISIONOS).edit().putInt(KEY_GOGGLE_EYES, HostedLens.eyes(mm)).apply();
+    }
+
+    /** The picture's size in the goggles, in percent of its true angles. */
+    static int goggleSize(Context c) {
+        return HostedLens.size(p(c, HostedSystem.VISIONOS).getInt(KEY_GOGGLE_SIZE, HostedLens.SIZE));
+    }
+
+    static void setGoggleSize(Context c, int percent) {
+        p(c, HostedSystem.VISIONOS).edit().putInt(KEY_GOGGLE_SIZE, HostedLens.size(percent)).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */
