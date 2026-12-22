@@ -131,6 +131,10 @@ if '--probe' in sys.argv:      # diagnosis only (props.c, A7_PROBE)
     assert c.u(0x18167c6e4)==struct.unpack('<I',bl(0x18167c6e4,0x1816e15e0))[0]; P(0x18167c6e4,bl(0x18167c6e4,PA+py['_a7_log']),'probe: CFLog to the console')
     assert c.u(0x1802ce140)==struct.unpack('<I',bl(0x1802ce140,0x1802cebcc))[0] and c.u(0x1802ce210)==struct.unpack('<I',bl(0x1802ce210,0x1802cea34))[0]
     P(0x1802ce140,bl(0x1802ce140,PA+py['_a7_open']),'probe'); P(0x1802ce210,bl(0x1802ce210,PA+py['_a7_scalar']),'probe')
+# The queue in shared memory by which backboardd gives an application its touches and keys: IOHIDEventQueueCreate rounds its size with vm_page_size (4 KiB here, see PG),
+# IOHIDEventQueueCreateWithVM in the application with a fixed 16 KiB: 0x8000 wanted of an entry of 0x5000, the kernel refuses, the application never hears of an event.
+assert (c.u(0x1825c44a4),c.u(0x1825c44b4),c.u(0x1825c4674))==(0xf9400108,0x8a090108,0x9272c502)
+P(0x1825c44a4,struct.pack('<I',0xd2880008),PG+': the event queue')      # mov x8, #0x4000
 # no modem: libTelephonyBaseband finds no driver, gives CommCenter NULL for its controller, and CommCenter uses it all the same (address 0x10, 0x18...). The library
 # knows a controller with no connection: its calls fail one by one. Give that one instead of NULL.
 assert c.u(0x18d1ab7cc)==0x36000060

@@ -7,7 +7,11 @@ log=f"/mnt/d/ios7/hosted/shots/{run}.log"; end=time.time()+1500
 def colours():
     try: return [int(x) for x in re.findall(r", (\d+) colours sampled",open(log).read())]
     except OSError: return []
-while time.time()<end and not any(c>2000 for c in colours()): time.sleep(1)
+def lit():      # the lock screen's light goes on (backboardd's own log, PROBE=1 only): it goes dark 12 s after it if nobody touches it
+    try: d=open(f"/mnt/ios7-run/{run}/xnuhost.log","rb").read()
+    except OSError: return False
+    return b"Setting backlight factor: 1.0" in d[max(0,d.find(b"a7gl: SpringBoard")):] and b"a7gl: SpringBoard" in d
+while time.time()<end and not (lit() if steps[0]=="early" else any(c>2000 for c in colours())): time.sleep(.3)
 if time.time()>=end: sys.exit("no picture")
 s=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET); s.connect(f"/mnt/ios7-run/{run}/session/input.sock")
 def frame(*ev): s.send(b"XHI1"+struct.pack("<II",len(ev),0)+b"".join(struct.pack("<HHi",*e) for e in ev))
@@ -22,7 +26,7 @@ for st in steps:
     if w[0]=="wait": time.sleep(a[0])
     if w[0]=="tap": down(*a[:2]); time.sleep(.15); up()
     if w[0]=="swipe":
-        n=max(2,a[4]//33); down(a[0],a[1])
+        n=max(2,a[4]//(a[5] if len(a)>5 else 33)); down(a[0],a[1])
         for i in range(1,n+1): time.sleep(a[4]/n/1000); move(a[0]+(a[2]-a[0])*i//n,a[1]+(a[3]-a[1])*i//n)
         time.sleep(.05); up()
     if w[0]=="wake":                                  # the side key, only when the last picture is the dark screen
