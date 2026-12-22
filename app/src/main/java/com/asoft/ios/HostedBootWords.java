@@ -16,6 +16,28 @@ final class HostedBootWords {
     static final String JSON_KEY = "boot_words";
 
     /**
+     * The kit's word for iOS 27's 16 KiB VM pages, with its "=" (setup/hosted27.json gives the value). It goes with the cache
+     * file (HostedCacheFile) and the user's switch turns both off (HostedPrefs.fastMemory).
+     */
+    static final String VM_16K = "asoft-vm-16k=";
+
+    /** Whether @words turn the 16 KiB pages on. */
+    static boolean hasVm16k(String words) {
+        return words != null && (" " + words + " ").contains(" " + VM_16K + "1 ");
+    }
+
+    /** @words without the 16 KiB pages' word (the switch is off), the rest in their order; "" for null. */
+    static String withoutVm16k(String words) {
+        StringBuilder b = new StringBuilder();
+        for (String w : (words == null ? "" : words.trim()).split(" ")) {
+            if (!w.isEmpty() && !w.startsWith(VM_16K)) {
+                b.append(b.length() == 0 ? "" : " ").append(w);
+            }
+        }
+        return b.toString();
+    }
+
+    /**
      * The words for a start: @setKernelSha256 is the kernel the set's manifest.json records, @addonSha256 the add-on beside it
      * (null: none, or not the pinned bytes). "" when the plan has no words for this pair.
      */

@@ -187,7 +187,7 @@ final class RootedPrefs {
      * macOS's takes its input switches too (RootedLauncher.macInput).
      */
     String render(HostedSystem s) {
-        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s), coverScreen());
+        String screen = RootedLauncher.screen(fast(s), hz60(s), fps(s), cell(s), !ramLock(s), coverScreen(), s.ios27() && !fastMemory());
         return s == HostedSystem.MACOS ? screen + RootedLauncher.macInput(macTrackpad(), macSpeed(), macKeyboard(), macKeyboardLook())
                 : screen;
     }
@@ -358,6 +358,18 @@ final class RootedPrefs {
 
     void setRamLock(HostedSystem s, boolean v) {
         p.edit().putBoolean(key("ram_lock", s), v).apply();
+    }
+
+    /**
+     * iOS 27's "Fast memory": 16 KiB pages and the cache file. On until it is switched off (the word's ",nofastmem"); the mode
+     * without root keeps its own switch (HostedPrefs.fastMemory).
+     */
+    boolean fastMemory() {
+        return p.getBoolean("fast_memory", true);
+    }
+
+    void setFastMemory(boolean v) {
+        p.edit().putBoolean("fast_memory", v).apply();
     }
 
     /** The marker of the image set root last listed ({@link RootedRuntime#imageStamp}); "" = never kept. */

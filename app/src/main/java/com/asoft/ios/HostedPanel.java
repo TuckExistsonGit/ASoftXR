@@ -992,6 +992,7 @@ final class HostedPanel implements HomeSystem {
             // iOS 27's display has a page of its own (HostedDisplayActivity)
             rows.add(displayRow());
             rows.add(Row.of(HostedPrefs.frameRateMenu(HostedPrefs.hz60(activity, HostedSystem.IOS27)), "", this::chooseFrameRate));
+            rows.add(Row.of(HostedPrefs.fastMemoryMenu(HostedPrefs.fastMemory(activity)), "", this::chooseFastMemory));
             rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::changed)));
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 rows.add(Row.of(SmallWindow.menuItem(HostedPrefs.smallWindow(activity)), "", this::chooseSmallWindow));
@@ -1063,6 +1064,22 @@ final class HostedPanel implements HomeSystem {
                 .setPositiveButton(on ? "Use the panel's rate" : "Use 60 Hz", (d, w) -> {
                     HostedPrefs.setHz60(activity, sys, !on);
                     Toast.makeText(activity, HostedPacing.chosen(HostedPrefs.FRAME_RATE_TITLE, HostedPrefs.frameRateLabel(!on),
+                            HostedService.running()), Toast.LENGTH_LONG).show();
+                    changed();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Fast memory (HostedPrefs.fastMemory): on (the default) or off; kept for the next start. */
+    private void chooseFastMemory() {
+        boolean on = HostedPrefs.fastMemory(activity);
+        new Ask(activity)
+                .setTitle(HostedPrefs.FAST_MEMORY_TITLE + ": " + HostedPrefs.fastMemoryLabel(on))
+                .setMessage(HostedPrefs.FAST_MEMORY_EXPLAIN)
+                .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) -> {
+                    HostedPrefs.setFastMemory(activity, !on);
+                    Toast.makeText(activity, HostedPacing.chosen(HostedPrefs.FAST_MEMORY_TITLE, HostedPrefs.fastMemoryLabel(!on),
                             HostedService.running()), Toast.LENGTH_LONG).show();
                     changed();
                 })

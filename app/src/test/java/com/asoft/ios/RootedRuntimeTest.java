@@ -32,6 +32,7 @@ public class RootedRuntimeTest {
         want.put("liboneioscamera.so", "bin/oneios-camera");
         want.put("rooted-runtime/oneios-display.dex", "lib/oneios-display.dex");
         want.put("rooted-runtime/oneios-net.sh", "bin/oneios-net.sh");
+        want.put("hosted/cachefile-24A446.tab", "lib/cachefile-24A446.tab");
         assertEquals(want, m);
     }
 

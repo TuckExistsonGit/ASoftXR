@@ -55,6 +55,10 @@ public class RootedLauncherTest {
         for (int i = 0; i < 16; i++) {
             assertEquals(RootedLauncher.RENDERS.get(i) + ",swap", RootedLauncher.RENDERS.get(16 + i));
         }
+        // the last sixty-four are the first sixty-four with Fast memory off
+        for (int i = 0; i < 64; i++) {
+            assertEquals(RootedLauncher.noFastMemory(RootedLauncher.RENDERS.get(i)), RootedLauncher.RENDERS.get(64 + i));
+        }
         assertEquals(30, RootedLauncher.RETURN_MIN);
         assertEquals(600, RootedLauncher.RETURN_MAX);
         assertEquals("rooted/asoft_root.sh", RootedLauncher.ASSET);
@@ -193,6 +197,15 @@ public class RootedLauncherTest {
                             assertEquals(w, RootedLauncher.screen(fast, hz60, fps, cell, swap, false));
                             seen.add(c);
                             ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", c, "30");
+                            // Fast memory on is the word as it was; off adds its word after the render size
+                            for (String base : new String[] {w, c}) {
+                                boolean cover = base.equals(c);
+                                assertEquals(base, RootedLauncher.screen(fast, hz60, fps, cell, swap, cover, false));
+                                String off = RootedLauncher.screen(fast, hz60, fps, cell, swap, cover, true);
+                                assertEquals(base.substring(0, 4) + ",nofastmem" + base.substring(4), off);
+                                seen.add(off);
+                                ok(RootedLauncher.Verb.START, "1", "1", "bin/xnuhost", "1", off, "30");
+                            }
                         }
                         // the lock on is the word as it was before the switch
                         assertEquals(RootedLauncher.screen(fast, hz60, fps, cell), RootedLauncher.screen(fast, hz60, fps, cell, false));
@@ -200,9 +213,11 @@ public class RootedLauncherTest {
                 }
             }
         }
-        // the sixty-four words are exactly the ones the settings can make
+        // the hundred and twenty-eight words are exactly the ones the settings can make
         assertEquals(new java.util.HashSet<>(RootedLauncher.RENDERS), seen);
-        assertEquals(64, RootedLauncher.RENDERS.size());
+        assertEquals(128, RootedLauncher.RENDERS.size());
+        assertFalse(RootedLauncher.validRender("full,hz60,nofastmem"));
+        assertTrue(RootedLauncher.validRender("full,nofastmem,hz60,cover"));
         assertTrue(RootedLauncher.validRender("full,swap,cover,tp1-100,kbd-a"));
         assertFalse(RootedLauncher.validRender("full,cover,swap"));
         assertEquals("fast,cell,swap", RootedLauncher.screen(true, false, false, true, true));
