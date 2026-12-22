@@ -65,7 +65,7 @@ public class RootedActivity extends Activity {
     private boolean portChecking;
     private boolean madeUpQuick;
     private boolean madeUpAsked;
-    private final RootedJob.Listener listener = this::render;
+    private final RootedJob.Listener listener = this::changed;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -115,11 +115,24 @@ public class RootedActivity extends Activity {
         render(RootedJob.state());
         RootedJob.State s = RootedJob.state();
         // root was allowed here before: its manager remembers, so what is staged is read without a page of asking
-        if (RootedDevice.fits(RootedDevice.here()) && RootedDevice.whyHeld(RootedDevice.here()) == null
-                && prefs.warningsRead() >= versionCode && prefs.grantedBefore()
-                && s.status == null && !s.busy() && s.message == null) {
+        if (mayRead() && prefs.grantedBefore() && s.status == null && !s.busy() && (s.message == null || s.readNext())) {
             RootedJob.check(this, sys);
         }
+    }
+
+    /** The rooted mode's state changed. Root allowed on this page: what is staged is read at once, as onResume does. */
+    private void changed(RootedJob.State s) {
+        render(s);
+        // the state of now, not @s: the page (startStep) or another change may have begun a job since
+        if (RootedJob.state().readNext() && mayRead()) {
+            RootedJob.check(this, sys);
+        }
+    }
+
+    /** Root may be asked what is on this phone: it has a port that may run, and this version's warnings were read. */
+    private boolean mayRead() {
+        return RootedDevice.fits(RootedDevice.here()) && RootedDevice.whyHeld(RootedDevice.here()) == null
+                && prefs.warningsRead() >= versionCode;
     }
 
     @Override
