@@ -939,7 +939,8 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         thumbTryAt = up;
-        HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
+        HostedThumb.keep(screenView, HostedService.system().vision() ? HostedThumb.WIDTH_VISION : HostedThumb.WIDTH,
+                HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
     }
 
     /** The sensor runs only while this screen is resumed, not the small window, and head tracking is on. */
