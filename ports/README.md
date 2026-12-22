@@ -15,7 +15,7 @@ ports/
   bundle.json                          the device, vendor and soc files in one file, read from GitHub (below); made by
                                        tools/ports-bundle.py
   flags.json                           the maintainer's warnings and stops, read from GitHub at Start (below)
-  requests/<maker>/<device>/*.md       port requests sent as pull requests, and the summary and draft made from each
+  requests/<maker>/<device>/*.md       port requests sent as pull requests (apps before 0.2.0), and the summary and draft made from each
                                        after its merge (requests/README.md); the app does not read them
 ```
 
@@ -34,9 +34,9 @@ What reads these files:
   `tested_sdk`, and a maintainer's `needs_update` (no Start until the port is updated).
 
 To add a phone, run "Request a port for this phone" on it: the phone's own facts go to GitHub after you have read them, as
-a pull request that adds one small file under `requests/` (two steps in the app: your fork once, then the file), or as an
-issue; the app offers both and sends nothing itself. A check on the pull request writes the request out readably, and
-after the merge a summary and a draft `port.toml` appear next to it (requests/README.md).
+an issue; the app sends nothing itself. A workflow writes the request out readably on its run's page, with a draft
+`port.toml` (`tools/port-request/ci.py issue`). Apps before 0.2.0 could also send a pull request under `requests/`; those
+are still checked and drafted (requests/README.md).
 `tools/port-request/decode.py` does the same by hand for a request's file or an issue's text. Or copy a port file, change
 `[match]`, `[panel]`, `[status]` and `tested_sdk` to what you saw, change `uses` and the data tables to the names your
 phone has (below), and keep the folder's name equal to `device`. Everything in `[status]` that nobody ran is `untested`.
@@ -141,15 +141,17 @@ check; one that cannot show a check counts as not passed.
 - `[match]`: the phone's model (its longest leading part of 2 to 31 letters, digits, `_` and `-`), `ro.product.device`,
   `ro.soc.model`. `[panel]`: the display's physical size, its highest refresh rate (24 to 240), scale 3. `[port]`: format 1, name
   from the model, tier `experimental`, `tested_sdk = []`, `uses = ["soc/qcom/_family"]` on a Qualcomm SoC only, never a
-  vendor layer, never `reviewed`; the maintainer and runtime values the schema requires are placeholders the app never shows.
+  vendor layer, never `reviewed`; `[bluetooth] hal = "aidl"` where the phone's Bluetooth service is AIDL (without it the guest
+  gets no controller there); the maintainer and runtime values the schema requires are placeholders the app never shows.
   `[status]`: every row `untested`. No data tables of its own.
 - Its id is `auto/<device>` (the folder `auto` is for these only), its flags key is `auto/<device>-<soc>`, and a real port for the
   same phone, built in or read later from GitHub, always wins. It is never in the lists of phones the mode is made for.
 - The Start question and the rooted screen say what is known (no port, nobody has run it on this model, the case temperature is
   not read, touch may stay asleep after the screen slept, no calls, SMS or mobile data expected, a restart of the phone is the worst
   expected). After a session on one (a failed start counts) the app asks "How did it go?" once when the rooted screen is next
-  shown; the answers lead into the report below, which says the port was made up and carries its `[match]`, `[panel]` and
-  `[port]` values, and then offers the port request. "Not now" ends the question for that session.
+  shown; the answers and the phone's facts then go as one issue, a port request that says how it went. Who
+  does not want the facts read sends the answers alone, the report below, which says the port was made up and carries its
+  `[match]`, `[panel]` and `[port]` values. "Not now" ends the question for that session.
 
 ## flags.json: warn or stop a port without a new app
 

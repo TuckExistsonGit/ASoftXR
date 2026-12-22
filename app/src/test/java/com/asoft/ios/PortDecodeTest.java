@@ -186,13 +186,13 @@ public class PortDecodeTest {
             assertFalse(d.fileNeeded);
             String text = PortPython.prFile(d);
             assertEquals("the link's file is the title over the body", PortRequest.fileText(d.title, d.body), text);
-            String[] r = run(py, "--check", issue(text).getPath(), "--path", d.prPath);
+            String[] r = run(py, "--check", issue(text).getPath(), "--path", d.path);
             assertEquals(r[1] + r[2], "0", r[0]);
             assertFalse(r[1], r[1].contains("FAIL") || r[1].contains("note:"));
             assertTrue(r[1], r[1].contains("ok: the id in the name is the block's hash"));
             assertTrue(r[1], r[1].contains("ok: the text around the block is what the app writes"));
         }
-        assertTrue(update.prPath, update.prPath.matches("ports/requests/samsung/pa3q/sm-s938b-update-[0-9a-f]{8}\\.md"));
+        assertTrue(update.path, update.path.matches("ports/requests/samsung/pa3q/sm-s938b-update-[0-9a-f]{8}\\.md"));
     }
 
     @Test
@@ -202,14 +202,14 @@ public class PortDecodeTest {
         PortRequest.Draft d = PortRequest.build(PortPython.s25New(), PortRequest.Kind.NEW_PORT, null);
         String text = PortRequest.fileText(d.title, d.body);
         String file = issue(text).getPath();
-        String id = d.prPath.substring(d.prPath.length() - 11, d.prPath.length() - 3);
+        String id = d.path.substring(d.path.length() - 11, d.path.length() - 3);
         // another id, another maker, another device, another model, an update's name on a new request, a path that is no request
         String[][] paths = {
-                {d.prPath.replace(id, id.equals("00000000") ? "11111111" : "00000000"), "FAIL: the id in the name"},
-                {d.prPath.replace("/samsung/", "/google/"), "FAIL: the path is not this phone's"},
-                {d.prPath.replace("/pa3q/", "/e3q/"), "FAIL: the path is not this phone's"},
-                {d.prPath.replace("sm-s938b-", "sm-s928b-"), "FAIL: the path is not this phone's"},
-                {d.prPath.replace("sm-s938b-", "sm-s938b-update-"), "FAIL: the name says update"},
+                {d.path.replace(id, id.equals("00000000") ? "11111111" : "00000000"), "FAIL: the id in the name"},
+                {d.path.replace("/samsung/", "/google/"), "FAIL: the path is not this phone's"},
+                {d.path.replace("/pa3q/", "/e3q/"), "FAIL: the path is not this phone's"},
+                {d.path.replace("sm-s938b-", "sm-s928b-"), "FAIL: the path is not this phone's"},
+                {d.path.replace("sm-s938b-", "sm-s938b-update-"), "FAIL: the name says update"},
                 {"ports/device/samsung/pa3q/port.toml", "FAIL: the path is not"},
                 {"ports/requests/samsung/pa3q/../../../x-" + id + ".md", "FAIL: the path is not"},
         };
@@ -229,7 +229,7 @@ public class PortDecodeTest {
                 text + "\n" + otherBlock + "\n",
         };
         for (String c : changed) {
-            String[] r = run(py, "--check", issue(c).getPath(), "--path", d.prPath);
+            String[] r = run(py, "--check", issue(c).getPath(), "--path", d.path);
             assertEquals(r[1] + r[2], "3", r[0]);
             assertTrue(r[1], r[1].contains("FAIL: "));
         }
@@ -238,13 +238,13 @@ public class PortDecodeTest {
         while (big.length() <= 64 * 1024) {
             big.append("more words that make the file larger than a request is\n");
         }
-        String[] r = run(py, "--check", issue(big.toString()).getPath(), "--path", d.prPath);
+        String[] r = run(py, "--check", issue(big.toString()).getPath(), "--path", d.path);
         assertEquals(r[1] + r[2], "3", r[0]);
         assertTrue(r[1], r[1].contains("FAIL: the file is"));
         File binary = File.createTempFile("port-issue", ".bin");
         binary.deleteOnExit();
         Files.write(binary.toPath(), new byte[] {(byte) 0xff, (byte) 0xfe, 0, 1, 2});
-        r = run(py, "--check", binary.getPath(), "--path", d.prPath);
+        r = run(py, "--check", binary.getPath(), "--path", d.path);
         assertEquals(r[1] + r[2], "3", r[0]);
     }
 
@@ -255,12 +255,12 @@ public class PortDecodeTest {
         PortRequest.Draft d = PortRequest.build(PortPython.asked(PortFixtures.large(21), "kind=new"), PortRequest.Kind.NEW_PORT, null);
         assertTrue(d.fileNeeded);
         // the pull request's file is the shortened one under the note; the id in its name is the whole block's
-        String[] r = run(py, "--check", issue(PortPython.prFile(d)).getPath(), "--path", d.prPath);
+        String[] r = run(py, "--check", issue(PortPython.prFile(d)).getPath(), "--path", d.path);
         assertEquals(r[1] + r[2], "0", r[0]);
         assertTrue(r[1], r[1].contains("note: a shortened request"));
         assertFalse(r[1], r[1].contains("FAIL"));
         // the file saved to Downloads is the whole request: it passes as any other
-        String[] whole = run(py, "--check", issue(d.fileText).getPath(), "--path", d.prPath);
+        String[] whole = run(py, "--check", issue(d.fileText).getPath(), "--path", d.path);
         assertEquals(whole[1] + whole[2], "0", whole[0]);
         assertTrue(whole[1], whole[1].contains("ok: the id in the name is the block's hash"));
     }

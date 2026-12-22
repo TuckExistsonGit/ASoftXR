@@ -1045,10 +1045,9 @@ def hints(facts):
         if _HAL_INSTANCE.fullmatch(instance):
             out.append(_hint("hal_instance", 12, '"%s"' % instance, "the default" if instance == "default" else ""))
     elif aidl:
-        out.append("#   Only an AIDL IBluetoothHci is on this phone (%s.IBluetoothHci/%s)." % (aidl[0][1], plain(aidl[0][4], 30)))
-        out.append("#   The format's bluetooth.hal has the one value \"hidl\": the engine's Bluetooth backend speaks HIDL. No HIDL")
-        out.append("#   IBluetoothHci was seen here, registered or declared, so try Bluetooth on the phone before [status] says")
-        out.append("#   anything about it. No key to write from these facts.")
+        out.append(_hint("hal", 12, '"aidl"', "only an AIDL IBluetoothHci is on this phone; with the default (hidl) the guest gets no controller"))
+        if _HAL_INSTANCE.fullmatch(aidl[0][4]):
+            out.append(_hint("hal_instance", 12, '"%s"' % aidl[0][4], "the default" if aidl[0][4] == "default" else ""))
     else:
         out.append("#   hal: no IBluetoothHci was seen, registered or declared")
 

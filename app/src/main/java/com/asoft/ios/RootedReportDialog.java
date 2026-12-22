@@ -66,7 +66,14 @@ final class RootedReportDialog {
                 .setView(scroll)
                 .setPositiveButton("Next", (d, w) -> {
                     note = line.getText().toString();
-                    preview();
+                    PortFile port = RootedDevice.portOf(RootedDevice.here());
+                    if (port != null && port.auto) {
+                        // a port the app made up: the answers and the facts a real one is written from go as one issue
+                        PortRequestFlow.withResult(a, new PortRequest.Tried(new RootedPrefs(a).lastSessionSystem().name, answers, note),
+                                port, this::preview);
+                    } else {
+                        preview();
+                    }
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -133,15 +140,6 @@ final class RootedReportDialog {
                     CrashReport.open(a, url);
                     if (then != null) {
                         then.run();
-                    }
-                    if (in.port != null && in.port.auto) {
-                        // the next step of the same flow: the facts a maintainer needs to write a real port
-                        new Ask(a)
-                                .setTitle(PortStatusReport.ASK_PORT_TITLE)
-                                .setMessage(PortStatusReport.ASK_PORT_TEXT)
-                                .setPositiveButton(PortStatusReport.ASK_PORT_YES, (d2, w2) -> PortRequestFlow.forNewPort(a))
-                                .setNegativeButton(PortStatusReport.ASK_LATER, null)
-                                .show();
                     }
                 })
                 .setNegativeButton("Back", (d, w) -> form())

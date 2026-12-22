@@ -95,13 +95,8 @@ final class PortPython {
         return asked(PortFixtures.s25Facts(), "kind=new");
     }
 
-    /** The text of the file a request's pull-request link fills in (the link's value, decoded). */
-    static String prFile(PortRequest.Draft d) throws IOException {
-        String mark = "&value=";
-        int at = d.prUrl.indexOf(mark);
-        if (at < 0) {
-            throw new IllegalArgumentException("no value in " + d.prUrl);
-        }
-        return java.net.URLDecoder.decode(d.prUrl.substring(at + mark.length()), "UTF-8");
+    /** The text of the request file an app before 0.2.0 proposed as a pull request: the title, then what the issue has too. */
+    static String prFile(PortRequest.Draft d) {
+        return PortRequest.fileText(d.title, d.body);
     }
 }

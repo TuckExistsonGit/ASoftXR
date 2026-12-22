@@ -1,6 +1,9 @@
 # Port requests
 
-Each request here is one phone's facts, sent from the app's **Request a port for this phone** as a pull request. The app
+Each request here is one phone's facts, sent from the app's **Request a port for this phone** as a pull request by an app
+before 0.2.0. Since 0.2.0 the app sends every request as an issue, with the same block in it, and with the answers of
+"How did it go?" when the rooted mode was tried on the phone; the **Port request issue** workflow writes those out on its run's
+page. What follows is about the files here. The app
 reads none of these files; a port is `ports/device/<maker>/<device>/port.toml` (../README.md).
 
 ```
@@ -38,17 +41,8 @@ whole block's.
 
 ## For whoever sends one
 
-The app shows one page: two steps, and at its end everything that goes to GitHub.
-
-1. Once: **Make your copy on GitHub** opens `https://github.com/alpersamur3/asoft-ios-android/fork`. Sign in, tap
-   **Create fork**, come back to the app. A pull request comes from a copy of the project under your own name, and GitHub's
-   offer to make one from the page of step 2 failed on phones when this was written. The link is short, so it is also where
-   a browser signs in to GitHub; the long link of step 2 then opens at once.
-2. **Open the request on GitHub** opens a new file with the request filled in. Change nothing in it, and tap
-   **Commit changes...**, **Propose changes**, **Create pull request**, and **Create pull request** once more.
-
-The app sends nothing itself: the pull request is yours, from your account. Without the fork, or to be done in one tap,
-the same request goes as an issue (the app offers it on the same screen).
+In 0.2.0 and newer: read the page, tap **Open it on GitHub**, and tap **Create** under the issue. The app sends nothing
+itself: the issue is yours, from your account. A pull request from an older app is as welcome as before.
 
 ## What happens to it
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the repository's two port-request workflows run (.github/workflows/port-request-*.yml), kept here so it can be run
+"""What the repository's port-request workflows run (.github/workflows/port-request-*.yml), kept here so it can be run
 and tested without GitHub.
 
     python tools/port-request/ci.py check-pr --repo DIR --changes FILE [--summary-out FILE]
@@ -15,6 +15,11 @@ and tested without GitHub.
         <name>.summary.md (the request, readable) and <name>.draft.toml (a draft port file, all hints as comments).
         Prints "wrote: <path>" for each file it wrote; the workflow commits them.
 
+    python tools/port-request/ci.py issue --text FILE [--summary-out FILE]
+        FILE: the text of an issue the app opened (0.2.0 and newer send every request as an issue). Writes the request out
+        readably, how it went when the issue says so (status.py's [status] block) and the draft port file, to --summary-out or
+        to standard output. An issue without a request's block gets a note. Nothing is written into the repository.
+
 Exit codes: 0 done (check-pr: nothing failed), 3 a check failed, 64 the arguments or the changes file are wrong.
 
 Nothing of DIR is run or imported: the request file is opened as data (a regular file, no link, at most decode.MAX_FILE
@@ -28,9 +33,11 @@ import os
 import re
 import stat
 import sys
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decode  # noqa: E402  (this folder's decode.py)
+import status  # noqa: E402  (this folder's status.py)
 
 REQUESTS = "ports/requests/"
 SUMMARY_END = ".summary.md"
@@ -260,10 +267,70 @@ def after_merge(repo, changes):
     return lines
 
 
+# ---- issue ----
+
+def issue_page(text):
+    """(page, line to print) for an issue's text: the request, its answers and the draft; page is None without a block."""
+    text = text.replace("\r\n", "\n")
+    block = decode.find_block(text)
+    if block is None:
+        return None, "note: the issue has no port request's block; nothing to write"
+    try:
+        facts_text = decode.unpack(block)
+    except (ValueError, zlib.error) as e:
+        return None, "note: the block does not unpack (%s); nothing to write" % decode.plain(str(e), 200)
+    out = [decode.summary(facts_text, text).rstrip("\n"), ""]
+    answers = sorted(set(status.find_lines(text)))
+    if len(answers) == 1:
+        try:
+            rows = status.parse_line(answers[0])
+            out += ["### How it went, as the person answered", "", "```toml", status.status_block(rows).rstrip("\n"), "```", ""]
+        except ValueError:
+            out += ["The issue has a status line that is not a valid one.", ""]
+    elif answers:
+        out += ["The issue has status lines that differ: read them there.", ""]
+    port_path, toml = decode.draft(decode.sections(facts_text))
+    out += ["### A draft of ports/%s" % decode.code(port_path, 200), "",
+            "This is NOT a port: nothing reads it, and nobody has checked a line of it.", ""]
+    out += decode.fenced(toml.rstrip("\n").split("\n"))
+    page = "\n".join(out) + "\n"
+    if len(page) > MAX_STEP_SUMMARY:
+        page = page[:MAX_STEP_SUMMARY] + "\n\n(cut here)\n"
+    return page, "ok: the request is written out, with a draft of ports/%s" % decode.plain(port_path, 200)
+
+
+def issue_main(args):
+    options = {}
+    while args:
+        a = args.pop(0)
+        if a not in ("--text", "--summary-out") or not args or a in options:
+            sys.stderr.write(USAGE)
+            return 64
+        options[a] = args.pop(0)
+    if "--text" not in options:
+        sys.stderr.write(USAGE)
+        return 64
+    try:
+        with open(options["--text"], "rb") as f:
+            text = f.read(decode.MAX_FILE).decode("utf-8", "replace")
+    except OSError as e:
+        sys.stderr.write("cannot read the text: %s\n" % e)
+        return 64
+    page, line = issue_page(text)
+    if page is not None and "--summary-out" in options:
+        with open(options["--summary-out"], "a", encoding="utf-8", newline="\n") as f:
+            f.write(page)
+    elif page is not None:
+        print(page, end="")
+    print(line)
+    return 0
+
+
 # ---- the command line ----
 
 USAGE = """usage: ci.py check-pr --repo DIR --changes FILE [--summary-out FILE]
        ci.py after-merge --repo DIR --changes FILE
+       ci.py issue --text FILE [--summary-out FILE]
 """
 
 
@@ -273,6 +340,8 @@ def main(argv):
             stream.reconfigure(encoding="utf-8")
     args = list(argv)
     command = args.pop(0) if args else None
+    if command == "issue":
+        return issue_main(args)
     options = {}
     while args:
         a = args.pop(0)

@@ -181,8 +181,7 @@ final class PortStatusReport {
     /** Said in the issue of a phone whose port the app made up. */
     static final String MADE_UP_PARAGRAPH = "**The port of this phone was made up by the app**: there was no port for it, so the app worked its "
             + "settings out from the phone itself, and nobody had run the rooted mode on this model before. The values it used are below; "
-            + "a port request for this phone (\"Request a port for this phone\" in the app) carries what is needed to write a real port, "
-            + "and the person who tested was asked to send it as well.";
+            + "the phone's other facts are not in this report (\"Request a port for this phone\" in the app sends them).";
 
     /** What a maintainer needs to write a real port from a made-up one: its match, its panel and the layer it used. */
     static List<String> madeUpLines(PortFile port) {
@@ -313,11 +312,11 @@ final class PortStatusReport {
             + "sends nothing.";
     static final String ASK_YES = "Tell how it went";
     static final String ASK_LATER = "Not now";
-    static final String ASK_PORT_TITLE = "Also send a port request?";
-    static final String ASK_PORT_TEXT = "A port request carries the facts a maintainer needs to write a real port for this phone (the "
-            + "next page shows all of it first, as a pull request or an issue, and you send it yourself). It is the most useful "
-            + "thing you can send next to the report.";
-    static final String ASK_PORT_YES = "Request a port";
+    /** After the answers on a made-up port: the facts a real port is written from go into the same issue. */
+    static final String WITH_FACTS_TITLE = "Add this phone's facts?";
+    static final String WITH_FACTS_TEXT = "Your answers say what worked. With this phone's facts next to them, in the same issue, a real "
+            + "port can be written for it.";
+    static final String ONLY_ANSWERS = "Only the answers";
 
     /**
      * Whether the app asks "How did it go?" by itself when the rooted screen is shown: the last start was made with a made-up

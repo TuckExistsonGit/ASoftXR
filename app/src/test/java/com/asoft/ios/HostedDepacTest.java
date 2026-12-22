@@ -228,7 +228,7 @@ public class HostedDepacTest {
     }
 
     @Test
-    public void thePortRequestsPacFloorPassesWithAMatchingMapOnly() {
+    public void thePortRequestKeepsWhatTheMapSaidAndTheRootedModeStillNeedsPac() {
         PortProbe.App app = PortFixtures.app();
         app.selftest.pac = "no, per-thread key control";
         app.selftest.depac = true;
@@ -237,15 +237,8 @@ public class HostedDepacTest {
         app.selftest.depacMap = "ok";
         PortFacts f = PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app);
         assertEquals("ok", f.get(PortFacts.HOST, "depac_map"));
-        PortRequest.Floor pac = PortRequest.floors(f).get(0);
-        assertEquals("pass", pac.result);
-        assertEquals("no, iOS 27's code is made plain (depac)", pac.detail);
-        // no fitting map: the floor fails and says why
-        app.selftest.depacMap = "no: the code map was not made for this GPU plug-in (c9436ae8)";
-        PortFacts none = PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app);
-        PortRequest.Floor failed = PortRequest.floors(none).get(0);
-        assertEquals("fail", failed.result);
-        assertTrue(failed.detail, failed.detail.contains("no depac code map fits this set"));
+        // a fitting map helps iOS 27 without root only: a rooted session has no depac
+        assertEquals("fail", PortRequest.floors(f).get(0).result);
         // a phone with PAC has no such fact and is not touched
         PortProbe.App pacApp = PortFixtures.app();
         assertNull(PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), pacApp).get(PortFacts.HOST, "depac_map"));

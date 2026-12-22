@@ -1,0 +1,34 @@
+# A port request comes as an issue (the app's "Request a port for this phone", or the answers after a try on a phone without a
+# port). This writes the packed block out readably on the run's page: the phone's rows, the floors, how it went when the
+# issue says so, and a draft port file (tools/port-request/ci.py issue). A draft is not a port.
+#
+# It only reads: nothing is commented, labelled or committed (labels are issue-triage.yml's). The script is the default
+# branch's, and the issue's text reaches it as a file, never as text of a command.
+name: Port request issue
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: port-request-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  write:
+    if: contains(github.event.issue.body, 'asoft-port-1:')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Write the request out
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          printf '%s\n' "$BODY" > "$RUNNER_TEMP/issue.txt"
+          python3 -I tools/port-request/ci.py issue --text "$RUNNER_TEMP/issue.txt" --summary-out "$GITHUB_STEP_SUMMARY"

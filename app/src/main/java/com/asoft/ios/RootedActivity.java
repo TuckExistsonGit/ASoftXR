@@ -345,7 +345,8 @@ public class RootedActivity extends Activity {
     // -- the pages
 
     private void render(RootedJob.State s) {
-        String key = pageKey(s);
+        // with the time of the last report: one opened from the request's page takes the quiet line away when the user is back
+        String key = pageKey(s) + "|" + prefs.reportedAt();
         if (key.equals(shownKey)) {
             progress(s);
             startStep(s);

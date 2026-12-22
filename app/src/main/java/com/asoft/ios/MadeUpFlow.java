@@ -81,8 +81,8 @@ final class MadeUpFlow {
     /**
      * The first question. "Check this phone" goes on (@accepted runs, on the UI thread, once a made-up port is kept; @refused
      * gets the text when the phone cannot have one); @withoutRoot, when not null, is the other button's way (the start without
-     * root). A port request is not offered here: trying comes first, and the app offers the request after the session, when it
-     * can say what worked (RootedReportDialog). Who does not want to try finds it on the rooted page.
+     * root). A port request is not offered here: trying comes first, and after the session one issue carries what
+     * worked and the phone's facts (RootedReportDialog). Who does not want to try finds it on the rooted page.
      */
     static void offer(Activity a, Runnable accepted, Runnable withoutRoot, java.util.function.Consumer<String> refused) {
         Ask b = new Ask(a).setTitle(MadePort.OFFER_TITLE).setMessage(MadePort.OFFER_TEXT)
@@ -149,14 +149,15 @@ final class MadeUpFlow {
                     } else {
                         panel = panelOf(a);
                         MadePort.Clocks clocks = MadePort.Clocks.of(PortRequestFlow.rootReader().run(PortProbe.COMMANDS.get("nodes")));
-                        MadePort.Result r = panel == null ? null : MadePort.build(phone, RootedDevice.socManufacturer(), panel, clocks);
+                        String bluetooth = MadePort.bluetooth(PortRequestFlow.rootReader().run(PortProbe.COMMANDS.get("hal")));
+                        MadePort.Result r = panel == null ? null : MadePort.build(phone, RootedDevice.socManufacturer(), panel, clocks, bluetooth);
                         if (r == null || r.port == null) {
                             text = "There is no port for this phone, and one could not be made up from it: "
                                     + (r == null ? "its display could not be read" : r.refusal) + ". Nothing was changed.";
                         } else {
                             port = r.port;
                             MadeUp.accept(phone, port);
-                            new RootedPrefs(a).setMadeUp(MadeUp.encode(versionCode(a), phone, RootedDevice.socManufacturer(), panel, clocks));
+                            new RootedPrefs(a).setMadeUp(MadeUp.encode(versionCode(a), phone, RootedDevice.socManufacturer(), panel, clocks, bluetooth));
                         }
                     }
                 } catch (RuntimeException e) {

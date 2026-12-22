@@ -34,7 +34,7 @@ public class MadePortTest {
 
     private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel, MadePort.Clocks clocks) throws IOException {
         PortSchema schema = PortSchema.parse(PortFiles.schema());
-        return MadePort.build(p, maker, panel, clocks, PortFiles.schema(), PortFiles.readLayers(schema));
+        return MadePort.build(p, maker, panel, clocks, "", PortFiles.schema(), PortFiles.readLayers(schema));
     }
 
     private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel) throws IOException {
@@ -380,7 +380,7 @@ public class MadePortTest {
     @Test
     public void whatTheAppKeepsMakesTheSamePortAgain() throws IOException {
         RootedDevice.Phone x = phone("Fairphone 6", "FP6x", "SM7635");
-        String saved = MadeUp.encode(7, x, "QTI", PANEL, new MadePort.Clocks(true, true));
+        String saved = MadeUp.encode(7, x, "QTI", PANEL, new MadePort.Clocks(true, true), "aidl");
         assertFalse(MadeUp.restore(saved, 8, x));
         assertFalse(MadeUp.restore(saved, 7, phone("Fairphone 6", "FP6y", "SM7635")));
         assertFalse(MadeUp.restore("", 7, x));
@@ -394,7 +394,20 @@ public class MadePortTest {
         assertTrue(MadeUp.restore(saved, 7, x));
         PortFile p = MadeUp.acceptedFor(x);
         assertNotNull(p);
-        assertEquals(build(x, "QTI", PANEL, new MadePort.Clocks(true, true)).port.conf.text(), p.conf.text());
+        assertEquals("aidl", p.conf.values.get("bluetooth.hal"));
+        assertEquals(build(x, "QTI", PANEL, new MadePort.Clocks(true, true)).port.conf.text(),
+                p.conf.text().replace("bluetooth.hal=aidl", "bluetooth.hal=hidl"));
+    }
+
+    @Test
+    public void theBluetoothServiceIsThePhonesOwn() {
+        String aidl = "48\tandroid.hardware.bluetooth.IBluetoothHci/default: [android.hardware.bluetooth.IBluetoothHci]";
+        String hidl = "N android.hardware.bluetooth@1.1::IBluetoothHci/default             hwbinder  64   0/1        802";
+        assertEquals("aidl", MadePort.bluetooth(new PortProbe.Out(Arrays.asList(aidl, "@@hidl", "@@vintf"), null)));
+        assertEquals("", MadePort.bluetooth(new PortProbe.Out(Arrays.asList("@@hidl", hidl, "@@vintf"), null)));
+        assertEquals("AIDL first where both are there", "aidl", MadePort.bluetooth(new PortProbe.Out(Arrays.asList(aidl, "@@hidl", hidl), null)));
+        assertEquals("", MadePort.bluetooth(new PortProbe.Out(Arrays.asList(aidl), "no root")));
+        assertEquals("", MadePort.bluetooth(null));
     }
 
     // ---- the flags file ----

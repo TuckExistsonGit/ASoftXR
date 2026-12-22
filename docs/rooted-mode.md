@@ -25,7 +25,7 @@ tried. Only the Galaxy S25 Ultra has run macOS. Everything below was written for
   here; the Nothing Phone (3a) Pro's was read on a phone without root and has not been run in this mode.
   On any other rooted phone, starting iOS 27 or macOS with root offers an experimental way first:
   **Check this phone** reads whether the phone can run the mode, and the app then makes the settings up
-  from the phone itself. Nobody has run them on that model. After the session the app asks what worked
-  and offers a port request to go with the answer. **Request a port for this phone** on the rooted page
-  sends the phone's facts without trying, as a pull request under
-  [ports/requests/](../ports/requests/README.md) or as an issue.
+  from the phone itself. Nobody has run them on that model. After the session the app asks what worked,
+  and one GitHub issue carries your answers and the phone's facts. **Request a port for this phone** on
+  the rooted page sends the facts without trying, as an issue too. You read it all first and submit it
+  yourself. A phone whose CPU has no pointer authentication (PAC) cannot use the rooted mode.
