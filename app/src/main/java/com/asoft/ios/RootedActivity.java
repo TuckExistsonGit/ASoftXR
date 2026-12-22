@@ -345,7 +345,8 @@ public class RootedActivity extends Activity {
     // -- the pages
 
     private void render(RootedJob.State s) {
-        String key = pageKey(s);
+        // with the time of the last report: one opened from the request's page takes the quiet line away when the user is back
+        String key = pageKey(s) + "|" + prefs.reportedAt();
         if (key.equals(shownKey)) {
             progress(s);
             startStep(s);
@@ -508,7 +509,7 @@ public class RootedActivity extends Activity {
         body(shorten(why, 130), Ui.DIM, 10);
         if (offer) {
             body(shorten(MadePort.NOTE, 130), Ui.DIM, 6);
-            more.add("Experimental. \"" + MadePort.TRY_BUTTON + "\" asks for root and reads whether this phone can run iOS 27 at all "
+            more.add("Experimental. \"" + MadePort.TRY_BUTTON + "\" asks for root and reads whether this phone can run the rooted mode at all "
                     + "(the processor, the kernel and the GPU). It reads only and changes nothing.");
         } else {
             more.add("The rooted mode needs the runtime's profile of the phone: the clocks, the panel, the touch and the heat limits are "
@@ -534,7 +535,7 @@ public class RootedActivity extends Activity {
             primary(StartChoice.REQUEST_PORT, () -> PortRequestFlow.forNewPort(this));
             linkRow(check);
         }
-        linkRow(detailsLink("iOS 27"));
+        linkRow(detailsLink(sys.name));
     }
 
     /** "Check for a port": reads ports/bundle.json from GitHub (off the UI thread), then draws the page again with what it found. */
@@ -608,7 +609,7 @@ public class RootedActivity extends Activity {
         } else {
             primary(StartChoice.REQUEST_UPDATE, () -> PortRequestFlow.forUpdate(this, flags.port, flags.needsUpdate));
         }
-        linkRow(detailsLink("iOS 27"));
+        linkRow(detailsLink(sys.name));
     }
 
     /** {title, the line the page shows, the full text (Details)}, in @s's words ("iOS" or "macOS" where the guest is meant). */
@@ -1002,6 +1003,8 @@ public class RootedActivity extends Activity {
                 () -> prefs.cell(sys) ? "On" : "Off", () -> prefs.setCell(sys, !prefs.cell(sys)));
         toggleRow(list, "Keep memory out of swap", "Smoother while the phone has room; turn off if " + os + " is closed for memory", sessionOpen,
                 () -> prefs.ramLock(sys) ? "On" : "Off", () -> prefs.setRamLock(sys, !prefs.ramLock(sys)));
+        toggleRow(list, HostedPrefs.FAST_MEMORY_TITLE, HostedPrefs.fastMemoryLine(sys), sessionOpen,
+                () -> HostedPrefs.fastMemoryLabel(prefs.fastMemory(sys)), () -> prefs.setFastMemory(sys, !prefs.fastMemory(sys)));
         // only a phone with a hinge has a second panel to choose
         if (getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle")) {
             toggleRow(list, "Display", "Fold the phone before starting on the cover screen. Touch follows the screen chosen", sessionOpen,

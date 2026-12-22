@@ -62,6 +62,8 @@ public class HostedScreenActivity extends Activity {
     /** The watch's drawn case around the picture and the cover (watchOS only; null for the others). */
     private HostedWatchCase watchCase;
     private HostedBar bar;
+    /** The debug build's page with nothing running (onCreate): it does not close itself. */
+    private boolean preview;
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
     private int coverState = COVER_NONE;
@@ -120,7 +122,9 @@ public class HostedScreenActivity extends Activity {
         // processes stop in do_freezer_trap), and the guest is the app's own child.
         setTurnScreenOn(true);
         setShowWhenLocked(true);
-        if (!HostedService.running()) {
+        // the debug build only: `am start ... --ez preview true` shows the page with nothing running (the bar on an emulator)
+        preview = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && getIntent().getBooleanExtra("preview", false);
+        if (!HostedService.running() && !preview) {
             // a restore from Recents after the guest ended: nothing to show, and nothing to start from here
             Toast.makeText(this, HostedService.system().name + " is not running", Toast.LENGTH_SHORT).show();
             finish();
@@ -222,6 +226,11 @@ public class HostedScreenActivity extends Activity {
         }
         setContentView(frame);
         applySystemBars();
+        if (preview) {
+            // no picture to show: the surface would lie black over everything in an emulator's screenshot
+            screenView.setVisibility(View.INVISIBLE);
+            frame.setBackgroundColor(getIntent().getIntExtra("ground", 0xff3a6ea5));
+        }
         pipHasIt = getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
         small = isInPictureInPictureMode();
         if (watchCase != null) {
@@ -271,6 +280,11 @@ public class HostedScreenActivity extends Activity {
         // while the way back plays (or is about to), the cover stays as it was: the session's files of a run that goes down are
         // no start to show
         if (cover == null || back != null || backDue()) {
+            return;
+        }
+        if (preview && getIntent().hasExtra("ground")) {
+            // the debug page over a plain ground: no boot screen in front of it
+            cover.setVisibility(View.GONE);
             return;
         }
         // a missing display-power file is "on": xnuhost writes it only at the guest's first change and removes it at its start
@@ -495,7 +509,7 @@ public class HostedScreenActivity extends Activity {
                 setRequestedOrientation(HostedOrientation.forSet(HostedService.system(), HostedRun.image(HostedRun.root(this, HostedService.system()))));
             }
         }
-        if (HostedService.running()) {
+        if (HostedService.running() || preview) {
             goneSince = 0;
             return;
         }
@@ -685,7 +699,8 @@ public class HostedScreenActivity extends Activity {
         if (hasFocus && screenView != null) {
             applySystemBars();
             if (bar != null) {
-                bar.showToggles();
+                // the pin's state, and the closed bar's look if the settings changed it meanwhile
+                bar.refresh();
             }
         }
     }

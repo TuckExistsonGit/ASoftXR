@@ -19,7 +19,7 @@ import java.util.TreeMap;
 
 /**
  * The runtime the app carries for the rooted mode (R-14.1, R-14.5): the engine and its helpers from the native
- * library folder, two assets, and a runtime.json the app writes. They are laid out for root in
+ * library folder, three assets, and a runtime.json the app writes. They are laid out for root in
  * {@code files/rooted/runtime/}, with the list {@code files/rooted/runtime.sha256} (lines {@code <hex>  <name>});
  * root copies that folder into its own stage with {@code runtime none}.
  *
@@ -62,7 +62,8 @@ final class RootedRuntime {
             new Part(true, "liboneios-display.so", "bin/liboneios-display.so"),
             new Part(true, "liboneioscamera.so", "bin/oneios-camera"),
             new Part(false, "rooted-runtime/oneios-display.dex", "lib/oneios-display.dex"),
-            new Part(false, "rooted-runtime/oneios-net.sh", "bin/oneios-net.sh")));
+            new Part(false, "rooted-runtime/oneios-net.sh", "bin/oneios-net.sh"),
+            new Part(false, HostedCacheFile.ASSET, HostedCacheFile.ROOTED_NAME)));
 
     // ---- pure part
 
@@ -131,6 +132,11 @@ final class RootedRuntime {
                 + "  \"image_formats\": [1],\n"
                 + "  \"xnuhost\": \"" + ENGINE_NAME + "\"" + (bootWords == null ? "" : ",\n" + bootWords) + "\n"
                 + "}\n";
+    }
+
+    /** The last entries of runtime.json as {@link #json(String, String)} takes them: @a then @b, either may be null. */
+    static String lines(String a, String b) {
+        return a == null ? b : b == null ? a : a + ",\n" + b;
     }
 
     /** The list text: {@code <hex>  <name>} per line, sorted by name, LF at each line's end. */
@@ -277,20 +283,31 @@ final class RootedRuntime {
             return Plan.problem("The engine's version is not in this build's assets/" + HOSTED_JSON_ASSET
                     + ", so the runtime cannot be made.");
         }
-        byte[] json = json(version, bootWordsLine(c)).getBytes(StandardCharsets.UTF_8);
+        String cache = HostedCacheFile.runtimeLine(HostedRun.runtimeJson(c), shas.get(HostedCacheFile.ROOTED_NAME));
+        byte[] json = json(version, lines(bootWordsLine(c), cache)).getBytes(StandardCharsets.UTF_8);
         shas.put(JSON_NAME, RootedRoot.sha256(json));
         String list = listText(shas);
         return new Plan(null, list, listSha(list), Collections.unmodifiableMap(new TreeMap<>(shas)), json);
     }
 
-    /** The runtime.json line of iOS 27's kernel kit boot words (HostedBootWords.runtimeLine), null when this build has none. */
+    /**
+     * The runtime.json lines of the kernel kits' boot words: iOS 27's (HostedBootWords.runtimeLine) and macOS's (macRuntimeLine), each
+     * left out when this build has none; null when it has neither.
+     */
     private static String bootWordsLine(Context c) {
+        String ios = null, mac = null;
         try {
             HostedAddon.Pins pins = HostedAddon.parse(HostedRun.runtimeJson(c));
-            return pins == null || pins.problem != null ? null : HostedBootWords.runtimeLine(PhoneSetupHosted.plan(c), pins.sha256);
+            ios = pins == null || pins.problem != null ? null : HostedBootWords.runtimeLine(PhoneSetupHosted.plan(c), pins.sha256);
         } catch (IOException | RuntimeException e) {
-            return null;
+            ios = null;
         }
+        try {
+            mac = HostedBootWords.macRuntimeLine(PhoneSetupHosted.plan(c, HostedSystem.MACOS));
+        } catch (IOException | RuntimeException e) {
+            mac = null;
+        }
+        return lines(ios, mac);
     }
 
     /**

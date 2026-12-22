@@ -120,6 +120,12 @@ class NewKindTests(unittest.TestCase):
             m = triage.parse_marker("## Description\n\n\n" + marker(kind=kind, system="none", mode="rooted", sig="-"))
             self.assertEqual(triage.marker_labels(m)[0], "report:" + kind)
 
+    def test_a_request_with_answers_is_a_rooted_report_too(self):
+        end = marker(kind="port", system="none", mode="rooted", sig="-")
+        for body, wanted in (("asoft-port-status-1: boot=ok\n", True), ("only the facts\n", False)):
+            plan = triage.plan_event(issue(body + end), [], "0.2.0", [])
+            self.assertEqual("rooted-report" in plan.add, wanted)
+
     def test_no_needs_info_for_them_nor_for_works(self):
         for kind in ("port", "port-status", "rooted", "works"):
             plan = triage.plan_event(issue("## Description\n\n\n\n" + marker(kind=kind, system="none", mode="rooted", sig="-")),

@@ -3,7 +3,8 @@
 #   bash pull-hosted-kit.sh [path of hosted27-kit-24A446.tar] [path of hosted27-kernel-kit-24A446.tar]
 #   bash pull-hosted-kit.sh mac [path of hostedmac-kit-26B131.tar] [path of hostedmac-kernel-kit-26B131.tar]
 #   bash pull-hosted-kit.sh watch|ios16 [helper kit tar] [kernel kit tar]   watchOS's (setup/hosted-watch.json) and iOS 16's (setup/hosted16.json)
-#                                       two kits, made by tools/guests-setup/mk_guest_kits.py (default folder: tmp-guests-setup/kits/out)
+#                                       two kits, made by tools/guests-setup/mk_guest_kits.py (default folder: native-speed/guests16k/kits, where all three
+#                                       kernel kits with 16 KiB pages are until they are uploaded)
 # The second form is macOS's two kits (setup/hostedmac.json, made by tmp-macos-setup/kits/mk-mac-kits.py): the helper kit is
 # OneiOS's imagetool.py and our setup_seed.py, the kernel kit is the prelink tool and data, the kernel and the files that go into
 # the set beside kernel.kc. The first form is unchanged. A test kit (-TESTONLY in its name) is taken only when the pins name it.
@@ -17,15 +18,15 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 if [ "${1:-}" = mac ]; then
     shift
     JSON=$HERE/setup/hostedmac.json
-    DIR=/d/asoft-android/tmp-macos-setup/kits/out
+    DIR=/c/asoft-runs/native-speed/guests16k/kits
 elif [ "${1:-}" = watch ]; then
     shift
     JSON=$HERE/setup/hosted-watch.json
-    DIR=/d/asoft-android/tmp-guests-setup/kits/out
+    DIR=/c/asoft-runs/native-speed/guests16k/kits
 elif [ "${1:-}" = ios16 ]; then
     shift
     JSON=$HERE/setup/hosted16.json
-    DIR=/d/asoft-android/tmp-guests-setup/kits/out
+    DIR=/c/asoft-runs/native-speed/guests16k/kits
 else
     JSON=$HERE/setup/hosted27.json
     DIR=
@@ -56,6 +57,6 @@ if python -I -c 'import json,sys; sys.exit(0 if "url" in json.load(open(sys.argv
     NAME=$(pin kit url | sed 's#.*/##')
     take kit "${1:-${DIR:-/d/asoft-android/tmp-hosted-setup/kit}/$NAME}" "$NAME"
 fi
-# (iOS 27's kernel kit is the G1 kit d277f452 of asoft/g1-kernel-020-anywait 5570566 = 593d3f8 + the GPU channel's wait for any fence, on the PC until it is uploaded;
-#  the one before it, 581aedc2, is in /c/asoft-runs/g1-020/kit-020)
-take kernelKit "${2:-${DIR:-/c/asoft-runs/catchup/rel020/kit}/$KNAME}" "$KNAME"
+# (iOS 27's kernel kit is 92d16215 of asoft/g1-kernel-020-16k 7eca4a2 = 5570566 + 16 KiB VM pages and the cache file's kernel half, on the PC until it is uploaded;
+#  the one before it, d277f452 of asoft/g1-kernel-020-anywait 5570566, is in /c/asoft-runs/catchup/rel020/kit)
+take kernelKit "${2:-${DIR:-/c/asoft-runs/native-speed/rel16k}/$KNAME}" "$KNAME"

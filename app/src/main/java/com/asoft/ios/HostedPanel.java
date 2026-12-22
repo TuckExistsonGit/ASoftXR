@@ -992,6 +992,8 @@ final class HostedPanel implements HomeSystem {
             // iOS 27's display has a page of its own (HostedDisplayActivity)
             rows.add(displayRow());
             rows.add(Row.of(HostedPrefs.frameRateMenu(HostedPrefs.hz60(activity, HostedSystem.IOS27)), "", this::chooseFrameRate));
+            rows.add(HostedFastMemory.row(activity, HostedSystem.IOS27, this::changed));
+            rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::changed)));
             if (activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 rows.add(Row.of(SmallWindow.menuItem(HostedPrefs.smallWindow(activity)), "", this::chooseSmallWindow));
             }

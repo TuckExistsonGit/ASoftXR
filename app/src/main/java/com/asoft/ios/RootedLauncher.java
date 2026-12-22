@@ -36,10 +36,12 @@ final class RootedLauncher {
     /** The only identity word {@code runtime} takes today (R-14.9). */
     static final String RUNTIME_IDENTITY = "none";
     /**
-     * The start's word (R-4.7): "full" or "fast" (the render size), then ",hz60" (iOS is told the panel runs at 60 Hz),
+     * The start's word (R-4.7): "full" or "fast" (the render size), then ",nofastmem" (the system's Fast memory switched off:
+     * no 16 KiB word and no cache file), ",hz60" (iOS is told the panel runs at 60 Hz),
      * ",fps" (the engine's frame counter), ",cell" (iOS gets the phone's modem) and ",swap" (the guest's RAM is not kept out
      * of the phone's swap: the session script gives the engine ASOFT_RAM_LOCK=0) when wanted, in that order. Every word the
-     * scripts take: the sixteen without ",swap" first, as they were, then the same sixteen with it.
+     * scripts take: the sixteen without ",swap" first, as they were, then the same sixteen with it; then those with ",cover",
+     * and all of them again with ",nofastmem".
      */
     static final List<String> RENDERS = renders();
 
@@ -55,8 +57,17 @@ final class RootedLauncher {
         for (String b : new java.util.ArrayList<>(all)) {
             all.add(b + ",cover");
         }
+        // and each of those with Fast memory off: the word stands right after the render size
+        for (String b : new java.util.ArrayList<>(all)) {
+            all.add(noFastMemory(b));
+        }
         return Collections.unmodifiableList(all);
     }
+    /** @word with ",nofastmem" after its render size ("full" or "fast", both four letters). */
+    static String noFastMemory(String word) {
+        return word.substring(0, 4) + ",nofastmem" + word.substring(4);
+    }
+
     /** macOS's trackpad pointer speed in percent: the engine's range (asoft-trackpad-speed). */
     static final int SPEED_MIN = 10;
     static final int SPEED_MAX = 1000;
@@ -149,6 +160,12 @@ final class RootedLauncher {
     static String screen(boolean fast, boolean hz60, boolean fps, boolean cell, boolean swap, boolean cover) {
         return (fast ? "fast" : "full") + (hz60 ? ",hz60" : "") + (fps ? ",fps" : "") + (cell ? ",cell" : "") + (swap ? ",swap" : "")
                 + (cover ? ",cover" : "");
+    }
+
+    /** The same, with ",nofastmem" when the system's Fast memory is off (RootedPrefs.fastMemory). */
+    static String screen(boolean fast, boolean hz60, boolean fps, boolean cell, boolean swap, boolean cover, boolean fastMemoryOff) {
+        String word = screen(fast, hz60, fps, cell, swap, cover);
+        return fastMemoryOff ? noFastMemory(word) : word;
     }
 
     /**
@@ -452,7 +469,7 @@ final class RootedLauncher {
             case "abi":
                 return isDigits(value, 1, 4) ? null : "1 to 4 digits";
             case "render":
-                return validRender(value) ? null : "full or fast, then ,hz60, ,fps, ,cell, ,swap and macOS's ,tp0-N or ,tp1-N and ,kbd-a|b|c when wanted";
+                return validRender(value) ? null : "full or fast, then ,nofastmem, ,hz60, ,fps, ,cell, ,swap, ,cover and macOS's ,tp0-N or ,tp1-N and ,kbd-a|b|c when wanted";
             case "versionCode":
                 return isDigits(value, 1, 10) ? null : "1 to 10 digits";
             case "ack":

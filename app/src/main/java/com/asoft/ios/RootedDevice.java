@@ -86,7 +86,7 @@ final class RootedDevice {
             return null;
         }
         String floors = MadeUp.refusedFloors(phone);
-        String lacks = floors == null ? "" : " It also lacks what iOS 27 needs of every phone: " + floors + ".";
+        String lacks = floors == null ? "" : " It also lacks what the rooted mode needs of every phone: " + floors + ".";
         PortFile sameModel = null;
         String samePrefix = null;
         for (PortFile p : catalog.ports) {

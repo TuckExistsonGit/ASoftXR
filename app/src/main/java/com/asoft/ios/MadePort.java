@@ -88,6 +88,31 @@ final class MadePort {
         }
     }
 
+    /**
+     * The Bluetooth service of the phone, from the lines of PortProbe's "hal" command: "aidl" where the controller is reached
+     * over AIDL (about half of the phones that sent their facts), "" for the format's default (HIDL). macOS is used with a
+     * mouse and a keyboard, and with the wrong one the engine gives the guest no controller. The engine takes these two
+     * words from a port.
+     */
+    static String bluetooth(PortProbe.Out out) {
+        if (out == null || out.problem != null || out.lines == null) {
+            return "";
+        }
+        PortFacts f = new PortFacts();
+        PortProbe.hal(f, out.lines);
+        boolean hidl = false, declared = false;
+        for (String l : f.section(PortFacts.HAL)) {
+            if (l.startsWith("registered=android.hardware.bluetooth.IBluetoothHci/")) {
+                return AIDL;
+            }
+            hidl |= l.startsWith("registered=android.hardware.bluetooth@");
+            declared |= l.startsWith("declared=aidl android.hardware.bluetooth.IBluetoothHci/");
+        }
+        return declared && !hidl ? AIDL : "";
+    }
+
+    static final String AIDL = "aidl";
+
     /** The result: the port, or the reason there is none. */
     static final class Result {
         final PortFile port;
@@ -186,7 +211,7 @@ final class MadePort {
     }
 
     /** The text of the port file for @phone and @panel (not checked: {@link #build} checks it). */
-    static String toml(RootedDevice.Phone phone, String prefix, String socManufacturer, Panel panel, Clocks clocks) {
+    static String toml(RootedDevice.Phone phone, String prefix, String socManufacturer, Panel panel, Clocks clocks, String bluetooth) {
         StringBuilder b = new StringBuilder();
         b.append("# A port the app made up from the phone itself; it is not a file of ports/.\n");
         b.append("[port]\nformat = 1\nname = \"").append(nameOf(phone.model, phone.device)).append("\"\n");
@@ -208,6 +233,9 @@ final class MadePort {
         if (clocks.gpuCap) {
             b.append("gpu_cap = \"").append(Clocks.GPU_CAP).append("\"\ngpu_cap_table = \"").append(Clocks.GPU_CAP_TABLE).append("\"\n");
         }
+        if (AIDL.equals(bluetooth)) {
+            b.append("\n[bluetooth]\nhal = \"").append(AIDL).append("\"\n");
+        }
         b.append("\n[status]\n");
         for (String row : PortFile.STATUS_ROWS) {
             b.append(row).append(" = \"untested\"\n");
@@ -215,9 +243,9 @@ final class MadePort {
         return b.toString();
     }
 
-    /** The made-up port of this build for @phone: {@link #build(RootedDevice.Phone, String, Panel, Clocks, String, Map)} with the build's schema and layers. */
-    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, Clocks clocks) {
-        return build(phone, socManufacturer, panel, clocks, PortData.SCHEMA, PortCatalog.buildLayers());
+    /** The made-up port of this build for @phone: {@link #build(RootedDevice.Phone, String, Panel, Clocks, String, String, Map)} with the build's schema and layers. */
+    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, Clocks clocks, String bluetooth) {
+        return build(phone, socManufacturer, panel, clocks, bluetooth, PortData.SCHEMA, PortCatalog.buildLayers());
     }
 
     /**
@@ -225,7 +253,7 @@ final class MadePort {
      * not fit a port's [match], whose model gives no prefix of 2 characters, or whose panel is outside the schema's range has no
      * port, and the reason says which.
      */
-    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, Clocks clocks, String schemaText,
+    static Result build(RootedDevice.Phone phone, String socManufacturer, Panel panel, Clocks clocks, String bluetooth, String schemaText,
             Map<String, PortLayer> layers) {
         if (phone == null || panel == null) {
             return new Result(null, "the phone could not be read", null);
@@ -249,7 +277,7 @@ final class MadePort {
         } catch (IllegalArgumentException e) {
             return new Result(null, "the format could not be read", null);
         }
-        String text = toml(phone, prefix, socManufacturer, panel, clocks == null ? Clocks.NONE : clocks);
+        String text = toml(phone, prefix, socManufacturer, panel, clocks == null ? Clocks.NONE : clocks, bluetooth);
         Map<String, PortLayer> use = layers == null ? Collections.<String, PortLayer>emptyMap() : layers;
         if (isQualcomm(socManufacturer) && use.get(QCOM_LAYER) == null) {
             return new Result(null, "this app has no layer for Qualcomm chips", text);
@@ -325,13 +353,13 @@ final class MadePort {
             return null;
         }
         StringBuilder b = new StringBuilder("There is no port for this phone, and it lacks " + (bad.size() == 1 ? "one thing" : bad.size() + " things")
-                + " that iOS 27 needs of every phone:\n");
+                + " that the rooted mode needs of every phone:\n");
         for (PortRequest.Floor x : bad) {
             b.append("\n• ").append(x.what).append(x.result.equals("fail")
                     ? (x.detail.isEmpty() ? "" : " (this phone: " + x.detail + ")") : " (could not be read on this phone)");
         }
         b.append("\n\nThey come from the phone's processor, its kernel and its GPU, so the rooted mode is not offered here, and "
-                + "nothing was changed. This is about iOS 27 only: what iOS 16 and iOS 26 need is checked on their own.");
+                + "nothing was changed. The mode without root is checked on its own.");
         return b.toString();
     }
 
@@ -352,7 +380,7 @@ final class MadePort {
 
     /** The question before a made-up port exists: the note, and what the next step does. */
     static final String OFFER_TEXT = NOTE + "\n\nExperimental. The next step asks for root and reads whether this phone can run "
-            + "iOS 27 at all (the processor, the kernel and the GPU). It reads only and changes nothing; if it says yes, the "
+            + "the rooted mode at all (the processor, the kernel and the GPU). It reads only and changes nothing; if it says yes, the "
             + "rooted mode is offered with the settings above.";
 
     /** The line for the rooted page's "Port" row. */

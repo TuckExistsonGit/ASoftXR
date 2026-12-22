@@ -58,11 +58,12 @@ final class MadeUp {
 
     // ---- kept by the app ----
 
-    /** What the app keeps of an accepted port: the app's version, the phone, its SoC maker, its panel and its clock caps. */
-    static String encode(int versionCode, RootedDevice.Phone phone, String socManufacturer, MadePort.Panel panel, MadePort.Clocks clocks) {
-        return String.join(String.valueOf(SEP), "2", String.valueOf(versionCode), phone.model, phone.device, phone.soc,
+    /** What the app keeps of an accepted port: the app's version, the phone, its SoC maker, its panel, its clock caps and its Bluetooth service. */
+    static String encode(int versionCode, RootedDevice.Phone phone, String socManufacturer, MadePort.Panel panel, MadePort.Clocks clocks,
+            String bluetooth) {
+        return String.join(String.valueOf(SEP), "3", String.valueOf(versionCode), phone.model, phone.device, phone.soc,
                 socManufacturer == null ? "" : socManufacturer, String.valueOf(panel.width), String.valueOf(panel.height),
-                String.valueOf(panel.hz), clocks.word());
+                String.valueOf(panel.hz), clocks.word(), MadePort.AIDL.equals(bluetooth) ? "a" : "-");
     }
 
     /**
@@ -75,7 +76,7 @@ final class MadeUp {
         }
         String[] p = saved.split(String.valueOf(SEP), -1);
         try {
-            if (p.length != 10 || !p[0].equals("2") || Integer.parseInt(p[1]) != versionCode) {
+            if (p.length != 11 || !p[0].equals("3") || Integer.parseInt(p[1]) != versionCode) {
                 return false;
             }
             RootedDevice.Phone kept = new RootedDevice.Phone(p[2], p[3], p[4]);
@@ -83,11 +84,11 @@ final class MadeUp {
                 return false;
             }
             MadePort.Clocks clocks = MadePort.Clocks.ofWord(p[9]);
-            if (clocks == null) {
+            if (clocks == null || !p[10].matches("[a-]")) {
                 return false;
             }
             MadePort.Result r = MadePort.build(kept, p[5], new MadePort.Panel(Integer.parseInt(p[6]), Integer.parseInt(p[7]),
-                    Integer.parseInt(p[8])), clocks);
+                    Integer.parseInt(p[8])), clocks, p[10].equals("a") ? MadePort.AIDL : "");
             if (r.port == null) {
                 return false;
             }

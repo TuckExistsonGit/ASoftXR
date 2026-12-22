@@ -540,6 +540,9 @@ def plan_event(issue, comments, latest, open_issues, now=None):
     title = issue.get("title")
     body = issue.get("body")
     close_text = None
+    if m["kind"] == "port" and "asoft-port-status-1:" in (body or ""):
+        # a request that also says how the rooted mode went (0.2.0 sends the two as one issue)
+        plan.add_label("rooted-report", have)
     if m["kind"] == "works":
         # labels only: a works report is never commented on or closed
         if works_partial(title, body):

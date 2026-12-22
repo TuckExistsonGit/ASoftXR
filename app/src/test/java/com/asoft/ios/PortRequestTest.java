@@ -34,8 +34,7 @@ public class PortRequestTest {
         String body = bodyOf(d.url);
         assertEquals(PortRequest.issueBody(d.body, null), body);
         assertEquals("the block in the issue is the facts, line for line", facts.lines(), ReportPack.decode(PortRequest.BLOCK, body));
-        // the longer of the two links (issue, pull request) is the one measured
-        assertEquals(Math.max(PortRequest.signInLength(d.url), PortRequest.signInLength(d.prUrl)), d.signInLength);
+        assertEquals(PortRequest.signInLength(d.url), d.signInLength);
         // 'the link as GitHub's sign-in carries it': encoded once more
         assertEquals(java.net.URLEncoder.encode(d.url, "UTF-8").replace("+", "%20").length(), PortRequest.signInLength(d.url));
     }
@@ -43,7 +42,7 @@ public class PortRequestTest {
     @Test
     public void anS25sRequestLeavesRoomUnderTheLimit() {
         // The whole point of reading only what a port is written from: the S25's request must fit a link with room to spare,
-        // so that the pull request needs no file. (The real phone's is measured on the phone; this is the fixture's.)
+        // so that the issue needs no file. (The real phone's is measured on the phone; this is the fixture's.)
         PortRequest.Draft d = PortRequest.build(PortFixtures.s25Facts(), PortRequest.Kind.NEW_PORT, null);
         assertTrue("signs in at " + d.signInLength, d.signInLength < PortRequest.MAX_SIGN_IN - 1000);
     }
@@ -273,7 +272,8 @@ public class PortRequestTest {
     }
 
     @Test
-    public void noPacIsNotAFailedFloorWhereTheEngineMakesTheCodePlain() {
+    public void noPacIsAFailedFloorForTheRootedModeAlsoWhereTheEngineCouldDoWithoutIt() {
+        // the way past a missing PAC (depac) is the hosted iOS 27's; a rooted session has none, for iOS 27 or for macOS
         PortProbe.App app = PortFixtures.app();
         app.selftest.pac = "no, per-thread key control";
         app.selftest.depac = true;
@@ -282,17 +282,11 @@ public class PortRequestTest {
         PortFacts f = PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app);
         assertEquals("on", f.get(PortFacts.HOST, "depac"));
         PortRequest.Floor pac = PortRequest.floors(f).get(0);
-        assertEquals("Pointer authentication (PAC)", pac.what);
-        assertEquals("pass", pac.result);
-        assertEquals("no, iOS 27's code is made plain (depac)", pac.detail);
-        assertEquals("pass", PortRequest.floorsVerdict(PortRequest.floors(f)));
-        // the engine's depac without LSE or crypto does not count, and neither does a CPU line that is missing
-        app.selftest.crypto = "NO";
-        PortFacts weak = PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app);
-        assertEquals("fail", PortRequest.floors(weak).get(0).result);
-        app.selftest.crypto = "yes";
-        app.selftest.depac = false;
-        assertEquals("fail", PortRequest.floors(PortProbe.collect(PortFixtures.root(PortFixtures.s25Answers(5), null), app)).get(0).result);
+        assertEquals("fail", pac.result);
+        assertEquals("no", pac.detail);
+        String said = PortRequest.blockedText(PortRequest.floors(f));
+        assertTrue(said, said.contains("The rooted mode needs") && said.contains("The mode without root is checked on its own"));
+        assertFalse(said, said.contains("iOS 26"));
     }
 
     @Test
@@ -447,12 +441,9 @@ public class PortRequestTest {
         assertFalse("signs in at " + d.signInLength, d.fileNeeded);
         assertNull(d.fileText);
         assertTrue(d.fits && d.signInLength <= PortRequest.MAX_SIGN_IN);
-        assertTrue(d.prUrl, d.prUrl.startsWith("https://github.com/" + CrashReport.REPO + "/new/main?filename="));
-        assertEquals(d.prPath, param(d.prUrl, "filename"));
-        assertTrue(d.prPath, d.prPath.matches("ports/requests/samsung/pa3q/sm-s938b-[0-9a-f]{8}[.]md"));
-        assertEquals(d.prPath.substring(d.prPath.lastIndexOf('/') + 1), d.fileName);
-        String file = param(d.prUrl, "value");
-        assertEquals(PortRequest.fileText(d.title, d.body), file);
+        assertTrue(d.path, d.path.matches("ports/requests/samsung/pa3q/sm-s938b-[0-9a-f]{8}[.]md"));
+        assertEquals(d.path.substring(d.path.lastIndexOf('/') + 1), d.fileName);
+        String file = PortRequest.fileText(d.title, d.body);
         assertTrue(file.startsWith("# Rooted mode port request: SM-S938B\n\nSM-S938B (pa3q), QTI SM8750, Android 17 (SDK 37). Floors: pass.\n\n```\n"));
         assertEquals("the block in the file is the facts, line for line", facts.lines(), ReportPack.decode(PortRequest.BLOCK, file));
         // the file's name carries the block's hash: whoever checks the pull request can tell that the two belong together
@@ -461,7 +452,7 @@ public class PortRequestTest {
         assertTrue(d.fileName, d.fileName.endsWith("-" + PortRequest.shortHash(block) + ".md"));
         assertEquals(PortRequest.issueBody(d.body, null), bodyOf(d.url));
         assertFalse(d.body.contains("did not fit"));
-        assertEquals(Math.max(PortRequest.signInLength(d.url), PortRequest.signInLength(d.prUrl)), d.signInLength);
+        assertEquals(PortRequest.signInLength(d.url), d.signInLength);
     }
 
     @Test
@@ -483,14 +474,8 @@ public class PortRequestTest {
         if (!d.shortened.contains(PortRequest.BLOCK_ONLY_IN_FILE)) {
             assertEquals(d.facts.lines(), ReportPack.decode(PortRequest.BLOCK, body));
         }
-        // the pull request: the new-file page, the facts shortened under its own note, within the limit too
-        assertTrue(d.prUrl, d.prUrl.startsWith("https://github.com/" + CrashReport.REPO + "/new/main?filename="));
-        assertTrue(PortRequest.signInLength(d.prUrl) <= PortRequest.MAX_SIGN_IN);
-        String prFile = param(d.prUrl, "value");
-        assertTrue(prFile, prFile.startsWith("# Rooted mode port request: SM-S938B\n\n> **The full facts did not fit in GitHub's link.**"));
-        assertTrue(prFile.contains("added to this pull request's description (\"Add files\" under the text)"));
         assertTrue(body, body.contains("add it to this issue (\"Paste, drop, or click to add files\" under the text)"));
-        assertTrue(d.prPath.endsWith("/" + d.fileName));
+        assertTrue(d.path.endsWith("/" + d.fileName));
         // what the user reads names the file and shows every fact
         String readable = String.join("\n", d.readable);
         assertTrue(readable.contains(d.fileName));
@@ -508,8 +493,8 @@ public class PortRequestTest {
     @Test
     public void theSameFactsGetTheSameFileAndAnUpdateSaysSo() {
         PortFacts f = PortFixtures.s25Facts();
-        assertEquals(PortRequest.build(f, PortRequest.Kind.NEW_PORT, null).prPath, PortRequest.build(f, PortRequest.Kind.NEW_PORT, null).prPath);
-        assertTrue(PortRequest.build(f, PortRequest.Kind.UPDATE, "SDK 36").prPath.matches("ports/requests/samsung/pa3q/sm-s938b-update-[0-9a-f]{8}[.]md"));
+        assertEquals(PortRequest.build(f, PortRequest.Kind.NEW_PORT, null).path, PortRequest.build(f, PortRequest.Kind.NEW_PORT, null).path);
+        assertTrue(PortRequest.build(f, PortRequest.Kind.UPDATE, "SDK 36").path.matches("ports/requests/samsung/pa3q/sm-s938b-update-[0-9a-f]{8}[.]md"));
         assertEquals("ports/requests/unknown/unknown/phone-abcd1234.md", PortRequest.requestPath(PortRequest.Kind.NEW_PORT, new PortFacts(), "abcd1234"));
     }
 
@@ -524,55 +509,28 @@ public class PortRequestTest {
     }
 
     @Test
-    public void thePageSaysTheTwoStepsOfAPullRequestAndTheIssue() {
+    public void thePageHasOneWayTheIssue() {
         PortRequest.Draft d = PortRequest.build(PortFixtures.s25Facts(), PortRequest.Kind.NEW_PORT, null);
         PortRequest.Sheet s = PortRequest.Sheet.of(d);
         assertEquals("Request a port for this phone", PortRequest.pageTitle(s));
         assertEquals("SM-S938B (pa3q), QTI SM8750, Android 17 (SDK 37). Floors: pass.", s.brief);
         assertEquals(d.brief, s.brief);
-        assertEquals(d.prUrl, s.prUrl);
         assertEquals(d.url, s.issueUrl);
         assertEquals(String.join("\n", d.readable), s.readable);
-        assertFalse(s.fileNeeded);
+        assertFalse(s.fileNeeded || s.tried);
         assertEquals("", s.fileText);
         assertEquals("", s.tooLong);
-        // step 1 is GitHub's own page for a copy of the project: short, so it is also where the browser signs in
-        assertEquals("https://github.com/" + CrashReport.REPO + "/fork", PortRequest.forkUrl(CrashReport.REPO));
-        assertTrue(PortRequest.signInLength(PortRequest.forkUrl(CrashReport.REPO)) < 100);
-        for (String part : new String[] {"copy of the project under your own GitHub name", "sign in if it asks", "\"Create fork\"",
-                "come back here", "have a fork already"}) {
-            assertTrue(part, PortRequest.FORK_TEXT.contains(part));
-        }
-        // the app does not see GitHub: it says the page was opened, never that the copy is made
-        assertNull(PortRequest.forkState(false, false));
-        assertTrue(PortRequest.forkState(true, false).startsWith("Opened."));
-        assertTrue(PortRequest.forkState(true, true).startsWith("Opened."));
-        assertTrue(PortRequest.forkState(false, true).contains("should be there"));
-        // step 2: the four taps by the names of GitHub's buttons, in order, and what a missing step 1 looks like
-        assertEquals("Step 2: the request, 4 taps on GitHub", PortRequest.prHead(s));
-        String h = PortRequest.prText(s);
-        int at = 0;
-        for (String part : new String[] {"Change nothing", "1. \"Commit changes...\"", "2. \"Propose changes\"",
-                "3. \"Create pull request\"", "4. \"Create pull request\" once more", "close the keyboard",
-                "Allow edits by maintainers", "\"Whoops\"",
-                "do step 1"}) {
-            assertTrue(part + "\n" + h, h.indexOf(part, at) >= 0);
-            at = h.indexOf(part, at);
-        }
-        assertFalse(h, h.contains("Downloads") || h.contains("5."));
-        // GitHub's mobile pages need no sliding about, and its buttons are named, not placed
-        assertFalse(h, h.contains("sideways") || h.contains("top right"));
-        // the issue: one tap, no copy
         String i = PortRequest.issueText(s);
-        assertTrue(i, i.contains("One tap") && i.contains("no copy of the project") && i.contains("\"Create\"") && i.contains("GitHub account"));
+        assertTrue(i, i.contains("\"Create\"") && i.contains("GitHub account"));
         assertFalse(i, i.contains("Downloads"));
         for (String said : new String[] {PortRequest.PAGE_NOTE, PortRequest.askText(PortRequest.Kind.NEW_PORT, null)}) {
             assertTrue(said, said.contains("clipboard") && said.contains("sen"));
+            assertFalse(said, said.contains("pull request"));
         }
-        // an update says so
         PortRequest.Sheet u = PortRequest.Sheet.of(PortRequest.build(PortFixtures.s25Facts(), PortRequest.Kind.UPDATE, "SDK 38"));
         assertEquals("Request a port update", PortRequest.pageTitle(u));
         assertTrue(u.brief, u.brief.endsWith(" Floors: pass. Update: SDK 38."));
+        assertEquals("How it went on this phone", PortRequest.pageTitle(PortRequest.Sheet.of(d, true)));
     }
 
     @Test
@@ -582,21 +540,99 @@ public class PortRequestTest {
         assertTrue(s.fileNeeded);
         assertEquals(big.fileName, s.fileName);
         assertEquals(big.fileText, s.fileText);
-        assertEquals("Step 2: the request, 5 taps on GitHub", PortRequest.prHead(s));
-        String h = PortRequest.prText(s);
-        int at = 0;
-        for (String part : new String[] {"more than a GitHub link can carry", "to Downloads as " + big.fileName, "1. \"Commit changes...\"",
-                "2. \"Propose changes\"", "3. \"Create pull request\"", "4. On the form, \"Add files\" under the description",
-                "wait until its link is in the text", "5. \"Create pull request\"", "close the keyboard", "\"Whoops\""}) {
-            assertTrue(part + "\n" + h, h.indexOf(part, at) >= 0);
-            at = h.indexOf(part, at);
-        }
         String i = PortRequest.issueText(s);
-        for (String part : new String[] {"to Downloads as " + big.fileName, "Paste, drop, or click to add files", "\"Create\""}) {
+        for (String part : new String[] {"more than a GitHub link can carry", "to Downloads as " + big.fileName,
+                "Paste, drop, or click to add files", "wait until its link is in the text", "\"Create\""}) {
             assertTrue(part, i.contains(part));
         }
         assertEquals("The facts are in Downloads as x (1).md.", PortRequest.savedText("x (1).md"));
         assertTrue(PortRequest.notSavedText("no room").contains("(no room)"));
+    }
+
+    // ---- how it went and the facts, one issue ----
+
+    private static PortRequest.Tried tried(String note) {
+        java.util.Map<String, String> a = PortStatusReport.allUntested();
+        a.put("boot", "ok");
+        a.put("touch", "partial");
+        return new PortRequest.Tried("macOS", a, note);
+    }
+
+    /** 200 characters that cost the link the most a Turkish line does. */
+    private static String longNote() {
+        StringBuilder b = new StringBuilder();
+        while (b.length() < PortStatusReport.MAX_NOTE) {
+            b.append("açıldı ama ışık düşük, görüntü dondu; ");
+        }
+        return b.substring(0, PortStatusReport.MAX_NOTE);
+    }
+
+    private static PortFacts with(PortFacts f, PortRequest.Tried t) {
+        List<String> all = new ArrayList<>(f.section(PortFacts.REQUEST));
+        all.addAll(t.facts(null));
+        return f.with(PortFacts.REQUEST, all);
+    }
+
+    @Test
+    public void theAnswersAndTheFactsAreOneIssue() throws Exception {
+        PortRequest.Tried t = tried("sound crackles");
+        PortFacts f = with(PortFixtures.s25Facts(), t);
+        PortRequest.Draft d = PortRequest.build(f, PortRequest.Kind.NEW_PORT, null, "0.2.0", t);
+        assertFalse(d.fileNeeded);
+        String body = bodyOf(d.url);
+        assertTrue(body, body.contains("\nTried here: macOS, with settings the app made up.\nasoft-port-status-1: boot=ok touch=partial "));
+        assertTrue(body, body.contains("\nNote: sound crackles\n"));
+        List<String> back = ReportPack.decode(PortRequest.BLOCK, body);
+        assertEquals(f.lines(), back);
+        assertTrue(back.toString(), back.contains("tried=macOS") && back.contains("note=sound crackles"));
+        assertTrue(String.join("\n", d.readable).contains("asoft-port-status-1: boot=ok"));
+        // a line that looks like a serial or a number never gets in
+        assertEquals("", tried("my imei is 356938035643809").note);
+    }
+
+    @Test
+    public void aLongLineStaysInTheBlockWhenTheLinkHasNoRoomForIt() throws Exception {
+        PortRequest.Tried t = tried(longNote());
+        int inBlock = 0;
+        for (PortFacts base : realPhones()) {
+            PortFacts f = with(base, t);
+            PortRequest.Draft d = PortRequest.build(f, PortRequest.Kind.NEW_PORT, null, "0.2.0", t);
+            // every phone whose facts are in the repository: whole, in the link, no file
+            assertFalse(d.brief + " signs in at " + d.signInLength, d.fileNeeded);
+            assertTrue(d.brief, d.fits && d.signInLength <= PortRequest.MAX_SIGN_IN);
+            String body = bodyOf(d.url);
+            assertTrue(ReportPack.decode(PortRequest.BLOCK, body).contains("note=" + t.note));
+            assertTrue(body, body.contains("\nasoft-port-status-1: boot=ok"));
+            inBlock += body.contains("The note is in the block.") ? 1 : 0;
+        }
+        assertTrue("no phone needed it", inBlock > 0);
+    }
+
+    /** The facts of the requests in ports/requests/, as their phones gave them. */
+    private static List<PortFacts> realPhones() throws Exception {
+        java.io.File root = new java.io.File("ports/requests");
+        if (!root.isDirectory()) {
+            root = new java.io.File("../ports/requests");
+        }
+        List<PortFacts> out = new ArrayList<>();
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(root.toPath())) {
+            for (java.nio.file.Path p : (Iterable<java.nio.file.Path>) files::iterator) {
+                String n = p.getFileName().toString();
+                if (n.matches(".*-[0-9a-f]{8}\\.md")) {
+                    List<String> lines = ReportPack.decode(PortRequest.BLOCK,
+                            new String(java.nio.file.Files.readAllBytes(p), java.nio.charset.StandardCharsets.UTF_8));
+                    List<String> facts = new ArrayList<>();
+                    for (String l : lines) {
+                        if (!l.equals(PortFacts.HEADER)) {
+                            facts.add(l);
+                        }
+                    }
+                    out.add(PortFacts.parse(facts));
+                }
+            }
+        }
+        assertTrue("found " + out.size(), out.size() >= 40);
+        return out;
     }
 
     @Test
@@ -609,7 +645,7 @@ public class PortRequestTest {
             assertEquals(s.pack(), back.pack());
             assertEquals(s.update, back.update);
             assertEquals(s.fileNeeded, back.fileNeeded);
-            assertEquals(s.prUrl, back.prUrl);
+            assertEquals(s.tried, back.tried);
             assertEquals(s.fileText, back.fileText);
             int n = 0;
             for (String x : s.pack()) {

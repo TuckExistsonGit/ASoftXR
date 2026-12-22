@@ -12,7 +12,7 @@
 # The tests find the scripts only through these two (after this runner copied them).
 #
 # Output: one line per test "ok|FAIL|skip T-nn name", a failing test's output, then
-# "passed N failed N skipped N"; exit 1 when anything failed.
+# "passed N failed N skipped N"; exit 1 when anything failed, 3 when two tests have the same number.
 
 if [ $# -lt 1 ]; then
   echo "usage: run.sh <shell> [filter]" >&2
@@ -69,6 +69,13 @@ done
 for f in "$W"/tests/t_*.sh; do
   [ -f "$f" ] && . "$f"
 done
+
+# One number, one function: a second test_Tnn replaces the first, which then never runs and still prints "ok".
+twice=$(awk '{ gsub(/-/, "", $1); print $1 }' "$REG" | sort | uniq -d | tr '\n' ' ')
+if [ -n "$twice" ]; then
+  echo "test numbers registered twice (one of the two would never run): $twice" >&2
+  exit 3
+fi
 
 passed=0
 failed=0

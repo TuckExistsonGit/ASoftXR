@@ -12,9 +12,9 @@ import java.util.List;
  * (PortRequest.blocking) is told so and gets no request: before root is asked for what the app reads itself, and after the
  * reading for the GPU. The steps: say what is read and ask; ask root (RootedGrant);
  * without root, say that root is needed and stop (no issue); with root, read the phone read-only (PortProbe, through
- * RootedShell) and open the request's page (PortRequestActivity), which shows everything that was read and the ways to
- * send it: a pull request in two steps, or an issue. Either carries one line about the phone and the packed facts in a
- * link (PortRequest). Nothing is sent by the app and nothing goes to the clipboard. What can be tested without a phone is
+ * RootedShell) and open the request's page (PortRequestActivity), which shows everything that was read and opens
+ * it as an issue: one line about the phone and the packed facts, in a link (PortRequest). After a session on a made-up port
+ * the same issue carries the answers of "How did it go?" ({@link #withResult}). Nothing is sent by the app and nothing goes to the clipboard. What can be tested without a phone is
  * in PortRequest, PortProbe, ReportPack and PortFilter.
  */
 final class PortRequestFlow {
@@ -29,6 +29,19 @@ final class PortRequestFlow {
     /** A port that needs an update; @why is the maintainer's reason or the Android version line. */
     static void forUpdate(Activity a, PortFile port, String why) {
         start(a, PortRequest.Kind.UPDATE, port, why);
+    }
+
+    /**
+     * How the rooted mode went on a phone without a port, together with the phone's facts, as one issue. @withoutFacts sends the
+     * answers alone: for who does not want the facts read, and where they cannot be.
+     */
+    static void withResult(Activity a, PortRequest.Tried tried, PortFile port, Runnable withoutFacts) {
+        new Ask(a)
+                .setTitle(PortStatusReport.WITH_FACTS_TITLE)
+                .setMessage(PortStatusReport.WITH_FACTS_TEXT + "\n\n" + PortRequest.askText(PortRequest.Kind.NEW_PORT, null))
+                .setPositiveButton(PortRequest.ASK_ROOT, (d, w) -> askRoot(a, PortRequest.Kind.NEW_PORT, port, null, tried, withoutFacts))
+                .setNegativeButton(PortStatusReport.ONLY_ANSWERS, (d, w) -> withoutFacts.run())
+                .show();
     }
 
     private static void start(Activity a, PortRequest.Kind kind, PortFile port, String why) {
@@ -74,7 +87,7 @@ final class PortRequestFlow {
         new Ask(a)
                 .setTitle(kind == PortRequest.Kind.UPDATE ? PortRequest.ASK_TITLE_UPDATE : PortRequest.ASK_TITLE_NEW)
                 .setMessage(PortRequest.askText(kind, why))
-                .setPositiveButton(PortRequest.ASK_ROOT, (d, w) -> askRoot(a, kind, port, why))
+                .setPositiveButton(PortRequest.ASK_ROOT, (d, w) -> askRoot(a, kind, port, why, null, null))
                 .setNegativeButton(StartChoice.CANCEL, null)
                 .show();
     }
@@ -90,7 +103,7 @@ final class PortRequestFlow {
         return a.isFinishing() || a.isDestroyed();
     }
 
-    private static void askRoot(Activity a, PortRequest.Kind kind, PortFile port, String why) {
+    private static void askRoot(Activity a, PortRequest.Kind kind, PortFile port, String why, PortRequest.Tried tried, Runnable orElse) {
         Ask.Shown asking = waiting(a, StartChoice.ASKING_TITLE, StartChoice.ASKING_TEXT);
         new Thread(() -> {
             RootedGrant.Reading g = RootedGrant.ask();
@@ -102,24 +115,30 @@ final class PortRequestFlow {
                     return;
                 }
                 if (g.isRoot()) {
-                    read(a, kind, port, why);
+                    read(a, kind, port, why, tried, orElse);
                 } else {
                     new Ask(a).setTitle(PortRequest.noRootTitle()).setMessage(PortRequest.noRootText(g))
-                            .setPositiveButton("OK", null).show();
+                            .setPositiveButton("OK", (d, w) -> then(orElse)).show();
                 }
             });
         }, "port-request-grant").start();
     }
 
-    private static void read(Activity a, PortRequest.Kind kind, PortFile port, String why) {
+    private static void then(Runnable orElse) {
+        if (orElse != null) {
+            orElse.run();
+        }
+    }
+
+    private static void read(Activity a, PortRequest.Kind kind, PortFile port, String why, PortRequest.Tried tried, Runnable orElse) {
         Ask.Shown reading = waiting(a, "Collecting the facts", "Read only. It takes a few seconds.");
         new Thread(() -> {
             PortRequest.Draft draft;
             String blocked;
             try {
-                PortFacts facts = PortProbe.collect(rootReader(), appFacts(a), requestLines(kind, port, why));
-                blocked = kind == PortRequest.Kind.NEW_PORT ? PortRequest.blockedText(PortRequest.floors(facts)) : null;
-                draft = PortRequest.build(facts, kind, why, CrashReport.appVersion(a));
+                PortFacts facts = PortProbe.collect(rootReader(), appFacts(a), tried == null ? requestLines(kind, port, why) : triedLines(tried, port));
+                blocked = kind == PortRequest.Kind.NEW_PORT && tried == null ? PortRequest.blockedText(PortRequest.floors(facts)) : null;
+                draft = PortRequest.build(facts, kind, why, CrashReport.appVersion(a), tried);
             } catch (RuntimeException e) {
                 a.runOnUiThread(() -> {
                     if (reading.isShowing()) {
@@ -128,7 +147,7 @@ final class PortRequestFlow {
                     if (!gone(a)) {
                         new Ask(a).setTitle("The phone could not be read")
                                 .setMessage("Reading failed (" + RootedShell.oneLine(String.valueOf(e.getMessage()))
-                                        + "). Nothing was sent.").setPositiveButton("OK", null).show();
+                                        + "). Nothing was sent.").setPositiveButton("OK", (d, w) -> then(orElse)).show();
                     }
                 });
                 return;
@@ -145,7 +164,7 @@ final class PortRequestFlow {
                 if (stop != null) {
                     blocked(a, stop);
                 } else {
-                    PortRequestActivity.show(a, done);
+                    PortRequestActivity.show(a, done, tried != null);
                 }
             });
         }, "port-request-read").start();
@@ -164,6 +183,13 @@ final class PortRequestFlow {
         if (why != null) {
             l.add("reason=" + RootedShell.oneLine(why));
         }
+        return l;
+    }
+
+    /** The same section for a phone the rooted mode was tried on: a new port is asked for, and what was tried and made up. */
+    static List<String> triedLines(PortRequest.Tried tried, PortFile port) {
+        List<String> l = requestLines(PortRequest.Kind.NEW_PORT, null, null);
+        l.addAll(tried.facts(port));
         return l;
     }
 

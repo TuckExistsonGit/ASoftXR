@@ -35,7 +35,7 @@ public class PortRequestCiTest {
         assumeTrue("no Python 3 on this machine", py != null);
         repo = tmp.newFolder("repo");
         draft = PortRequest.build(PortPython.s25New(), PortRequest.Kind.NEW_PORT, null);
-        put(draft.prPath, PortRequest.fileText(draft.title, draft.body));
+        put(draft.path, PortRequest.fileText(draft.title, draft.body));
     }
 
     private File put(String path, String text) throws IOException {
@@ -76,10 +76,10 @@ public class PortRequestCiTest {
     @Test
     public void aPullRequestThatAddsTheAppsFilePasses() throws Exception {
         File page = tmp.newFile("page.md");
-        String[] r = ci("check-pr", changes("A " + draft.prPath), "--summary-out", page.getPath());
+        String[] r = ci("check-pr", changes("A " + draft.path), "--summary-out", page.getPath());
         assertEquals(r[1] + r[2], "0", r[0]);
         assertFalse(r[1], r[1].contains("FAIL") || r[1].contains("note:"));
-        assertTrue(r[1], r[1].startsWith("ok: one request file is added: " + draft.prPath + "\n"));
+        assertTrue(r[1], r[1].startsWith("ok: one request file is added: " + draft.path + "\n"));
         assertTrue(r[1], r[1].contains("ok: the id in the name is the block's hash"));
         assertTrue(r[1], r[1].trim().endsWith("ok: nothing else is changed"));
         // the run's page: the check's lines, then the request written out
@@ -89,24 +89,24 @@ public class PortRequestCiTest {
         assertTrue(md, md.contains("## Rooted mode port request: `SM-S938B`"));
         assertTrue(md, md.contains("**Floors no port can change: pass.**"));
         // nothing was written into the checkout
-        assertEquals(1, names(new File(repo, draft.prPath).getParentFile()).size());
+        assertEquals(1, names(new File(repo, draft.path).getParentFile()).size());
     }
 
     @Test
     public void thePortForTheSamePhoneMayComeAlongAndNothingElse() throws Exception {
-        String[] with = ci("check-pr", changes("A " + draft.prPath, "A ports/device/samsung/pa3q/port.toml"));
+        String[] with = ci("check-pr", changes("A " + draft.path, "A ports/device/samsung/pa3q/port.toml"));
         assertEquals(with[1] + with[2], "0", with[0]);
         assertTrue(with[1], with[1].contains("note: the pull request also adds the port file ports/device/samsung/pa3q/port.toml"));
         assertFalse(with[1], with[1].contains("FAIL"));
         String[][] others = {
-                {"A " + draft.prPath, "M app/build.gradle"},
-                {"A " + draft.prPath, "A ports/device/samsung/e3q/port.toml"},
-                {"A " + draft.prPath, "D ports/device/samsung/pa3q/port.toml"},
-                {"A " + draft.prPath, "M ports/flags.json"},
-                {"A " + draft.prPath, "A .github/workflows/x.yml"},
-                {"A " + draft.prPath, "M ports/requests/README.md"},
-                {"A " + draft.prPath, "A " + draft.prPath.replace(".md", ".summary.md")},
-                {"A " + draft.prPath, "R100 tools/port-request/decode.py tools/port-request/other.py"},
+                {"A " + draft.path, "M app/build.gradle"},
+                {"A " + draft.path, "A ports/device/samsung/e3q/port.toml"},
+                {"A " + draft.path, "D ports/device/samsung/pa3q/port.toml"},
+                {"A " + draft.path, "M ports/flags.json"},
+                {"A " + draft.path, "A .github/workflows/x.yml"},
+                {"A " + draft.path, "M ports/requests/README.md"},
+                {"A " + draft.path, "A " + draft.path.replace(".md", ".summary.md")},
+                {"A " + draft.path, "R100 tools/port-request/decode.py tools/port-request/other.py"},
         };
         for (String[] lines : others) {
             String[] r = ci("check-pr", changes(lines));
@@ -120,8 +120,8 @@ public class PortRequestCiTest {
     public void twoRequestsInOnePullRequestFail() throws Exception {
         PortRequest.Draft update = PortRequest.build(PortPython.asked(PortFixtures.s25Facts(), "kind=update", "reason=SDK 38"),
                 PortRequest.Kind.UPDATE, "SDK 38");
-        put(update.prPath, PortRequest.fileText(update.title, update.body));
-        String[] r = ci("check-pr", changes("A " + draft.prPath, "A " + update.prPath));
+        put(update.path, PortRequest.fileText(update.title, update.body));
+        String[] r = ci("check-pr", changes("A " + draft.path, "A " + update.path));
         assertEquals(r[1] + r[2], "3", r[0]);
         assertTrue(r[1], r[1].contains("FAIL: this pull request adds 2 request files"));
     }
@@ -129,7 +129,7 @@ public class PortRequestCiTest {
     @Test
     public void aRequestThatIsNotTheAppsFails() throws Exception {
         // at another phone's path
-        String moved = draft.prPath.replace("/pa3q/", "/e3q/");
+        String moved = draft.path.replace("/pa3q/", "/e3q/");
         put(moved, PortRequest.fileText(draft.title, draft.body));
         String[] r = ci("check-pr", changes("A " + moved));
         assertEquals(r[1] + r[2], "3", r[0]);
@@ -152,16 +152,16 @@ public class PortRequestCiTest {
         String[] gone = ci("check-pr", changes("A ports/requests/samsung/pa3q/sm-s938b-12345678.md"));
         assertEquals(gone[1] + gone[2], "3", gone[0]);
         // words in place of the block
-        put(draft.prPath, "# Rooted mode port request: SM-S938B\n\nplease add my phone\n");
-        String[] words = ci("check-pr", changes("A " + draft.prPath));
+        put(draft.path, "# Rooted mode port request: SM-S938B\n\nplease add my phone\n");
+        String[] words = ci("check-pr", changes("A " + draft.path));
         assertEquals(words[1] + words[2], "3", words[0]);
         assertTrue(words[1], words[1].contains("FAIL: no asoft-port-1: block in the file"));
     }
 
     @Test
     public void aPullRequestWithoutARequestIsNotThisChecksBusiness() throws Exception {
-        for (String[] lines : new String[][] {{"M ports/requests/README.md"}, {"M " + draft.prPath}, {"D " + draft.prPath},
-                {"A " + draft.prPath.replace(".md", ".summary.md"), "A " + draft.prPath.replace(".md", ".draft.toml")}, {}}) {
+        for (String[] lines : new String[][] {{"M ports/requests/README.md"}, {"M " + draft.path}, {"D " + draft.path},
+                {"A " + draft.path.replace(".md", ".summary.md"), "A " + draft.path.replace(".md", ".draft.toml")}, {}}) {
             String[] r = ci("check-pr", changes(lines));
             assertEquals(Arrays.toString(lines) + "\n" + r[1] + r[2], "0", r[0]);
             assertTrue(r[1], r[1].startsWith("note: this pull request adds no port request"));
@@ -174,18 +174,18 @@ public class PortRequestCiTest {
         Files.write(bad.toPath(), "these are not lines of git\n".getBytes(StandardCharsets.UTF_8));
         assertEquals("64", ci("check-pr", bad)[0]);
         assertEquals("64", ci("check-pr", new File(tmp.getRoot(), "none.txt"))[0]);
-        assertEquals("64", ci("something-else", changes("A " + draft.prPath))[0]);
-        assertEquals("64", ci("after-merge", changes("A " + draft.prPath), "--summary-out", tmp.newFile().getPath())[0]);
+        assertEquals("64", ci("something-else", changes("A " + draft.path))[0]);
+        assertEquals("64", ci("after-merge", changes("A " + draft.path), "--summary-out", tmp.newFile().getPath())[0]);
     }
 
     // ---- after-merge ----
 
     @Test
     public void afterTheMergeTheSummaryAndTheDraftAreWrittenNextToTheRequest() throws Exception {
-        File folder = new File(repo, draft.prPath).getParentFile();
-        String stem = draft.prPath.substring(0, draft.prPath.length() - 3);
+        File folder = new File(repo, draft.path).getParentFile();
+        String stem = draft.path.substring(0, draft.path.length() - 3);
         String name = stem.substring(stem.lastIndexOf('/') + 1);
-        String[] r = ci("after-merge", changes("A " + draft.prPath, "M ports/requests/README.md"));
+        String[] r = ci("after-merge", changes("A " + draft.path, "M ports/requests/README.md"));
         assertEquals(r[1] + r[2], "0", r[0]);
         assertEquals("wrote: " + stem + ".draft.toml\nwrote: " + stem + ".summary.md\n", r[1]);
         assertEquals(new TreeSet<>(Arrays.asList(name + ".md", name + ".summary.md", name + ".draft.toml")), names(folder));
@@ -205,7 +205,7 @@ public class PortRequestCiTest {
         assertEquals("untested", parsed.port.status.get("boot"));
         // a second run changes nothing
         long stamp = new File(folder, name + ".summary.md").lastModified();
-        String[] again = ci("after-merge", changes("A " + draft.prPath));
+        String[] again = ci("after-merge", changes("A " + draft.path));
         assertEquals("same: " + stem + ".draft.toml\nsame: " + stem + ".summary.md\n", again[1]);
         assertEquals(stamp, new File(folder, name + ".summary.md").lastModified());
         // and the two are not requests to the check of a later pull request
@@ -216,11 +216,11 @@ public class PortRequestCiTest {
 
     @Test
     public void afterTheMergeNothingIsWrittenForWhatIsNoRequestOrIsInTheWay() throws Exception {
-        File folder = new File(repo, draft.prPath).getParentFile();
-        String stem = draft.prPath.substring(0, draft.prPath.length() - 3);
+        File folder = new File(repo, draft.path).getParentFile();
+        String stem = draft.path.substring(0, draft.path.length() - 3);
         // a changed request, a deleted one, a file that is no request, a request without facts
         put("ports/requests/samsung/pa3q/sm-s938b-00000000.md", "# words\n");
-        String[] r = ci("after-merge", changes("M " + draft.prPath, "D ports/requests/samsung/pa3q/old-11111111.md",
+        String[] r = ci("after-merge", changes("M " + draft.path, "D ports/requests/samsung/pa3q/old-11111111.md",
                 "A ports/requests/samsung/pa3q/notes.md", "A ports/requests/samsung/pa3q/sm-s938b-00000000.md",
                 "A ports/requests/../../../outside-00000000.md", "A ports/device/samsung/pa3q/port.toml"));
         assertEquals(r[1] + r[2], "0", r[0]);
@@ -228,7 +228,7 @@ public class PortRequestCiTest {
         assertEquals(2, names(folder).size());
         // a hand-written file at a generated name stays as it is; the other one is written
         put(stem + ".summary.md", "my own notes\n");
-        String[] kept = ci("after-merge", changes("A " + draft.prPath));
+        String[] kept = ci("after-merge", changes("A " + draft.path));
         assertEquals(kept[1] + kept[2], "0", kept[0]);
         assertTrue(kept[1], kept[1].contains("note: " + stem + ".summary.md is there and was not written by this script"));
         assertTrue(kept[1], kept[1].contains("wrote: " + stem + ".draft.toml"));
@@ -242,19 +242,47 @@ public class PortRequestCiTest {
     public void aShortenedRequestGetsItsSummaryToo() throws Exception {
         PortRequest.Draft big = PortRequest.build(PortPython.asked(PortFixtures.large(21), "kind=new"), PortRequest.Kind.NEW_PORT, null);
         assertTrue(big.fileNeeded);
-        put(big.prPath, PortPython.prFile(big));
-        String[] check = ci("check-pr", changes("A " + big.prPath));
+        put(big.path, PortPython.prFile(big));
+        String[] check = ci("check-pr", changes("A " + big.path));
         assertEquals(check[1] + check[2], "0", check[0]);
         assertTrue(check[1], check[1].contains("note: a shortened request"));
-        String[] r = ci("after-merge", changes("A " + big.prPath));
+        String[] r = ci("after-merge", changes("A " + big.path));
         assertEquals(r[1] + r[2], "0", r[0]);
         if (big.shortened.contains(PortRequest.BLOCK_ONLY_IN_FILE)) {
             assertTrue(r[1], r[1].contains("has no facts that unpack"));
         } else {
-            String stem = big.prPath.substring(0, big.prPath.length() - 3);
+            String stem = big.path.substring(0, big.path.length() - 3);
             assertTrue(r[1], r[1].contains("wrote: " + stem + ".summary.md"));
             String summary = new String(Files.readAllBytes(new File(repo, stem + ".summary.md").toPath()), StandardCharsets.UTF_8);
             assertTrue(summary, summary.contains("This is a shortened request"));
         }
+    }
+
+    // ---- issue ----
+
+    @Test
+    public void anIssueIsWrittenOutWithItsAnswersAndADraft() throws Exception {
+        java.util.Map<String, String> a = PortStatusReport.allUntested();
+        a.put("boot", "ok");
+        PortRequest.Tried t = new PortRequest.Tried("macOS", a, "ses `yok`");
+        PortFacts f = PortPython.asked(PortFixtures.s25Facts(), "kind=new", "tried=macOS", "note=ses `yok`");
+        PortRequest.Draft d = PortRequest.build(f, PortRequest.Kind.NEW_PORT, null, "0.2.0", t);
+        File text = tmp.newFile();
+        Files.write(text.toPath(), PortRequest.issueBody(d.body, "0.2.0").replace("\n", "\r\n").getBytes(StandardCharsets.UTF_8));
+        File page = tmp.newFile();
+        String[] r = PortPython.run(py, PortPython.script("ci.py"), "issue", "--text", text.getPath(), "--summary-out", page.getPath());
+        assertEquals(r[1] + r[2], "0", r[0]);
+        assertTrue(r[1], r[1].startsWith("ok: the request is written out, with a draft of ports/device/samsung/pa3q/port.toml"));
+        String said = new String(Files.readAllBytes(page.toPath()), StandardCharsets.UTF_8);
+        for (String part : new String[] {"## Rooted mode port request: `SM-S938B`", "tried=macOS", "[status]\nboot   = \"ok\"\ntouch  = \"untested\"",
+                "This is NOT a port", "hal          = \"aidl\""}) {
+            assertTrue(part + "\n" + said, said.contains(part));
+        }
+        // an issue that is no request: a note, no page
+        Files.write(text.toPath(), "please add my phone".getBytes(StandardCharsets.UTF_8));
+        r = PortPython.run(py, PortPython.script("ci.py"), "issue", "--text", text.getPath());
+        assertEquals("0", r[0]);
+        assertTrue(r[1], r[1].startsWith("note: the issue has no port request's block"));
+        assertEquals("64", PortPython.run(py, PortPython.script("ci.py"), "issue")[0]);
     }
 }

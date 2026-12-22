@@ -34,7 +34,7 @@ public class MadePortTest {
 
     private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel, MadePort.Clocks clocks) throws IOException {
         PortSchema schema = PortSchema.parse(PortFiles.schema());
-        return MadePort.build(p, maker, panel, clocks, PortFiles.schema(), PortFiles.readLayers(schema));
+        return MadePort.build(p, maker, panel, clocks, "", PortFiles.schema(), PortFiles.readLayers(schema));
     }
 
     private static MadePort.Result build(RootedDevice.Phone p, String maker, MadePort.Panel panel) throws IOException {
@@ -298,11 +298,11 @@ public class MadePortTest {
         RootedDevice.Phone x = phone("Pixel 9", "tokay", "Tensor");
         String before = RootedDevice.whyNot(x);
         assertTrue(before.startsWith("Not supported on this phone yet: it is made for "));
-        assertFalse(before.contains("lacks what iOS 27 needs"));
+        assertFalse(before.contains("lacks what the rooted mode needs"));
         MadeUp.refuse(x, "Pointer authentication (PAC), An Adreno GPU through KGSL");
         String after = RootedDevice.whyNot(x);
         assertTrue(after, after.startsWith(before));
-        assertTrue(after, after.endsWith("It also lacks what iOS 27 needs of every phone: Pointer authentication (PAC), An Adreno GPU through KGSL."));
+        assertTrue(after, after.endsWith("It also lacks what the rooted mode needs of every phone: Pointer authentication (PAC), An Adreno GPU through KGSL."));
         assertEquals("Pointer authentication (PAC), An Adreno GPU through KGSL", MadeUp.refusedFloors(x));
         assertNull(MadeUp.refusedFloors(phone("Pixel 8", "shiba", "Tensor")));
         MadeUp.refuse(x, "");
@@ -380,7 +380,7 @@ public class MadePortTest {
     @Test
     public void whatTheAppKeepsMakesTheSamePortAgain() throws IOException {
         RootedDevice.Phone x = phone("Fairphone 6", "FP6x", "SM7635");
-        String saved = MadeUp.encode(7, x, "QTI", PANEL, new MadePort.Clocks(true, true));
+        String saved = MadeUp.encode(7, x, "QTI", PANEL, new MadePort.Clocks(true, true), "aidl");
         assertFalse(MadeUp.restore(saved, 8, x));
         assertFalse(MadeUp.restore(saved, 7, phone("Fairphone 6", "FP6y", "SM7635")));
         assertFalse(MadeUp.restore("", 7, x));
@@ -394,7 +394,20 @@ public class MadePortTest {
         assertTrue(MadeUp.restore(saved, 7, x));
         PortFile p = MadeUp.acceptedFor(x);
         assertNotNull(p);
-        assertEquals(build(x, "QTI", PANEL, new MadePort.Clocks(true, true)).port.conf.text(), p.conf.text());
+        assertEquals("aidl", p.conf.values.get("bluetooth.hal"));
+        assertEquals(build(x, "QTI", PANEL, new MadePort.Clocks(true, true)).port.conf.text(),
+                p.conf.text().replace("bluetooth.hal=aidl", "bluetooth.hal=hidl"));
+    }
+
+    @Test
+    public void theBluetoothServiceIsThePhonesOwn() {
+        String aidl = "48\tandroid.hardware.bluetooth.IBluetoothHci/default: [android.hardware.bluetooth.IBluetoothHci]";
+        String hidl = "N android.hardware.bluetooth@1.1::IBluetoothHci/default             hwbinder  64   0/1        802";
+        assertEquals("aidl", MadePort.bluetooth(new PortProbe.Out(Arrays.asList(aidl, "@@hidl", "@@vintf"), null)));
+        assertEquals("", MadePort.bluetooth(new PortProbe.Out(Arrays.asList("@@hidl", hidl, "@@vintf"), null)));
+        assertEquals("AIDL first where both are there", "aidl", MadePort.bluetooth(new PortProbe.Out(Arrays.asList(aidl, "@@hidl", hidl), null)));
+        assertEquals("", MadePort.bluetooth(new PortProbe.Out(Arrays.asList(aidl), "no root")));
+        assertEquals("", MadePort.bluetooth(null));
     }
 
     // ---- the flags file ----
@@ -486,6 +499,10 @@ public class MadePortTest {
         }
         assertTrue(MadePort.OFFER_TEXT.startsWith(n));
         assertTrue(MadePort.OFFER_TEXT.contains("Experimental"));
+        // the same words for iOS 27 and macOS, and no system that was dropped
+        assertFalse(MadePort.OFFER_TEXT.contains("iOS 27"));
+        String refusal = MadePort.floorRefusal(MadePort.floorsOf(null, null));
+        assertTrue(refusal, refusal.contains("the rooted mode needs of every phone") && !refusal.contains("iOS 26"));
         assertEquals("Request a port for this phone", StartChoice.REQUEST_PORT);
     }
 
