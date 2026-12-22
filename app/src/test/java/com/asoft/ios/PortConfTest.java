@@ -58,7 +58,7 @@ public class PortConfTest {
             assertEquals(hal + " " + r.problems, 0, r.problems.size());
             assertEquals(hal, r.port.conf.values.get("bluetooth.hal"));
         }
-        assertEquals("a phone that says nothing keeps the default", "hidl", port(S24).conf.values.get("bluetooth.hal"));
+        assertEquals("a phone whose service was not read asks for both", "auto", port(S24).conf.values.get("bluetooth.hal"));
     }
 
     // ---- the criterion: the S25 resolves to what the code had built in ----
@@ -88,7 +88,7 @@ public class PortConfTest {
         want.put("thermal.soc_hyst", "50");
         want.put("thermal.step_util", "100,100,100,100");
         want.put("thermal.heat", "");
-        want.put("bluetooth.hal", "hidl");      // the S25 registers only the AIDL HAL and says so; the S24 keeps the default
+        want.put("bluetooth.hal", "auto");      // the S25 registers only the AIDL HAL and says so; the S24 asks for both
         Map<String, String> got = port(S24).conf.values;
         for (Map.Entry<String, String> e : want.entrySet()) {
             assertEquals("key " + e.getKey(), e.getValue(), got.get(e.getKey()));

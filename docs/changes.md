@@ -33,7 +33,7 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
   where the phone check grows a tree with an apple for each system; setup as a ring; the name is **ASoftware** everywhere, with a new icon,
   boot screens and notification mark; the rooted pages restyled the same way.
 - The rooted mode's ports may name a Bluetooth service as `aidl` or `auto`; the Galaxy S25 Ultra's port
-  names `aidl`.
+  names `aidl`; the Galaxy S24 Ultra, S25, S26 Ultra and Phone (3a) Pro say `auto` (AIDL first, then HIDL).
 - Crash reports hide `/Users/NAME` also without a path behind it.
 - **watchOS 27.2** (24S118, as an Apple Watch Series 9) runs as a program of the app like the others, set up
   on the phone from Apple's own file. It draws on the phone's GPU; a drag on the drawn Digital Crown turns it,

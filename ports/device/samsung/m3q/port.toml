@@ -49,3 +49,8 @@ data   = "the modem bridge was found on the SM8750 only"
 # - The SoC zones' own trips are not known here, so the SoC and case steps stay the defaults.
 # - Not said by this format: One UI's manual top wrote 2300 to panel0-backlight (max_brightness 12750), and the vendor
 #   layer's halve_at gives the slider 6375. The framework holds /dev/watchdog; which driver is behind it is not known.
+
+# Which Bluetooth HAL this phone registers was not read (the Galaxy S25 Ultra with Android 17 has only the AIDL one): the
+# engine asks for the AIDL one first, then for HIDL.
+[bluetooth]
+hal = "auto"

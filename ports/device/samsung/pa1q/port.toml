@@ -48,3 +48,8 @@ camera = "does not work on the S25 Ultra either"
 [thermal]
 soc      = [1100, 1150]
 soc_hyst = 30
+
+# Which Bluetooth HAL this phone registers was not read (the Galaxy S25 Ultra with Android 17 has only the AIDL one): the
+# engine asks for the AIDL one first, then for HIDL.
+[bluetooth]
+hal = "auto"

@@ -41,3 +41,8 @@ data  = "the modem bridge was found on the SM8750 only"
 
 # The limits and the modem ids are the defaults of the format: nobody has read this phone's own. They are the engine's own
 # numbers, made for this phone first; the SM8650's real values may differ.
+
+# The engine's HIDL client was written for this phone's service (1.1, vendor.bluetooth-1-1-qti); a newer Android may register
+# the AIDL one instead, as on the Galaxy S25 Ultra: the engine asks for that one first, then for HIDL.
+[bluetooth]
+hal = "auto"
