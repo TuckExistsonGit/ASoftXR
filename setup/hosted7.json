@@ -1,0 +1,163 @@
+{
+ "format": 1,
+ "about": "iOS 7.1.2 (iPhone6,1, 11D257) for the hosted XNU mode: what the phone fetches from Apple and how it makes the set of it. source: Apple's own address for that IPSW; sha256 is of the whole file, which the phone never needs whole (it takes the root file system DMG and checks that member). The IPSW's root DMG is encrypted: the app holds no key, the user gives it (Ios7Key). The kernelcache is iOS 27.0.1's, as iOS 16's plan takes it, and kernelKit is iOS 16's block without its conf, its boot words (iOS 7's programs are made for 4 KiB pages) and its placed files. kit = what of the set is ours (tools/ios7/make-ios7-kit.py, which rewrites that block): the patch table with no byte of Apple's, the GL engine and shim in their slots, the set's xnuhost.conf. image = the constants `asoft-setup ios7-image` is run with. The set has no pins of its own: the tool writes its manifest, and the manifest step checks every file against it. NOTHING IS UPLOADED YET: a kit is taken from files/hosted7/import (under its release name) or from a debug build (pull-hosted-kit.sh ios7).",
+ "id": "ios-7.1.2-11D257-iPhone6-1",
+ "system": "hosted7",
+ "os": "iOS",
+ "version": "7.1.2",
+ "build": "11D257",
+ "device": "iPhone6,1",
+ "source": {
+  "url": "https://secure-appldnld.apple.com/iOS7.1/031-4821.20140627.ZhtJx/iPhone6,1_7.1.2_11D257_Restore.ipsw",
+  "bytes": 1541699106,
+  "sha256": "ad508e4e1014db3ed46db71c0676802eecc1a4dd36fe81034649d904cb28eef7",
+  "members": [
+   {
+    "name": "058-4438-009.dmg",
+    "role": "rootfs",
+    "component": "OS",
+    "bytes": 1465254400,
+    "method": 8,
+    "zipBytes": 1465580642,
+    "crc32": "3c66107f",
+    "sha256": "2e61f4034821c9d606f3706e7d5605a3f69ee1d55bbf88856ab3afe636b16acd",
+    "input": true
+   },
+   {
+    "name": "kernelcache.release.v54",
+    "role": "kernelcache",
+    "component": "KernelCache",
+    "bytes": 23390449,
+    "method": 8,
+    "zipBytes": 23370200,
+    "crc32": "7495bb9b",
+    "sha384": "8180aef0a22282b33a2173ec8beac7ac25331e0ba87c3827480661495be6fcc83db3c268be4d026d4214156301f86198",
+    "input": true,
+    "url": "https://updates.cdn-apple.com/2026FallFCS/3b7299da-a6a5-4bf6-82db-cd37f8c2d160/iPhone18,2_27.0.1_24A446_Restore.ipsw"
+   }
+  ]
+ },
+ "chunk": 1048576,
+ "image": {
+  "volumeUuid": "7C1E5A2B-7D34-4C0B-9B7E-1157C0DE0712",
+  "setId": "ios-7.1.2-11D257-iPhone6-1"
+ },
+ "kit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted7-kit-11D257.tar.gz",
+  "size": 4939562,
+  "sha256": "5965316475af44a55534825f882660b9a4149fdb4be969b59fa8ed89857653f6",
+  "files": [
+   {
+    "path": "patches-11D257.json",
+    "size": 70672,
+    "sha256": "bbe96c7166fa0e449b649d52a2219602863dd09192e01553ae38864204293cfc"
+   },
+   {
+    "path": "slots/slot0",
+    "size": 20104576,
+    "sha256": "f1e7d0f0262ba6f1df0f505660239f77b2e390e762f50c7c0b3a64adbda3c753"
+   },
+   {
+    "path": "slots/slot8",
+    "size": 76632,
+    "sha256": "a50337bed941b783a1a2d2502883eecb1c51b1550f0cb05c6c3c26a45b1fcd6f"
+   },
+   {
+    "path": "xnuhost.conf",
+    "size": 883,
+    "sha256": "53f99086650ae45d71897fed4146ee9b0a7767edb5dba02f4ccdf2e2b1f69853"
+   }
+  ]
+ },
+ "kernelKit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted16-kernel-kit-20H392-vm16k.tar.gz",
+  "size": 8252445,
+  "sha256": "568fe92e2e9b26ea46e9c270395774a9d94a4416dc0038fdd41825e1866be12f",
+  "files": [
+   {
+    "path": "ios16/xnuhost.conf",
+    "size": 4972,
+    "sha256": "4050583e4793f6e7724b98c74940f5c3469356f76061b28499924c692f1fbc15"
+   },
+   {
+    "path": "kernel/xnu.macho",
+    "size": 24568800,
+    "sha256": "5cc35cfc286abe832a1111c26c2e7ca3482b557cb4f5839714832b129c2b53b1"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_match.py",
+    "size": 56503,
+    "sha256": "d87f4f10aeb306466948719f1674f26877b71bb1c60a4d8535687d2e1ff1a007"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_shape.py",
+    "size": 2261,
+    "sha256": "d256a5714846268554493de069f53b896d3d17e3afcd0ec343fb938734832ca1"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-23F84-symbols.json",
+    "size": 42240,
+    "sha256": "63ebc5b6e549baf22898a070b7c2f9ebe8aa27505cd5effd9facf2c77f9ef644"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-24A446-symbols.json",
+    "size": 57016,
+    "sha256": "fd41d1ca584e8510b792e27454b9c213cdf8af69ac675c3f99c328cf3c1cbdc5"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/kc_image.py",
+    "size": 10141,
+    "sha256": "626642c7759fd331b15adf8fe64899274d01b78b7818f2116a3b6d1f9cd307b6"
+   },
+   {
+    "path": "oneios/kernel/prelink/lead/reviewed-lead-24A446-v54.json",
+    "size": 244676,
+    "sha256": "346d54e6eaf9f19e5cbd88c04b01a019028fa820d5a567eed1151bad485829da"
+   },
+   {
+    "path": "oneios/kernel/prelink/pairs-24A446.json",
+    "size": 285777,
+    "sha256": "4dc2901e3e20bbbe6c47993c435c35a4aaa1559a52057cf0cebddf461644b3f4"
+   },
+   {
+    "path": "oneios/kernel/prelink/reviewed-24A446-v54.json",
+    "size": 568294,
+    "sha256": "1bdac0dd944c9aa6f167c58d2b75e36c95bb338bb7c2c2d25994e37e2a70a2a8"
+   },
+   {
+    "path": "oneios/kernel/prelink/stubs-24A446.json",
+    "size": 61235,
+    "sha256": "75c78ca7dabe82a26e6cd926f314d2e9f61254728d9153493d244db6cc351d7b"
+   },
+   {
+    "path": "oneios/kernel/prelink/user/reviewed-user-24A446-v54.json",
+    "size": 2553,
+    "sha256": "910c9fc37f230d6cc8539125284a3b9a05c2f70415b5c19534c6c16c75661330"
+   },
+   {
+    "path": "oneios/kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml",
+    "size": 5296,
+    "sha256": "47393217bd4cee084f88498f18669a7da23944295b56ab83f2e33153a3996c67"
+   }
+  ],
+  "build": "24A446",
+  "kernelcache": {
+   "member": "kernelcache.release.v54",
+   "decodedSha256": "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3"
+  },
+  "result": {
+   "kernel": {
+    "size": 95764480,
+    "sha256": "a15e7dccb3368dac4d58b6f2bb80885d3b5195d34957c6ff9790afa23297e12f"
+   },
+   "hashes": {
+    "size": 2976,
+    "sha256": "0e443171268e55cbe89da66d945753f6542bde47d58ca82e58ea7ccc2ae18e0a"
+   },
+   "summary": {
+    "size": 47,
+    "sha256": "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f"
+   }
+  }
+ }
+}

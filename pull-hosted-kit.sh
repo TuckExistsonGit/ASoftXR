@@ -5,6 +5,8 @@
 #   bash pull-hosted-kit.sh watch|ios16 [helper kit tar] [kernel kit tar]   watchOS's (setup/hosted-watch.json) and iOS 16's (setup/hosted16.json)
 #                                       two kits, made by tools/guests-setup/mk_guest_kits.py (default folder: native-speed/guests16k/kits, where all three
 #                                       kernel kits with 16 KiB pages are until they are uploaded)
+#   bash pull-hosted-kit.sh ios7 [helper kit tar.gz] [kernel kit tar.gz]   iOS 7's (setup/hosted7.json): our files, made by
+#                                       tools/ios7/make-ios7-kit.py --out DIR --plan setup/hosted7.json, and iOS 16's kernel kit
 # The second form is macOS's two kits (setup/hostedmac.json, made by tmp-macos-setup/kits/mk-mac-kits.py): the helper kit is
 # OneiOS's imagetool.py and our setup_seed.py, the kernel kit is the prelink tool and data, the kernel and the files that go into
 # the set beside kernel.kc. The first form is unchanged. A test kit (-TESTONLY in its name) is taken only when the pins name it.
@@ -23,6 +25,11 @@ elif [ "${1:-}" = watch ]; then
     shift
     JSON=$HERE/setup/hosted-watch.json
     DIR=/c/asoft-runs/native-speed/guests16k/kits
+elif [ "${1:-}" = ios7 ]; then
+    shift
+    JSON=$HERE/setup/hosted7.json
+    # the helper kit is tools/ios7/make-ios7-kit.py's; the kernel kit is iOS 16's
+    DIR=/d/ios7/tmp/setup/kit
 elif [ "${1:-}" = ios16 ]; then
     shift
     JSON=$HERE/setup/hosted16.json
@@ -59,4 +66,7 @@ if python -I -c 'import json,sys; sys.exit(0 if "url" in json.load(open(sys.argv
 fi
 # (iOS 27's kernel kit is 92d16215 of asoft/g1-kernel-020-16k 7eca4a2 = 5570566 + 16 KiB VM pages and the cache file's kernel half, on the PC until it is uploaded;
 #  the one before it, d277f452 of asoft/g1-kernel-020-anywait 5570566, is in /c/asoft-runs/catchup/rel020/kit)
+if [ "$JSON" = "$HERE/setup/hosted7.json" ]; then
+    DIR=/c/asoft-runs/native-speed/guests16k/kits
+fi
 take kernelKit "${2:-${DIR:-/c/asoft-runs/native-speed/rel16k}/$KNAME}" "$KNAME"
