@@ -91,6 +91,13 @@ public class HostedCacheFileTest {
     }
 
     @Test
+    public void thePinsNameTheWordAndTheEnginesSettings() throws IOException {
+        HostedSetupPlan plan = HostedSetupPlan.load(HostedK2Fixture.PINS);
+        assertTrue(HostedBootWords.hasVm16k(plan.kernelKit.bootWords.words));
+        assertNull(HostedCacheFile.whyNot(true, plan.kernelKit.bootWords.words, runtime(), good()));
+    }
+
+    @Test
     public void theTableIsForOneImageOnly() throws IOException {
         HostedCacheFile.Pin pin = HostedCacheFile.parse(runtime());
         HostedDepac.Subject s = good();

@@ -23,8 +23,8 @@ public class HostedBootWordsTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static final String WORDS = "asoft-jobs-cache=1 launchd_unsecure_cache=1";
-    private static final String KIT_KERNEL = "3ff7067e8983d133ca46476d1f6c9ef20c8ed6756f85dfa62016f40ede977f71";
+    private static final String WORDS = "asoft-jobs-cache=1 launchd_unsecure_cache=1 asoft-vm-16k=1";
+    private static final String KIT_KERNEL = "e1d67576cec18108457778f923e5261d692a068358c6726593d65f8e36941213";
     private static final String OLD_KERNEL = "ce25df67668dc0f51ec3142ab428df209279f7b892f7b4f13620693a2eacf3b6";
     private static final String ADDON = "3f2046ae7bb8012ee03a2d3857f1cc0981c5d405764e1c914e395ffd8b5d46f9";
     private static final String OTHER_ADDON = "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c";

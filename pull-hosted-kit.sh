@@ -56,6 +56,6 @@ if python -I -c 'import json,sys; sys.exit(0 if "url" in json.load(open(sys.argv
     NAME=$(pin kit url | sed 's#.*/##')
     take kit "${1:-${DIR:-/d/asoft-android/tmp-hosted-setup/kit}/$NAME}" "$NAME"
 fi
-# (iOS 27's kernel kit is the G1 kit d277f452 of asoft/g1-kernel-020-anywait 5570566 = 593d3f8 + the GPU channel's wait for any fence, on the PC until it is uploaded;
-#  the one before it, 581aedc2, is in /c/asoft-runs/g1-020/kit-020)
-take kernelKit "${2:-${DIR:-/c/asoft-runs/catchup/rel020/kit}/$KNAME}" "$KNAME"
+# (iOS 27's kernel kit is 92d16215 of asoft/g1-kernel-020-16k 7eca4a2 = 5570566 + 16 KiB VM pages and the cache file's kernel half, on the PC until it is uploaded;
+#  the one before it, d277f452 of asoft/g1-kernel-020-anywait 5570566, is in /c/asoft-runs/catchup/rel020/kit)
+take kernelKit "${2:-${DIR:-/c/asoft-runs/native-speed/rel16k}/$KNAME}" "$KNAME"
