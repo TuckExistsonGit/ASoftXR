@@ -6,6 +6,11 @@
             android:name=".HomePreviewActivity"
             android:exported="true" />
         <activity
+            android:name=".DuoPreviewActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <activity
             android:name=".BootPreviewActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize" />

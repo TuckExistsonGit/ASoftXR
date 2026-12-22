@@ -63,7 +63,13 @@ public class HomePreviewActivity extends Activity {
         all.add(new Fake("macOS", HomeSystem.Device.MAC, MacHomeSystem.TINT, null, true, SystemLine.Kind.READY, "on this phone's own chip", "Start"));
         all.add(new Fake("watchOS", HomeSystem.Device.WATCH, HostedGuestPanel.TINT_WATCH, null, true, SystemLine.Kind.RUNNING, "", "Open"));
         all.add(new Fake("iOS 16", HomeSystem.Device.IPHONE_NOTCH, HostedGuestPanel.TINT_16, null, false, SystemLine.Kind.NOT_THERE, "from Apple", "Set up"));
-        int n = Math.max(1, Math.min(4, getIntent().getIntExtra("n", 4)));
+        Bitmap cover = Bitmap.createBitmap(466, 678, Bitmap.Config.ARGB_8888), inner = Bitmap.createBitmap(951, 669, Bitmap.Config.ARGB_8888);
+        DuoPreviewActivity.Fake.paint(new Canvas(cover), 466, 678, false);
+        DuoPreviewActivity.Fake.paint(new Canvas(inner), 951, 669, true);
+        boolean open = getIntent().getBooleanExtra("open", false), none = getIntent().getBooleanExtra("none", false);
+        all.add(new Fake("iPhone Duo", HomeSystem.Device.DUO, HostedGuestPanel.TINT_DUO, none ? null : open ? inner : cover, !none,
+                none ? SystemLine.Kind.UNAVAILABLE : SystemLine.Kind.READY, none ? HostedSetupWords.DUO_SOON : "on this phone's own chip", none ? null : "Start"));
+        int n = Math.max(1, Math.min(5, getIntent().getIntExtra("n", 4)));
         List<HomeSystem> list = new ArrayList<>(all.subList(0, n));
         // the n=1 case keeps the first system; a way to see just the macOS or the watch: --ei only 1
         if (getIntent().hasExtra("only")) {
