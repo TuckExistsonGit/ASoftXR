@@ -974,7 +974,8 @@ valid_xnuhost() {
   printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9._+-]*(/[A-Za-z0-9_][A-Za-z0-9._+-]*)*$'
 }
 
-# valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,hz60 (iOS told the panel runs
+# valid_render <word>: the start's word (R-4.7): full or fast (the render size), then ,nofastmem (iOS 27's Fast memory
+# off), ,hz60 (iOS told the panel runs
 # at 60 Hz), ,fps (the engine's frame counter), ,cell (iOS gets the modem), ,swap (the guest's RAM is not kept out of the
 # phone's swap), ,cover (a folding phone's cover screen shows the guest) and macOS's input words when wanted, in that order. The parts
 # are taken off from the end, so each is there once at most and only in its place.
@@ -993,6 +994,7 @@ valid_render() {
   case $_vr in *,cell) _vr=${_vr%,cell} ;; esac
   case $_vr in *,fps) _vr=${_vr%,fps} ;; esac
   case $_vr in *,hz60) _vr=${_vr%,hz60} ;; esac
+  case $_vr in *,nofastmem) _vr=${_vr%,nofastmem} ;; esac
   case $_vr in
     full|fast) return 0 ;;
   esac
@@ -1599,7 +1601,7 @@ pf_group_b() {
   if [ "${ASOFT_APP:-}" = 1 ] && [ "${ASOFT_ACK:-}" != 1 ]; then
     pf_refuse "the experimental step was not confirmed"
   fi
-  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,hz60, ,fps, ,cell, ,swap, ,cover and ,tp or ,kbd words when wanted, not $RENDER"
+  valid_render "$RENDER" || pf_refuse "the render size must be full or fast, then ,nofastmem, ,hz60, ,fps, ,cell, ,swap, ,cover and ,tp or ,kbd words when wanted, not $RENDER"
 }
 
 mode_preflight() {
@@ -2644,6 +2646,64 @@ kit_words() {
   return 0
 }
 
+# fast_memory <the start's word>: with ,nofastmem (the app's switch "Fast memory" off) the kernel kit's words lose
+# asoft-vm-16k=1, and cache_file then gives nothing either. Run after kit_words.
+fast_memory() {
+  case $1 in
+    *,nofastmem|*,nofastmem,*) ;;
+    *) return 0 ;;
+  esac
+  fm_w=
+  for fm_x in ${IN_KIT:-}; do
+    case $fm_x in
+      asoft-vm-16k=*) ;;
+      *) fm_w="${fm_w:+$fm_w }$fm_x" ;;
+    esac
+  done
+  IN_KIT=$fm_w
+  say "fast memory: the start's word has ,nofastmem: no 16 KiB pages and no cache file"
+  return 0
+}
+
+# cache_file: IN_CACHE = the two --set words of iOS 27's cache file (HostedCacheFile), or nothing with a line that says why.
+# Only iOS 27's set, only when the kernel kit's words (IN_KIT) carry asoft-vm-16k=1 (the set's kernel then reads it), only
+# when the runtime.json root copied has the "cache_file" line (the app writes it when its engine knows the settings), and
+# only when the image set's list says its systemos.img is the one the table was made for. The table is a file of the runtime,
+# so the preflight and the re-check hold it to runtime.sha256. Read before the cover, the stage is out of reach after it.
+cache_file() {
+  IN_CACHE=
+  [ "${SET:-}" = hosted27 ] || return 0
+  case " ${IN_KIT:-} " in
+    *' asoft-vm-16k=1 '*) ;;
+    *) say "cache file: not used: the start gives no asoft-vm-16k=1"; return 0 ;;
+  esac
+  cf_j=$STAGE/runtime/runtime.json
+  cf_p=
+  if [ -f "$cf_j" ] && [ ! -L "$cf_j" ] && is_roots "$cf_j"; then
+    cf_p=$(tr '\n\r' '  ' < "$cf_j" | sed -n 's/.*"cache_file": *{"systemos": "\([0-9a-f]\{64\}\)", "table": "\(lib\/[A-Za-z0-9][A-Za-z0-9._-]*\)"}.*/\1 \2/p')
+  fi
+  [ -n "$cf_p" ] || { say "cache file: not used: this runtime has none"; return 0; }
+  cf_s=${cf_p%% *}
+  cf_t=${cf_p#* }
+  cf_f=$STAGE/runtime/$cf_t
+  if [ -L "$cf_f" ] || [ ! -f "$cf_f" ] || ! is_roots "$cf_f" || ! list_has_name "$(list_parse "$STAGE/runtime.sha256")" "$cf_t"; then
+    say "cache file: not used: the table is not in the runtime"
+    return 0
+  fi
+  cf_l=$STAGE/$ILIST.sha256
+  cf_h=
+  if [ -f "$cf_l" ] && [ ! -L "$cf_l" ] && is_roots "$cf_l"; then
+    cf_h=$(list_parse "$cf_l" | awk '$1 == "G" && $3 == "systemos.img" { print $2 }')
+  fi
+  if [ "$cf_h" != "$cf_s" ]; then
+    say "cache file: not used: the table was made for another systemos.img than the set's"
+    return 0
+  fi
+  IN_CACHE=" --set asoft-cache-file=2 --set asoft-cache-file-table=/data/runtime/$cf_t"
+  say "cache file: the engine takes$IN_CACHE"
+  return 0
+}
+
 # bb_pool: IN_BB = the two boot words that raise the idle GPU memory pool of iOS 27's backboardd (its defaults are 96 and 48
 # MiB; a gain measured on a 4 GiB guest), or nothing. Only iOS 27's set, and only when the guest's RAM, as the engine's ram=auto
 # will size it from MemTotal and IN_FLOOR (auto_ram_mib; no cap sits between), is 4096 MiB or more: a smaller or an unknown size
@@ -2689,6 +2749,8 @@ mode_inner() {
   ram_floor
   [ -z "$RF_NOTE" ] || say "$RF_NOTE"
   kit_words
+  fast_memory "$in_render"
+  cache_file
   bb_pool
   # every mount below goes through this copy (the layer uses BB); say so before the first one (R-1.6.4)
   say "busybox $STAGE_L/bin/busybox"
@@ -2846,8 +2908,8 @@ mode_inner() {
     say "time zone: the engine adds the boot argument asoft_tz=$in_tz"
   fi
   [ -z "$in_boot" ] || say "boot words: $in_boot"
-  # the .ipa apps (ipa_prepare), last of in_set
-  in_set="$in_set$IPA_SET"
+  # iOS 27's cache file (cache_file), then the .ipa apps (ipa_prepare), last of in_set
+  in_set="$in_set$IN_CACHE$IPA_SET"
   STEP=lastlook
   in_s=$(fd3_state)
   guest_wanted "$in_s" || die "the session gave up while the guest was being prepared (state '$in_s')"

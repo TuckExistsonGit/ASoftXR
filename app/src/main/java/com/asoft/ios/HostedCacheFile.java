@@ -134,6 +134,25 @@ final class HostedCacheFile {
         return mismatch(parse(runtimeJson), s);
     }
 
+    /** The table's name in the rooted mode's runtime (RootedRuntime.PARTS). */
+    static final String ROOTED_NAME = "lib/" + FILE;
+    /** The marker of the line in the rooted runtime.json that asoft_session.sh reads (one line, the keys in this order). */
+    static final String JSON_KEY = "cache_file";
+
+    /**
+     * What the rooted runtime.json carries for the session script: the line {@code "cache_file": {"systemos": S, "table": T}}, one
+     * line, or null when the table the runtime carries (@carriedSha256) is not the pinned one or the engine does not know the two
+     * settings. The script gives them only with the kit's 16 KiB word and to a set whose list says its systemos.img is S.
+     */
+    static String runtimeLine(String runtimeJson, String carriedSha256) {
+        Pin pin = parse(runtimeJson);
+        if (pin == null || pin.problem != null || !pin.sha256.equals(carriedSha256) || !HostedRun.engineKnows(runtimeJson, KEY)
+                || !HostedRun.engineKnows(runtimeJson, KEY_TABLE)) {
+            return null;
+        }
+        return "  \"" + JSON_KEY + "\": {\"systemos\": \"" + pin.systemos + "\", \"table\": \"" + ROOTED_NAME + "\"}";
+    }
+
     /**
      * The settings for the table at @table, without a key that a word of @devArgs already sets (the user's choice). Null when the
      * path cannot be a --set value.

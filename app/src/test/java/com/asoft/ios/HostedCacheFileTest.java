@@ -184,6 +184,23 @@ public class HostedCacheFileTest {
     }
 
     @Test
+    public void theRootedRuntimeCarriesTheLineOnlyForTheTableAndAnEngineThatKnows() throws Exception {
+        HostedCacheFile.Pin pin = HostedCacheFile.parse(runtime());
+        String line = HostedCacheFile.runtimeLine(knowing(), pin.sha256);
+        assertEquals("  \"cache_file\": {\"systemos\": \"" + pin.systemos + "\", \"table\": \"lib/cachefile-24A446.tab\"}", line);
+        assertNull(HostedCacheFile.runtimeLine(knowing(), null));
+        assertNull(HostedCacheFile.runtimeLine(knowing(), pin.systemos));
+        assertNull(HostedCacheFile.runtimeLine(engine(HostedCacheFile.KEY), pin.sha256));
+        String boot = "  \"boot_words\": {}";
+        String json = RootedRuntime.json("bfdc036caa18", RootedRuntime.lines(boot, line));
+        assertTrue(json, json.contains(",\n" + boot + ",\n" + line + "\n}\n"));
+        assertEquals("bin/xnuhost", RootedSet.runtime(json).xnuhost);
+        assertNull(RootedRuntime.lines(null, null));
+        assertEquals(line, RootedRuntime.lines(null, line));
+        assertEquals(boot, RootedRuntime.lines(boot, null));
+    }
+
+    @Test
     public void theMenusWords() {
         assertEquals("Fast memory: On\u2026", HostedPrefs.fastMemoryMenu(true));
         assertEquals("Fast memory: Off\u2026", HostedPrefs.fastMemoryMenu(false));

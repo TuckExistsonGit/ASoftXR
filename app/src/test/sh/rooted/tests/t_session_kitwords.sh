@@ -189,3 +189,119 @@ test_T176() {
   assert_not_contains "$OUT" "gpu pool"
 }
 reg T-176 inner_gpu_pool_words_given_once_never_for_macos
+
+# T-177, T-178: iOS 27's cache file and the switch "Fast memory" (cache_file and fast_memory in the session script). The kit's
+# words with asoft-vm-16k=1, a "cache_file" line in runtime.json, the table among the runtime's files and a set whose list says
+# its systemos.img is the line's.
+
+FM_WORDS='asoft-jobs-cache=1 launchd_unsecure_cache=1 asoft-vm-16k=1'
+FM_SETS='--set asoft-cache-file=2 --set asoft-cache-file-table=/data/runtime/lib/cachefile-24A446.tab'
+
+# _fm_line <systemos text>: runtime.json with the boot_words line and the cache_file line for a systemos.img of those bytes
+_fm_line() {
+  _fm_s=$(printf '%s\n' "$1" | sha256sum | cut -d' ' -f1)
+  { printf '{\n  "format": 1,\n  "version": "x",\n  "session_abi": 1,\n  "image_formats": [1],\n  "xnuhost": "bin/xnuhost",\n'
+    printf '  "boot_words": {"kernel": "%s", "gpu_addon": "%s", "words": "%s"},\n' "$_kw_k" "$_kw_a" "$FM_WORDS"
+    printf '  "cache_file": {"systemos": "%s", "table": "lib/cachefile-24A446.tab"}\n}\n' "$_fm_s"; } > "$STAGE/runtime/runtime.json"
+  chmod 600 "$STAGE/runtime/runtime.json"
+  ph_runtime_sums
+}
+
+# _fm_phone <kernel text>: the kit's phone with a systemos.img and the table
+_fm_phone() {
+  _kw_phone "$1" 'kit add-on' "$FM_WORDS"
+  printf 'system files\n' > "$IMG/systemos.img"
+  chmod 600 "$IMG/systemos.img"
+  ph_image_sums
+  mkdir -p "$STAGE/runtime/lib"
+  printf 'table\n' > "$STAGE/runtime/lib/cachefile-24A446.tab"
+  chmod 600 "$STAGE/runtime/lib/cachefile-24A446.tab"
+  _fm_line 'system files'
+}
+
+test_T177() {
+  _fm_phone 'kit kernel'
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $FM_WORDS" "$(_kw_exec)"
+  assert_contains "$(trace_body)" "$FM_SETS"
+  assert_contains "$OUT" "cache file: the engine takes $FM_SETS"
+  # switched off: neither the word nor the settings, the other words stay
+  _fm_phone 'kit kernel'
+  run_inner bin/xnuhost full,nofastmem
+  assert_rc 0
+  assert_eq "asoft-warm=0 $KW_WORDS" "$(_kw_exec)"
+  assert_no_trace 'asoft-cache-file'
+  assert_contains "$OUT" "fast memory: the start's word has ,nofastmem"
+}
+reg T-177 inner_cache_file_and_the_switch
+
+test_T178() {
+  # an older kernel: no kit words, so no settings
+  _fm_phone 'old kernel'
+  run_inner
+  assert_rc 0
+  assert_no_trace 'asoft-cache-file'
+  assert_contains "$OUT" "cache file: not used"
+  # a table made for another systemos.img: the word stays, the settings do not
+  _fm_phone 'kit kernel'
+  _fm_line 'other system files'
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $FM_WORDS" "$(_kw_exec)"
+  assert_no_trace 'asoft-cache-file'
+  assert_contains "$OUT" "made for another systemos.img"
+  # a runtime without the line (an engine that does not know the settings)
+  _fm_phone 'kit kernel'
+  _kw_json "$FM_WORDS"
+  run_inner
+  assert_rc 0
+  assert_eq "asoft-warm=0 $FM_WORDS" "$(_kw_exec)"
+  assert_no_trace 'asoft-cache-file'
+  assert_contains "$OUT" "this runtime has none"
+}
+reg T-178 inner_cache_file_not_for_another_set_or_runtime
+
+# T-179: the same decisions with the functions alone, so that they run where T-177 cannot (no links, no mode bits)
+test_T179() {
+  (
+    say() { printf '%s\n' "$*"; }
+    is_roots() { return 0; }
+    for _f in list_parse list_has_name fast_memory cache_file; do
+      eval "$(sed -n "/^$_f() {/,/^}/p" "$SCRIPTS/asoft_session.sh")"
+    done
+    STAGE=$TW/stage
+    ILIST=image
+    SET=hosted27
+    mkdir -p "$STAGE/runtime/lib"
+    printf 'table\n' > "$STAGE/runtime/lib/cachefile-24A446.tab"
+    _s=$(printf 'system files\n' | sha256sum | cut -d' ' -f1)
+    printf '%s  lib/cachefile-24A446.tab\n' "$_s" > "$STAGE/runtime.sha256"
+    printf '%s  systemos.img\n' "$_s" > "$STAGE/image.sha256"
+    printf '{\n  "cache_file": {"systemos": "%s", "table": "lib/cachefile-24A446.tab"}\n}\n' "$_s" > "$STAGE/runtime/runtime.json"
+    _words='asoft-jobs-cache=1 launchd_unsecure_cache=1 asoft-vm-16k=1'
+    _sets=' --set asoft-cache-file=2 --set asoft-cache-file-table=/data/runtime/lib/cachefile-24A446.tab'
+
+    IN_KIT=$_words
+    fast_memory full,hz60
+    cache_file > /dev/null
+    [ "$IN_KIT" = "$_words" ] || exit 11
+    [ "$IN_CACHE" = "$_sets" ] || exit 12
+    fast_memory full,nofastmem,hz60 > /dev/null
+    cache_file > /dev/null
+    [ "$IN_KIT" = 'asoft-jobs-cache=1 launchd_unsecure_cache=1' ] || exit 13
+    [ -z "$IN_CACHE" ] || exit 14
+    # no kit words (an older kernel), another systemos.img, another system, no table
+    IN_KIT=; cache_file > /dev/null; [ -z "$IN_CACHE" ] || exit 15
+    IN_KIT=$_words
+    printf '%064d  systemos.img\n' 0 > "$STAGE/image.sha256"
+    cache_file > /dev/null; [ -z "$IN_CACHE" ] || exit 16
+    printf '%s  systemos.img\n' "$_s" > "$STAGE/image.sha256"
+    SET=hostedmac; cache_file > /dev/null; [ -z "$IN_CACHE" ] || exit 17
+    SET=hosted27; rm -f "$STAGE/runtime/lib/cachefile-24A446.tab"
+    cache_file > /dev/null; [ -z "$IN_CACHE" ] || exit 18
+    exit 0
+  )
+  assert_eq 0 "$?"
+}
+reg T-179 cache_file_functions portable
