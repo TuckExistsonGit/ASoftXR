@@ -81,14 +81,15 @@ final class MadeUpFlow {
     /**
      * The first question. "Check this phone" goes on (@accepted runs, on the UI thread, once a made-up port is kept; @refused
      * gets the text when the phone cannot have one); @withoutRoot, when not null, is the other button's way (the start without
-     * root); the neutral button is the port request.
+     * root). A port request is not offered here: trying comes first, and the app offers the request after the session, when it
+     * can say what worked (RootedReportDialog). Who does not want to try finds it on the rooted page.
      */
     static void offer(Activity a, Runnable accepted, Runnable withoutRoot, java.util.function.Consumer<String> refused) {
         Ask b = new Ask(a).setTitle(MadePort.OFFER_TITLE).setMessage(MadePort.OFFER_TEXT)
-                .setPositiveButton(MadePort.TRY_BUTTON, (d, w) -> flags(a, accepted, refused))
-                .setNeutralButton(StartChoice.REQUEST_PORT, (d, w) -> PortRequestFlow.forNewPort(a));
+                .setPositiveButton(MadePort.TRY_BUTTON, (d, w) -> flags(a, accepted, refused));
         if (withoutRoot != null) {
             b.setNegativeButton(StartChoice.START_WITHOUT_ROOT, (d, w) -> withoutRoot.run());
+            b.setNeutralButton(StartChoice.CANCEL, null);
         } else {
             b.setNegativeButton(StartChoice.CANCEL, null);
         }

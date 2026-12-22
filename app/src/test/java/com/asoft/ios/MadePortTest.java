@@ -298,11 +298,11 @@ public class MadePortTest {
         RootedDevice.Phone x = phone("Pixel 9", "tokay", "Tensor");
         String before = RootedDevice.whyNot(x);
         assertTrue(before.startsWith("Not supported on this phone yet: it is made for "));
-        assertFalse(before.contains("lacks what iOS 27 needs"));
+        assertFalse(before.contains("lacks what the rooted mode needs"));
         MadeUp.refuse(x, "Pointer authentication (PAC), An Adreno GPU through KGSL");
         String after = RootedDevice.whyNot(x);
         assertTrue(after, after.startsWith(before));
-        assertTrue(after, after.endsWith("It also lacks what iOS 27 needs of every phone: Pointer authentication (PAC), An Adreno GPU through KGSL."));
+        assertTrue(after, after.endsWith("It also lacks what the rooted mode needs of every phone: Pointer authentication (PAC), An Adreno GPU through KGSL."));
         assertEquals("Pointer authentication (PAC), An Adreno GPU through KGSL", MadeUp.refusedFloors(x));
         assertNull(MadeUp.refusedFloors(phone("Pixel 8", "shiba", "Tensor")));
         MadeUp.refuse(x, "");
@@ -486,6 +486,10 @@ public class MadePortTest {
         }
         assertTrue(MadePort.OFFER_TEXT.startsWith(n));
         assertTrue(MadePort.OFFER_TEXT.contains("Experimental"));
+        // the same words for iOS 27 and macOS, and no system that was dropped
+        assertFalse(MadePort.OFFER_TEXT.contains("iOS 27"));
+        String refusal = MadePort.floorRefusal(MadePort.floorsOf(null, null));
+        assertTrue(refusal, refusal.contains("the rooted mode needs of every phone") && !refusal.contains("iOS 26"));
         assertEquals("Request a port for this phone", StartChoice.REQUEST_PORT);
     }
 

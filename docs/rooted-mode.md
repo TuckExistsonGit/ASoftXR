@@ -23,6 +23,9 @@ tried. Only the Galaxy S25 Ultra has run macOS. Everything below was written for
   S23 Ultra's was run once by its owner (it boots, but is laggy: its port says what was seen); the
   Galaxy S24 Ultra, S25 and S26 Ultra have ports made from other people's records that nobody has run
   here; the Nothing Phone (3a) Pro's was read on a phone without root and has not been run in this mode.
-  On any other rooted phone, **Request a port for this phone** shows the phone's own facts and sends
-  them, the way you choose, as a pull request under [ports/requests/](../ports/requests/README.md) or as
-  an issue.
+  On any other rooted phone, starting iOS 27 or macOS with root offers an experimental way first:
+  **Check this phone** reads whether the phone can run the mode, and the app then makes the settings up
+  from the phone itself. Nobody has run them on that model. After the session the app asks what worked
+  and offers a port request to go with the answer. **Request a port for this phone** on the rooted page
+  sends the phone's facts without trying, as a pull request under
+  [ports/requests/](../ports/requests/README.md) or as an issue.

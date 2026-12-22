@@ -325,13 +325,13 @@ final class MadePort {
             return null;
         }
         StringBuilder b = new StringBuilder("There is no port for this phone, and it lacks " + (bad.size() == 1 ? "one thing" : bad.size() + " things")
-                + " that iOS 27 needs of every phone:\n");
+                + " that the rooted mode needs of every phone:\n");
         for (PortRequest.Floor x : bad) {
             b.append("\n• ").append(x.what).append(x.result.equals("fail")
                     ? (x.detail.isEmpty() ? "" : " (this phone: " + x.detail + ")") : " (could not be read on this phone)");
         }
         b.append("\n\nThey come from the phone's processor, its kernel and its GPU, so the rooted mode is not offered here, and "
-                + "nothing was changed. This is about iOS 27 only: what iOS 16 and iOS 26 need is checked on their own.");
+                + "nothing was changed. The mode without root is checked on its own.");
         return b.toString();
     }
 
@@ -348,11 +348,11 @@ final class MadePort {
             + "read, so only the chip's and the battery's limits protect the phone; touch may stay asleep after the screen "
             + "slept (the power key still works); calls, SMS and mobile data are not expected to work. The worst you should "
             + "expect is a restart of the phone. After the session the app asks how it went, so that a real port can be written "
-            + "from it.";
+            + "from it, and a port request can go with that answer.";
 
     /** The question before a made-up port exists: the note, and what the next step does. */
     static final String OFFER_TEXT = NOTE + "\n\nExperimental. The next step asks for root and reads whether this phone can run "
-            + "iOS 27 at all (the processor, the kernel and the GPU). It reads only and changes nothing; if it says yes, the "
+            + "the rooted mode at all (the processor, the kernel and the GPU). It reads only and changes nothing; if it says yes, the "
             + "rooted mode is offered with the settings above.";
 
     /** The line for the rooted page's "Port" row. */

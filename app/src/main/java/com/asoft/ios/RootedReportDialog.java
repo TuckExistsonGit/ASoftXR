@@ -114,6 +114,7 @@ final class RootedReportDialog {
         in.soc = ph.soc;
         in.android = Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")";
         in.app = CrashReport.appVersion(a);
+        in.system = new RootedPrefs(a).lastSessionSystem().name;
         in.port = RootedDevice.portOf(ph);
         in.answers = answers;
         in.note = note;

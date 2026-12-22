@@ -81,6 +81,8 @@ final class PortStatusReport {
     /** What the report is made of; "" where it is not known. */
     static final class In {
         String model = "", device = "", soc = "", android = "", app = "";
+        /** The system of the last rooted session ("iOS 27", "macOS"). */
+        String system = "";
         /** The port the phone has; null when it has none. */
         PortFile port;
         /** Row to word; a row that is missing or has another word reads "untested". */
@@ -207,6 +209,9 @@ final class PortStatusReport {
         f.add("- Phone: " + or(in.model, "unknown") + " (" + or(in.device, "?") + ", " + or(in.soc, "?") + ")");
         f.add("- Android: " + or(in.android, "unknown"));
         f.add("- App: " + or(in.app, "unknown"));
+        if (!in.system.isEmpty()) {
+            f.add("- System: " + in.system);
+        }
         f.add("- Port: " + portLine(in.port));
         return f;
     }
@@ -302,7 +307,7 @@ final class PortStatusReport {
 
     /** The title of the dialog the app opens by itself after a session on a made-up port. */
     static final String ASK_TITLE = "How did it go?";
-    static final String ASK_TEXT = "iOS 27 was started on this phone with a port the app made up, and nobody had run the rooted mode "
+    static final String ASK_TEXT = "The rooted mode was started on this phone with a port the app made up, and nobody had run the rooted mode "
             + "on this model before. A few taps tell the project what worked, so that a real port can be written for it. You read "
             + "the report before anything leaves the phone: it opens as an issue on GitHub that you submit yourself, and the app "
             + "sends nothing.";

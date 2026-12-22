@@ -508,7 +508,7 @@ public class RootedActivity extends Activity {
         body(shorten(why, 130), Ui.DIM, 10);
         if (offer) {
             body(shorten(MadePort.NOTE, 130), Ui.DIM, 6);
-            more.add("Experimental. \"" + MadePort.TRY_BUTTON + "\" asks for root and reads whether this phone can run iOS 27 at all "
+            more.add("Experimental. \"" + MadePort.TRY_BUTTON + "\" asks for root and reads whether this phone can run the rooted mode at all "
                     + "(the processor, the kernel and the GPU). It reads only and changes nothing.");
         } else {
             more.add("The rooted mode needs the runtime's profile of the phone: the clocks, the panel, the touch and the heat limits are "
@@ -534,7 +534,7 @@ public class RootedActivity extends Activity {
             primary(StartChoice.REQUEST_PORT, () -> PortRequestFlow.forNewPort(this));
             linkRow(check);
         }
-        linkRow(detailsLink("iOS 27"));
+        linkRow(detailsLink(sys.name));
     }
 
     /** "Check for a port": reads ports/bundle.json from GitHub (off the UI thread), then draws the page again with what it found. */
@@ -608,7 +608,7 @@ public class RootedActivity extends Activity {
         } else {
             primary(StartChoice.REQUEST_UPDATE, () -> PortRequestFlow.forUpdate(this, flags.port, flags.needsUpdate));
         }
-        linkRow(detailsLink("iOS 27"));
+        linkRow(detailsLink(sys.name));
     }
 
     /** {title, the line the page shows, the full text (Details)}, in @s's words ("iOS" or "macOS" where the guest is meant). */

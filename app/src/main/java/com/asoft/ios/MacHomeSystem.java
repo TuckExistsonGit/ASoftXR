@@ -397,13 +397,20 @@ final class MacHomeSystem implements HomeSystem {
     }
 
     /**
-     * With root: on a phone the rooted mode has a port for, su is asked once (when it was not allowed before), then the rooted
+     * With root: on a phone the rooted mode has a port for (a file, or one the app makes up from the phone, MadeUpFlow), su is asked once (when it was not allowed before), then the rooted
      * screen for macOS opens and starts it after its own check (Set up first when the stage's guest.set or lists are another set's).
      */
     private void startWithRoot() {
-        String noPort = RootedDevice.whyNot(RootedDevice.here(), SYS);
+        RootedDevice.Phone phone = RootedDevice.here();
+        MadeUpFlow.restore(activity);
+        String noPort = RootedDevice.whyNot(phone, SYS);
         if (noPort != null) {
-            new Ask(activity).setTitle("No root mode here").setMessage(noPort).setPositiveButton("OK", null).show();
+            if (RootedDevice.mayMakeUp(phone) && MadeUp.refusedFloors(phone) == null) {
+                // no port, and nothing known against the phone: the experimental way, as for iOS 27 (HostedPanel)
+                MadeUpFlow.offer(activity, this::startWithRoot, null, this::noPort);
+                return;
+            }
+            noPort(noPort);
             return;
         }
         String held = RootedDevice.whyHeld(RootedDevice.here());
@@ -458,6 +465,12 @@ final class MacHomeSystem implements HomeSystem {
         asking.show();
         RootedJob.listen(me[0]);
         RootedJob.grant(activity);
+    }
+
+    /** No rooted mode on this phone: why, and the port request. */
+    private void noPort(String why) {
+        new Ask(activity).setTitle(StartChoice.NO_PORT_TITLE).setMessage(why).setPositiveButton("OK", null)
+                .setNegativeButton(StartChoice.REQUEST_PORT, (d, w) -> PortRequestFlow.forNewPort(activity)).show();
     }
 
     private void openRooted(boolean start) {
