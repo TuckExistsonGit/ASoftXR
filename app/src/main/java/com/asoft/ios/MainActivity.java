@@ -807,6 +807,10 @@ public class MainActivity extends Activity {
             HostedWalkMode.answered(this, results);
             return;
         }
+        if (code == VisionCameraMode.REQ_CAMERA) {
+            VisionCameraMode.answered(this, results);
+            return;
+        }
         if (code != 7) {
             return;
         }

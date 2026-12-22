@@ -36,16 +36,24 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private final float rimBand;
 
     HostedScreenView(Context context, File sessionFolder, boolean mac, boolean rim) {
+        this(context, sessionFolder, mac, rim, false);
+    }
+
+    /** @overOther: the frames keep their alpha and lie over another surface of this window (VisionCameraView). */
+    HostedScreenView(Context context, File sessionFolder, boolean mac, boolean rim, boolean overOther) {
         super(context);
         rimBand = rim ? HostedTouch.RIM_MM * context.getResources().getDisplayMetrics().ydpi / 25.4f : 0f;
         sessionDir = sessionFolder.getPath();
-        screen = new HostedScreen(new File(sessionFolder, "display.sock").getPath());
+        screen = new HostedScreen(new File(sessionFolder, "display.sock").getPath(), overOther);
         input = new HostedInputLink(new File(sessionFolder, "input.sock").getPath());
         touch = new HostedTouch(input);
         hardware = new HostedHardware(touch, (step, delay) -> postDelayed(step, delay), mac);
         setFocusable(false);
-        // no alpha in the layer: the guest's X byte is not an opacity
-        getHolder().setFormat(PixelFormat.RGBX_8888);
+        // no alpha in the layer: the guest's X byte is not an opacity, unless it was told to keep it one
+        getHolder().setFormat(overOther ? PixelFormat.TRANSLUCENT : PixelFormat.RGBX_8888);
+        if (overOther) {
+            setZOrderMediaOverlay(true);
+        }
         getHolder().addCallback(this);
     }
 

@@ -192,6 +192,7 @@ final class HostedGuestPanel implements HomeSystem {
         }
         if (sys.vision()) {
             rows.add(Row.of("Walking", HostedWalkMode.value(activity), () -> HostedWalkMode.tap(activity)));
+            rows.add(Row.of("Room", VisionCameraMode.value(activity), () -> VisionCameraMode.tap(activity)));
         }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         if (dataThere && !erasing) {

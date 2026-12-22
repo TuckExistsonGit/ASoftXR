@@ -80,6 +80,8 @@ public class HostedService extends Service {
     private static volatile HostedPhantom.State limitState = HostedPhantom.State.ASSUMED_ON;
     /** The start on its way came from the warning on the limit's screen ({@link #EXTRA_WARNED}); set with runThread, under LOCK. */
     private static volatile boolean warned;
+    /** This run of visionOS was told to leave its room out for the phone's camera (HostedRun.CAMERA_ROOM). */
+    private static volatile boolean visionCamera;
     /** The screen of {@link #EXTRA_SCREEN_W}, null when the start did not tell one; set with runThread, under LOCK. */
     private static volatile int[] askedScreen;
     /** MemAvailable is sampled this often while xnuhost runs, in ms: the lowest sample tells a kill for memory from one for the limit. */
@@ -147,6 +149,11 @@ public class HostedService extends Service {
     }
 
     // -- what the screens ask
+
+    /** visionOS runs with the phone's camera in place of its room: chosen when it was started. */
+    static boolean visionCamera() {
+        return visionCamera;
+    }
 
     /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     static boolean running() {
@@ -727,6 +734,11 @@ public class HostedService extends Service {
                             + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
                             : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"
                             : "CPU drawing: the set has no GPU plug-in (kernel.kc.gpuaddon): 2D only, nothing is fetched"));
+                    visionCamera = metalRun && VisionCameraMode.on(this);
+                    if (visionCamera) {
+                        sets.add(HostedRun.CAMERA_ROOM);
+                        note("visionOS: the phone's camera in place of the living room");
+                    }
                     if (!ownCpuDraw && !addonThere) {
                         String warning = HostedGate.cpuDrawWarning(sys, "visionOS's GPU plug-in is not in its set (kernel.kc.gpuaddon).");
                         note(warning);

@@ -18,6 +18,11 @@ add_library(xhscreen SHARED xhscreen.c goggles.c xhd.c)
 target_compile_options(xhscreen PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(xhscreen android nativewindow log EGL GLESv3)
 
+# the phone's camera behind visionOS (VisionCameraView.java)
+add_library(visioncam SHARED visioncam.c)
+target_compile_options(visioncam PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(visioncam android nativewindow log EGL GLESv3)
+
 # the boot video's AV1 decoder (BootVideo.java): dav1d as a static library from tools/build-dav1d.sh (git-ignored, bootvideo/dav1d/arm64-v8a),
 # so this library is built only where that was run. Nothing in the app uses it yet.
 set(BV_DAV1D ${CMAKE_CURRENT_SOURCE_DIR}/bootvideo/dav1d/${ANDROID_ABI})

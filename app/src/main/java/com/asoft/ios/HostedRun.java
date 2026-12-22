@@ -117,6 +117,12 @@ final class HostedRun {
      */
     static final String HEADPOSE_LIVE = "boot-args-add=asoft-headpose-live=1";
 
+    /**
+     * visionOS's guest boot word for the phone's camera in place of its living room (VisionCameraMode): its Metal plug-in (from
+     * asoft/vision-metal-cam on; one from before does not read the word) leaves the room out and keeps the frame's alpha.
+     */
+    static final String CAMERA_ROOM = "boot-args-add=asoft-cam=1";
+
     /** A --set key: lower case, digits, dashes; its value has no space and no NUL. */
     private static final Pattern SET = Pattern.compile("[a-z][a-z0-9-]*=[^\\s\\u0000]+");
 
