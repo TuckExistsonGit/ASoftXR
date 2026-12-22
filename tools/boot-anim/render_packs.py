@@ -1,6 +1,8 @@
 """Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,mac,mac-rooted,mac-back}.pack) from the draft scenes
 (droid3d.js + common.js + watch.js / ios16.js / mac.js here) in a headless Edge or Chrome, and packs them.
-   python render_packs.py watch|ios16|mac|mac-rooted|mac-back [--three PATH-to-three.min.js] [--out DIR]
+   python render_packs.py watch|ios16|mac|mac-rooted|mac-back|orchard [--three PATH-to-three.min.js] [--out DIR]
+orchard is the first run's and the what's new screen's picture (orchard.js): it also writes boot-orchard.track (where the apples
+hang, which the app draws) and the two apple pictures orchard-apple-{green,red}.webp.
 Needs Python 3, Edge or Chrome, and three.min.js (r1xx build the drafts use; default: $THREE_JS or notes/rebrand/vendor).
 The frames are the 3D layer only, on a transparent ground, cropped to the picture's box; the app draws the ring and the texts
 (ring under the picture), which is why the pack format is version 2 (see BootPack.java): width, height, the picture's box and
@@ -24,8 +26,8 @@ for i, a in enumerate(sys.argv):
     if a == '--alpha-quality': ALPHA_Q = int(sys.argv[i + 1])
 os.makedirs(OUT, exist_ok=True)
 VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'mac': ('mac', 'rootless'),
-                 'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back')}[NAME]
-SIZE = '[1920,1080]' if VARIANT == 'mac' else '[1080,1920]'
+                 'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back'), 'orchard': ('orchard', 'rootless')}[NAME]
+SIZE = '[1920,1080]' if VARIANT == 'mac' else '[1080,1440]' if VARIANT == 'orchard' else '[1080,1920]'
 rd = lambda p: open(p, encoding='utf-8').read().replace('</script>', '<\\/script>')
 page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s,fps:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), SCALE, FPS)
         + ''.join('<script>%s</script>' % rd(p) for p in (THREE, os.path.join(HERE, 'droid3d.js'), os.path.join(HERE, 'common.js'), os.path.join(HERE, VARIANT + '.js'), os.path.join(HERE, 'pack-driver.js')))
@@ -40,6 +42,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path == '/done': result['msg'] = b.decode(); done.set()
         elif self.path == '/meta': meta.update(json.loads(b))
         elif self.path == '/hole': hole.extend(json.loads(b))
+        elif self.path == '/track': meta['track'] = json.loads(b)
+        elif self.path.startswith('/apple/'):
+            im = Image.open(io.BytesIO(b)).convert('RGBA').crop((40, 220, 1040, 1220)).resize((360, 360), Image.LANCZOS); im.save(os.path.join(OUT, 'orchard-apple-%s.webp' % self.path[7:]), 'WEBP', quality=88)
         else:
             _, _, i, p = self.path.split('/'); o = io.BytesIO()
             Image.open(io.BytesIO(b)).save(o, 'WEBP', quality=int(QUALITY * 100), alpha_quality=ALPHA_Q, method=4); got[int(i)] = (o.getvalue(), int(p))
@@ -70,3 +75,12 @@ h += bytes(got[i][1] for i in range(n))
 fn = os.path.join(OUT, 'boot-%s.pack' % NAME)
 open(fn, 'wb').write(h + b''.join(got[i][0] for i in range(n)))
 print(fn, n, 'frames', at, 'bytes', 'box', meta['rect'], 'out', meta['out'], 'hole', hole, 'in %.0f s' % (time.time() - t0))
+
+if 'track' in meta:
+    # where the apples hang, in 1/1000 of the ring's radius from the middle as the picture's box is: x, y of the stalk's top and the size of
+    # one scene unit; "hook": the four at the end, "at FRAME": the first one's way from the jar to its bough
+    line = lambda p: '%d %d %.3f' % (rel(p[0], rx), rel(p[1], ry), p[2] / R * 1000)
+    with open(os.path.join(OUT, 'boot-orchard.track'), 'w', newline='\n') as o:
+        for p in meta['track']['hooks']: o.write('hook %s\n' % line(p))
+        for i, p in enumerate(meta['track']['at']):
+            if p[2] > 0: o.write('at %d %s\n' % (i, line(p)))

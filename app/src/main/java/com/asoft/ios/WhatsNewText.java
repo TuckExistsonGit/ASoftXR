@@ -25,9 +25,18 @@ final class WhatsNewText {
     /** The menu's row, and the screen's name for a screen reader. */
     static final String TITLE = "What's new";
 
-    /** One page: which picture, its heading, its sentence. */
+    /** One page: what of the tree shows, its heading, its sentence. */
     static final class Page {
-        enum Art { HELLO, MAC, FAMILY, PHONE }
+        /** With the apple that opens on it (OrchardStage.SYSTEMS), -1 for the tree. */
+        enum Art {
+            HELLO(-1), MAC(1), WATCH(2), IOS16(3), PHONE(-1);
+
+            final int apple;
+
+            Art(int apple) {
+                this.apple = apple;
+            }
+        }
 
         final Art art;
         final String heading, line;
@@ -71,11 +80,13 @@ final class WhatsNewText {
     static final String MAC_HEADING = "macOS";
     static final String MAC_LINE = "A Mac desktop on this phone, beside iOS 27.";
 
-    static final String FAMILY_HEADING = "One way to run them all";
+    static final String WATCH_HEADING = "watchOS";
+    static final String WATCH_LINE = "An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.";
 
-    static String familyLine(boolean emulatorOut) {
-        return "watchOS and iOS 16 now run like iOS 27, on the phone's own chip."
-                + (emulatorOut ? " The emulator is out of the app, so the app is much smaller." : "");
+    static final String IOS16_HEADING = "iOS 16";
+
+    static String ios16Line(boolean emulatorOut) {
+        return "Now on the phone's own chip too." + (emulatorOut ? " The emulator is out of the app, so the app is much smaller." : "");
     }
 
     static final String PHONE_HEADING = "On this phone";
@@ -88,7 +99,8 @@ final class WhatsNewText {
             p.add(new Page(Page.Art.MAC, MAC_HEADING, MAC_LINE));
         }
         if (f.family) {
-            p.add(new Page(Page.Art.FAMILY, FAMILY_HEADING, familyLine(EMULATOR_OUT)));
+            p.add(new Page(Page.Art.WATCH, WATCH_HEADING, WATCH_LINE));
+            p.add(new Page(Page.Art.IOS16, IOS16_HEADING, ios16Line(EMULATOR_OUT)));
         }
         p.add(new Page(Page.Art.PHONE, PHONE_HEADING, ""));
         return p;
