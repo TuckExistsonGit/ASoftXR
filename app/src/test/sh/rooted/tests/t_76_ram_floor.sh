@@ -1,4 +1,4 @@
-# T-171, T-172: the memory floor by system (R-6.31 step 15: 4960M for iOS 27, 6500M for macOS) and the preflight's memory
+# T-182, T-183: the memory floor by system (R-6.31 step 15: 4960M for iOS 27, 6500M for macOS) and the preflight's memory
 # check (R-5.17a: the guest's RAM as the engine's ram=auto will size it; under 1 GiB refused while Android runs).
 # Uses _g_mac (t_75_guest_set.sh) for macOS's set.
 
@@ -11,7 +11,7 @@ _mem() {
   printf 'MemTotal:       %s kB\nMemFree:          372264 kB\nMemAvailable:    4670872 kB\n' "$(($1 * 1024))" > "$T/proc/meminfo"
 }
 
-test_T171() {
+test_T182() {
   # iOS 27 (no guest.set): its floor, as before
   inner_phone
   run_inner
@@ -43,9 +43,9 @@ test_T171() {
   assert_eq '--set ram-host-floor=6500M' "$(_rf_floor)"
   assert_contains "$OUT" "from 1536M to 8192M; it is not used"
 }
-reg T-171 inner_floor_by_system
+reg T-182 inner_floor_by_system
 
-test_T172() {
+test_T183() {
   # no /proc/meminfo: no row, no refusal (the engine decides)
   good_phone
   run_session --preflight bin/xnuhost 1 full
@@ -106,4 +106,4 @@ test_T172() {
   assert_contains "$OUT" "refused: this phone has 5800 MiB of memory"
   assert_no_trace 'ctl\.stop'
 }
-reg T-172 preflight_memory
+reg T-183 preflight_memory

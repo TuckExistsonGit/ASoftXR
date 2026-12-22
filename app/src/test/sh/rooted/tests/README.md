@@ -14,7 +14,7 @@ suite once with the JVM tests. It was written against dash, bash, mksh and busyb
 
 `run.sh <shell> [filter]` copies scripts, tests and tools to a fresh `/tmp/asoft-suite.*` folder, loads `lib.sh`, every
 `lib_*.sh` and every `t_*.sh` (alphabetical), and runs each registered test in a subshell on its own fake phone.
-It prints `ok|FAIL|skip T-nn name`, a failing test's output, and `passed N failed N skipped N`; exit 1 on any failure.
+It prints `ok|FAIL|skip T-nn name`, a failing test's output, and `passed N failed N skipped N`; exit 1 on any failure, exit 3 when two tests have the same number.
 `filter` is a substring of `"<id> <name>"` (`T-29`, `launcher`, `L-0`). `ASOFT_VERBOSE=1` also prints the output of passing tests.
 The shell given as the argument is the shell of the runner, of the scripts (`ASOFT_TEST_SH`) and of the hooks.
 The whole suite takes two to five minutes per shell (no real waits: the clock is virtual; the time goes into the

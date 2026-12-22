@@ -1,5 +1,5 @@
 #!/bin/sh
-# T-B8: the remove verb: the stage is deleted when nothing of a session is left, and only the stage.
+# T-B12: the remove verb: the stage is deleted when nothing of a session is left, and only the stage.
 
 # _r_run [args...]: the app's copy of the root script (the staged one is deleted by the verb itself)
 _r_run() { run_sc "$SCRIPTS/asoft_root.sh" remove "$@"; }
@@ -19,7 +19,7 @@ _r_stuff() {
   ln -s "$DATA" "$STAGE/view/data"
 }
 
-test_TB8() {
+test_TB12() {
   good_phone
   _r_stuff
   _r_outside > "$TW/outside.before"
@@ -48,7 +48,7 @@ test_TB8() {
   _r_run now
   assert_rc 3
 }
-reg T-B8 remove_idle_stage_only
+reg T-B12 remove_idle_stage_only
 
 # _r_open <state>: a session that may be alive refuses, with one reason, and changes nothing
 _r_open() {

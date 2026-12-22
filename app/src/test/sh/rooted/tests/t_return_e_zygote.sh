@@ -1,5 +1,5 @@
 #!/bin/sh
-# t_return_e_zygote.sh: T-126 and T-127, the phone's zygote restart triggers at a return in place (R-7.25a): the
+# t_return_e_zygote.sh: T-186 and T-127, the phone's zygote restart triggers at a return in place (R-7.25a): the
 # actions of every `on property:init.svc.zygote=restarting` of the phone's init files are done before zygote starts,
 # as init does them when zygote restarts; what the return does itself, other commands and triggers with more
 # conditions are left out and named.
@@ -51,7 +51,7 @@ _zt_s25() {
     perfsdkserver emservice vendor.samsung.hardware.tlc.payment-default vendor.acme.onrestart vendor.acme.onboot
 }
 
-test_T126() {
+test_T186() {
   # the S25's triggers: five restarts, one stop and the write whose file is there, before zygote starts
   ret_session
   _zt_s25
@@ -99,7 +99,7 @@ test_T126() {
   assert_no_trace 'vendor.acme'
   assert_out_contains "zygote restart triggers: none in the phone's init files"
 }
-reg T-126 return_zygote_triggers
+reg T-186 return_zygote_triggers
 
 test_T127() {
   # what is left out, and said
