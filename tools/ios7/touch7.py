@@ -10,8 +10,9 @@ def colours():
 def lit():      # the lock screen's light goes on (backboardd's own log, PROBE=1 only): it goes dark 12 s after it if nobody touches it
     try: d=open(f"/mnt/ios7-run/{run}/xnuhost.log","rb").read()
     except OSError: return False
+    if steps[0]=="live": return b"a7gl: SpringBoard" in d
     return b"Setting backlight factor: 1.0" in d[max(0,d.find(b"a7gl: SpringBoard")):] and b"a7gl: SpringBoard" in d
-while time.time()<end and not (lit() if steps[0]=="early" else any(c>2000 for c in colours())): time.sleep(.3)
+while time.time()<end and not (lit() if steps[0] in ("early","live") else any(c>2000 for c in colours())): time.sleep(.3)
 if time.time()>=end: sys.exit("no picture")
 s=socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET); s.connect(f"/mnt/ios7-run/{run}/session/input.sock")
 def frame(*ev): s.send(b"XHI1"+struct.pack("<II",len(ev),0)+b"".join(struct.pack("<HHi",*e) for e in ev))
@@ -21,7 +22,17 @@ def down(x,y):
 def move(x,y): frame((3,0x2f,0),(3,0x35,x),(3,0x36,y),(0,0,0))
 def up(): frame((3,0x2f,0),(3,0x39,-1),(1,0x14a,0),(0,0,0))
 t0=time.time()
-for st in steps:
+def lines():      # "live": the steps come from D:\\ios7\\hosted\\cmd7.txt, line by line as they are added, until "stop"
+    n=0
+    while time.time()<end:
+        try: L=open("/mnt/d/ios7/hosted/cmd7.txt").read().split("\n")[:-1]
+        except OSError: L=[]
+        if len(L)>n:
+            n+=1
+            if L[n-1].strip()=="stop": return
+            if L[n-1].strip(): yield L[n-1].strip()
+        else: time.sleep(.2)
+for st in (lines() if steps[0]=="live" else steps):
     w=st.split(); a=[int(v) for v in w[1:]]; print("%6.1f"%(time.time()-t0),st,flush=True)
     if w[0]=="wait": time.sleep(a[0])
     if w[0]=="tap": down(*a[:2]); time.sleep(.15); up()
