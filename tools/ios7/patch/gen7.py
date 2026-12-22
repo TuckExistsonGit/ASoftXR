@@ -112,6 +112,13 @@ assert c.u(0x18d1ab7cc)==0x36000060
 P(0x18d1ab7cc,struct.pack('<I',0xd503201f),'telephony: a controller without a modem')      # tbz w0, #0, release it and return NULL
 assert [c.u(0x18d1ac7a8+4*k) for k in range(11)]==[0xaa0303e8,0xaa0203e9,0xaa0103f3,0xaa0003f4,0xf9400680,0x91004281,0xb9400682,0xf9400e83,0xaa1303e4,0xaa0903e5,0xaa0803e6]
 P(0x18d1ac7a8,struct.pack('<11I',0xaa0303e6,0xaa0203e5,0xaa0103f3,0xaa0003f4,0xf9400680,0xb4000120,0x91004281,0xb9400682,0xf9400e83,0xaa1303e4,0xd503201f),'telephony: a controller without a modem')      # RegisterForReset: no notification port, nothing to register
+# no Bluetooth: BTServer finds no device, says so and exits; launchd keeps its ports, starts it again for the next message for ever, and who has asked (wifid, for
+# whom SpringBoard waits) gets no answer. A service without its device is not registered: its three names in launchctl's list (xpcd_cache, a binary
+# plist in the shared cache) become others, and a look-up says at once that there is none.
+XB=cb.find(b'SystemXPCServicesState'); XE=XB+0x28000
+for a_,b2 in ((b'com.apple.server.bluetooth.xpc',b'com.apple.server.nodevice0.xpc'),(b'com.apple.BTLEAudioController.xpc',b'com.apple.BTLEAudioNoDevice00.xpc'),(b'com.apple.server.bluetooth',b'com.apple.server.nodevice0')):
+    k_=cb.find(b'_\x10'+bytes([len(a_)])+a_,XB,XE); assert k_>0 and len(a_)==len(b2) and cb.find(b'_\x10'+bytes([len(a_)])+a_,k_+1,XE)<0,a_      # a string object of the plist
+    add(CN,cb,[(k_+3,b2)],'no Bluetooth device: BTServer is not a service')
 if '--bug-brk' in sys.argv: P(0x18e18072c,struct.pack('<I',0xd4200020),'diagnosis only: stop at _dispatch_bug_kevent_client, x1..x3 = the filter, the operation, the error')
 def funcs(o):      # text and {symbol: offset} of an object
     import subprocess

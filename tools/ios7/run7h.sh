@@ -17,8 +17,8 @@ TIMEOUT=${TIMEOUT:-600}
 mkdir -p "$RUN/data" "$RUN/session"
 cp --sparse=always /mnt/ios7-run/bB/data/data.img "$RUN/data/data.img"
 cp /mnt/ios7-run/bB/data/unique-chip-id "$RUN/data/" 2>/dev/null || true
-# the iOS 16 build's switches (the engine adds them only for 20H392) + old-userland ones
-ARGS="debug=0x14e serial=3 -v kt_fixed_zones=120 -no_slto_panic ml-timeout-lock-panic-scale=40 tlto_us=0 armcpu-self-ipi=1 armcpu-spi-ipi=1 use_contiguous_hint=0 interrupt-masked-debug-mode=0 sched_preemption_disable_debug_mode=0 wdt=-1 sheng-smp=1 oneios-data-wait=3000 asoft-display-ppi=326 oneios-legacy-registered-ports=1 oneios-legacy-bootstrap-replies=1 ool_port_array_enforced=0 oneios-gpu-metal=0 asoft-bootargs-clip=1 asoft-brk-text=1 ipc_control_port_options=0 task_exc_guard_default=0 $ADD"
+# the PC's own; iOS 7's switches come from the engine (config.c xh_ios7_boot_args)
+ARGS="debug=0x14e serial=3 -v kt_fixed_zones=120 -no_slto_panic ml-timeout-lock-panic-scale=40 tlto_us=0 armcpu-self-ipi=1 armcpu-spi-ipi=1 use_contiguous_hint=0 interrupt-masked-debug-mode=0 sched_preemption_disable_debug_mode=0 wdt=-1 sheng-smp=1 oneios-data-wait=3000 asoft-display-ppi=326 $ADD"
 L=$RUN/xnuhost.log
 exec 9>/root/asoft-build.lock
 echo "waiting for the build lock $(date +%T)"; flock 9; echo "lock taken $(date +%T)"
