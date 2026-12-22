@@ -330,6 +330,20 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         }
     }
 
+    /** The goggles' drag: a finger (MotionEvent's action) at @u across and @v down, 0 to 1, of the picture, whatever the touch lock says. */
+    void drag(int action, double u, double v) {
+        int x = (int) Math.round(u * (pictureWidth() - 1)), y = (int) Math.round(v * (pictureHeight() - 1));
+        if (action == MotionEvent.ACTION_DOWN) {
+            touch.down(0, x, y);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (touch.move(0, x, y)) {
+                touch.endFrame();
+            }
+        } else {
+            touch.up(0);
+        }
+    }
+
     /** A connection to the guest's display is open. */
     boolean picture() {
         return screen.connected();

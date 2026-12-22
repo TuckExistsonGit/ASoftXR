@@ -21,8 +21,8 @@ import java.util.function.IntUnaryOperator;
 /**
  * visionOS in ordinary phone goggles (Cardboard's kind): while it is on, the display thread draws the frame once for each eye with
  * the lens's distortion (cpp/goggles.c, HostedLens), and a clear view over the picture takes every touch as the goggles' button
- * (HostedLens.Button): a short press is a click at the pointer in the middle (sent when the finger goes up), a press of about a
- * second is Home, one of two seconds or Android's back leaves. No bar and no crown are shown then (the volume keys still turn the
+ * (HostedLens.Button): a short press is a click at the pointer in the middle (sent when the finger goes up); holding it and turning
+ * the head drags; held with the head still, about a second is Home and two seconds leave, as Android's back does. No bar and no crown are shown then (the volume keys still turn the
  * crown). Both eyes get the guest's one picture: there is no depth yet
  * (notes/VISIONOS-VR.md). HostedScreenActivity owns it; UI thread only.
  */
@@ -45,6 +45,12 @@ final class HostedGoggles {
 
         void gogglesRecentre();
 
+        /** The head's pose now {w, x, y, z}, or null: not tracked, or the sensor is silent. */
+        double[] gogglesPose();
+
+        /** The drag's finger (HostedLens.Button.Out): MotionEvent's ACTION_DOWN, _MOVE or _UP. */
+        void gogglesDrag(int action, double u, double v);
+
         /** The numbers the picture is drawn with now (HostedLens.params), null: no goggles. For the camera behind it. */
         void gogglesLens(float[] params);
 
@@ -60,6 +66,8 @@ final class HostedGoggles {
     private static final long NO_PICTURE_MS = 3000;
     /** A click's down to its up: the guest sees a press. */
     private static final long CLICK_MS = 100;
+    /** How often the head is looked at while the button is held. */
+    private static final long LOOK_MS = 10;
 
     private final Activity activity;
     private final HostedScreenView screen;
@@ -78,13 +86,31 @@ final class HostedGoggles {
     private final Runnable homeReady;
     private boolean clicking;
     private final Runnable released = this::release;
+    private boolean touching;
+    private final Runnable look = new Runnable() {
+        @Override
+        public void run() {
+            if (button == null) {
+                return;
+            }
+            button.look(SystemClock.uptimeMillis(), host.gogglesPose());
+            if (button.dragging()) {
+                glass.removeCallbacks(held);
+                glass.removeCallbacks(homeReady);
+            }
+            if (touching || button.dragging()) {
+                glass.postDelayed(this, LOOK_MS);
+            }
+        }
+    };
 
     HostedGoggles(Activity activity, HostedScreenView screen, Host host) {
         this.activity = activity;
         this.screen = screen;
         this.host = host;
         glass = new View(activity);
-        glass.setContentDescription("Goggles: a tap clicks at the pointer, a press of one second is Home, two seconds leave");
+        glass.setContentDescription("Goggles: a tap clicks at the pointer, holding and turning the head drags, holding still for one "
+                + "second is Home, two seconds leave");
         homeReady = () -> glass.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         glass.setOnTouchListener((v, e) -> touched(e));
         glass.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> send());
@@ -128,12 +154,29 @@ final class HostedGoggles {
                 glass.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 HostedGoggles.this.leave();
             }
-        }, head);
+
+            @Override
+            public void dragDown(double u, double v) {
+                release();
+                glass.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                host.gogglesDrag(MotionEvent.ACTION_DOWN, u, v);
+            }
+
+            @Override
+            public void dragMove(double u, double v) {
+                host.gogglesDrag(MotionEvent.ACTION_MOVE, u, v);
+            }
+
+            @Override
+            public void dragUp() {
+                host.gogglesDrag(MotionEvent.ACTION_UP, 0.5, 0.5);
+            }
+        }, head, screen.frameWidth(), screen.frameHeight());
         frame.addView(glass, frame.indexOfChild(picture) + 1,
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         host.gogglesShown(true);
-        toast((head ? "Look straight ahead and press once. Then: press" : "Press") + " to click, hold 1 second for Home, "
-                + "2 seconds (or go back) to leave.");
+        toast(head ? "Look ahead and press once. Then press to click, hold and turn to drag; hold still 1 s for Home, 2 s to leave."
+                : "Press to click, hold 1 s for Home, 2 s to leave.");
         Log.i(TAG, "goggles: on");
     }
 
@@ -145,7 +188,10 @@ final class HostedGoggles {
         glass.removeCallbacks(held);
         glass.removeCallbacks(homeReady);
         glass.removeCallbacks(released);
+        glass.removeCallbacks(look);
+        touching = false;
         release();
+        button.finish();
         button = null;
         sent = null;
         nSet(null);
@@ -201,14 +247,19 @@ final class HostedGoggles {
         }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                button.down(SystemClock.uptimeMillis());
+                release();
+                button.down(SystemClock.uptimeMillis(), host.gogglesPose());
+                touching = true;
                 glass.postDelayed(homeReady, HostedLens.Button.HOME_MS);
                 glass.postDelayed(held, HostedLens.Button.LEAVE_MS);
+                glass.removeCallbacks(look);
+                glass.postDelayed(look, LOOK_MS);
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 glass.removeCallbacks(held);
                 glass.removeCallbacks(homeReady);
+                touching = false;
                 button.up(SystemClock.uptimeMillis(), e.getActionMasked() == MotionEvent.ACTION_CANCEL);
                 break;
             default:

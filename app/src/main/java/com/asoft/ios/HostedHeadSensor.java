@@ -63,6 +63,21 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
     private Runnable whenWalkFails;
     private volatile boolean running, recentre;
     private volatile int rotation;
+    /** The last pose {w, x, y, z} and when it came (System.nanoTime); null while there is none. */
+    private volatile Pose newestPose;
+
+    private static final class Pose {
+        final double[] turn;
+        final long at;
+
+        Pose(double[] turn, long at) {
+            this.turn = turn;
+            this.at = at;
+        }
+    }
+
+    /** Older than this, a pose says nothing of the head now. */
+    private static final long SILENT_NS = 200_000_000L;
 
     /** Null when the phone has neither sensor: there is then no head tracking. */
     static HostedHeadSensor create(Context c, Display display, Sink sink) {
@@ -102,6 +117,7 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
             displays.registerDisplayListener(this, new Handler(Looper.getMainLooper()));
             rotation = display.getRotation();
             recentre = true;
+            newestPose = null;
             running = true;
             if (!sensors.registerListener(this, sensor, PERIOD_US, handler)) {
                 running = false;
@@ -116,6 +132,12 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
         }
         updateWalk();
         Log.i(TAG, "head: tracking " + (run ? "runs (" + sensor.getName() + ")" : "stopped"));
+    }
+
+    /** The head's pose now {w, x, y, z} (HostedHeadPose), for the goggles' drag; null when the sensor does not run or is silent. */
+    double[] pose() {
+        Pose p = newestPose;
+        return running && p != null && System.nanoTime() - p.at < SILENT_NS ? p.turn : null;
     }
 
     /** The walking mode: the camera is open while this and the sensor run. The setting and the permission are the caller's to ask. */
@@ -259,6 +281,7 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
         if (!pose.sample(v[0], v[1], v[2], scalar, rotation)) {
             return;
         }
+        newestPose = new Pose(new double[] {pose.w, pose.x, pose.y, pose.z}, System.nanoTime());
         int w = HostedHeadPose.fixed(pose.w), x = HostedHeadPose.fixed(pose.x), y = HostedHeadPose.fixed(pose.y), z = HostedHeadPose.fixed(pose.z);
         if (placing) {
             walk.at(t, pose.straight());

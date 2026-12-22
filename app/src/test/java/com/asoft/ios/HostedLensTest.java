@@ -2,6 +2,7 @@ package com.asoft.ios;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -171,23 +172,192 @@ public class HostedLensTest {
         public void leave() {
             all.add("leave");
         }
+
+        final List<double[]> at = new ArrayList<>();
+
+        @Override
+        public void dragDown(double u, double v) {
+            all.add("down");
+            at.add(new double[] {u, v});
+        }
+
+        @Override
+        public void dragMove(double u, double v) {
+            all.add("move");
+            at.add(new double[] {u, v});
+        }
+
+        @Override
+        public void dragUp() {
+            all.add("up");
+        }
+    }
+
+    /** The head turned @left and then @up degrees. */
+    private static double[] head(double left, double up) {
+        double a = Math.toRadians(left) / 2, b = Math.toRadians(up) / 2;
+        // about y, then about the head's own x
+        return new double[] {Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a) * Math.cos(b), -Math.sin(a) * Math.sin(b)};
+    }
+
+    /** Looks every 10 ms from @from to @to with the head at @q. */
+    private static void look(HostedLens.Button b, long from, long to, double[] q) {
+        for (long t = from; t <= to; t += 10) {
+            b.look(t, q);
+        }
+    }
+
+    @Test
+    public void theAimedPointIsWhereTheTurnPutIt() {
+        assertArrayEquals(new double[] {0.5, 0.5}, HostedLens.aimed(head(30, 10), head(30, 10), 1920, 1080), 1e-9);
+        // 90 degrees across: a point straight ahead before a turn of 5 degrees to the left is now right of the middle
+        double[] p = HostedLens.aimed(head(0, 0), head(5, 0), 1920, 1080);
+        assertArrayEquals(new double[] {0.5 + Math.tan(Math.toRadians(5)) / 2, 0.5}, p, 1e-9);
+        // 58.7 down: after looking 5 degrees up it is below the middle
+        p = HostedLens.aimed(head(0, 0), head(0, 5), 1920, 1080);
+        assertArrayEquals(new double[] {0.5, 0.5 + Math.tan(Math.toRadians(5)) / (2 * 0.5625)}, p, 1e-9);
+        assertEquals(58.7, 2 * Math.toDegrees(Math.atan(0.5625)), 0.05);
+        assertEquals(1, HostedLens.aimed(head(0, 0), head(80, 0), 1920, 1080)[0], 0);
+        assertEquals(5, HostedLens.turned(head(20, 0), head(25, 0)), 1e-6);
+    }
+
+    @Test
+    public void aClickWithTheHeadNearlyStill() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, head(0, 0));
+        look(b, 10, 300, head(2, 0));
+        b.up(310, false);
+        assertEquals(List.of("click"), s.all);
+    }
+
+    @Test
+    public void heldStillIsHomeOrLeavingWithNothingSent() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, head(0, 0));
+        look(b, 10, 990, head(1, 0.5));
+        b.up(1000, false);
+        b.down(5000, head(0, 0));
+        look(b, 5010, 6990, head(0, 0));
+        b.held();
+        b.up(7100, false);
+        assertEquals(List.of("home", "leave"), s.all);
+    }
+
+    @Test
+    public void aTrembleIsNoDrag() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, head(0, 0));
+        for (long t = 10; t < 600; t += 10) {
+            b.look(t, head((t / 10) % 2 == 0 ? 0.8 : -0.8, (t / 20) % 2 == 0 ? 0.5 : -0.5));
+        }
+        b.look(600, head(9, 0));        // one bad sample
+        look(b, 610, 650, head(0, 0));
+        for (long t = 660; t < 690; t += 10) {
+            b.look(t, head(3.2, 0));    // over the line, but not for long enough
+        }
+        look(b, 690, 695, head(2.6, 0));
+        assertEquals(List.of(), s.all);
+        b.up(699, false);
+        assertEquals(List.of("click"), s.all);
+    }
+
+    @Test
+    public void turningThenHoldingDragsAndIsNeverHomeOrLeave() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, head(0, 0));
+        look(b, 100, 140, head(4, 0));
+        assertEquals("down, where the aimed point is by now", List.of("down"), s.all);
+        assertArrayEquals(HostedLens.aimed(head(0, 0), head(4, 0), 1920, 1080), s.at.get(0), 1e-12);
+        assertTrue(s.at.get(0)[0] > 0.52);
+        look(b, 150, 5000, head(25, 0));
+        b.held();
+        assertTrue(b.dragging());
+        assertEquals(List.of("down", "move", "move", "move", "move"), s.all);
+        for (int i = 1; i < s.at.size(); i++) {
+            assertTrue("towards the middle, in small steps", s.at.get(i)[0] < s.at.get(i - 1)[0] && s.at.get(i - 1)[0] - s.at.get(i)[0] < 0.02);
+        }
+        assertArrayEquals(new double[] {0.5, 0.5}, s.at.get(4), 1e-12);
+        b.up(9000, false);
+        assertEquals(List.of("down", "move", "move", "move", "move", "up"), s.all);
+        assertFalse(b.dragging());
+    }
+
+    @Test
+    public void letGoRightAfterTheDragBeganItStillComesToTheMiddle() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, head(0, 0));
+        look(b, 100, 140, head(0, 4));
+        b.up(145, false);
+        assertEquals(List.of("down"), s.all);
+        assertTrue(b.dragging());
+        look(b, 150, 400, head(0, 4));
+        assertEquals(List.of("down", "move", "move", "move", "move", "up"), s.all);
+        s.all.clear();
+        b.down(1000, head(0, 0));
+        look(b, 1010, 1050, head(4, 0));
+        b.up(1060, true);
+        assertEquals("taken by Android: over at once", List.of("down", "move", "up"), s.all);
+        s.all.clear();
+        b.down(2000, head(0, 0));
+        look(b, 2010, 2050, head(4, 0));
+        b.up(2060, false);
+        b.down(2070, head(4, 0));
+        assertEquals("the next press ends it first", List.of("down", "move", "up"), s.all);
+    }
+
+    @Test
+    public void aLostPoseStartsNoDragAndLeavesADragInTheMiddle() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, null);
+        look(b, 10, 500, head(20, 0));
+        b.up(510, false);
+        assertEquals("nothing to measure from", List.of("click"), s.all);
+        s.all.clear();
+        b.down(1000, head(0, 0));
+        look(b, 1010, 1400, null);
+        b.look(1410, head(5, 0));
+        b.look(1420, null);             // silent again before it was long enough
+        b.up(1430, false);
+        assertEquals(List.of("click"), s.all);
+        s.all.clear();
+        b.down(2000, head(0, 0));
+        look(b, 2010, 2050, head(5, 0));
+        look(b, 2060, 3000, null);
+        b.up(3010, false);
+        assertEquals(List.of("down", "move", "move", "move", "move", "up"), s.all);
+    }
+
+    @Test
+    public void theAimPressNeverDrags() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, true, 1920, 1080);
+        b.down(0, head(0, 0));
+        look(b, 10, 500, head(60, 0));
+        b.up(510, false);
+        assertEquals(List.of("recentre"), s.all);
     }
 
     /** One press from @from that is let go after @held ms. */
     private static void press(HostedLens.Button b, long from, long held) {
-        b.down(from);
+        b.down(from, null);
         b.up(from + held, false);
     }
 
     @Test
     public void theFirstPressLooksAheadTheNextOnesClick() {
         Said s = new Said();
-        HostedLens.Button b = new HostedLens.Button(s, true);
-        b.down(0);
+        HostedLens.Button b = new HostedLens.Button(s, true, 1920, 1080);
+        b.down(0, null);
         b.up(50, true);         // taken by Android: still to be aimed
         press(b, 1000, 100);
-        b.down(2000);
-        b.down(2050);
+        b.down(2000, null);
+        b.down(2050, null);
         b.up(2100, false);
         b.up(2150, false);
         assertEquals(List.of("recentre", "click"), s.all);
@@ -196,8 +366,8 @@ public class HostedLensTest {
     @Test
     public void withoutAHeadEveryPressClicks() {
         Said s = new Said();
-        HostedLens.Button b = new HostedLens.Button(s, false);
-        b.down(0);
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, null);
         assertEquals(List.of(), s.all);
         b.up(100, true);
         assertEquals("a press that was taken away is none", List.of(), s.all);
@@ -209,7 +379,7 @@ public class HostedLensTest {
     @Test
     public void howLongThePressWasSaysWhatItIs() {
         Said s = new Said();
-        HostedLens.Button b = new HostedLens.Button(s, false);
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
         press(b, 0, HostedLens.Button.HOME_MS - 1);
         press(b, 10_000, HostedLens.Button.HOME_MS);
         press(b, 20_000, 1000);
@@ -221,7 +391,7 @@ public class HostedLensTest {
     @Test
     public void aLongPressIsHomeBeforeTheAimToo() {
         Said s = new Said();
-        HostedLens.Button b = new HostedLens.Button(s, true);
+        HostedLens.Button b = new HostedLens.Button(s, true, 1920, 1080);
         press(b, 0, 1000);
         press(b, 5000, 100);
         press(b, 10_000, 100);
@@ -231,15 +401,15 @@ public class HostedLensTest {
     @Test
     public void aLongPressLeavesWithNothingDown() {
         Said s = new Said();
-        HostedLens.Button b = new HostedLens.Button(s, false);
-        b.down(0);
+        HostedLens.Button b = new HostedLens.Button(s, false, 1920, 1080);
+        b.down(0, null);
         b.held();
         b.up(2100, false);
         b.held();
         assertEquals(List.of("leave"), s.all);
         s.all.clear();
-        b = new HostedLens.Button(s, true);
-        b.down(0);
+        b = new HostedLens.Button(s, true, 1920, 1080);
+        b.down(0, null);
         b.held();
         assertEquals("leaving is no aiming", List.of("leave"), s.all);
     }

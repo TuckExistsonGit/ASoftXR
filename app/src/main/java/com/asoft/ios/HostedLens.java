@@ -132,15 +132,56 @@ final class HostedLens {
         return new int[] {Math.max(0, frameW / 2), Math.max(0, frameH / 2)};
     }
 
+    /** How far the head has turned from @from to @to (quaternions w, x, y, z, head to world) as the pointer sees it: degrees. */
+    static double turned(double[] from, double[] to) {
+        double[] a = ahead(from), b = ahead(to);
+        double dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, dot))));
+    }
+
     /**
-     * What the goggles' button (a finger anywhere on the panel) does, by how long it was down. Nothing reaches the guest while the
-     * finger is down, so that leaving or Home is never a held click:
-     * shorter than {@link #HOME_MS} and let go: a click; from there to {@link #LEAVE_MS} and let go: Home; still down at
-     * {@link #LEAVE_MS}: the goggles are left. With head tracking the first short press, when the phone is in the goggles, is a
-     * recentre (HostedHeadSensor says what that is) and no click.
+     * Where in the guest's picture {u across, v down, 0 to 1} the point is now that was in its middle when the head was @from, the
+     * head being @to: the direction only, so a step of the walking mode in between is not counted. Past an edge it is that edge.
+     */
+    static double[] aimed(double[] from, double[] to, int frameW, int frameH) {
+        double[] t = guestTangents(frameW, frameH);
+        double[] d = turn(new double[] {to[0], -to[1], -to[2], -to[3]}, ahead(from));
+        double depth = Math.max(1e-3, -d[2]);
+        return new double[] {clamp(0.5 + d[0] / depth / (2 * t[0]), 0, 1), clamp(0.5 - d[1] / depth / (2 * t[1]), 0, 1)};
+    }
+
+    /** The way the head of @q looks, in the world: q (0, 0, -1) q*. */
+    private static double[] ahead(double[] q) {
+        return turn(q, new double[] {0, 0, -1});
+    }
+
+    /** q v q* for a unit quaternion. */
+    private static double[] turn(double[] q, double[] v) {
+        double w = q[0], x = q[1], y = q[2], z = q[3];
+        double tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+        return new double[] {v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx};
+    }
+
+    /**
+     * What the goggles' button (a finger anywhere on the panel) does, by how long it was down and whether the head turned meanwhile.
+     * <p>
+     * DRAG: with head tracking, once the head has turned {@link #DRAG_DEG} from where it was at the press (and stayed beyond
+     * {@link #STILL_DEG} for {@link #TURNED_MS}, so that neither a tremble nor one bad sample starts it), a finger goes down in the guest
+     * and stays in the middle while the button is held: the guest reads it along the way the head looks, so what was taken hold of
+     * goes with the head. It goes down where the point aimed at is by now ({@link #aimed}) and comes to the middle in
+     * {@link #STEPS} steps, so that nothing jumps. From then on the press is neither Home nor leaving, however long.
+     * <p>
+     * Else, the head still: shorter than {@link #HOME_MS} and let go: a click; from there to {@link #LEAVE_MS} and let go: Home; still
+     * down at {@link #LEAVE_MS}: the goggles are left. Nothing of these reaches the guest while the finger is down.
+     * <p>
+     * With head tracking the first short press, when the phone is in the goggles, is a recentre (HostedHeadSensor says what that is)
+     * and no click; that press never drags, for the phone is being turned into place. A pose that is missing (no head tracking, the
+     * sensor silent) starts no drag.
      */
     static final class Button {
         static final int HOME_MS = 700, LEAVE_MS = 2000;
+        static final double DRAG_DEG = 3, STILL_DEG = 2.5;
+        static final int TURNED_MS = 40, STEPS = 4, STEP_MS = 20;
 
         interface Out {
             void click();
@@ -150,24 +191,79 @@ final class HostedLens {
             void recentre();
 
             void leave();
+
+            /** The drag's finger: down and moves at (@u across, @v down, 0 to 1) of the guest's picture, then up. */
+            void dragDown(double u, double v);
+
+            void dragMove(double u, double v);
+
+            void dragUp();
         }
 
         private final Out out;
-        private boolean aim, down;
-        private long since;
+        private final int frameW, frameH;
+        private boolean aim, down, dragging;
+        private long since, turnedSince, stepAt;
+        private double[] from, start;
+        private int step;
 
-        /** @aimFirst: the first short press recentres. */
-        Button(Out out, boolean aimFirst) {
+        /** @aimFirst: the first short press recentres; @frameW x @frameH: the guest's picture. */
+        Button(Out out, boolean aimFirst, int frameW, int frameH) {
             this.out = out;
             aim = aimFirst;
+            this.frameW = frameW;
+            this.frameH = frameH;
         }
 
-        /** The finger went down at @ms (a clock that only goes on). */
-        void down(long ms) {
+        /** The finger went down at @ms (a clock that only goes on), the head being @head (null: not known). */
+        void down(long ms, double[] head) {
             if (!down) {
+                finish();
                 down = true;
                 since = ms;
+                turnedSince = -1;
+                from = aim || head == null ? null : head.clone();
             }
+        }
+
+        /** To be asked every few ms while the finger is down or a drag is not over. */
+        void look(long ms, double[] head) {
+            if (dragging) {
+                if (step < STEPS) {
+                    if (ms - stepAt >= STEP_MS) {
+                        stepAt = ms;
+                        step++;
+                        double t = (double) step / STEPS;
+                        out.dragMove(start[0] + t * (0.5 - start[0]), start[1] + t * (0.5 - start[1]));
+                    }
+                } else if (!down && ms - stepAt >= STEP_MS) {
+                    dragging = false;
+                    out.dragUp();
+                }
+                return;
+            }
+            if (!down || from == null) {
+                return;
+            }
+            double angle = head == null ? 0 : turned(from, head);
+            if (angle < STILL_DEG) {
+                turnedSince = -1;
+            } else if (turnedSince < 0) {
+                if (angle >= DRAG_DEG) {
+                    turnedSince = ms;
+                }
+            } else if (ms - turnedSince >= TURNED_MS) {
+                dragging = true;
+                step = 0;
+                stepAt = ms;
+                start = aimed(from, head, frameW, frameH);
+                out.dragDown(start[0], start[1]);
+            }
+        }
+
+        /** A drag has begun and its finger is still down in the guest. */
+        boolean dragging() {
+            return dragging;
         }
 
         /** The finger is up at @ms; @cancelled: Android took the touch, it is no press. */
@@ -176,6 +272,13 @@ final class HostedLens {
                 return;
             }
             down = false;
+            if (dragging) {
+                // let go: the steps to the middle go on first (look), then the up
+                if (cancelled || step >= STEPS) {
+                    finish();
+                }
+                return;
+            }
             long held = ms - since;
             if (cancelled) {
                 return;
@@ -194,9 +297,21 @@ final class HostedLens {
 
         /** The finger has been down for LEAVE_MS. */
         void held() {
-            if (down) {
+            if (down && !dragging) {
                 down = false;
                 out.leave();
+            }
+        }
+
+        /** A drag that is not over ends now: to the middle and up (the goggles go, or the next press comes). */
+        void finish() {
+            if (dragging) {
+                dragging = false;
+                if (step < STEPS) {
+                    step = STEPS;
+                    out.dragMove(0.5, 0.5);
+                }
+                out.dragUp();
             }
         }
     }

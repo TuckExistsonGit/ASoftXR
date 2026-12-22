@@ -321,6 +321,7 @@ public class HostedScreenActivity extends Activity {
     }
 
     private HostedGoggles makeGoggles(HostedScreenView v) {
+        final HostedScreenView screen = v;
         return new HostedGoggles(this, v, new HostedGoggles.Host() {
             @Override
             public void gogglesClick(boolean down) {
@@ -330,6 +331,16 @@ public class HostedScreenActivity extends Activity {
             @Override
             public void gogglesHome() {
                 homeAction();
+            }
+
+            @Override
+            public double[] gogglesPose() {
+                return gogglesHead() ? head.pose() : null;
+            }
+
+            @Override
+            public void gogglesDrag(int action, double u, double v) {
+                screen.drag(action, u, v);
             }
 
             @Override
