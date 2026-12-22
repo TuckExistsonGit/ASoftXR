@@ -23,6 +23,12 @@ import android.view.Display;
  * every sensor sample goes out as one message with the position of the same moment (HostedWalk). Seated, no camera is opened, no
  * ARCore class is touched, and the messages are those without a position.
  * The public methods are the UI thread's.
+ *
+ * RECENTRE has one meaning, whoever asks ({@link #recentre}): the way the phone looks now is straight ahead (heading and pitch;
+ * the horizon stays level), and where the head is now is the position 0, the eyes at visionOS's 1.6 m again (without Walking the
+ * position is always 0). Its askers: the bar's head button, the goggles' first press, and every start of the sensor (the screen
+ * comes back, or head tracking is turned on). ARCore starting its camera again is not one: the head stays where it is. visionOS's
+ * own recentre (the Digital Crown held) is another thing: it moves the windows to the head and leaves the head.
  */
 final class HostedHeadSensor implements SensorEventListener, DisplayManager.DisplayListener {
     private static final String TAG = "hosted";
@@ -52,7 +58,9 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
     // the UI thread's
     private final Context context;
     private HostedWalkTracker tracker;
-    private boolean walking;
+    private boolean walking, walkFailed;
+    private int walkPicture;
+    private Runnable whenWalkFails;
     private volatile boolean running, recentre;
     private volatile int rotation;
 
@@ -116,9 +124,19 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
         updateWalk();
     }
 
-    /** The camera's picture while the walking mode runs; null when it is off. */
+    /** The camera's picture while the walking mode runs; null when it is off, or ARCore gave up (and closed the camera). */
     HostedWalkCamera walkCamera() {
-        return tracker;
+        return walkFailed ? null : tracker;
+    }
+
+    /** The least height of the GPU picture the Room will ask ARCore for, 0: none is; before {@link #setWalking}. */
+    void setWalkPicture(int minTextureHeight) {
+        walkPicture = minTextureHeight;
+    }
+
+    /** @r runs on the UI thread when ARCore gave up while the mode runs: the camera is free then. */
+    void onWalkFails(Runnable r) {
+        whenWalkFails = r;
     }
 
     private void updateWalk() {
@@ -129,7 +147,11 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
                     pose.turn = 0;
                     placing = true;
                 });
-                tracker = new HostedWalkTracker(context, display, new Walked());
+                Walked walked = new Walked();
+                tracker = new HostedWalkTracker(context, display, walked);
+                walked.its = tracker;
+                walkFailed = false;
+                tracker.wantPicture(walkPicture);
                 tracker.start();
             }
         } else if (tracker != null) {
@@ -141,6 +163,9 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
 
     /** The tracker's answers, taken to the sensor's thread. */
     private final class Walked implements HostedWalkTracker.Listener {
+        /** The UI thread's. */
+        private HostedWalkTracker its;
+
         private boolean of(HostedWalkTracker.Listener l) {
             return l == latest;
         }
@@ -178,6 +203,14 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
 
         @Override
         public void failed() {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (its != null && its == tracker) {
+                    walkFailed = true;
+                    if (whenWalkFails != null) {
+                        whenWalkFails.run();
+                    }
+                }
+            });
             handler.post(() -> {
                 if (of(this)) {
                     placing = false;

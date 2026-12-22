@@ -16,6 +16,10 @@ interface HostedWalkCamera {
         final int width, height;
         /** The camera's time (ARCore's Frame.getTimestamp). */
         final long timestampNs;
+        /** The start of the exposure in SystemClock.elapsedRealtimeNanos' time, as the rotation sensor's. */
+        final long bootNs;
+        /** The camera's SENSOR_ORIENTATION: the clockwise turn that puts the buffer upright on the upright phone. */
+        final int orientation;
         /** Texture coordinates (u, v) of the screen's corners (-1, -1), (1, -1), (-1, 1), (1, 1), as the display is turned now. */
         final float[] uv;
         /** The picture's focal lengths and centre in its pixels. */
@@ -23,11 +27,14 @@ interface HostedWalkCamera {
         /** False: the position is held, ARCore does not know where the phone is. */
         final boolean tracking;
 
-        Picture(HardwareBuffer buffer, int width, int height, long timestampNs, float[] uv, float[] focal, float[] centre, boolean tracking) {
+        Picture(HardwareBuffer buffer, int width, int height, long timestampNs, long bootNs, int orientation, float[] uv, float[] focal,
+                float[] centre, boolean tracking) {
             this.buffer = buffer;
             this.width = width;
             this.height = height;
             this.timestampNs = timestampNs;
+            this.bootNs = bootNs;
+            this.orientation = orientation;
             this.uv = uv;
             fx = focal[0];
             fy = focal[1];
@@ -47,7 +54,8 @@ interface HostedWalkCamera {
 
     /**
      * @c gets the pictures from now on, null: nobody. The GPU picture is at least @minTextureHeight pixels on its short side when the
-     * phone has such a configuration; another number than before starts the camera again. The UI thread's.
+     * phone has such a configuration; another number than before starts the camera again. One thread at a time (VisionWalkCamera's
+     * is the view's camera thread).
      */
     void setCameraConsumer(Consumer c, int minTextureHeight);
 }

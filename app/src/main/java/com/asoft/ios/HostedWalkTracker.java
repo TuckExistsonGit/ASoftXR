@@ -2,6 +2,8 @@ package com.asoft.ios;
 
 import android.content.Context;
 import android.hardware.HardwareBuffer;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -43,7 +45,8 @@ import java.util.concurrent.TimeUnit;
  * pictures at 30 a second, on a thread of its own. It exists only while the mode runs: {@link #start} opens the camera, {@link #stop}
  * closes the session, and with it the camera and what ARCore keeps in memory. HostedWalk does the math, on the sensor's thread.
  *
- * The camera picture is not looked at here. It can be fetched for a consumer (HostedWalkCamera).
+ * The camera picture is not looked at here. It can be fetched for a consumer (HostedWalkCamera). The camera is taken from CameraGate
+ * before the session is made and given back once it is closed.
  */
 final class HostedWalkTracker implements HostedWalkCamera {
     private static final String TAG = "hosted";
@@ -80,7 +83,7 @@ final class HostedWalkTracker implements HostedWalkCamera {
     // the thread's
     private Session session;
     private boolean buffers, wasTracking;
-    private int texture, shownRotation = -1;
+    private int texture, shownRotation = -1, orientation = 90;
     private Consumer served;
     private EGLDisplay eglDisplay = EGL14.EGL_NO_DISPLAY;
     private EGLContext eglContext = EGL14.EGL_NO_CONTEXT;
@@ -126,6 +129,11 @@ final class HostedWalkTracker implements HostedWalkCamera {
         thread.quitSafely();
     }
 
+    /** Before {@link #start}: the picture that will be asked for, so that asking does not start the camera a second time. */
+    void wantPicture(int minTextureHeight) {
+        minTexture = minTextureHeight;
+    }
+
     @Override
     public void setCameraConsumer(Consumer c, int minTextureHeight) {
         boolean other = c != null && minTextureHeight != minTexture;
@@ -145,6 +153,10 @@ final class HostedWalkTracker implements HostedWalkCamera {
 
     private void open() {
         if (!running || session != null) {
+            return;
+        }
+        // the camera has one owner: after the Room's Camera2 stream, this opens once that one is closed
+        if (!CameraGate.CAMERA.take(this, () -> handler.post(this::open))) {
             return;
         }
         long t0 = SystemClock.elapsedRealtime();
@@ -184,6 +196,7 @@ final class HostedWalkTracker implements HostedWalkCamera {
             return;
         }
         CameraConfig c = session.getCameraConfig();
+        orientation = orientation(c.getCameraId());
         Log.i(TAG, "walk: ARCore runs after " + (SystemClock.elapsedRealtime() - t0) + " ms, camera " + c.getCameraId() + " pictures " + c.getImageSize()
                 + " texture " + c.getTextureSize() + " fps " + c.getFpsRange() + (buffers ? "" : ", no hardware buffers"));
         listener.began();
@@ -193,6 +206,16 @@ final class HostedWalkTracker implements HostedWalkCamera {
         ageSum = 0;
         reportAt = lostSince = SystemClock.elapsedRealtimeNanos();
         handler.post(this::step);
+    }
+
+    private int orientation(String id) {
+        try {
+            Integer turned = context.getSystemService(CameraManager.class).getCameraCharacteristics(id)
+                    .get(CameraCharacteristics.SENSOR_ORIENTATION);
+            return turned == null ? 90 : turned;
+        } catch (android.hardware.camera2.CameraAccessException | RuntimeException e) {
+            return 90;
+        }
     }
 
     private CameraConfig chooseCamera() {
@@ -312,7 +335,14 @@ final class HostedWalkTracker implements HostedWalkCamera {
         float[] uv = new float[8];
         frame.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, CORNERS, Coordinates2d.TEXTURE_NORMALIZED, uv);
         CameraIntrinsics k = camera.getTextureIntrinsics();
-        c.onCameraFrame(new Picture(b, b.getWidth(), b.getHeight(), stamp, uv, k.getFocalLength(), k.getPrincipalPoint(), tracking));
+        // in the buffer's own pixels, should the intrinsics be of another size
+        int[] of = k.getImageDimensions();
+        float[] focal = k.getFocalLength(), centre = k.getPrincipalPoint();
+        float sx = of[0] > 0 ? (float) b.getWidth() / of[0] : 1, sy = of[1] > 0 ? (float) b.getHeight() / of[1] : 1;
+        long android = frame.getAndroidCameraTimestamp();
+        long boot = HostedWalk.onBootClock(android != 0 ? android : stamp, SystemClock.elapsedRealtimeNanos(), System.nanoTime(), 50_000_000L);
+        c.onCameraFrame(new Picture(b, b.getWidth(), b.getHeight(), stamp, boot, orientation, uv, new float[] {focal[0] * sx, focal[1] * sy},
+                new float[] {centre[0] * sx, centre[1] * sy}, tracking));
     }
 
     private void failed(Exception e) {
@@ -345,6 +375,7 @@ final class HostedWalkTracker implements HostedWalkCamera {
             s.close();
             Log.i(TAG, "walk: the camera is closed (" + (SystemClock.elapsedRealtime() - t0) + " ms)");
         }
+        CameraGate.CAMERA.release(this);
         listener.lost();
     }
 

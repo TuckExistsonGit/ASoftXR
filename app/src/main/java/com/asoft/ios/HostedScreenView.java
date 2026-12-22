@@ -320,7 +320,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         };
     }
 
-    /** The goggles' button: a finger on the middle of the picture, down or up, whatever the touch lock says. */
+    /** The goggles' click: a finger on the middle of the picture, down or up, whatever the touch lock says. */
     void click(boolean down) {
         if (down) {
             int[] at = HostedLens.click(pictureWidth(), pictureHeight());

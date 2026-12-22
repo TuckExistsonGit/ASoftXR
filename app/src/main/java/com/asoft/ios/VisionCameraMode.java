@@ -36,9 +36,10 @@ final class VisionCameraMode {
             Toast.makeText(a, "Living room, from the next start of visionOS", Toast.LENGTH_SHORT).show();
             return;
         }
-        new Ask(a).setTitle("Show your own room?")
-                .setMessage("visionOS then stands in what the phone's camera sees, in place of its living room. The camera is on while visionOS is on "
-                        + "the screen; this app does not store or send its pictures. The phone gets warmer and the battery lasts less.\n\n"
+        new Ask(a).setTitle("Use your own room?")
+                .setMessage("visionOS shows what the phone's camera sees in place of its living room. The camera is on while visionOS is on the "
+                        + "screen; this app does not store or send its pictures. The phone gets warmer and the battery lasts less. With Walking "
+                        + "on, the room's picture is narrower.\n\n"
                         + "Experimental. It begins with the next start of visionOS.")
                 .setPositiveButton("Use the camera", (d, w) -> {
                     if (allowed(a)) {

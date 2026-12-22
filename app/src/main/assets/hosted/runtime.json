@@ -7,6 +7,7 @@
     "sha256": "abdf85ceb72cc6a48b1d85686691448db8384419ef1425721e313ac3a196d81a",
     "session_abi": 1,
     "settings": ["depac", "depac-map", "asoft-pacing", "asoft-vsync-lock", "gpu", "asoft-gpu", "asoft-gpu-lib"],
+    "head_position": true,
     "keyboard": true,
     "mouse": true,
     "source": {

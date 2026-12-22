@@ -75,6 +75,8 @@ public class HostedScreenActivity extends Activity {
     private boolean resumed;
     /** What the phone's camera sees, under visionOS's picture; null unless this run was started for it (HostedService.visionCamera). */
     private VisionCameraView camera;
+    /** Which camera it is fed by (null with the view). */
+    private VisionCameraFeed cameraFeed;
     private HostedBar bar;
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
@@ -194,7 +196,8 @@ public class HostedScreenActivity extends Activity {
             frame.addView(watchCase, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             if (overCamera) {
-                camera = new VisionCameraView(this, getWindowManager().getDefaultDisplay(), () -> new VisionCamera2(this, VisionCameraWarp.GUEST_TAN_X),
+                cameraFeed = new VisionCameraFeed(() -> new VisionCamera2(this, VisionCameraWarp.GUEST_TAN_X), VisionWalkCamera::new);
+                camera = new VisionCameraView(this, getWindowManager().getDefaultDisplay(),
                         new File(session, "camera-tune"), why -> Toast.makeText(this, "The camera stopped: " + why, Toast.LENGTH_LONG).show());
                 frame.addView(camera, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
@@ -233,6 +236,10 @@ public class HostedScreenActivity extends Activity {
         if (shown.vision()) {
             HostedScreenView v = screenView;
             head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v.headSink());
+            if (head != null) {
+                head.setWalkPicture(camera != null ? VisionWalkCamera.MIN_TEXTURE : 0);
+                head.onWalkFails(this::updateCamera);
+            }
             goggles = makeGoggles(v);
         }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
@@ -318,6 +325,18 @@ public class HostedScreenActivity extends Activity {
             @Override
             public void gogglesClick(boolean down) {
                 v.click(down);
+            }
+
+            @Override
+            public void gogglesHome() {
+                homeAction();
+            }
+
+            @Override
+            public void gogglesLens(float[] params) {
+                if (camera != null) {
+                    camera.setLens(params);
+                }
             }
 
             @Override
@@ -918,8 +937,13 @@ public class HostedScreenActivity extends Activity {
             head.setWalking(HostedWalkMode.on(this));       // changed in the visionOS settings only: this screen was away then
             head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
         }
+        updateCamera();
+    }
+
+    /** The camera behind visionOS: ARCore's while Walking runs, else the phone's own; closed while the screen is away. */
+    private void updateCamera() {
         if (camera != null) {
-            camera.setRunning(resumed && !small && VisionCameraMode.on(this));
+            camera.setSource(cameraFeed.choose(resumed && !small && VisionCameraMode.on(this), head == null ? null : head.walkCamera()));
         }
     }
 

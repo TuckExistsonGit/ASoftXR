@@ -417,4 +417,17 @@ public class HostedWalkTest {
         assertArrayEquals(one, java.util.Arrays.copyOf(out, 24));
         assertEquals(0, slot.take(out));
     }
+
+    /** XHP2 goes only to an engine that says it takes it: the app still runs with the one before (a6c612e0), seated. */
+    @Test
+    public void walkingNeedsAnEngineThatTakesAPosition() throws Exception {
+        assertTrue(HostedWalkMode.engineTakesPosition("{\"engine\":{\"head_position\":true}}"));
+        assertFalse(HostedWalkMode.engineTakesPosition("{\"engine\":{\"keyboard\":true}}"));
+        assertFalse(HostedWalkMode.engineTakesPosition("{\"engine\":{\"head_position\":false}}"));
+        assertFalse(HostedWalkMode.engineTakesPosition("{}"));
+        String pinned = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/assets/hosted/runtime.json")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(HostedWalkMode.engineTakesPosition(pinned));
+        assertTrue("that is engine-walk", pinned.contains("\"sha256\": \"abdf85ceb72cc6a48b1d85686691448db8384419ef1425721e313ac3a196d81a\""));
+    }
 }

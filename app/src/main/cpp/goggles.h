@@ -23,8 +23,9 @@ int goggles_fd(void);
 void goggles_seen(void);
 bool goggles_wanted(void);
 // Draws in's picture; index: which of the ring's buffers it is; came_ns: when xnuhost said it is there (CLOCK_MONOTONIC), for the
-// timing line. 0, GOGGLES_NONE_FREE, or negative: this phone cannot (goggles_wanted is false from then on).
-int goggles_draw(AHardwareBuffer *in, unsigned index, uint64_t came_ns, struct goggles_picture *out);
+// timing line. keep_alpha: the frame's fourth byte is its opacity (colour premultiplied), and the picture keeps it, clear outside the
+// frame, so that the camera's view behind shows (VisionCameraView). 0, GOGGLES_NONE_FREE, or negative: this phone cannot (goggles_wanted is false from then on).
+int goggles_draw(AHardwareBuffer *in, unsigned index, uint64_t came_ns, bool keep_alpha, struct goggles_picture *out);
 // Any thread. fence: surfaceflinger's release fence, taken over (-1: none).
 void goggles_release(void *context, int fence);
 // The goggles are off, or the ring ends: the GL context and the buffers go.

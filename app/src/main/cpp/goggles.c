@@ -53,7 +53,7 @@ static struct {
   EGLDisplay display;
   EGLContext context;
   GLuint program, vertices;
-  GLint u_view, u_lens, u_axis;
+  GLint u_view, u_lens, u_axis, u_keep;
   struct { AHardwareBuffer *buffer; EGLImageKHR image; GLuint texture; } in[INPUTS];
   uint64_t since, frames, timed, ready_sum, ready_max, late;
 } g = { .lock = PTHREAD_MUTEX_INITIALIZER, .event = -1, .display = EGL_NO_DISPLAY, .context = EGL_NO_CONTEXT };
@@ -140,6 +140,7 @@ static const char *const FRAGMENT =
   "uniform vec2 view;\n"                    // the tangents of the picture's right and bottom edge
   "uniform vec4 lens;\n"                    // k1, k2, lens distances a pixel across and down
   "uniform vec2 axis;\n"
+  "uniform float keep;\n"                   // 1: the frame's alpha goes on (premultiplied), clear outside the frame; 0: opaque
   "out vec4 color;\n"
   "void main() {\n"
   "  vec2 d = (gl_FragCoord.xy - axis) * lens.zw;\n"
@@ -147,11 +148,16 @@ static const char *const FRAGMENT =
   "  vec2 t = d * (1.0 + q * (lens.x + q * lens.y));\n"
   "  vec2 at = 0.5 + 0.5 * t / view;\n"
   "  vec2 inside = step(vec2(0.0), at) * step(at, vec2(1.0));\n"
-  "  vec3 c = textureLod(frame, at, 0.0).rgb * inside.x * inside.y;\n"
+  "  vec4 s = textureLod(frame, at, 0.0) * (inside.x * inside.y);\n"
+  "  vec3 c = s.rgb;\n"
+  "  float a = mix(1.0, s.a, keep);\n"
   "  float r = length(t);\n"
-  "  c = mix(c, vec3(0.0), 0.6 * (1.0 - smoothstep(0.0065, 0.0085, r)));\n"
-  "  c = mix(c, vec3(1.0), 1.0 - smoothstep(0.0035, 0.0055, r));\n"
-  "  color = vec4(c, 1.0);\n"
+  "  float rim = 0.6 * (1.0 - smoothstep(0.0065, 0.0085, r));\n"
+  "  float dot_ = 1.0 - smoothstep(0.0035, 0.0055, r);\n"
+  "  c = mix(c, vec3(0.0), rim);\n"
+  "  c = mix(c, vec3(1.0), dot_);\n"
+  "  a = mix(mix(a, 1.0, rim), 1.0, dot_);\n"
+  "  color = vec4(c, a);\n"
   "}\n";
 
 static GLuint shader(GLenum kind, const char *text)
@@ -189,6 +195,7 @@ static bool make_program(void)
   g.u_view = glGetUniformLocation(g.program, "view");
   g.u_lens = glGetUniformLocation(g.program, "lens");
   g.u_axis = glGetUniformLocation(g.program, "axis");
+  g.u_keep = glGetUniformLocation(g.program, "keep");
   glGenVertexArrays(1, &g.vertices);
   return true;
 }
@@ -377,7 +384,7 @@ static void statistics(void)
   g.timed = g.ready_sum = g.ready_max = g.late = 0;
 }
 
-int goggles_draw(AHardwareBuffer *in, unsigned index, uint64_t came_ns, struct goggles_picture *out)
+int goggles_draw(AHardwareBuffer *in, unsigned index, uint64_t came_ns, bool keep_alpha, struct goggles_picture *out)
 {
   float p[PARAMS];
   if (index >= INPUTS) return -EINVAL;
@@ -432,13 +439,14 @@ int goggles_draw(AHardwareBuffer *in, unsigned index, uint64_t came_ns, struct g
   glBindFramebuffer(GL_FRAMEBUFFER, o->framebuffer);
   glViewport(0, 0, (GLsizei)width, (GLsizei)height);
   glDisable(GL_SCISSOR_TEST);
-  glClearColor(0, 0, 0, 1);
+  glClearColor(0, 0, 0, keep_alpha ? 0.0f : 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
   glEnable(GL_SCISSOR_TEST);
   glUseProgram(g.program);
   glBindVertexArray(g.vertices);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, g.in[index].texture);
+  glUniform1f(g.u_keep, keep_alpha ? 1.0f : 0.0f);
   glUniform2f(g.u_view, p[2], p[3]);
   glUniform4f(g.u_lens, p[4], p[5], p[6], p[7]);
   for (unsigned eye = 0; eye < 2; eye++) {

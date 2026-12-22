@@ -834,7 +834,7 @@ static int ring_show_goggles(struct context *c, ASurfaceControl *layer, AHardwar
                              bool fresh, ring_set_release_fn set_release)
 {
   struct goggles_picture picture;
-  const int result = goggles_draw(buffer, index, fresh ? now_ns() : 0, &picture);
+  const int result = goggles_draw(buffer, index, fresh ? now_ns() : 0, c->translucent, &picture);
   if (result < 0) return result;
   if (fresh) {
     pthread_mutex_lock(&g_ring.lock);

@@ -3,9 +3,8 @@ package com.asoft.ios;
 import android.hardware.HardwareBuffer;
 
 /**
- * Where the camera pictures behind visionOS come from: the phone's camera (VisionCamera2). In walking mode ARCore has the camera open and
- * nobody else can: a source over its pictures (HostedWalkCamera of the branch vision-walk, whose Picture has these fields) then takes
- * this one's place, and the view does not know the difference.
+ * Where the camera pictures behind visionOS come from: the phone's camera (VisionCamera2). While Walking runs ARCore has the camera
+ * open and nobody else can: VisionWalkCamera, over ARCore's pictures, takes its place, and the view does not know the difference.
  */
 interface VisionCameraSource {
     final class Picture {
@@ -39,6 +38,10 @@ interface VisionCameraSource {
 
         /** The camera is gone and no more pictures come (@why for the log); on the same handler. */
         void ended(String why);
+
+        /** The pictures stop for now (ARCore's camera is being started again): what was given is let go; on the same handler. */
+        default void paused() {
+        }
     }
 
     /** Opens the camera; pictures and errors come to @sink on @handler's thread. */

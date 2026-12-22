@@ -8,6 +8,11 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
 /**
  * visionOS's Walking setting: off (seated, no camera) until the user turns it on in the visionOS settings, where the camera is asked
  * for too. Looking whether the phone can do it asks only this phone: which version of Google Play Services for AR is installed.
@@ -43,21 +48,48 @@ final class HostedWalkMode {
         return c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** The mode is on: chosen, and the phone and the permission are still there for it. */
+    /**
+     * Whether the pinned engine takes a head pose with a position (XHP2): runtime.json, engine.head_position. An engine without it
+     * refuses the longer message, so Walking is not offered with it, and every pose is the plain XHP1.
+     */
+    static boolean engineTakesPosition(String runtimeJson) {
+        return HostedRun.engineHas(runtimeJson, "head_position");
+    }
+
+    private static boolean engine(Context c) {
+        try (InputStream in = c.getAssets().open("hosted/runtime.json")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] part = new byte[4096];
+            for (int n; (n = in.read(part)) > 0; ) {
+                out.write(part, 0, n);
+            }
+            return engineTakesPosition(new String(out.toByteArray(), StandardCharsets.UTF_8));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The mode is on: chosen, and the engine, the phone and the permission are still there for it. */
     static boolean on(Context c) {
-        return HostedPrefs.walking(c) && camera(c) && state(c) == READY;
+        return HostedPrefs.walking(c) && camera(c) && state(c) == READY && engine(c);
     }
 
     /** The settings row's value. */
     static String value(Context c) {
         int s = state(c);
+        if (!engine(c)) {
+            return "Not in this version";
+        }
         return on(c) ? "On" : s == READY ? "Off" : s == OLD ? "Needs an update" : "Not on this phone";
     }
 
     /** The settings row was tapped. */
     static void tap(Activity a) {
         int s = state(a);
-        if (s != READY) {
+        if (!engine(a)) {
+            new Ask(a).setTitle("Walking").setMessage("This version's engine cannot move the head. Head tracking works seated.")
+                    .setPositiveButton("OK", null).show();
+        } else if (s != READY) {
             new Ask(a).setTitle("Walking")
                     .setMessage((s == MISSING ? "Walking needs Google Play Services for AR, which is not on this phone (or is turned off)."
                             : "Walking needs a newer Google Play Services for AR than this phone has: update it in the Play Store.")
@@ -68,9 +100,9 @@ final class HostedWalkMode {
             Toast.makeText(a, "Walking off: the camera stays closed", Toast.LENGTH_SHORT).show();
         } else {
             new Ask(a).setTitle("Turn Walking on?")
-                    .setMessage("Lean, crouch and walk, and you move in visionOS too. The phone finds its place with its camera, so the camera is on "
-                            + "while visionOS is on the screen. This app does not store or send its pictures. The phone gets warmer and the battery "
-                            + "lasts less. You see visionOS and not the room: walk only where nothing is in the way.\n\n"
+                    .setMessage("Lean, crouch and walk, and you move in visionOS too. The camera is on while visionOS is on the screen; this app "
+                            + "does not store or send its pictures. The phone gets warmer and the battery lasts less. Walk only where nothing "
+                            + "is in the way.\n\n"
                             + "This application runs on Google Play Services for AR (ARCore), which is provided by Google LLC and governed by the "
                             + "Google Privacy Policy.")
                     .setPositiveButton("Turn on", (d, w) -> {

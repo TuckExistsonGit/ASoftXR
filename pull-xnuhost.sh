@@ -23,6 +23,8 @@ check() {
 check "$SRC" engine
 check "$HELPER" audio_helper
 mkdir -p "$OUT"
+# the files here may be hard links that other worktrees share: replaced, never written into
+rm -f "$OUT/libxnuhost.so" "$OUT/liboneiosaudio.so"
 cp "$SRC" "$OUT/libxnuhost.so"
 cp "$HELPER" "$OUT/liboneiosaudio.so"
 ls -l "$OUT/libxnuhost.so" "$OUT/liboneiosaudio.so"

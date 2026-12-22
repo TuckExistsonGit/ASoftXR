@@ -153,8 +153,13 @@ public class HostedLensTest {
         final List<String> all = new ArrayList<>();
 
         @Override
-        public void click(boolean down) {
-            all.add(down ? "down" : "up");
+        public void click() {
+            all.add("click");
+        }
+
+        @Override
+        public void home() {
+            all.add("home");
         }
 
         @Override
@@ -168,44 +173,92 @@ public class HostedLensTest {
         }
     }
 
+    /** One press from @from that is let go after @held ms. */
+    private static void press(HostedLens.Button b, long from, long held) {
+        b.down(from);
+        b.up(from + held, false);
+    }
+
     @Test
     public void theFirstPressLooksAheadTheNextOnesClick() {
         Said s = new Said();
         HostedLens.Button b = new HostedLens.Button(s, true);
-        b.down();
-        b.up(true);         // taken by Android: still to be aimed
-        b.down();
-        b.up(false);
-        b.down();
-        b.down();
-        b.up(false);
-        b.up(false);
-        assertEquals(List.of("recentre", "down", "up"), s.all);
+        b.down(0);
+        b.up(50, true);         // taken by Android: still to be aimed
+        press(b, 1000, 100);
+        b.down(2000);
+        b.down(2050);
+        b.up(2100, false);
+        b.up(2150, false);
+        assertEquals(List.of("recentre", "click"), s.all);
     }
 
     @Test
     public void withoutAHeadEveryPressClicks() {
         Said s = new Said();
         HostedLens.Button b = new HostedLens.Button(s, false);
-        b.down();
-        b.up(true);
-        assertEquals("a click that was cancelled does not stay down", List.of("down", "up"), s.all);
+        b.down(0);
+        assertEquals(List.of(), s.all);
+        b.up(100, true);
+        assertEquals("a press that was taken away is none", List.of(), s.all);
+        press(b, 1000, 100);
+        press(b, 2000, 100);
+        assertEquals("and there is nothing to aim first", List.of("click", "click"), s.all);
+    }
+
+    @Test
+    public void howLongThePressWasSaysWhatItIs() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, false);
+        press(b, 0, HostedLens.Button.HOME_MS - 1);
+        press(b, 10_000, HostedLens.Button.HOME_MS);
+        press(b, 20_000, 1000);
+        press(b, 30_000, HostedLens.Button.LEAVE_MS - 1);
+        press(b, 40_000, HostedLens.Button.LEAVE_MS);         // the timer came late
+        assertEquals(List.of("click", "home", "home", "home", "leave"), s.all);
+    }
+
+    @Test
+    public void aLongPressIsHomeBeforeTheAimToo() {
+        Said s = new Said();
+        HostedLens.Button b = new HostedLens.Button(s, true);
+        press(b, 0, 1000);
+        press(b, 5000, 100);
+        press(b, 10_000, 100);
+        assertEquals("and the aim still waits for a short press", List.of("home", "recentre", "click"), s.all);
     }
 
     @Test
     public void aLongPressLeavesWithNothingDown() {
         Said s = new Said();
         HostedLens.Button b = new HostedLens.Button(s, false);
-        b.down();
+        b.down(0);
         b.held();
-        b.up(false);
+        b.up(2100, false);
         b.held();
-        assertEquals(List.of("down", "up", "leave"), s.all);
+        assertEquals(List.of("leave"), s.all);
         s.all.clear();
         b = new HostedLens.Button(s, true);
-        b.down();
+        b.down(0);
         b.held();
         assertEquals("leaving is no aiming", List.of("leave"), s.all);
+    }
+
+    /** The camera behind the goggles is drawn at the same place of the guest's picture as the guest's picture itself. */
+    @Test
+    public void theCameraTakesTheGuestsPlaceInEachEye() throws Exception {
+        float[] p = s25(64, 115);
+        for (int o = 8; o < HostedLens.PARAMS; o += 6) {
+            assertArrayEquals(new double[] {0, 0}, HostedLens.viewAt(p, p[o], p[o + 1]), 1e-9);
+            double[] at = HostedLens.pictureAt(p, p[o] + 200, p[o + 1] - 100);
+            double[] n = HostedLens.viewAt(p, p[o] + 200, p[o + 1] - 100);
+            assertArrayEquals(new double[] {2 * at[0] - 1, 1 - 2 * at[1]}, n, 1e-9);
+            assertTrue("right and up of the axis", n[0] > 0 && n[1] > 0);
+        }
+        assertTrue("past the picture's edge it goes on", HostedLens.viewAt(p, 1, p[9])[0] < -1);
+        String c = new String(Files.readAllBytes(Paths.get("src/main/cpp/visioncam.c")), StandardCharsets.UTF_8);
+        assertTrue(c.contains("#define PARAMS " + HostedLens.PARAMS + " "));
+        assertTrue(c.contains("p[8 + 6 * eye]"));
     }
 
     @Test

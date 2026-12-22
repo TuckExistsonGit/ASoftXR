@@ -26,7 +26,10 @@ import java.util.function.Supplier;
  * The phone's camera behind visionOS's picture: a surface under HostedScreenView's, whose frames keep their alpha then. At every other
  * vsync at most 60 times a second it draws the newest camera picture again, turned by what the phone turned since it was taken
  * (VisionCameraWarp), so the world stands still behind visionOS's windows between two pictures. Black where the camera does not see, and all
- * black without a camera. The camera is open only between setRunning(true) and setRunning(false).
+ * black without a camera. The camera is open only while there is a source (setSource): VisionCameraFeed says which.
+ *
+ * In phone goggles (setLens) the same picture is drawn once for each eye through the lens's distortion, in the place HostedLens gives
+ * the guest's picture: the guest's clear parts then show it, warped and turned as here. Both eyes get the one camera's picture.
  */
 final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callback {
     private static final String TAG = "hosted";
@@ -40,12 +43,11 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
     private static native long nOpen(Surface surface);
     /** The picture drawn from now on (null: none); when it returns, the GPU no longer reads the one before. */
     private static native boolean nPicture(long handle, HardwareBuffer buffer);
-    /** Draws the picture through @matrix (VisionCameraWarp.matrix, rows first), or black with null. */
-    private static native boolean nDraw(long handle, float[] matrix, int width, int height);
+    /** Draws the picture through @matrix (VisionCameraWarp.matrix, rows first), or black with null; @lens (HostedLens.params) or null. */
+    private static native boolean nDraw(long handle, float[] matrix, int width, int height, float[] lens);
     private static native void nClose(long handle);
 
     private final Display display;
-    private final Supplier<VisionCameraSource> sources;
     private final File tuneFile;
     private final Consumer<String> gone;
     private final HandlerThread thread = new HandlerThread("vision-camera", android.os.Process.THREAD_PRIORITY_DISPLAY);
@@ -63,7 +65,7 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
         }
     };
     // the UI thread's
-    private boolean running;
+    private Supplier<VisionCameraSource> wanted;
     // the camera thread's
     private Choreographer choreographer;
     private final Choreographer.FrameCallback tick = this::frame;
@@ -72,16 +74,16 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
     private long egl, lastDraw, statSince, tuneRead;
     private int width, height, drawn, taken;
     private VisionCameraSource.Picture picture, before;
+    private float[] lens;                    // the goggles', null: flat
     private boolean fresh;
     private VisionCameraWarp.Tune tune = new VisionCameraWarp.Tune();
     private final double[] matrix = new double[9], shown = new double[4], then = new double[4];
     private final float[] sent = new float[9];
 
-    /** @sources: a new source for each time the camera is opened; @tuneFile: VisionCameraWarp.Tune's words, for a test by eye; @gone: told on the UI thread why the camera ended. */
-    VisionCameraView(Context c, Display display, Supplier<VisionCameraSource> sources, File tuneFile, Consumer<String> gone) {
+    /** @tuneFile: VisionCameraWarp.Tune's words, for a test by eye; @gone: told on the UI thread why the camera ended. */
+    VisionCameraView(Context c, Display display, File tuneFile, Consumer<String> gone) {
         super(c);
         this.display = display;
-        this.sources = sources;
         this.tuneFile = tuneFile;
         this.gone = gone;
         thread.start();
@@ -90,33 +92,48 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
         getHolder().addCallback(this);
     }
 
-    /** Opens or closes the camera and the rotation sensor. The UI thread's. */
-    void setRunning(boolean run) {
-        if (run == running) {
+    /**
+     * Where the pictures come from now on; null: nowhere, the camera and the rotation sensor are closed. The same supplier as before
+     * changes nothing. The source before is stopped first. The UI thread's.
+     */
+    void setSource(Supplier<VisionCameraSource> from) {
+        if (from == wanted) {
             return;
         }
-        running = run;
-        SensorManager m = getContext().getSystemService(SensorManager.class);
-        Sensor s = m == null ? null : m.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
-        if (s == null && m != null) {
-            s = m.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
-        }
-        if (run) {
-            if (s != null) {
+        boolean was = wanted != null;
+        wanted = from;
+        if (was != (from != null)) {
+            SensorManager m = getContext().getSystemService(SensorManager.class);
+            Sensor s = m == null ? null : m.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+            if (s == null && m != null) {
+                s = m.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+            }
+            if (from == null && m != null) {
+                m.unregisterListener(rotations);
+            } else if (s != null) {
                 m.registerListener(rotations, s, SENSOR_US, handler);
             }
-            handler.post(this::openCamera);
-        } else {
-            if (m != null) {
-                m.unregisterListener(rotations);
-            }
-            handler.post(this::closeCamera);
         }
+        handler.post(() -> {
+            closeCamera();
+            if (from != null) {
+                openCamera(from);
+            }
+        });
+    }
+
+    /** The goggles' numbers (HostedLens.params) while the picture is in goggles, else null. The UI thread's. */
+    void setLens(float[] params) {
+        float[] p = params == null ? null : params.clone();
+        handler.post(() -> {
+            lens = p;
+            draw();
+        });
     }
 
     /** The view is going; not used afterwards. */
     void release() {
-        setRunning(false);
+        setSource(null);
         getHolder().removeCallback(this);
         wait(this::closeEgl);
         thread.quitSafely();
@@ -176,7 +193,7 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
 
     // ---- the camera thread ------------------------------------------------------------------------------------------
 
-    private void openCamera() {
+    private void openCamera(Supplier<VisionCameraSource> sources) {
         if (source != null) {
             return;
         }
@@ -202,6 +219,14 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
             }
 
             @Override
+            public void paused() {
+                if (source == mine) {
+                    dropPictures();
+                    draw();
+                }
+            }
+
+            @Override
             public void ended(String why) {
                 if (source != mine) {
                     return;
@@ -223,6 +248,7 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
         source = null;
         dropPictures();
         was.stop();
+        statSince = 0;
         draw();
     }
 
@@ -288,15 +314,16 @@ final class VisionCameraView extends SurfaceView implements SurfaceHolder.Callba
             shown[1] = shown[2] = shown[3] = then[1] = then[2] = then[3] = 0;
         }
         if (p != null) {
-            // the guest's picture is fitted into this view; the camera goes on past its edges to the view's own
-            int[] at = HostedTouch.fit(1920, 1080, width, height);
+            // the guest's picture is fitted into this view; the camera goes on past its edges to the view's own. In goggles the
+            // shader places each pixel in the guest's picture by the lens: the matrix is then for that picture's own edges
+            int[] at = lens == null ? HostedTouch.fit(1920, 1080, width, height) : new int[] {0, 0, width, height};
             VisionCameraWarp.matrix(matrix, VisionCameraWarp.GUEST_TAN_X * width / at[2], VisionCameraWarp.GUEST_TAN_Y * height / at[3], shown, then,
                     display.getRotation(), p.orientation, p.fx * tune.zoom, p.fy * tune.zoom, p.cx, p.cy, p.width, p.height);
             for (int i = 0; i < 9; i++) {
                 sent[i] = (float) matrix[i];
             }
         }
-        nDraw(egl, p == null ? null : sent, width, height);
+        nDraw(egl, p == null ? null : sent, width, height, lens);
         drawn++;
         if (p != null && now - statSince >= STAT_NS) {
             if (statSince != 0) {

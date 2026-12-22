@@ -21,8 +21,9 @@ import java.util.function.IntUnaryOperator;
 /**
  * visionOS in ordinary phone goggles (Cardboard's kind): while it is on, the display thread draws the frame once for each eye with
  * the lens's distortion (cpp/goggles.c, HostedLens), and a clear view over the picture takes every touch as the goggles' button
- * (HostedLens.Button): a click at the pointer in the middle. No bar and no crown are shown then (the volume keys still turn the
- * crown); a press of two seconds or Android's back leaves. Both eyes get the guest's one picture: there is no depth yet
+ * (HostedLens.Button): a short press is a click at the pointer in the middle (sent when the finger goes up), a press of about a
+ * second is Home, one of two seconds or Android's back leaves. No bar and no crown are shown then (the volume keys still turn the
+ * crown). Both eyes get the guest's one picture: there is no depth yet
  * (notes/VISIONOS-VR.md). HostedScreenActivity owns it; UI thread only.
  */
 final class HostedGoggles {
@@ -40,7 +41,12 @@ final class HostedGoggles {
     interface Host {
         void gogglesClick(boolean down);
 
+        void gogglesHome();
+
         void gogglesRecentre();
+
+        /** The numbers the picture is drawn with now (HostedLens.params), null: no goggles. For the camera behind it. */
+        void gogglesLens(float[] params);
 
         /** The head follows the phone now: the first press is for looking straight ahead. */
         boolean gogglesHead();
@@ -52,6 +58,8 @@ final class HostedGoggles {
     private static final String TAG = "hosted";
     /** Without a drawn picture for so long after the start: this screen's frames come another way (the copy path). */
     private static final long NO_PICTURE_MS = 3000;
+    /** A click's down to its up: the guest sees a press. */
+    private static final long CLICK_MS = 100;
 
     private final Activity activity;
     private final HostedScreenView screen;
@@ -66,13 +74,18 @@ final class HostedGoggles {
             button.held();
         }
     };
+    /** Let go now, this is Home. */
+    private final Runnable homeReady;
+    private boolean clicking;
+    private final Runnable released = this::release;
 
     HostedGoggles(Activity activity, HostedScreenView screen, Host host) {
         this.activity = activity;
         this.screen = screen;
         this.host = host;
         glass = new View(activity);
-        glass.setContentDescription("Goggles: a tap clicks at the pointer, a press of two seconds leaves");
+        glass.setContentDescription("Goggles: a tap clicks at the pointer, a press of one second is Home, two seconds leave");
+        homeReady = () -> glass.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         glass.setOnTouchListener((v, e) -> touched(e));
         glass.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> send());
     }
@@ -91,11 +104,17 @@ final class HostedGoggles {
         boolean head = host.gogglesHead();
         button = new HostedLens.Button(new HostedLens.Button.Out() {
             @Override
-            public void click(boolean down) {
-                if (down) {
-                    glass.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                }
-                host.gogglesClick(down);
+            public void click() {
+                release();
+                glass.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                clicking = true;
+                host.gogglesClick(true);
+                glass.postDelayed(released, CLICK_MS);
+            }
+
+            @Override
+            public void home() {
+                host.gogglesHome();
             }
 
             @Override
@@ -113,8 +132,8 @@ final class HostedGoggles {
         frame.addView(glass, frame.indexOfChild(picture) + 1,
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         host.gogglesShown(true);
-        toast(head ? "Look straight ahead and press once, then every press is a click. Hold for 2 seconds, or go back, to leave."
-                : "Every press is a click at the pointer. Hold for 2 seconds, or go back, to leave.");
+        toast((head ? "Look straight ahead and press once. Then: press" : "Press") + " to click, hold 1 second for Home, "
+                + "2 seconds (or go back) to leave.");
         Log.i(TAG, "goggles: on");
     }
 
@@ -124,10 +143,13 @@ final class HostedGoggles {
         }
         on = false;
         glass.removeCallbacks(held);
-        button.up(true);
+        glass.removeCallbacks(homeReady);
+        glass.removeCallbacks(released);
+        release();
         button = null;
         sent = null;
         nSet(null);
+        host.gogglesLens(null);
         ViewGroup parent = (ViewGroup) glass.getParent();
         if (parent != null) {
             parent.removeView(glass);
@@ -162,6 +184,14 @@ final class HostedGoggles {
         if (p != null && !Arrays.equals(p, sent)) {
             sent = p;
             nSet(p);
+            host.gogglesLens(p);
+        }
+    }
+
+    private void release() {
+        if (clicking) {
+            clicking = false;
+            host.gogglesClick(false);
         }
     }
 
@@ -171,13 +201,15 @@ final class HostedGoggles {
         }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                button.down();
+                button.down(SystemClock.uptimeMillis());
+                glass.postDelayed(homeReady, HostedLens.Button.HOME_MS);
                 glass.postDelayed(held, HostedLens.Button.LEAVE_MS);
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 glass.removeCallbacks(held);
-                button.up(e.getActionMasked() == MotionEvent.ACTION_CANCEL);
+                glass.removeCallbacks(homeReady);
+                button.up(SystemClock.uptimeMillis(), e.getActionMasked() == MotionEvent.ACTION_CANCEL);
                 break;
             default:
                 break;      // where the finger is, and any second finger, say nothing

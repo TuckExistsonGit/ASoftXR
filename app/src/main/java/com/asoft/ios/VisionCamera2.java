@@ -18,6 +18,7 @@ import android.media.Image;
 import android.media.ImageReader;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.util.Range;
@@ -31,7 +32,8 @@ import java.util.List;
 /**
  * The phone's own camera as the source behind visionOS: one stream of GPU buffers (never read by the CPU) of the camera VisionCameraPick
  * chooses, 30 a second, with every stabilization off (it moves the picture against the lens, and the view already turns it by the
- * rotation sensor). Everything runs on the handler given to start. The caller has the camera's permission.
+ * rotation sensor). Everything runs on the handler given to start. The caller has the camera's permission. The camera is taken from
+ * CameraGate before it is opened and given back once it is closed.
  */
 final class VisionCamera2 implements VisionCameraSource {
     private static final String TAG = "hosted";
@@ -46,17 +48,29 @@ final class VisionCamera2 implements VisionCameraSource {
     private ImageReader reader;
     private VisionCameraPick.Choice choice;
     private boolean stopped, realtime;
+    /** openCamera was asked and no device or error has come back yet: the camera is not free. */
+    private boolean opening;
 
     VisionCamera2(Context c, double needTanX) {
         context = c.getApplicationContext();
         this.needTanX = needTanX;
     }
 
-    @SuppressLint("MissingPermission")
     @Override
     public void start(Handler h, Sink s) {
         handler = h;
         sink = s;
+        // ARCore may still be closing it: then this opens once it has
+        if (CameraGate.CAMERA.take(this, () -> h.post(this::open))) {
+            open();
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void open() {
+        if (stopped) {
+            return;
+        }
         CameraManager m = context.getSystemService(CameraManager.class);
         try {
             choice = m == null ? null : VisionCameraPick.choose(lenses(m), needTanX);
@@ -72,29 +86,57 @@ final class VisionCamera2 implements VisionCameraSource {
                     realtime ? "of the sensors' clock" : "of another clock"));
             reader = ImageReader.newInstance(choice.width, choice.height, ImageFormat.PRIVATE, IMAGES, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE);
             reader.setOnImageAvailableListener(this::image, handler);
+            // the device's answers come on the main thread: they must arrive even when the view's thread is gone, for CameraGate
+            opening = true;
             m.openCamera(choice.lens.id, new CameraDevice.StateCallback() {
                 @Override
                 public void onOpened(CameraDevice d) {
-                    if (stopped) {
+                    if (!handler.post(() -> opened(d))) {
                         d.close();
-                        return;
+                        CameraGate.CAMERA.release(VisionCamera2.this);
                     }
-                    device = d;
-                    session();
                 }
 
                 @Override
                 public void onDisconnected(CameraDevice d) {
-                    end("another app took the camera");
+                    lost(d, "another app took the camera");
                 }
 
                 @Override
                 public void onError(CameraDevice d, int error) {
-                    end("camera error " + error);
+                    lost(d, "camera error " + error);
                 }
-            }, handler);
+            }, new Handler(Looper.getMainLooper()));
         } catch (Exception e) {     // CameraAccessException, and what vendors throw on their own (a disabled camera, a refused size)
+            opening = false;
             end("not opened: " + e);
+        }
+    }
+
+    private void opened(CameraDevice d) {
+        opening = false;
+        if (stopped) {
+            d.close();
+            CameraGate.CAMERA.release(this);
+            return;
+        }
+        device = d;
+        session();
+    }
+
+    private void lost(CameraDevice d, String why) {
+        Runnable r = () -> {
+            d.close();
+            opening = false;
+            if (stopped) {
+                CameraGate.CAMERA.release(this);
+            } else {
+                end(why);
+            }
+        };
+        if (!handler.post(r)) {
+            d.close();
+            CameraGate.CAMERA.release(this);
         }
     }
 
@@ -181,6 +223,9 @@ final class VisionCamera2 implements VisionCameraSource {
         if (reader != null) {
             reader.close();
             reader = null;
+        }
+        if (!opening) {
+            CameraGate.CAMERA.release(this);
         }
     }
 

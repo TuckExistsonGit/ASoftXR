@@ -111,11 +111,20 @@ final class HostedLens {
      * The shader's own steps, for the tests.
      */
     static double[] pictureAt(float[] p, double x, double y) {
+        double[] n = viewAt(p, x, y);
+        double u = 0.5 + n[0] / 2, v = 0.5 - n[1] / 2;
+        return u < 0 || u > 1 || v < 0 || v > 1 ? null : new double[] {u, v};
+    }
+
+    /**
+     * The same point in the picture's normalized coordinates, {x, y}: -1 to 1 across it, y up, beyond that past its edges, where the
+     * camera behind visionOS goes on (cpp/visioncam.c draws each eye with exactly this).
+     */
+    static double[] viewAt(float[] p, double x, double y) {
         int o = 8 + 6 * (x < Math.floor(p[0] / 2.0) ? 0 : 1);
         double dx = (x - p[o]) * p[6], dy = (y - p[o + 1]) * p[7], q = dx * dx + dy * dy;
         double f = 1 + p[4] * q + p[5] * q * q;
-        double u = 0.5 + dx * f / (2 * p[2]), v = 0.5 + dy * f / (2 * p[3]);
-        return u < 0 || u > 1 || v < 0 || v > 1 ? null : new double[] {u, v};
+        return new double[] {dx * f / p[2], -dy * f / p[3]};
     }
 
     /** A touch anywhere is a click at the pointer, the middle of the picture: {x, y} in the frame's pixels. */
@@ -124,15 +133,19 @@ final class HostedLens {
     }
 
     /**
-     * What the goggles' button (a finger anywhere on the panel) does. With head tracking the first press, when the phone is in the
-     * goggles, makes the way the head looks straight ahead and is no click; every other press is the guest's, down and up as the
-     * finger is; one held for {@link #LEAVE_MS} leaves the goggles.
+     * What the goggles' button (a finger anywhere on the panel) does, by how long it was down. Nothing reaches the guest while the
+     * finger is down, so that leaving or Home is never a held click:
+     * shorter than {@link #HOME_MS} and let go: a click; from there to {@link #LEAVE_MS} and let go: Home; still down at
+     * {@link #LEAVE_MS}: the goggles are left. With head tracking the first short press, when the phone is in the goggles, is a
+     * recentre (HostedHeadSensor says what that is) and no click.
      */
     static final class Button {
-        static final int LEAVE_MS = 2000;
+        static final int HOME_MS = 700, LEAVE_MS = 2000;
 
         interface Out {
-            void click(boolean down);
+            void click();
+
+            void home();
 
             void recentre();
 
@@ -140,47 +153,51 @@ final class HostedLens {
         }
 
         private final Out out;
-        private boolean aim, down, clicking;
+        private boolean aim, down;
+        private long since;
 
-        /** @aimFirst: the first press recentres. */
+        /** @aimFirst: the first short press recentres. */
         Button(Out out, boolean aimFirst) {
             this.out = out;
             aim = aimFirst;
         }
 
-        void down() {
-            if (down) {
-                return;
-            }
-            down = true;
-            if (!aim) {
-                clicking = true;
-                out.click(true);
+        /** The finger went down at @ms (a clock that only goes on). */
+        void down(long ms) {
+            if (!down) {
+                down = true;
+                since = ms;
             }
         }
 
-        /** The finger is up; @cancelled: Android took the touch, it is no press. */
-        void up(boolean cancelled) {
+        /** The finger is up at @ms; @cancelled: Android took the touch, it is no press. */
+        void up(long ms, boolean cancelled) {
             if (!down) {
                 return;
             }
             down = false;
-            if (clicking) {
-                clicking = false;
-                out.click(false);
-            } else if (aim && !cancelled) {
+            long held = ms - since;
+            if (cancelled) {
+                return;
+            }
+            if (held >= LEAVE_MS) {
+                out.leave();
+            } else if (held >= HOME_MS) {
+                out.home();
+            } else if (aim) {
                 aim = false;
                 out.recentre();
+            } else {
+                out.click();
             }
         }
 
         /** The finger has been down for LEAVE_MS. */
         void held() {
-            if (!down) {
-                return;
+            if (down) {
+                down = false;
+                out.leave();
             }
-            up(true);
-            out.leave();
         }
     }
 }
