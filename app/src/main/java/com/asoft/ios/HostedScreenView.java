@@ -297,6 +297,21 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         input.postPose(w, x, y, z);
     }
 
+    /** Where the head's poses go, with a position or without (HostedHeadSensor). */
+    HostedHeadSensor.Sink headSink() {
+        return new HostedHeadSensor.Sink() {
+            @Override
+            public void pose(int w, int x, int y, int z) {
+                headPose(w, x, y, z);
+            }
+
+            @Override
+            public void pose(int w, int x, int y, int z, int px, int py, int pz) {
+                input.postPose(w, x, y, z, px, py, pz);
+            }
+        };
+    }
+
     /** A hardware keyboard's key by its Linux key code (HostedHardware.key): true when it is the guest's. */
     boolean hardwareKey(int scanCode, boolean press, int repeat) {
         return hardware.key(scanCode, press, repeat);

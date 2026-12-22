@@ -24,6 +24,8 @@ package com.asoft.ios;
  * horizontal axis to the right of the current heading, then the heading by a turn of -y0 about the vertical. Only the heading is
  * estimated: the horizontal part of the forward vector, and near the vertical, where that says nothing, the heading before it
  * (with none before it: the way the top or the bottom of the picture points).
+ *
+ * The walking mode (HostedWalk) corrects the sensor's heading with {@link #turn}, and turns its positions with {@link #straight}.
  */
 final class HostedHeadPose {
     /** The most pitch a recentre takes out: a phone held flatter than this leaves the rest in the view. */
@@ -35,6 +37,9 @@ final class HostedHeadPose {
     /** The pose of the last {@link #sample} that returned true. */
     double w = 1, x, y, z;
 
+    /** Added to the sensor's heading before anything else (radians about the vertical); 0 without the walking mode. */
+    double turn;
+
     private boolean recentre = true, haveHeading, havePose;
     private double headingX, headingZ, yaw0, pitch0;
     private double aw, ax, ay, az;
@@ -42,6 +47,11 @@ final class HostedHeadPose {
     /** The next sample's heading and pitch become straight ahead (the first sample's do by themselves). */
     void recentre() {
         recentre = true;
+    }
+
+    /** The heading (radians to the left, in the sensor's world with {@link #turn} in it) that is straight ahead. */
+    double straight() {
+        return yaw0;
     }
 
     /** The scalar part of a rotation vector that came without it (values[3] is missing on some sensors). */
@@ -72,6 +82,9 @@ final class HostedHeadPose {
                 break;
             default:
                 break;
+        }
+        if (turn != 0) {
+            mul(Math.cos(turn / 2), 0, Math.sin(turn / 2), 0, aw, ax, ay, az);
         }
         double qw = aw, qx = ax, qy = ay, qz = az;
         // forward = q (0, 0, -1) q*

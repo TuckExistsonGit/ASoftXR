@@ -803,6 +803,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == HostedWalkMode.REQ_CAMERA) {
+            HostedWalkMode.answered(this, results);
+            return;
+        }
         if (code != 7) {
             return;
         }

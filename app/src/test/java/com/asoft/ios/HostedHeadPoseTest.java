@@ -357,16 +357,16 @@ public class HostedHeadPoseTest {
     public void onlyTheNewestUnsentPoseIsKept() {
         HostedInputLink.PoseSlot slot = new HostedInputLink.PoseSlot();
         byte[] out = new byte[HostedInputLink.POSE_BYTES], want = new byte[HostedInputLink.POSE_BYTES];
-        assertFalse("nothing waits", slot.take(out));
+        assertEquals("nothing waits", 0, slot.take(out));
         assertTrue("the first asks for a send", slot.put(1, 2, 3, 4));
         for (int i = 0; i < 1000; i++) {
             assertFalse("a later one asks for none", slot.put(i, i, i, i));
         }
         assertFalse(slot.put(65536, 0, 0, 0));
-        assertTrue(slot.take(out));
+        assertEquals(HostedInputLink.POSE_BYTES, slot.take(out));
         HostedInputLink.encodePose(want, 65536, 0, 0, 0);
         assertArrayEquals(want, out);
-        assertFalse(slot.take(out));
+        assertEquals(0, slot.take(out));
         assertTrue("after a send the next asks again", slot.put(5, 6, 7, 8));
     }
 

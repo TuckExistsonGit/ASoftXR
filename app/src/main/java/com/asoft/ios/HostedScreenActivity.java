@@ -218,7 +218,7 @@ public class HostedScreenActivity extends Activity {
         }
         if (shown.vision()) {
             HostedScreenView v = screenView;
-            head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v::headPose);
+            head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v.headSink());
         }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
@@ -852,6 +852,7 @@ public class HostedScreenActivity extends Activity {
     /** The sensor runs only while this screen is resumed, not the small window, and head tracking is on. */
     private void updateHead() {
         if (head != null) {
+            head.setWalking(HostedWalkMode.on(this));       // changed in the visionOS settings only: this screen was away then
             head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
         }
     }

@@ -306,6 +306,17 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_HEAD_TRACKING, on).apply();
     }
 
+    private static final String KEY_WALKING = "walking";
+
+    /** visionOS's walking mode (HostedWalkMode says whether it is on: the camera's permission counts too): off unless turned on. */
+    static boolean walking(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_WALKING, false);
+    }
+
+    static void setWalking(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_WALKING, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */

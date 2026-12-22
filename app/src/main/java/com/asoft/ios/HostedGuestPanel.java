@@ -190,6 +190,9 @@ final class HostedGuestPanel implements HomeSystem {
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
+        if (sys.vision()) {
+            rows.add(Row.of("Walking", HostedWalkMode.value(activity), () -> HostedWalkMode.tap(activity)));
+        }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         if (dataThere && !erasing) {
             rows.add(Row.danger("Erase " + thing(true) + "…", this::askErase));
