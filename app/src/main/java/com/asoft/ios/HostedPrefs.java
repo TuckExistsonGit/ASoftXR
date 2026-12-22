@@ -319,6 +319,34 @@ final class HostedPrefs {
                 : "The panel's rate is smoother on a 120 Hz screen, and the phone runs warmer and uses more battery.");
     }
 
+    private static final String KEY_FAST_MEMORY = "fast_memory";
+
+    /**
+     * iOS 27's "Fast memory": 16 KiB pages (the kernel kit's word) and the cache file (HostedCacheFile). On until the user turns
+     * it off, the way back for a phone that does badly with it. Read when a run starts.
+     */
+    static boolean fastMemory(Context c) {
+        return p(c, HostedSystem.IOS27).getBoolean(KEY_FAST_MEMORY, true);
+    }
+
+    static void setFastMemory(Context c, boolean on) {
+        p(c, HostedSystem.IOS27).edit().putBoolean(KEY_FAST_MEMORY, on).apply();
+    }
+
+    static final String FAST_MEMORY_TITLE = "Fast memory";
+    /** What the question says under the title, in either mode. */
+    static final String FAST_MEMORY_EXPLAIN = "iOS 27 uses larger memory pages and reads Apple's system files straight from their "
+            + "image, so it starts sooner. Turn it off if iOS 27 does badly on this phone.";
+
+    static String fastMemoryLabel(boolean on) {
+        return on ? "On" : "Off";
+    }
+
+    /** The menu item: the title, the word, and the dots of an item that asks. */
+    static String fastMemoryMenu(boolean on) {
+        return FAST_MEMORY_TITLE + ": " + fastMemoryLabel(on) + "\u2026";
+    }
+
     private static final String KEY_METAL = "metal";
 
     /**

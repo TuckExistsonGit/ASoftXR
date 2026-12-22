@@ -165,4 +165,27 @@ public class HostedCacheFileTest {
             assertFalse(new File(other.getParentFile(), HostedCacheFile.FILE + ".tmp").exists());
         }
     }
+
+    @Test
+    public void onlyIos27sCommandCanCarryThemAndTheOthersAreAsTheyWere() {
+        File f = new File("x");
+        List<String> extra = HostedCacheFile.sets(new File("/data/x/cachefile.tab"), null);
+        String ios = String.join(" ", HostedRun.command("/e", f, f, f, 4096, extra, "", WORDS));
+        assertTrue(ios, ios.contains("asoft-vm-16k=1") && ios.contains("--set asoft-cache-file=2 --set asoft-cache-file-table="));
+        // the other systems' commands, as HostedService makes them, have neither the word nor the settings
+        List<String> others = new java.util.ArrayList<>();
+        others.add(String.join(" ", HostedRun.macCommand("/e", f, f, f, 4096, null, "", "")));
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.IOS16, HostedSystem.WATCHOS}) {
+            others.add(String.join(" ", HostedRun.command(s, "/e", f, f, f, s.ramMiB, null)));
+        }
+        for (String c : others) {
+            assertFalse(c, c.contains("vm-16k") || c.contains("cache-file"));
+        }
+    }
+
+    @Test
+    public void theMenusWords() {
+        assertEquals("Fast memory: On\u2026", HostedPrefs.fastMemoryMenu(true));
+        assertEquals("Fast memory: Off\u2026", HostedPrefs.fastMemoryMenu(false));
+    }
 }

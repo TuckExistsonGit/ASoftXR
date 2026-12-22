@@ -816,6 +816,16 @@ public class HostedService extends Service {
                 // kit's and the add-on beside it is the pinned one
                 String kitWords = sys.ios27() ? kitWords(root) : "";
                 if (sys.ios27()) {
+                    // "Fast memory" (HostedPrefs.fastMemory): off takes the kit's 16 KiB word away, on adds the cache file's two
+                    // settings when the set, the kernel and the engine all fit (HostedCacheFile)
+                    final boolean fastMemory = HostedPrefs.fastMemory(this);
+                    if (!fastMemory) {
+                        kitWords = HostedBootWords.withoutVm16k(kitWords);
+                        note("fast memory: turned off in the menu: no " + HostedBootWords.VM_16K + "1");
+                    }
+                    sets.addAll(HostedCacheFile.startSets(this, fastMemory, kitWords, debuggableBuild
+                            ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
+                            : java.util.Collections.<String>emptyList(), this::note));
                     // the idle GPU pool of iOS's backboardd from a 4 GiB guest (HostedRun.bbPoolWords); a dev-args word or a word
                     // above is the user's and wins. They ride with the kit's words (the same boot-args-add, the same name=value check)
                     List<String> have = new java.util.ArrayList<>(debuggableBuild ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
