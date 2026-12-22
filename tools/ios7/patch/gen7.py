@@ -154,6 +154,11 @@ ld='usr/lib/system/introspection/libdispatch.dylib'; x=t.extractfile(ld).read();
 # everyone who logs waits for syslogd). Without EV_CLEAR today's kernel arms it again while a message waits.
 lx=open('/root/ios7/launchd','rb').read(); assert struct.unpack_from('<3I',lx,0x7178)==(0x11000ae8,0x7100091f,0x54000183)
 add('sbin/launchd',lx,[(0x7178,struct.pack('<3I',0x310022ff,0x3a431ae0,0x5400018c))],'demand for a job: no EV_CLEAR on EVFILT_MACHPORT')      # cmn w23, #8 ; ccmn w23, #3, #0, ne ; b.gt
+# lockdownd asks a server to activate the phone. For a development board it does not (MobileGestalt's ShouldHactivate: "Short circuiting activation state to Activated"), and
+# this machine has no more of an identity than one of those. Without it SpringBoard opens Setup whatever the preferences say (brickedDevice).
+ln='usr/libexec/lockdownd'; lx=open('/root/ios7/lockdownd.orig','rb').read(); at=next(i for i in range(0,len(lx),4) if lx[i:i+4]==struct.pack('<I',0x39006e80) and struct.unpack_from('<I',lx,i-4)[0]>>26==0x25)
+assert at==0x285c8 and lx[:4]==b'\xcf\xfa\xed\xfe'
+add(ln,lx,[(at-4,struct.pack('<I',0x52800020))],'a development board is not activated by a server')      # mov w0, #1 ; strb w0, [x20, #0x1b]
 if '--launchd-debug' in sys.argv:      # diagnosis only: all launchd says goes to the console (not only what is marked for it), nothing to syslogd
     lf='sbin/launchd'; x=open('/root/ios7/launchd','rb').read(); w=lambda o: struct.unpack_from('<I',x,o)[0]
     assert x[:4]==b'\xcf\xfa\xed\xfe' and w(0x1f820)&0xff00001f==0x5400000a and w(0x1f930)&0xff00001f==0xb4000015
@@ -164,7 +169,8 @@ for k,v in table.items():
 # Programs that need more entitlements than iOS 7 gave them: {path: XML}. (seatbelt-profiles=backboardd was tried for the panel's driver: iOS 27's profile of that
 # name kills iOS 7's backboardd at _audit_session_self, exit reason 25/0xdd.)
 ent={}
-# Programs that name a sandbox profile of iOS 7's: iOS 7's cannot be loaded, the kernel takes iOS 27's of that name, and it refuses dyld our library's signature.
-# SpringBoard waits for CommCenter. The two run unsandboxed (as mediaserverd and librariand, whose names iOS 27 does not have: oneios-mac-exec-skip).
-without={'System/Library/Frameworks/CoreTelephony.framework/Support/CommCenter':['seatbelt-profiles'],'usr/libexec/ptpd':['seatbelt-profiles']}
+# 42 programs name a sandbox profile of iOS 7's (apsd, mobileassetd, CommCenter, Maps, Camera, Calendar ...). Those cannot be loaded; the kernel takes the newer
+# system's profile of that name, which refuses what iOS 7's libraries need: dyld our library's signature (CommCenter), libxpc its exception port (apsd and
+# mobileassetd trap at every start). They run unsandboxed.
+without={'*':['seatbelt-profiles']}
 json.dump({'build':'11D257','device':'iPhone6,1','files':table,'entitlements':ent,'without':without},open(out,'w'),indent=0)

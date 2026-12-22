@@ -69,12 +69,14 @@ pub struct Content {
     pub entitlements: String,
     /// Keys of its own entitlements it is signed without
     pub without: Vec<String>,
+    /// The same for every program: taken away where it is there
+    pub without_any: Vec<String>,
 }
 
 impl Content {
     pub fn plain(src: Src) -> Content {
         let keep = src.len();
-        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), entitlements: String::new(), without: Vec::new() }
+        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), entitlements: String::new(), without: Vec::new(), without_any: Vec::new() }
     }
 
     pub fn len(&self) -> u64 {
@@ -269,6 +271,12 @@ pub fn der_entitlements(xml_blob: &[u8]) -> Option<Vec<u8>> {
     out.extend((8 + body.len() as u32).to_be_bytes());
     out.extend(body);
     Some(out)
+}
+
+/// Whether an XML entitlements blob has a key.
+pub fn has_key(xml_blob: &[u8], key: &str) -> bool {
+    let k = format!("<key>{key}</key>");
+    xml_blob.windows(k.len()).any(|w| w == k.as_bytes())
 }
 
 /// An XML entitlements blob without some of its keys; a key that is not there is an error, as in [with_entitlements].
@@ -505,9 +513,11 @@ pub fn plan_macho(c: &mut Content) -> Result<Option<Plan>, String> {
         return Ok(None);
     }
     let more;
-    if !c.entitlements.is_empty() || !c.without.is_empty() {
-        let own = old.iter().find(|e| e.0 == 5).map(|e| e.1);
-        let less = if c.without.is_empty() { None } else { Some(without_entitlements(own.ok_or("no entitlements to take a key from")?, &c.without)?) };
+    let own = old.iter().find(|e| e.0 == 5).map(|e| e.1);
+    let mut without = c.without.clone();
+    without.extend(c.without_any.iter().filter(|k| !c.without.contains(k) && own.is_some_and(|o| has_key(o, k))).cloned());
+    if !c.entitlements.is_empty() || !without.is_empty() {
+        let less = if without.is_empty() { None } else { Some(without_entitlements(own.ok_or("no entitlements to take a key from")?, &without)?) };
         more = with_entitlements(less.as_deref().or(own), &c.entitlements)?;
         old.retain(|e| e.0 != 5);
         old.push((5, &more));

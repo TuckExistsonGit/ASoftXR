@@ -15,8 +15,9 @@ QEMU=${QEMU:-/root/ios7/qemu-aarch64}
 TIMEOUT=${TIMEOUT:-600}
 [ ! -e "$RUN" ] || { echo "$RUN exists"; exit 1; }
 mkdir -p "$RUN/data" "$RUN/session"
-cp --sparse=always /mnt/ios7-run/bB/data/data.img "$RUN/data/data.img"
-cp /mnt/ios7-run/bB/data/unique-chip-id "$RUN/data/" 2>/dev/null || true
+FROM=${FROM:-/mnt/ios7-run/bB}      # the run whose Data store this one starts from (bB: empty; one that has been through the first start: quicker)
+[ "$FROM" = none ] || cp --sparse=always "$FROM/data/data.img" "$RUN/data/data.img"      # none: an empty folder, as the app gives it; the set's data.seed fills it
+cp "$FROM/data/unique-chip-id" "$RUN/data/" 2>/dev/null || true
 # the PC's own; iOS 7's switches come from the engine (config.c xh_ios7_boot_args)
 ARGS="debug=0x14e serial=3 -v kt_fixed_zones=120 -no_slto_panic ml-timeout-lock-panic-scale=40 tlto_us=0 armcpu-self-ipi=1 armcpu-spi-ipi=1 use_contiguous_hint=0 interrupt-masked-debug-mode=0 sched_preemption_disable_debug_mode=0 wdt=-1 sheng-smp=1 oneios-data-wait=3000 asoft-display-ppi=326 $ADD"
 L=$RUN/xnuhost.log
@@ -30,6 +31,8 @@ echo "qemu pid $PID"
 t0=$SECONDS
 while kill -0 $PID 2>/dev/null; do
   sleep 10
+  # UNTIL: stop (and give the lock back) this many seconds, UNTIL_MORE, after a line of the log matches
+  [ -n "${UNTIL:-}" ] && grep -aqE "$UNTIL" "$L" && { sleep "${UNTIL_MORE:-20}"; echo "UNTIL matched at $((SECONDS-t0)) s"; break; }
   [ -e /tmp/stop7 ] && { rm -f /tmp/stop7; echo 'stopped by hand'; break; }
   grep -a -q 'panic(' "$L" && { echo "PANIC at $((SECONDS-t0)) s"; sleep 8; break; }
 done

@@ -216,7 +216,7 @@ pub fn parse_entitlements(text: &str) -> Result<BTreeMap<String, String>, String
     Ok(out)
 }
 
-/// "without" of the table: {path: [the keys of its own entitlements a program is signed without]}
+/// "without" of the table: {path: [the keys of its own entitlements a program is signed without]}; the path "*": every program that has them
 pub fn parse_without(text: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
     let doc = pyjson::parse(text).map_err(|e| format!("the patches: {e}"))?;
     let Some(v) = doc.get("without") else { return Ok(BTreeMap::new()) };
@@ -240,12 +240,14 @@ pub fn parse_uuid(s: &str) -> Result<[u8; 16], String> {
 // ------------------------------------------------------------------------------------------------------ outputs
 
 /// What a first start leaves in the user's preferences, so that iOS 7 goes to its home screen as the other guests do (hk_guests.rs): DataMigration compares
-/// LastSystemVersion with the system's build and does nothing when they agree; SpringBoard opens the Setup app unless both flags are there.
+/// LastSystemVersion with the system's build and does nothing when they agree; accountsd has a record of its own and asks for a migration without it; SpringBoard opens the Setup app when
+/// PSSetupAssistantNeedsToRun says so: ForceNoBuddy answers no; without it the flags, a SetupVersion above 4 and a device management answer would all be needed.
 pub fn first_start_done() -> Vec<(String, Vec<u8>)> {
     let pref = |domain: &str, values: Vec<(&str, P)>| (format!("mobile/Library/Preferences/{domain}.plist"), plist::dumps_binary(&P::dict(values)));
     vec![
         pref("com.apple.migration", vec![("LastSystemVersion", P::Str("11D257".into()))]),
-        pref("com.apple.purplebuddy", vec![("SetupDone", P::Bool(true)), ("SetupFinishedAllSteps", P::Bool(true))]),
+        pref("com.apple.accountsd", vec![("LastMigrationSystemVersion", P::Str("11D257".into()))]),
+        pref("com.apple.purplebuddy", vec![("ForceNoBuddy", P::Bool(true)), ("SetupDone", P::Bool(true)), ("SetupFinishedAllSteps", P::Bool(true)), ("SetupVersion", P::Int(11))]),
     ]
 }
 
@@ -537,6 +539,9 @@ impl Job<'_> {
                     if let Some(x) = self.without.get(&p) {
                         c.without = x.clone();
                     }
+                    if let Some(x) = self.without.get("*") {
+                        c.without_any = x.clone();
+                    }
                     let plan = if cache { sign::plan_cache(&mut c) } else { sign::plan_macho(&mut c) }.map_err(|x| format!("/{p}: {x}"))?;
                     let hash = match var {
                         Some(rel) => {
@@ -659,7 +664,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     job.walk(ROOT_ID, "", 0)?;
     job.slots(&a.slots)?;
     for path in job.patches.keys().chain(job.entitlements.keys()).chain(job.without.keys()) {
-        if !job.folders.contains_key(path) && !job.cd_text.lines().any(|l| l.ends_with(&format!(" /{path}"))) {
+        if path != "*" && !job.folders.contains_key(path) && !job.cd_text.lines().any(|l| l.ends_with(&format!(" /{path}"))) {
             say(&format!("ios7-note patches name /{path}, which was not signed"));
         }
     }

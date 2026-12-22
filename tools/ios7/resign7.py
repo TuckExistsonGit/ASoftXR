@@ -70,7 +70,7 @@ def _der_value(v):
     if isinstance(v, (list, tuple)):
         return _der(0x30, b''.join(_der_value(x) for x in v))
     if isinstance(v, dict):
-        return _der(0x31, b''.join(_der(0x30, _der(0x0c, k.encode()) + _der_value(v[k])) for k in sorted(v)))
+        return _der(0xb0, b''.join(_der(0x30, _der(0x0c, k.encode()) + _der_value(v[k])) for k in sorted(v)))
     if isinstance(v, bytes):
         return _der(0x04, v)
     raise ValueError(f'entitlement value {type(v)}')
@@ -78,7 +78,7 @@ def _der_value(v):
 
 def der_entitlements(xml_blob):
     plist = plistlib.loads(xml_blob[8:])
-    body = _der(0x70, _der(0x02, b'\x01') + _der(0xb0, _der_value(plist)))
+    body = _der(0x70, _der(0x02, b'\x01') + _der_value(plist))
     return struct.pack('>II', 0xfade7172, 8 + len(body)) + body
 
 

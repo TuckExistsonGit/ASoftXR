@@ -317,6 +317,7 @@ fn a_program_is_signed_without_a_key() {
         assert_eq!(u32::from_be_bytes(out[4..8].try_into().unwrap()) as usize, out.len());
     }
     assert!(sign::without_entitlements(&own, &k("q")).is_err());
+    assert!(sign::has_key(&own, "p") && !sign::has_key(&own, "x") && !sign::has_key(&own, "q"));
 }
 
 #[test]
@@ -328,7 +329,8 @@ fn the_first_start_is_marked_as_done() {
     };
     let is = |p: &crate::plist::P, k: &str, want: &crate::plist::P| matches!(p, crate::plist::P::Dict(d) if d.iter().any(|(n, v)| n == k && v == want));
     assert!(is(&read("com.apple.migration"), "LastSystemVersion", &crate::plist::P::Str("11D257".into())));
-    for k in ["SetupDone", "SetupFinishedAllSteps"] {
+    assert!(is(&read("com.apple.accountsd"), "LastMigrationSystemVersion", &crate::plist::P::Str("11D257".into())));
+    for k in ["ForceNoBuddy", "SetupDone", "SetupFinishedAllSteps"] {
         assert!(is(&read("com.apple.purplebuddy"), k, &crate::plist::P::Bool(true)));
     }
 }
@@ -471,7 +473,7 @@ fn the_set_of_a_synthetic_volume_reads_back() {
     assert_eq!(lines, want);
 
     let tar = std::fs::read(dir.join("set/data.seed")).unwrap();
-    // the three of the volume, and the two of first_start_done
+    // the three of the volume, and the three of first_start_done
     for (name, data) in crate::ios7::first_start_done() {
         let at = tar.windows(name.len()).position(|w| w == name.as_bytes()).unwrap();
         assert_eq!(&tar[at + 512..][..data.len()], &data[..], "{name}");
@@ -479,7 +481,7 @@ fn the_set_of_a_synthetic_volume_reads_back() {
     assert_eq!((tar.len() % 10240, &tar[..7]), (0, &b"mobile/"[..]));
     assert!(tar.windows(29).any(|w| w == b"LIBARCHIVE.xattr.com.apple.x="));
     let manifest = std::fs::read_to_string(dir.join("set/manifest.json")).unwrap();
-    assert!(manifest.contains("\"uuid\": \"0F0E0D0C-0B0A-4908-8706-050403020100\"") && manifest.contains("\"entries\": 5"));
+    assert!(manifest.contains("\"uuid\": \"0F0E0D0C-0B0A-4908-8706-050403020100\"") && manifest.contains("\"entries\": 6"));
     assert!(manifest.contains("\"role\": \"data-container\"") && !dir.join("set/data.container.new").exists());
     oneios_image::apfs::apfs_info(os.to_str().unwrap()).map_err(|e| e.to_string()).unwrap();
     std::fs::remove_dir_all(dir).unwrap();
