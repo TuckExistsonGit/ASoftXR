@@ -2,6 +2,7 @@ package com.asoft.ios;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.util.Log;
 import android.view.Surface;
 import android.view.SurfaceControl;
@@ -30,9 +31,13 @@ final class HostedScreen {
     /** The own-buffers path; RING_UNSUPPORTED: the caller copies instead (nRun). */
     static native int nRunRing(long handle, Surface surface, SurfaceControl surfaceControl);
     static native void nSetViewSize(long handle, int width, int height);
+    /** The frames' fourth byte is their opacity (own-buffers path only); before nRunRing. */
+    static native void nSetTranslucent(long handle);
     private static final int RING_UNSUPPORTED = -100;
 
     private final String sockPath;
+    /** The frames carry their alpha, and something is shown behind them (visionOS over the phone's camera). */
+    private final boolean translucent;
     private final Object lock = new Object();
     private Thread thread;
     private boolean stopped;
@@ -44,7 +49,12 @@ final class HostedScreen {
     private Surface blackOn;                   // the surface whose own layer holds the black frame while the own-buffers path runs, else null; guarded by lock
 
     HostedScreen(String sockPath) {
+        this(sockPath, false);
+    }
+
+    HostedScreen(String sockPath, boolean translucent) {
         this.sockPath = sockPath;
+        this.translucent = translucent;
     }
 
     /** The frame's size from the hello (1440 x 3120 until there is one). */
@@ -145,11 +155,15 @@ final class HostedScreen {
     }
 
     // The view's own layer gets a black frame (again at each new size, setViewSize): it shows in the bars where the guest's
-    // aspect leaves some, and until the first frame.
-    private static void paintBlack(Surface surface) {
+    // aspect leaves some, and until the first frame. With something behind the frames it is a clear one.
+    private void paintBlack(Surface surface) {
         try {
             Canvas canvas = surface.lockCanvas(null);
-            canvas.drawColor(Color.BLACK);
+            if (translucent) {
+                canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
+            } else {
+                canvas.drawColor(Color.BLACK);
+            }
             surface.unlockCanvasAndPost(canvas);
         } catch (RuntimeException | OutOfMemoryError e) {
             Log.w(TAG, "display: the black frame could not be drawn: " + e);
@@ -185,6 +199,9 @@ final class HostedScreen {
                 if (viewWidth > 0 && viewHeight > 0) {
                     nSetViewSize(h, viewWidth, viewHeight);
                 }
+            }
+            if (translucent) {
+                nSetTranslucent(h);
             }
             int[] info = nInfo(h);
             if (info != null && info[0] > 0 && info[1] > 0) {

@@ -70,6 +70,8 @@ public class HostedScreenActivity extends Activity {
     private HostedHeadSensor head;
     /** Between onResume and onPause. */
     private boolean resumed;
+    /** What the phone's camera sees, under visionOS's picture; null unless this run was started for it (HostedService.visionCamera). */
+    private VisionCameraView camera;
     private HostedBar bar;
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
@@ -145,7 +147,8 @@ public class HostedScreenActivity extends Activity {
         }
         // an iPhone's picture takes its edge gestures from a finger near the edge; a Mac's and a watch's do not
         HostedSystem shown = HostedService.system();
-        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch() && !shown.vision());
+        boolean overCamera = shown.vision() && HostedService.visionCamera();
+        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch() && !shown.vision(), overCamera);
         cover = makeCover();
         frame = new FrameLayout(this);
         if (HostedService.system().watch()) {
@@ -184,6 +187,11 @@ public class HostedScreenActivity extends Activity {
             watchCase.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(watchCase, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
+            if (overCamera) {
+                camera = new VisionCameraView(this, getWindowManager().getDefaultDisplay(), () -> new VisionCamera2(this, VisionCameraWarp.GUEST_TAN_X),
+                        new File(session, "camera-tune"), why -> Toast.makeText(this, "The camera stopped: " + why, Toast.LENGTH_LONG).show());
+                frame.addView(camera, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
             frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -854,6 +862,9 @@ public class HostedScreenActivity extends Activity {
         if (head != null) {
             head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
         }
+        if (camera != null) {
+            camera.setRunning(resumed && !small && VisionCameraMode.on(this));
+        }
     }
 
     @Override
@@ -884,6 +895,10 @@ public class HostedScreenActivity extends Activity {
         if (back != null) {
             back.release();
             back = null;
+        }
+        if (camera != null) {
+            camera.release();
+            camera = null;
         }
         if (head != null) {
             head.release();

@@ -49,6 +49,7 @@ struct context {
   pthread_mutex_t layer_lock;
   ASurfaceControl *layer;
   uint32_t view_w, view_h;
+  bool translucent;                                // the frame's fourth byte is its opacity (nSetTranslucent), and something is shown behind
   uint64_t frames, lock_ns, copy_ns, pixels;       // totals, read by nStats from another thread (atomics)
 };
 
@@ -600,9 +601,38 @@ static void ring_place(struct context *c)
   if (!t) return;
   ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, 0);
   ASurfaceTransaction_setVisibility(t, c->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
-  ASurfaceTransaction_setBufferTransparency(t, c->layer, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);   // the X byte is not alpha
+  // the X byte is not alpha, unless the guest was told to keep it one
+  ASurfaceTransaction_setBufferTransparency(t, c->layer, c->translucent ? ASURFACE_TRANSACTION_TRANSPARENCY_TRANSLUCENT
+                                                                          : ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
   ASurfaceTransaction_apply(t);
   ASurfaceTransaction_delete(t);
+}
+
+// visionOS with the phone's camera behind it: the guest's frame carries its alpha (colour premultiplied). Before nRunRing; the copy path
+// (nRun) stays opaque.
+JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nSetTranslucent(JNIEnv *env, jclass type, jlong handle)
+{
+  (void)env; (void)type;
+  struct context *c = (struct context *)(intptr_t)handle;
+  if (!c) return;
+  pthread_mutex_lock(&c->layer_lock);
+  c->translucent = true;
+  if (c->layer) ring_place(c);
+  pthread_mutex_unlock(&c->layer_lock);
+}
+
+// With g_ring.lock held: how much of the frame shown last is opaque, clear and between, at 48 x 27 points. xnuhost may be writing into it.
+static void ring_alpha_row(void)
+{
+  const uint8_t *pixels = g_ring.last >= 0 && g_ring.last < RING_BUFFERS ? g_ring.map[g_ring.last] : NULL;
+  if (!pixels || !g_ring.map_width || !g_ring.map_height || (size_t)g_ring.map_stride * g_ring.map_height > g_ring.map_bytes) return;
+  unsigned opaque = 0, clear = 0, between = 0;
+  for (unsigned y = 0; y < 27; y++)
+    for (unsigned x = 0; x < 48; x++) {
+      uint8_t a = pixels[(size_t)((2 * y + 1) * g_ring.map_height / 54) * g_ring.map_stride + (size_t)((2 * x + 1) * g_ring.map_width / 96) * 4 + 3];
+      if (a == 255) opaque++; else if (!a) clear++; else between++;
+    }
+  LOGI("screen: alpha of the shown frame: %u opaque, %u clear, %u between of %u points", opaque, clear, between, 48u * 27u);
 }
 
 // The view's size changed (UI thread): the frame is fitted again; with no layer yet the size is kept for when it exists.
@@ -920,6 +950,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     if (now - since >= STAT_NS) {
       pthread_mutex_lock(&g_ring.lock);
       uint64_t shown = g_ring.shown, back = g_ring.back;
+      if (c->translucent) ring_alpha_row();
       pthread_mutex_unlock(&g_ring.lock);
       LOGI("screen: ring: %llu frames shown in %.1f s, %llu buffers given back", (unsigned long long)(shown - noted_shown),
            (double)(now - since) / 1e9, (unsigned long long)(back - noted_back));

@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- iOS 27's haptics on the phone's vibrator (HostedOverlay: xnuhost's overlay mode writes session/haptic) -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- visionOS in the room the phone's camera sees (VisionCameraMode): asked for when it is chosen, used only while visionOS is shown -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <queries>
         <!-- the root managers' apps (RootDetect): whether root is on the phone, found without asking for it -->

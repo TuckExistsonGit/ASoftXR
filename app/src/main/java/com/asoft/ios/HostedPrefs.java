@@ -306,6 +306,17 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_HEAD_TRACKING, on).apply();
     }
 
+    private static final String KEY_VISION_CAMERA = "camera-room";
+
+    /** visionOS stands in what the phone's camera sees, not in its living room (VisionCameraMode): off unless chosen. Read when a run starts. */
+    static boolean visionCamera(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_VISION_CAMERA, false);
+    }
+
+    static void setVisionCamera(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_VISION_CAMERA, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */
