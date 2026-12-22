@@ -118,7 +118,22 @@
     "what": "the code map of the engine's depac mode (iOS 27 on a CPU without pointer authentication): which executable pages hold data that the PAC rewrite must not touch, and the corecrypto integrity seals as the rewritten text gives them. The app uses it only when the CPU has no PAC, the image set is the one named here and the GPU plug-in beside its kernel is one of those listed; otherwise that phone gets 'not supported with this set' instead of a kernel panic in the FIPS self-test. It is made again whenever the plug-in or the image set changes.",
     "source": "8113ec48 = 538decf5 with 14 more entries from pacscan --codemap (pacscan 92a0e569, the same binary) over the files of the add-on 3f2046ae: 54 pages listed, 40 already in the map, the 14 new ones all pages of its two changed files (libvulkan_freedreno.dylib, sapd-ios); every entry of 538decf5 kept; merged by C:\\asoft-runs\\catchup\\rel020\\depac\\merge.py, which reproduces 538decf5 byte for byte from its two inputs; files C:\\asoft-runs\\catchup\\rel020\\depac. This map has not started iOS 27 on a phone without PAC. Before it: 538decf5 = cfdaf1ce (below) merged with pacscan --codemap of the add-on 08cefd43 (pacscan 92a0e569 from asoft/g1-engine-020's tools/depac, whose pacscan.c and build.sh equal eng020's): 7 more entries, all pages of reims-graphics.bundle/reims-graphics (4 of its 348 4 KiB pages, 3 of its 87 16 KiB ones); every entry of cfdaf1ce kept with its ranges, the text fixups byte for byte; C:\\asoft-runs\\g1-020\\depac\\depac.map, script depac-g1.sh of the G1 session; this map has not started iOS 27. cfdaf1ce: pacscan (engine tools/depac) over the shared cache, the root file system of 24A446 and the Mach-O files of the two plug-ins: the map of the shared cache and the root file system merged with the maps of the plug-ins c9436ae8, 4ee85d91 and f5222228; the shipped add-on 931a722b (4ee85d91's plug-in + c9436ae8's sapd records) and 02618b1d (f5222228's plug-in + the same sapd) hold only pages of those; and ccd0fb3c (02618b1d with the Turnip file that knows the Adreno 710, 720 and 825: two more pages); D:\\asoft-android\\tmp-agents\\pacless\\out-b9\\depac.map = out-b8 (d095e55f, which started iOS 27 with depac=on on the S25, 2026-12-14, with f5222228) and those two pages; this map has not started iOS 27 itself",
     "shipped_in": "every build (app/src/main/assets/hosted/depac.map, tracked): the app copies it to files/hosted27/depac/ at a start and gives the engine its path"
-  },  "screen": {
+  },  "cache_table": {
+    "file": "cachefile-24A446.tab",
+    "size": 52006,
+    "sha256": "3ecaf233a5056bd6017bd6db0e45349ba3fe58938c186080192c4c893a1387a6",
+    "made_for": {
+      "build": "24A446",
+      "device": "iPhone18,2",
+      "image_files": {
+        "systemos": "a41d72a64d6e671239c72f6fef039a8b3d31cbcc1258b87948de00f23ba11a4b"
+      }
+    },
+    "what": "the table of iOS 27's cache file (the engine's asoft-cache-file): which pages of the shared cache the host maps straight from systemos.img. The app gives it to the engine only for this image, with a kernel kit that reads it and an engine that lists the two settings; a start without it goes on as before.",
+    "source": "file C:\\asoft-runs\\native-speed\\combo2\\kernel.kc.cachetab",
+    "shipped_in": "every build (app/src/main/assets/hosted/cachefile-24A446.tab, tracked): the app copies it to files/hosted27/cachefile/ at a start, and into the rooted mode's runtime"
+  },
+  "screen": {
     "library": "libxhscreen.so",
     "source": "app/src/main/cpp/xhscreen.c (adapted from OneiOS runtime/display/src/jni.c) + xhd.c / xhd.h (as they are)",
     "origin_commit": "68834630e5f7808314339e7ddf85f16b13c98cb9"
