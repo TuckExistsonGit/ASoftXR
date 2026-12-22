@@ -42,6 +42,12 @@ final class HostedDevice {
      * they are kept once and each system's verdict (its own words) is made from them.
      */
     private static volatile HostedGate.Facts last;
+    /** The same for iPhone Duo, which has its own dev-gate.txt (see {@link #facts(Context, HostedSystem)}). */
+    private static volatile HostedGate.Facts lastDuo;
+
+    private static HostedGate.Facts last(HostedSystem s) {
+        return s == HostedSystem.DUO ? lastDuo : last;
+    }
     private static HostedSelftest.Result memo;
     private static String memoKey = "";
     private static long memoAt;
@@ -103,7 +109,7 @@ final class HostedDevice {
             return noEngine(s);
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            HostedGate.Facts f = last;
+            HostedGate.Facts f = last(s);
             return f == null ? "Checking this phone…" : HostedGate.decide(f, s).problem();
         }
         return check(c, s).problem();
@@ -116,13 +122,13 @@ final class HostedDevice {
 
     /** The same for @s (every system but macOS: HostedGate.MAC_CPU_DRAW). */
     static boolean cpuDraw(HostedSystem s) {
-        HostedGate.Facts f = last;
+        HostedGate.Facts f = last(s);
         return f != null && HostedGate.decide(f, s).cpuDraw;
     }
 
     /** The last check says @s is drawn through the phone's Vulkan driver (HostedGate.Verdict.vulkanDraw); false when there was no check yet. */
     static boolean vulkanDraw(HostedSystem s) {
-        HostedGate.Facts f = last;
+        HostedGate.Facts f = last(s);
         return f != null && HostedGate.decide(f, s).vulkanDraw;
     }
 
@@ -181,7 +187,7 @@ final class HostedDevice {
     }
 
     static String note(HostedSystem s) {
-        HostedGate.Facts f = last;
+        HostedGate.Facts f = last(s);
         return f == null ? null : HostedGate.decide(f, s).note;
     }
 
@@ -198,7 +204,11 @@ final class HostedDevice {
             return v;
         }
         HostedGate.Facts f = facts(c, s);
-        last = f;
+        if (s == HostedSystem.DUO) {
+            lastDuo = f;
+        } else {
+            last = f;
+        }
         return HostedGate.decide(f, s);
     }
 
