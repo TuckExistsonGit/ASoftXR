@@ -21,8 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) or visionOS 27 (HostedSystem.VISIONOS: no setup, its set is put there by hand;
- * no kernel or add-on update, its GPU plug-in is part of its set) on the hosted XNU engine, as a system on the home page
+ * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) or visionOS 27 (HostedSystem.VISIONOS: no kernel or add-on update yet,
+ * its GPU plug-in is part of its set) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
  * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
@@ -85,8 +85,9 @@ final class HostedGuestPanel implements HomeSystem {
      * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
      */
     static boolean shown(Context c, HostedSystem s) {
-        // visionOS has no setup to offer ("Not on this phone yet" with a Get): its card is there when its set is (the manifest in files/hostedvision/image)
-        return s.own() && HostedDevice.carried(c) && (!s.vision() || new File(HostedRun.image(HostedRun.root(c, s)), HostedImage.MANIFEST).isFile());
+        // visionOS: in a build without its plan only where a set was put there by hand (the manifest in files/hostedvision/image)
+        return s.own() && HostedDevice.carried(c) && (!s.vision() || PhoneSetupHosted.hasPlan(c, s)
+                || new File(HostedRun.image(HostedRun.root(c, s)), HostedImage.MANIFEST).isFile());
     }
 
     // -- HomeSystem
@@ -315,7 +316,7 @@ final class HostedGuestPanel implements HomeSystem {
         sf.system = sys;
         sf.checking = image == null;
         sf.gate = f.gate;
-        sf.noPlan = noPlan && !sys.vision();    // visionOS never has a plan: an incomplete set says what is missing (HostedHomeState.notWhole)
+        sf.noPlan = noPlan;
         sf.setWhole = f.setWhole;
         sf.imageProblem = image == null || image.ok ? "" : image.problem;
         sf.started = setupStarted;

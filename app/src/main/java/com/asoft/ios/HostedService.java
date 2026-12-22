@@ -730,7 +730,7 @@ public class HostedService extends Service {
                     boolean addonThere = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
                     ios16Cpu = ownCpuDraw || !addonThere;
                     metalRun = !ios16Cpu;
-                    note("visionOS: " + String.join(" ", HostedRun.watchSets(HostedRun.image(root), ios16Cpu)) + " | graphics: "
+                    note("visionOS: " + String.join(" ", HostedRun.visionSets(HostedRun.image(root), ios16Cpu)) + " | graphics: "
                             + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
                             : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"
                             : "CPU drawing: the set has no GPU plug-in (kernel.kc.gpuaddon): 2D only, nothing is fetched"));

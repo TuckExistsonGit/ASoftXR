@@ -23,7 +23,7 @@ import org.junit.rules.TemporaryFolder;
 
 /**
  * visionOS, the hosted mode's fifth system: its own folder, preferences, RAM, crash number and logs entry, started the lean way like the
- * watch (own()) but with nothing of the watch's own added, and no setup (it is in EVERY, not in ALL).
+ * watch (own()) but with its own CPUs and boot words, and with a setup of its own since it is in ALL (HostedVisionSetupTest).
  */
 public class HostedVisionTest {
     @Rule
@@ -41,7 +41,7 @@ public class HostedVisionTest {
         assertEquals("visionOS", v.shortName);
         assertEquals("Apple Vision Pro", v.device);
         assertEquals("many", v.taskProcesses);
-        assertEquals(6144, v.ramMiB);
+        assertEquals(5120, v.ramMiB);
         assertEquals("hosted_hostedvision", v.channelId());
         assertTrue(v.vision());
         assertTrue(v.own());
@@ -51,22 +51,22 @@ public class HostedVisionTest {
             assertNotEquals(o.id, v.id);
             assertNotEquals(o.prefs, v.prefs);
         }
-        // it has no setup: started from EVERY, never listed where a setup or a kit is talked about
+        // it has a setup, as every system the hosted mode starts
         assertTrue(Arrays.asList(HostedSystem.EVERY).contains(v));
-        assertFalse(Arrays.asList(HostedSystem.ALL).contains(v));
+        assertTrue(Arrays.asList(HostedSystem.ALL).contains(v));
     }
 
     @Test
-    public void ramChoicesAreFourAndSixGb() {
+    public void ramChoicesAreFourFiveAndSixGb() {
         HostedSystem v = HostedSystem.VISIONOS;
-        assertArrayEquals(new int[] {4096, 6144}, HostedRam.choices(v));
-        assertEquals(6144, HostedRam.defaultMiB(v));
+        assertArrayEquals(new int[] {4096, 5120, 6144}, HostedRam.choices(v));
+        assertEquals(5120, HostedRam.defaultMiB(v));
         assertEquals(6144, HostedRam.clamp(v, 6144));
-        assertEquals(6144, HostedRam.clamp(v, 3072));
+        assertEquals(5120, HostedRam.clamp(v, 3072));
         long gib = 1L << 30, s25 = 10_513L << 20;
-        assertEquals(6144, HostedRam.defaultFor(v, 15 * gib));
-        // the S25: 6 GB does not fit by the rule, but stays a choice with the warning (its runs there use 6 GB); the default is 4 GB
-        assertEquals(4096, HostedRam.defaultFor(v, s25));
+        assertEquals(5120, HostedRam.defaultFor(v, 15 * gib));
+        // the S25: 6 GB does not fit by the rule, but stays a choice with the warning; so does 5 GB, the one its runs use
+        assertTrue(HostedRam.selectable(v, 5120, s25));
         assertTrue(HostedRam.selectable(v, 6144, s25));
         assertEquals(6144, HostedRam.resolve(v, 6144, s25));
         assertSame(v, HostedRam.named("visionOS"));
@@ -107,20 +107,24 @@ public class HostedVisionTest {
         Files.write(new File(with, HostedRun.WATCH_ADDON).toPath(), new byte[4]);
         File without = tmp.newFolder("noaddon");
         List<String> c = HostedRun.command(HostedSystem.VISIONOS, "/lib/libxnuhost.so", with, DATA, SESSION, HostedSystem.VISIONOS.ramMiB, null);
-        assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", with.getPath(),
-                "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "6144M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off",
-                "--set", "boot-args-add=asoft-headpose-live=1"), c);
-        // 4 GB is the other choice; 3 GB (the watch's) is not one of its sizes
+        List<String> want = new java.util.ArrayList<>(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", with.getPath(),
+                "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "5120M", "--display", "shm", "--no-input",
+                "--set", "input-socket=1", "--set", "cpus=8", "--set", "clusters=EEPPPPPP", "--set", "baseband=off"));
+        for (String w : HostedRun.VISION_WORDS.split(" ")) {
+            want.add("--set");
+            want.add("boot-args-add=" + w);
+        }
+        want.add("--set");
+        want.add("boot-args-add=asoft-headpose-live=1");
+        assertEquals(want, c);
         assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 4096, null).contains("4096M"));
-        assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 3072, null).contains("6144M"));
+        assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 3072, null).contains("5120M"));
         // a set without its plug-in starts on the CPU, 2D, once; the gate's CPU drawing does too
         assertEquals(1, Collections.frequency(HostedRun.command(HostedSystem.VISIONOS, "/e", without, DATA, SESSION, 6144, null), "gpu=2d"));
         assertEquals(1, Collections.frequency(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 6144, null, true), "gpu=2d"));
-        // nothing of the watch's own: no zone, no Metal words, no Wi-Fi, no Actuator argument (the set's dev-args.txt has its boot arguments)
+        // nothing of the watch's own: no zone, no Metal words, no Wi-Fi
         for (String x : c) {
-            assertFalse(x, x.contains("timezone") || x.contains("display-ready") || x.startsWith("wifi") || x.contains("actuator")
-                    || x.contains("display-ppi"));
+            assertFalse(x, x.contains("timezone") || x.contains("display-ready") || x.startsWith("wifi") || x.contains("display-ppi"));
         }
     }
 
@@ -132,6 +136,8 @@ public class HostedVisionTest {
             assertEquals(s.name, s == HostedSystem.VISIONOS ? 1 : 0,
                     Collections.frequency(c, "boot-args-add=asoft-headpose-live=1"));
             assertEquals(s.name, s == HostedSystem.VISIONOS, c.toString().contains("headpose"));
+            assertEquals(s.name, s == HostedSystem.VISIONOS, c.toString().contains("asoft-vm-16k"));
+            assertEquals(s.name, s == HostedSystem.WATCHOS || s == HostedSystem.IOS16, c.contains("cpus=4"));
         }
         // the shader cap's and a dev-args.txt's boot-args-add join it in the one setting the engine keeps (HostedService)
         List<String> c = new java.util.ArrayList<>(HostedRun.command(HostedSystem.VISIONOS, "/e", set, DATA, SESSION, 6144,
@@ -139,7 +145,37 @@ public class HostedVisionTest {
         c.add("--set");
         c.add("boot-args-add=asoft-rooms=1");
         List<String> joined = HostedRun.joinBootArgsAdd(c);
-        assertTrue(joined.contains("boot-args-add=asoft-headpose-live=1 asoft-shcache-cap=64 asoft-rooms=1"));
+        String one = joined.get(indexOfWords(joined));
+        assertTrue(one, one.contains("asoft-headpose-live=1 asoft-shcache-cap=64") && one.startsWith("boot-args-add=oneios-actuator=0 asoft-rooms=1 "));
+        assertEquals(1, count(one, "asoft-rooms="));
+    }
+
+    private static int indexOfWords(List<String> cmd) {
+        for (int i = 0; i < cmd.size(); i++) {
+            if (cmd.get(i).startsWith("boot-args-add=")) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int count(String s, String part) {
+        return s.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+    }
+
+    @Test
+    public void aDevArgsWordReplacesTheAppsWord() throws IOException {
+        File set = tmp.newFolder("set2");
+        List<String> c = new java.util.ArrayList<>(HostedRun.command(HostedSystem.VISIONOS, "/e", set, DATA, SESSION, 5120, null));
+        // the user's set has a dev-args.txt with its own line; the kernel reads the first word of a name, so the app's must go
+        c.addAll(Arrays.asList("--set", "boot-args-add=oneios-actuator=0 asoft-rooms=1 asoft-occl=0 asoft-frametrace=1", "--set", "cpus=4", "--ram", "6G"));
+        List<String> joined = HostedRun.joinBootArgsAdd(c);
+        String one = joined.get(indexOfWords(joined));
+        assertEquals(1, count(one, "asoft-occl="));
+        assertTrue(one, one.contains("asoft-occl=0") && one.contains("asoft-frametrace=1") && one.contains("asoft-vm-16k=1"));
+        // the engine keeps the last of a repeated key or option: dev-args.txt comes last
+        assertTrue(joined.lastIndexOf("cpus=4") > joined.indexOf("cpus=8"));
+        assertEquals("6G", joined.get(joined.lastIndexOf("--ram") + 1));
     }
 
     @Test

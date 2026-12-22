@@ -403,6 +403,10 @@ final class PhoneSetupHosted {
     static UpdateState updateState(Context c, HostedSystem system) {
         settle(c, system);
         HostedSetupPlan plan = planOnce(c, system);
+        if (system.vision()) {
+            // no update of a visionOS set yet, made here or put there by hand: nothing of it is compared or replaced
+            return new UpdateState(null, plan, null, false);
+        }
         if (!installed(c, system) && system.ios27()) {
             return new UpdateState(null, plan, null, false);
         }

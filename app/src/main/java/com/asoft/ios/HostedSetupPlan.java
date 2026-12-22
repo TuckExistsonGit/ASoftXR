@@ -44,7 +44,7 @@ final class HostedSetupPlan {
 
     /** The images a system's set has: a watch has one OS volume and no cryptexes. */
     static String[] imageRoles(HostedSystem system) {
-        return system.watch() ? new String[] {"os"} : IMAGE_ROLES;
+        return system.watch() || system.vision() ? new String[] {"os"} : IMAGE_ROLES;
     }
 
     /** One member of the IPSW's zip. */
@@ -531,6 +531,39 @@ final class HostedSetupPlan {
     final Kit kit;
     /** The kernel job's pins; null when the file has none (needKernelKit() says so). */
     final KernelKit kernelKit;
+    /** visionOS's synthetic rooms (the plan's "rooms" block, HostedRooms); null for every other system. */
+    RoomsPin rooms;
+
+    /** Which recipe names the rooms' bytes, and the certificate the asset server is asked through: files beside the plan, pinned. */
+    static final class RoomsPin {
+        /** The recipe's file under assets/setup, and the certificate's under assets/setup/phone/vision. */
+        final String recipe, rootCa;
+        final String sha256, rootCaSha256;
+        /** What the phone fetches for the rooms, and what they are once unpacked. */
+        final long download, bytes;
+
+        RoomsPin(String recipe, String sha256, String rootCa, String rootCaSha256, long download, long bytes) {
+            this.recipe = recipe;
+            this.sha256 = sha256;
+            this.rootCa = rootCa;
+            this.rootCaSha256 = rootCaSha256;
+            this.download = download;
+            this.bytes = bytes;
+        }
+    }
+
+    private static RoomsPin roomsPin(Map<?, ?> top, HostedSystem system) throws IOException {
+        if (!system.vision()) {
+            if (top.containsKey("rooms")) {
+                throw bad("only visionOS's plan has \"rooms\"");
+            }
+            return null;
+        }
+        String what = "\"rooms\"";
+        Map<?, ?> m = object(top.get("rooms"), what);
+        return new RoomsPin(path(m, "recipe", what), hex(m, "sha256", 64, what, true), path(m, "rootCa", what),
+                hex(m, "rootCaSha256", 64, what, true), whole(m, "download", what), whole(m, "bytes", what));
+    }
 
     private HostedSetupPlan(HostedSystem system, String os, String url, long ipswBytes, String id, String version, String build,
             String device, int chunk, List<Member> members, List<FileSpec> files, ManifestPins manifest, Seed seed, Kit kit,
@@ -1005,7 +1038,9 @@ final class HostedSetupPlan {
                 }
             }
         }
-        return new HostedSetupPlan(system, os, url, ipswBytes, id, version, build, device, CHUNK, members, files, manifest, seed, kit, kernelKit);
+        HostedSetupPlan p = new HostedSetupPlan(system, os, url, ipswBytes, id, version, build, device, CHUNK, members, files, manifest, seed, kit, kernelKit);
+        p.rooms = roomsPin(top, system);
+        return p;
     }
 
     /** The hook's place in the kit: the file whose SHA-256 is the manifest's tweaks.hook_sha256. */
@@ -1152,7 +1187,7 @@ final class HostedSetupPlan {
             throw bad(what + " has no epoch or no entries");
         }
         if (system.own()) {
-            return guestSeed(m, epoch, entries);
+            return guestSeed(m, epoch, entries, system);
         }
         if (!ios) {
             return macSeed(m, epoch, entries, system);
@@ -1209,9 +1244,16 @@ final class HostedSetupPlan {
      * tweaks.hook_sha256), the commit and dirty flag the reference manifest names, and in expect the seed and the overlay files the job
      * gives for the reference set, byte for byte (the hook's report, hook-info.json, becomes tweaks.info).
      */
-    private static Seed guestSeed(Map<?, ?> m, long epoch, long entries) throws IOException {
+    private static Seed guestSeed(Map<?, ?> m, long epoch, long entries, HostedSystem system) throws IOException {
         String what = "\"seed\"";
-        keysAre(m, what, "epoch", "scale", "entries", "hook", "commit", "dirty", "expect");
+        // visionOS: "rooms" is how many folders and files the rooms and the flag add to the copy's and the hook's
+        long rooms = 0;
+        if (system.vision()) {
+            keysAre(m, what, "epoch", "scale", "entries", "rooms", "hook", "commit", "dirty", "expect");
+            rooms = whole(m, "rooms", what);
+        } else {
+            keysAre(m, what, "epoch", "scale", "entries", "hook", "commit", "dirty", "expect");
+        }
         long scale = whole(m, "scale", what);
         if (scale != 2 && scale != 3) {
             throw bad(what + ": scale " + scale + " is not 2 or 3");
@@ -1226,7 +1268,7 @@ final class HostedSetupPlan {
         keysAre(x, w, "seedSha256", "seedBytes", "entries", "added", "changed", "overlay");
         String sha = hex(x, "seedSha256", 64, w, true);
         long bytes = whole(x, "seedBytes", w), total = whole(x, "entries", w), added = whole(x, "added", w), changed = whole(x, "changed", w);
-        if (bytes <= 0 || added <= 0 || total != entries + added) {
+        if (bytes <= 0 || added <= 0 || total != entries + added + rooms) {
             throw bad(w + " does not fit the seed's entries (" + entries + " copied, " + added + " added, " + total + " in the seed)");
         }
         List<KitFile> files = new ArrayList<>();
