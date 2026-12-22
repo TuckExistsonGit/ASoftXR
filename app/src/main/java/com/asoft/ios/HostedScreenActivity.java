@@ -685,7 +685,8 @@ public class HostedScreenActivity extends Activity {
         if (hasFocus && screenView != null) {
             applySystemBars();
             if (bar != null) {
-                bar.showToggles();
+                // the pin's state, and the closed bar's look if the settings changed it meanwhile
+                bar.refresh();
             }
         }
     }

@@ -2,7 +2,9 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -16,7 +18,10 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.Collections;
 
 /**
  * The side bar of iOS 27's screen, the same one the other screens have (ScreenActivity): a handle that opens it and moves it
@@ -25,6 +30,10 @@ import android.widget.Toast;
  * screen pinning and Turn off. Each button says what it does on a long press. There is no Saves: iOS 27 here has no
  * saved states, it keeps its Data store; Turn off stands in its place, with its own icon (the power icon is the side
  * button's, as on the other screens).
+ *
+ * <p>Closed, the bar is a thin line on the edge ({@link #slim}; the round handle of before is the other choice): a tap or a
+ * pull away from the edge opens it, a drag along the edge moves it. The line is 5 dp wide in a strip of 24 dp that takes the
+ * touches, and that strip is kept out of Android's back swipe. Open, the bar says the app's name over its handle.
  */
 final class HostedBar {
     /** What the buttons do; the activity knows the screen and the guest. */
@@ -48,6 +57,13 @@ final class HostedBar {
     private final Actions actions;
     private final LinearLayout bar, items;
     private final ImageButton handle, touchLockButton, pinButton;
+    /** The closed bar's thin line: the strip that takes its touches, and the line drawn in it. */
+    private final FrameLayout tab;
+    private final View line;
+    private final TextView brand;
+    private final GradientDrawable ground;
+    private float downX;
+    private boolean pulled;
     private boolean touchLocked;
     /** The running system's name (iOS 27 or macOS) for the buttons' words. */
     private final String name;
@@ -69,10 +85,32 @@ final class HostedBar {
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setGravity(Gravity.CENTER_HORIZONTAL);
         bar.setPadding(dp(3), dp(3), dp(3), dp(3));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xaa000000);
-        bg.setCornerRadius(dp(26));
-        bar.setBackground(bg);
+        ground = new GradientDrawable();
+        ground.setColor(0xaa000000);
+        ground.setCornerRadius(dp(26));
+        boolean left = HostedService.system().watch();
+        tab = new FrameLayout(a);
+        line = new View(a);
+        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(dp(LINE_DP), dp(LINE_LONG_DP),
+                Gravity.CENTER_VERTICAL | (left ? Gravity.START : Gravity.END));
+        ll.setMarginStart(left ? dp(2) : 0);
+        ll.setMarginEnd(left ? 0 : dp(2));
+        tab.addView(line, ll);
+        tab.setLayoutParams(new LinearLayout.LayoutParams(dp(STRIP_DP), dp(LINE_LONG_DP + 16)));
+        tab.setContentDescription(Brand.NAME + " bar");
+        tab.setOnTouchListener(this::onHandleTouch);
+        // Android's back swipe starts on this edge too: the strip is the bar's (far under the 200 dp an app may keep)
+        tab.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                v.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, r - l, b - t))));
+        bar.addView(tab);
+        brand = new TextView(a);
+        brand.setText(Brand.NAME);
+        brand.setTextSize(8);
+        brand.setTextColor(0xccffffff);
+        brand.setMaxLines(1);
+        brand.setGravity(Gravity.CENTER);
+        brand.setPadding(0, dp(5), 0, 0);
+        bar.addView(brand, new LinearLayout.LayoutParams(-2, -2));
         handle = button(R.drawable.ic_bar_handle, null, null);
         handle.setOnTouchListener(this::onHandleTouch);
         bar.addView(handle);
@@ -91,8 +129,66 @@ final class HostedBar {
         items.addView(pinButton);
         items.addView(button(R.drawable.ic_bar_off, word(R.string.hosted_bar_off_desc, "Turn " + name + " off"), this::askTurnOff));
         bar.addView(items);
-        items.setVisibility(prefs().getBoolean("bar-open", false) ? View.VISIBLE : View.GONE);
+        show(prefs().getBoolean("bar-open", false));
+    }
+
+    /** The line's width and length, and the width of the strip that takes its touches, in dp. */
+    static final int LINE_DP = 5, LINE_LONG_DP = 56, STRIP_DP = 24;
+
+    /** The closed bar is the thin line (true, the default) or the round handle of before. */
+    static boolean slim(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("bar-slim", true);
+    }
+
+    static void setSlim(Context c, boolean slim) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("bar-slim", slim).apply();
+    }
+
+    static String slimLabel(boolean slim) {
+        return slim ? "Thin line" : "Round button";
+    }
+
+    /** The settings' row. */
+    static String slimMenu(boolean slim) {
+        return "Side bar when closed: " + slimLabel(slim) + "\u2026";
+    }
+
+    /** The settings' question; @changed runs after a choice. */
+    static void askSlim(Activity a, Runnable changed) {
+        boolean on = slim(a);
+        new Ask(a)
+                .setTitle("Side bar when closed: " + slimLabel(on))
+                .setMessage("The bar on the edge of a running system's screen has Home, the side button, the touch lock, the pin"
+                        + " and Turn off. Closed, it is a thin line on the edge: tap it or pull it away from the edge to open it,"
+                        + " drag it along the edge to move it. The round button takes more of the screen and is easier to hit.")
+                .setPositiveButton(on ? "Use the round button" : "Use the thin line", (d, w) -> {
+                    setSlim(a, !on);
+                    Toast.makeText(a, "Side bar when closed: " + slimLabel(!on), Toast.LENGTH_SHORT).show();
+                    if (changed != null) {
+                        changed.run();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Opens or closes the bar: which of the line, the handle, the name and the buttons there are, and its ground. */
+    private void show(boolean open) {
+        boolean thin = !open && slim(activity);
+        items.setVisibility(open ? View.VISIBLE : View.GONE);
+        brand.setVisibility(open ? View.VISIBLE : View.GONE);
+        handle.setVisibility(thin ? View.GONE : View.VISIBLE);
+        tab.setVisibility(thin ? View.VISIBLE : View.GONE);
+        bar.setBackground(thin ? null : ground);
+        int pad = thin ? 0 : dp(3);
+        bar.setPadding(pad, pad, pad, pad);
         showToggles();
+    }
+
+    /** True where a pull of @dx (to the right positive) by more than @slop goes away from the bar's edge, more across than along. */
+    static boolean pullsOpen(float dx, float dy, int slop, boolean barOnLeft) {
+        float in = barOnLeft ? dx : -dx;
+        return in > slop && in > Math.abs(dy);
     }
 
     /**
@@ -164,6 +260,8 @@ final class HostedBar {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downY = e.getRawY();
+                downX = e.getRawX();
+                pulled = false;
                 from = lp.topMargin;
                 downAt = android.os.SystemClock.uptimeMillis();
                 moved = false;
@@ -171,6 +269,18 @@ final class HostedBar {
                 return true;
             case MotionEvent.ACTION_MOVE: {
                 float dy = e.getRawY() - downY;
+                if (pulled) {
+                    return true;
+                }
+                // the thin line: a pull away from the edge opens the bar
+                if (!moved && v == tab && pullsOpen(e.getRawX() - downX, dy, ViewConfiguration.get(activity).getScaledTouchSlop(),
+                        HostedService.system().watch())) {
+                    pulled = true;
+                    v.setPressed(false);
+                    v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                    open(true);
+                    return true;
+                }
                 if (!moved && Math.abs(dy) > ViewConfiguration.get(activity).getScaledTouchSlop()) {
                     moved = true;
                     v.setPressed(false);
@@ -184,6 +294,9 @@ final class HostedBar {
             }
             case MotionEvent.ACTION_UP:
                 v.setPressed(false);
+                if (pulled) {
+                    return true;
+                }
                 if (moved) {
                     int h = ((View) bar.getParent()).getHeight();
                     if (h > 0) {
@@ -192,11 +305,7 @@ final class HostedBar {
                 } else if (android.os.SystemClock.uptimeMillis() - downAt >= ViewConfiguration.getLongPressTimeout()) {
                     toast(activity.getString(R.string.hosted_bar_handle_toast));
                 } else {
-                    boolean open = items.getVisibility() != View.VISIBLE;
-                    items.setVisibility(open ? View.VISIBLE : View.GONE);
-                    prefs().edit().putBoolean("bar-open", open).apply();
-                    showToggles();
-                    bar.post(this::place);
+                    open(items.getVisibility() != View.VISIBLE);
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
@@ -205,6 +314,31 @@ final class HostedBar {
             default:
                 return false;
         }
+    }
+
+    private void open(boolean open) {
+        // the open bar is taller than the line: it stays around the same middle (the round handle stays under the finger)
+        int before = bar.getHeight();
+        show(open);
+        prefs().edit().putBoolean("bar-open", open).apply();
+        bar.post(() -> {
+            View parent = (View) bar.getParent();
+            int h = parent == null ? 0 : parent.getHeight(), now = bar.getHeight();
+            if (slim(activity) && h > 0 && now > 0 && before > 0 && now != before) {
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
+                lp.topMargin = top(lp.topMargin + (before - now) / 2, h, now);
+                bar.setLayoutParams(lp);
+                prefs().edit().putFloat("bar-y", (float) lp.topMargin / h).apply();
+            } else {
+                place();
+            }
+        });
+    }
+
+    /** The settings changed the closed bar's look while this screen stood. */
+    void refresh() {
+        show(items.getVisibility() == View.VISIBLE);
+        bar.post(this::place);
     }
 
     /** The bar's top margin for a wanted @top: whole on a parent of height @h. */
@@ -285,6 +419,11 @@ final class HostedBar {
         touchLockButton.setBackground(round(touchLocked));
         pinButton.setBackground(round(pin));
         handle.setBackground(round(!open && (touchLocked || pin)));
-        bar.setAlpha(open || touchLocked || pin ? 0.9f : 0.55f);
+        GradientDrawable l = new GradientDrawable();
+        l.setCornerRadius(dp(LINE_DP));
+        l.setColor(touchLocked || pin ? 0xffc62828 : 0xcc000000);
+        l.setStroke(Math.max(1, dp(0.75f)), 0x99ffffff);
+        line.setBackground(l);
+        bar.setAlpha(open || touchLocked || pin ? 0.9f : tab.getVisibility() == View.VISIBLE ? 0.8f : 0.55f);
     }
 }

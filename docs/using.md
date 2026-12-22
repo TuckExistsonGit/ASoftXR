@@ -4,7 +4,9 @@
   It opens on whichever is newer: the system that ran last (also after a rooted run, which closes the
   app) or the one you selected last. With neither known it opens on the first.
 - A side bar on the right edge has Home, the side button, a touch lock, screen pinning and Turn off.
-  Tap its handle to show or hide it, drag it to move it. A long press on a button says what it does.
+  Closed, it is a thin line on the edge: tap it or pull it away from the edge to open it, drag it along
+  the edge to move it. A long press on a button says what it does. A system's settings can turn the
+  line back into the round button of before ("Side bar when closed").
 - The phone's volume keys are iOS's, and turning the phone's screen off locks iOS.
 - iOS 27 and macOS have no saves. **Start** boots them (iOS 27's first picture after about a minute, the
   lock screen half a minute later) and **Stop** turns them off; what you did stays in the system's own
