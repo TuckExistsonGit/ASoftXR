@@ -61,6 +61,13 @@ final class HostedScreen {
         return fitted;
     }
 
+    /** A connection is open. */
+    boolean connected() {
+        synchronized (lock) {
+            return handle != 0;
+        }
+    }
+
     /**
      * A small copy of the frame as it is now, @width x @height opaque ARGB pixels (nearest neighbour), or null when no
      * connection is open or its frame cannot be read. From the frame's own memory, so it is the picture whichever way it

@@ -27,8 +27,9 @@ import android.widget.Toast;
  * button's, as on the other screens).
  *
  * visionOS has one button more, the head's (only on a phone with a rotation sensor): a tap recentres, a long press turns head
- * tracking off or on (its icon is dim while off). The bar is then seven 44 dp buttons, handle included, {@link #heightDp} = 314 dp:
- * whole on a landscape phone, whose height is 360 dp or more.
+ * tracking off or on (its icon is dim while off). And the goggles' (HostedGoggles): a tap puts the picture into phone goggles, a
+ * long press fits the lenses. The bar is then eight 44 dp buttons, handle included, {@link #heightDp} = 358 dp: whole on a
+ * landscape phone, whose height is 360 dp or more.
  */
 final class HostedBar {
     /** What the buttons do; the activity knows the screen and the guest. */
@@ -51,6 +52,10 @@ final class HostedBar {
 
         /** visionOS: the head follows the phone, or looks straight ahead. */
         default void headTracking(boolean on) {
+        }
+
+        /** visionOS: the picture for phone goggles. */
+        default void goggles() {
         }
     }
 
@@ -109,6 +114,16 @@ final class HostedBar {
             });
             showHead(HostedPrefs.headTracking(a));
             items.addView(headButton);
+        }
+        if (HostedService.system().vision()) {
+            ImageButton goggles = button(R.drawable.ic_bar_goggles, "Goggles: tap to put the phone into goggles, long press to fit the lenses",
+                    actions::goggles);
+            goggles.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                HostedGoggles.adjust(a);
+                return true;
+            });
+            items.addView(goggles);
         }
         touchLockButton = button(R.drawable.ic_bar_touch, word(R.string.hosted_bar_touch_desc, "Touch lock: touches do not reach " + name),
                 this::toggleTouchLock);

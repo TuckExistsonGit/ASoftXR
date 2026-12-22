@@ -5,6 +5,7 @@
 // the mapped frame and the locked buffer.
 #define _GNU_SOURCE
 #include "xhd.h"
+#include "goggles.h"
 #include <android/hardware_buffer.h>
 #include <android/looper.h>
 #include <android/log.h>
@@ -49,6 +50,7 @@ struct context {
   pthread_mutex_t layer_lock;
   ASurfaceControl *layer;
   uint32_t view_w, view_h;
+  bool goggles;                                    // the layer shows the goggles' picture, as large as the view; under layer_lock too
   uint64_t frames, lock_ns, copy_ns, pixels;       // totals, read by nStats from another thread (atomics)
 };
 
@@ -589,16 +591,21 @@ static int ring_dmabuf(AHardwareBuffer *buffer, ring_get_handle_fn get_handle, i
 }
 
 // With c->layer_lock held and c->layer set: the frame, scaled to the largest size that fits the view and centred.
-static void ring_place(struct context *c)
+static void ring_geometry(struct context *c, ASurfaceTransaction *t)
 {
-  if (!c->view_w || !c->view_h) return;
   struct xhd_fit fit;
   xhd_fit(c->frame.width, c->frame.height, c->view_w, c->view_h, &fit);
   ARect source = { 0, 0, (int32_t)c->frame.width, (int32_t)c->frame.height };
   ARect dest = { (int32_t)fit.x, (int32_t)fit.y, (int32_t)(fit.x + fit.w), (int32_t)(fit.y + fit.h) };
+  ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, 0);
+}
+
+static void ring_place(struct context *c)
+{
+  if (!c->view_w || !c->view_h) return;
   ASurfaceTransaction *t = ASurfaceTransaction_create();
   if (!t) return;
-  ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, 0);
+  if (!c->goggles) ring_geometry(c, t);            // the goggles' geometry goes with their picture
   ASurfaceTransaction_setVisibility(t, c->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
   ASurfaceTransaction_setBufferTransparency(t, c->layer, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);   // the X byte is not alpha
   ASurfaceTransaction_apply(t);
@@ -766,6 +773,95 @@ static void pace_stop(void)
   if (presents) LOGI("screen: pacing: %lu present times were sent, %lu frames not latched, %lu presents not read", g_present.sent, g_present.unlatched, g_present.dropped);
 }
 
+// ---- visionOS in goggles (goggles.c) -------------------------------------------------------------------------------------
+// The frame's own buffer is read by the GPU and a buffer of the view's size, both eyes' pictures in it, goes on the layer instead,
+// in the same transaction the frame would have had and at once: with the draw's fence, so nothing here waits for the GPU. The
+// frame's buffer goes back to xnuhost with the fence of that reading. The present reports are the frame's as before.
+struct goggles_shown { void *ring, *picture; };
+
+// Without setBufferWithRelease: the picture before this one is free once this one is presented.
+static struct { pthread_mutex_t lock; void *before; } g_goggles_shown = { .lock = PTHREAD_MUTEX_INITIALIZER };
+
+static void goggles_on_complete(void *context, ASurfaceTransactionStats *stats)
+{
+  struct goggles_shown *s = context;
+  pthread_mutex_lock(&g_ring.lock);
+  int fence = g_ring.layer ? ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, g_ring.layer) : -1;
+  pthread_mutex_unlock(&g_ring.lock);
+  pthread_mutex_lock(&g_goggles_shown.lock);
+  void *before = g_goggles_shown.before;
+  g_goggles_shown.before = s->picture;
+  pthread_mutex_unlock(&g_goggles_shown.lock);
+  if (before) goggles_release(before, fence);
+  else if (fence >= 0) close(fence);
+  ring_on_complete(s->ring, stats);
+  free(s);
+}
+
+// Draws and shows buffer index. fresh: xnuhost has just named it, and gets it back here (it is not told again for a picture drawn
+// anew). 0, GOGGLES_NONE_FREE (nothing shown; a fresh buffer is back at xnuhost all the same), or negative.
+static int ring_show_goggles(struct context *c, ASurfaceControl *layer, AHardwareBuffer *buffer, unsigned index, uint32_t gen, uint32_t seq,
+                             bool fresh, ring_set_release_fn set_release)
+{
+  struct goggles_picture picture;
+  const int result = goggles_draw(buffer, index, fresh ? now_ns() : 0, &picture);
+  if (result < 0) return result;
+  if (fresh) {
+    pthread_mutex_lock(&g_ring.lock);
+    if (g_ring.fd >= 0) ring_send_release(index, seq, result == 0 ? picture.read : -1);
+    pthread_mutex_unlock(&g_ring.lock);
+  }
+  if (result) return result;
+  if (picture.read >= 0) close(picture.read);
+  ASurfaceTransaction *t = ASurfaceTransaction_create();
+  struct goggles_shown *shown = set_release ? NULL : malloc(sizeof *shown);
+  if (!t || (!set_release && !shown)) {
+    LOGE("screen: goggles: no transaction");
+    if (t) ASurfaceTransaction_delete(t);
+    free(shown);
+    goggles_release(picture.context, picture.ready);
+    return 0;
+  }
+  void *context = (void *)ring_context(index, gen, seq);
+  if (set_release) {
+    set_release(t, layer, picture.buffer, picture.ready, picture.context, goggles_release);
+    if (g_present.on && fresh) ASurfaceTransaction_setOnComplete(t, context, ring_on_present);
+  } else {
+    *shown = (struct goggles_shown){ context, picture.context };
+    ASurfaceTransaction_setBuffer(t, layer, picture.buffer, picture.ready);
+    ASurfaceTransaction_setOnComplete(t, shown, goggles_on_complete);
+  }
+  ARect whole = { 0, 0, (int32_t)picture.width, (int32_t)picture.height };
+  pthread_mutex_lock(&c->layer_lock);
+  ARect view = { 0, 0, (int32_t)(c->view_w ? c->view_w : picture.width), (int32_t)(c->view_h ? c->view_h : picture.height) };
+  c->goggles = true;
+  ASurfaceTransaction_setGeometry(t, layer, &whole, &view, 0);
+  ASurfaceTransaction_apply(t);
+  pthread_mutex_unlock(&c->layer_lock);
+  ASurfaceTransaction_delete(t);
+  return 0;
+}
+
+// The goggles are off: the layer has the frame's shape again, and buffer (NULL: none was shown yet) until the next frame. xnuhost
+// may have the buffer back already and write into it; that is one frame at the most.
+static void ring_leave_goggles(struct context *c, ASurfaceControl *layer, AHardwareBuffer *buffer)
+{
+  ASurfaceTransaction *t = ASurfaceTransaction_create();
+  pthread_mutex_lock(&c->layer_lock);
+  c->goggles = false;
+  if (t) {
+    if (buffer) ASurfaceTransaction_setBuffer(t, layer, buffer, -1);
+    if (c->view_w && c->view_h) ring_geometry(c, t);
+    ASurfaceTransaction_apply(t);
+  }
+  pthread_mutex_unlock(&c->layer_lock);
+  if (t) ASurfaceTransaction_delete(t);
+  pthread_mutex_lock(&g_goggles_shown.lock);
+  g_goggles_shown.before = NULL;
+  pthread_mutex_unlock(&g_goggles_shown.lock);
+  goggles_end();
+}
+
 // RING_UNSUPPORTED (nothing of the ring is left behind, the socket is still good for nRun), else as nRun.
 JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jclass type, jlong handle, jobject surface, jobject surface_control)
 {
@@ -881,11 +977,24 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
 
   unsigned long frames = 0;
   uint64_t since = now_ns(), noted_shown = 0, noted_back = 0;
+  const int goggles = goggles_fd();
+  bool again = goggles_wanted();                   // the goggles' picture is to be drawn anew from the buffer shown last
+  int last = -1;                                   // that buffer
+  uint32_t last_seq = 0;
   for (;;) {
-    struct pollfd fds[2] = { { c->fd, POLLIN, 0 }, { c->evfd, POLLIN, 0 } };
-    int ready = poll(fds, 2, -1);
+    struct pollfd fds[3] = { { c->fd, POLLIN, 0 }, { c->evfd, POLLIN, 0 }, { goggles, POLLIN, 0 } };
+    int ready = poll(fds, 3, again && last >= 0 ? 2 : -1);
     if (ready < 0 && errno != EINTR) { result = -3; break; }
     if (c->stop || (ready > 0 && (fds[1].revents & POLLIN))) { result = 1; break; }
+    if (ready > 0 && (fds[2].revents & POLLIN)) { goggles_seen(); again = true; }
+    if (again && !(ready > 0 && fds[0].revents)) {   // (a new frame that is there already is drawn instead)
+      if (!goggles_wanted()) {
+        if (c->goggles) ring_leave_goggles(c, layer, last >= 0 ? buffers[last] : NULL);
+        again = false;
+      } else if (last >= 0)
+        again = ring_show_goggles(c, layer, buffers[last], (unsigned)last, gen, last_seq, false, set_release) == GOGGLES_NONE_FREE;
+      continue;
+    }
     struct xhd_message m;
     ssize_t n = recv(c->fd, &m, sizeof m, MSG_DONTWAIT);
     if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
@@ -894,6 +1003,22 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     if (n != (ssize_t)sizeof m || memcmp(m.magic, "XHDS", 4) || m.a >= made) continue;          // flushes: the memfd's, not shown now
     unsigned index = m.a;
     uint32_t seq = m.b;
+    last = (int)index;
+    last_seq = seq;
+    if (goggles_wanted()) {
+      int shown = ring_show_goggles(c, layer, buffers[index], index, gen, seq, true, set_release);
+      again = shown == GOGGLES_NONE_FREE;
+      if (shown >= 0) {
+        pthread_mutex_lock(&g_ring.lock);
+        g_ring.shown++;
+        g_ring.last = (int)index;
+        pthread_mutex_unlock(&g_ring.lock);
+        __atomic_add_fetch(&c->frames, 1, __ATOMIC_RELAXED);
+        frames++;
+        continue;
+      }
+    }                                              // (this phone cannot: the frame is shown as it is)
+    if (c->goggles) ring_leave_goggles(c, layer, NULL);
     ASurfaceTransaction *t = ASurfaceTransaction_create();
     if (!t) { LOGE("screen: ring: no transaction"); continue; }
     void *context = (void *)ring_context(index, gen, seq);
@@ -930,6 +1055,10 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
 
   // Late callbacks send nothing from here on; releasing the layer removes it from the view's.
   pace_stop();
+  goggles_end();
+  pthread_mutex_lock(&g_goggles_shown.lock);
+  g_goggles_shown.before = NULL;
+  pthread_mutex_unlock(&g_goggles_shown.lock);
   pthread_mutex_lock(&g_ring.lock);
   g_ring.fd = -1;
   g_ring.layer = NULL;
@@ -939,6 +1068,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
   for (unsigned i = 0; i < RING_BUFFERS; i++) if (maps[i]) munmap((void *)maps[i], map_bytes);
   pthread_mutex_lock(&c->layer_lock);
   c->layer = NULL;
+  c->goggles = false;
   pthread_mutex_unlock(&c->layer_lock);
   ring_drop_layer(layer);
   for (unsigned i = 0; i < made; i++) AHardwareBuffer_release(buffers[i]);     // the transactions hold their own references
