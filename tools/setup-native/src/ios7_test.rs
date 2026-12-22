@@ -290,6 +290,22 @@ fn a_signed_macho_checks_out() {
 }
 
 #[test]
+fn a_program_gets_entitlements_on_top_of_its_own() {
+    let blob = |x: &str| [&0xfade_7171u32.to_be_bytes()[..], &(8 + x.len() as u32).to_be_bytes(), x.as_bytes()].concat();
+    let more = "<key>seatbelt-profiles</key><array><string>backboardd</string></array>";
+    let own = blob("<plist version=\"1.0\"><dict><key>a</key><dict><key>b</key><true/></dict></dict></plist>");
+    for (given, n) in [(None, 1), (Some(blob("<plist version=\"1.0\"><dict/></plist>")), 1), (Some(own), 2)] {
+        let out = sign::with_entitlements(given.as_deref(), more).unwrap();
+        assert_eq!(u32::from_be_bytes(out[4..8].try_into().unwrap()) as usize, out.len());
+        let crate::plist::P::Dict(d) = crate::plist::parse_xml(&out[8..]).unwrap() else { panic!() };
+        assert_eq!(d.len(), n);
+        assert!(d.iter().any(|(k, _)| k == "seatbelt-profiles"));
+        assert!(sign::der_entitlements(&out).is_some());
+        assert!(sign::with_entitlements(Some(&out), more).is_err()); // twice
+    }
+}
+
+#[test]
 fn the_set_of_a_synthetic_volume_reads_back() {
     let dir = std::env::temp_dir().join(format!("asoft-ios7-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

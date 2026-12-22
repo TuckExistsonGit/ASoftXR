@@ -65,12 +65,14 @@ pub struct Content {
     pub keep: u64,
     pub patches: Vec<(u64, Vec<u8>)>,
     pub tail: Vec<u8>,
+    /// XML of the entitlements a program gets on top of its own (`<key>..</key><value>`...); empty: none
+    pub entitlements: String,
 }
 
 impl Content {
     pub fn plain(src: Src) -> Content {
         let keep = src.len();
-        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new() }
+        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), entitlements: String::new() }
     }
 
     pub fn len(&self) -> u64 {
@@ -248,7 +250,7 @@ fn der_value(v: &P) -> Option<Vec<u8>> {
                 e.extend(der_value(x)?);
                 body.extend(der(0x30, &e));
             }
-            der(0x31, &body)
+            der(0xb0, &body)
         }
         P::Data(b) => der(0x04, b),
         _ => return None,
@@ -259,12 +261,38 @@ fn der_value(v: &P) -> Option<Vec<u8>> {
 pub fn der_entitlements(xml_blob: &[u8]) -> Option<Vec<u8>> {
     let plist = plist::parse_xml(xml_blob.get(8..)?).ok()?;
     let mut inner = der(0x02, &[1]);
-    inner.extend(der(0xb0, &der_value(&plist)?));
+    inner.extend(der_value(&plist)?);
     let body = der(0x70, &inner);
     let mut out = 0xfade_7172u32.to_be_bytes().to_vec();
     out.extend((8 + body.len() as u32).to_be_bytes());
     out.extend(body);
     Some(out)
+}
+
+/// An XML entitlements blob with more keys in it. A key the program has already is an error: the table would be wrong about the program.
+pub fn with_entitlements(xml_blob: Option<&[u8]>, more: &str) -> Result<Vec<u8>, String> {
+    let bad = |e: &str| format!("entitlements: {e}");
+    let own = match xml_blob {
+        Some(b) => std::str::from_utf8(b.get(8..).unwrap_or_default()).map_err(|_| bad("not text"))?.to_string(),
+        None => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict/></plist>\n".to_string(),
+    };
+    let keys = |t: &str| match plist::parse_xml(t.as_bytes()) {
+        Ok(P::Dict(d)) => Ok(d.into_iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>()),
+        _ => Err(bad("not a dictionary")),
+    };
+    let (had, new) = (keys(&own)?, keys(&format!("<plist version=\"1.0\"><dict>{more}</dict></plist>"))?);
+    if let Some(k) = new.iter().find(|k| had.contains(k)) {
+        return Err(bad(&format!("{k} is there already")));
+    }
+    let text = match (own.rfind("</dict>"), own.rfind("<dict/>")) {
+        (Some(at), _) => format!("{}{more}{}", &own[..at], &own[at..]),
+        (None, Some(at)) => format!("{}<dict>{more}</dict>{}", &own[..at], &own[at + 7..]),
+        _ => return Err(bad("no dictionary")),
+    };
+    let mut out = 0xfade_7171u32.to_be_bytes().to_vec();
+    out.extend((8 + text.len() as u32).to_be_bytes());
+    out.extend(text.as_bytes());
+    Ok(out)
 }
 
 /// Everything of the new signature but the page hashes.
@@ -439,9 +467,15 @@ pub fn plan_macho(c: &mut Content) -> Result<Option<Plan>, String> {
         return Ok(None);
     }
     let blob = c.read(base + dataoff, datasize as usize)?;
-    let Some(old) = parse_superblob(&blob)? else { return Ok(None) };
+    let Some(mut old) = parse_superblob(&blob)? else { return Ok(None) };
     if !old.iter().any(|e| e.0 == 0) {
         return Ok(None);
+    }
+    let more;
+    if !c.entitlements.is_empty() {
+        more = with_entitlements(old.iter().find(|e| e.0 == 5).map(|e| e.1), &c.entitlements)?;
+        old.retain(|e| e.0 != 5);
+        old.push((5, &more));
     }
     let (exec_base, exec_limit) = match text {
         Some(t) => (le64(&lc, t + 40)?, le64(&lc, t + 48)?),

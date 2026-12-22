@@ -9,4 +9,4 @@ done
 [ -f $L ] || { echo "not started"; exit; }
 from=$(cat $M 2>/dev/null || grep -an "attempting to load /sbin/launchd" $L | cut -d: -f1); from=${from:-1}
 grep -ac "" $L > $M
-tail -n +$from $L | grep -avE "perf:|timer:|timer interr|emulated|xnuhost I (memory|cpu|  )|frame 0x|sheng-ubt|sheng-exc: (x[0-9]+=|far|par)|oneios-mem|asoft-pressure${3:+|$3}" | sed 's/^\[ *\([0-9.]*\)\] guest  */\1 /' | cut -c1-200 | tail -${2:-90}
+tail -n +$from $L | grep -avE "perf:|timer:|timer interr|emulated|xnuhost I (memory|cpu|  )|frame 0x|sheng-exc: (x[0-9]+=|far|par)|oneios-mem|asoft-pressure${3:+|$3}" | sed 's/^\[ *\([0-9.]*\)\] guest  */\1 /' | cut -c1-200 | tail -${2:-90}

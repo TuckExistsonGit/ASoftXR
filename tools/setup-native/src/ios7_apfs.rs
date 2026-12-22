@@ -156,6 +156,23 @@ pub fn name_len_and_hash(name: &str) -> u32 {
 }
 
 struct Block(Vec<u8>);
+/// The node limit of a free queue over @blocks blocks in a container of @total: apfs.kext (3288.2.1, spaceman_sanity_check) computes
+/// it again at every mount and calls the container corrupt when it differs. 71 records fit a queue's leaf of 4 KiB.
+fn fq_limit(blocks: u64, total: u64) -> u16 {
+    let shift = if total < 0x4_0000 { 6 } else if total < 0x10_0000 { 5 } else { 4 };
+    let records = (blocks + (1 << shift) - 1) >> shift;
+    match records.div_ceil(71).min(512) {
+        2 => 3,
+        n => n as u16,
+    }
+}
+
+#[test]
+fn free_queue_limits_as_the_driver_computes_them() {
+    assert_eq!((fq_limit(39, 392_457), fq_limit(392_457, 392_457)), (1, 173));
+    assert_eq!((fq_limit(777, 8_388_608), fq_limit(8_388_608, 8_388_608)), (1, 512)); // a volume the driver made
+}
+
 impl Block {
     fn new() -> Block {
         Block(vec![0; BS])
@@ -788,9 +805,9 @@ impl Image {
         s.u64(176, ip_base);
         // the free queues: empty
         s.u64(208, OID_FQ_IP);
-        s.u16(224, 1);
+        s.u16(224, fq_limit(ip_blocks, total));
         s.u64(248, OID_FQ_MAIN);
-        s.u16(264, (total / 2270).clamp(16, 512) as u16);
+        s.u16(264, fq_limit(total, total));
         s.u16(320, 1); // the first free bitmap place
         s.u16(322, IP_BM_BLOCKS as u16 - 1); // the last
         s.u32(324, ARRAYS as u32);

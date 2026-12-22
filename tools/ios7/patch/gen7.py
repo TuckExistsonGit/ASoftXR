@@ -51,7 +51,7 @@ assert c.u(0x18e311578)&0x7f000000==0x37000000 and c.u(0x18e3116b8)==0xd63f0100 
 P(0x18e311578,bytes(w[0:0x14]),'workqueue thread told to end'); P(0x18e311698,bytes(w[0x14:0x38]),'QoS -> queue index'); P(0x18e311504,bytes(w[0x38:0x48]),'queue index -> QoS')
 def load_dylib(image,path):      # LC_LOAD_DYLIB in the free space behind an image's load commands
     b=c.find(image)[0]; o=c.off(b); n,z=struct.unpack_from('<II',cb,o+16); p=path.encode()+b'\0'; p+=b'\0'*(-len(p)%8)
-    cmd=struct.pack('<IIIIII',0xc,24+len(p),24,2,0x10000,0x10000)+p
+    cmd=struct.pack('<IIIIII',0xc,24+len(p),24,2,0,0)+p
     assert cb[o+32+z:o+32+z+len(cmd)]==b'\0'*len(cmd)
     add(CN,cb,[(o+16,struct.pack('<II',n+1,z+len(cmd))),(o+32+z,cmd)],image+' loads '+path)
 load_dylib('IOSurface.framework/IOSurface','/usr/lib/asoft7/slot8')
@@ -77,7 +77,24 @@ PG='the hosted kernel maps in 4 KiB pages; iOS 7 for arm64 says 16 KiB'
 assert (c.q(0x19105b038),c.q(0x19105b040),c.u(0x19105b048))==(0x4000,0x3fff,14)      # vm_page_size, _mask, _shift   (pages are 4 KiB)
 P(0x19105b038,struct.pack('<QQI',0x1000,0xfff,12),PG)
 assert c.u(0x18e28e0e4)==0xb27203e8 and c.u(0x18e27a500)==0x924034a8
+assert c.u(0x18e2c32fc)==0xf140111f
+P(0x18e2c32fc,struct.pack('<I',0xf140051f),PG+' (create_scalable_zone checks it: the rest of malloc reads vm_page_size)')
+# IOKit: a matching dictionary shorter than 512 bytes goes in the message itself (io_service_get_matching_service and its four like it), and today's
+# kernel answers those with kIOReturnUnsupported: no service was ever found. The out-of-line calls next to them still work: always those.
+for a,w,n in ((0x18259b5c0,0x540000c8,'IOServiceGetMatchingService'),(0x18259b6c8,0x540000c8,'IOServiceGetMatchingServices'),(0x18259b7a8,0x540000c8,'IOServiceMatchPropertyTable'),
+              (0x18259b890,0x54000148,'IOServiceAddNotification'),(0x18259b9cc,0x54000148,'IOServiceAddMatchingNotification')):
+    assert c.u(a-4)&0xffc0001f==0xf100001f and c.u(a)==w,n          # cmp xN, #0x1ff ; b.hi
+    P(a,struct.pack('<I',0x14000000|(w>>5&0x7ffff)),n+': the out-of-line call')
 P(0x18e28e0e4,struct.pack('<I',0xb27403e8),PG); P(0x18e27a500,struct.pack('<I',0x92402ca8),PG)      # host_page_size, mmap's offset check
+sp=text_of(open('/root/ios7/spawn.o','rb').read()); assert len(sp)<=0x158,len(sp)
+assert c.u(0x18e290920)==0xa9bf7bfd and c.u(0x18e290a74)==0xd65f03c0
+P(0x18e290920,sp,'posix_spawn: the attribute block and its description as today\'s kernel reads them')
+# libdispatch: EVFILT_VM (memory pressure, in every CoreFoundation program) is gone from the kernel. The registration fails, the clean-up deletes what was never
+# there, and that ENOENT is written to syslog from the manager thread: in aslmanager, which syslogd waits for, so nobody ever logs or answers again. The message is
+# left out for ENOENT; it was there once per caller (the lines replaced), which is dropped. Memory pressure is not reported to iOS 7's programs.
+assert c.u(0x18e180750)&0x9f00001f==0x90000008 and c.u(0x18e180760)==0x54000140 and c.u(0x18e180740)==0xaa0303f6
+P(0x18e180750,struct.pack('<6I',0x71000adf,0x540001a0,*[0xd503201f]*4),'dispatch: no log line for ENOENT at a kevent delete')      # cmp w22, #2 ; b.eq the epilogue
+if '--bug-brk' in sys.argv: P(0x18e18072c,struct.pack('<I',0xd4200020),'diagnosis only: stop at _dispatch_bug_kevent_client, x1..x3 = the filter, the operation, the error')
 def funcs(o):      # text and {symbol: offset} of an object
     import subprocess
     r=subprocess.run(['llvm-nm-18','-n',o],capture_output=True,text=True).stdout.split('\n')
@@ -97,12 +114,29 @@ tx=lambda va: va-0x120000000
 tod(lambda va,b,w: add(dn,d,[(tx(va),b)],w),lambda va: struct.unpack_from('<I',d,tx(va))[0],0x12001eb5c)
 i=d.find(struct.pack('<I',0xd53be020)); assert i>0
 add(dn,d,[(i,struct.pack('<I',0xd53be040))],'mach_absolute_time reads the virtual counter')
+# the program's own path: the kernel hands it as "executable_path=/..." in apple[0]. dyld looks that up and then takes the whole of apple[0] all the same: no leading
+# slash, so it is put behind the current folder, and mainBundle has no identifier (SpringBoard stops in BKSHIDEventCreateClientAttributes). Keep what was looked up.
+assert d[tx(0x120020a12):][:16]==b'executable_path\0' and struct.unpack_from('<I',d,tx(0x120004828))[0]==0xf940029a
+add(dn,d,[(tx(0x120004828),struct.pack('<I',0xf9400a7a))],'the program\'s path without executable_path=')      # ldr x26, [x19, #0x10]
 assert struct.unpack_from('<I',d,tx(0x1200056f4))[0]&0xff00001f==0xb4000008
 add(dn,d,[(tx(0x1200056f4),b_(0x1200056f4,0x120005808)),(tx(0x120005b58),sr)],'shared cache through syscall 536, slide 0')
 DC=0x120005b58+(len(sr)+7&~7); RD=DC+(len(md_)+7&~7); assert RD-0x120005b58+len(rp)<=0x258; add(dn,d,[(tx(RD),rp),(tx(0x12001e090),b_(0x12001e090,RD))],'mach_reply_port makes a reply port')
 add(dn,d,[(tx(DC),md_),(tx(0x12001e0c0),b_(0x12001e0c0,DC+mds['_a7_msg_trap']))],'mach_msg through trap 47')
 ld='usr/lib/system/introspection/libdispatch.dylib'; x=t.extractfile(ld).read(); add(ld,x,commpage(x),'commpage address')
+# launchd starts a job when a message waits in one of its ports: EVFILT_MACHPORT on the set of them all, registered with EV_CLEAR (kevent_mod adds it to all
+# but files), and at each event only the first port with a message is served. iOS 7's kernel kept such a knote queued while any message waited;
+# today's reports an EV_CLEAR one once: of two messages at a time the second job never started (aslmanager: syslogd waits for it for ever, and
+# everyone who logs waits for syslogd). Without EV_CLEAR today's kernel arms it again while a message waits.
+lx=open('/root/ios7/launchd','rb').read(); assert struct.unpack_from('<3I',lx,0x7178)==(0x11000ae8,0x7100091f,0x54000183)
+add('sbin/launchd',lx,[(0x7178,struct.pack('<3I',0x310022ff,0x3a431ae0,0x5400018c))],'demand for a job: no EV_CLEAR on EVFILT_MACHPORT')      # cmn w23, #8 ; ccmn w23, #3, #0, ne ; b.gt
+if '--launchd-debug' in sys.argv:      # diagnosis only: all launchd says goes to the console (not only what is marked for it), nothing to syslogd
+    lf='sbin/launchd'; x=open('/root/ios7/launchd','rb').read(); w=lambda o: struct.unpack_from('<I',x,o)[0]
+    assert x[:4]==b'\xcf\xfa\xed\xfe' and w(0x1f820)&0xff00001f==0x5400000a and w(0x1f930)&0xff00001f==0xb4000015
+    add(lf,x,[(0x1f820,struct.pack('<I',0xd503201f)),(0x1f930,struct.pack('<I',0x14000000|(w(0x1f930)>>5&0x7ffff)))],'console log')
 for k,v in table.items():
     v['runs'].sort(); print(k,v['size'],len(v['runs']))
     for a,b in zip(v['runs'],v['runs'][1:]): assert a[0]+len(a[1])//2<=b[0]
-json.dump({'build':'11D257','device':'iPhone6,1','files':table},open(out,'w'),indent=0)
+# Programs that need more entitlements than iOS 7 gave them: {path: XML}. (seatbelt-profiles=backboardd was tried for the panel's driver: iOS 27's profile of that
+# name kills iOS 7's backboardd at _audit_session_self, exit reason 25/0xdd.)
+ent={}
+json.dump({'build':'11D257','device':'iPhone6,1','files':table,'entitlements':ent},open(out,'w'),indent=0)
