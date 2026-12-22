@@ -74,9 +74,15 @@ pub struct Args {
     pub commit: String,
     #[arg(long, default_value = "true")]
     pub dirty: String,
-    /// Which hook: ios27 (roottweak + image-hook), ios16 (image-hook-ios16) or watchos (image-hook-watchos)
+    /// Which hook: ios27 (roottweak + image-hook), ios16 (image-hook-ios16), watchos (image-hook-watchos) or visionos (image-hook-visionos)
     #[arg(long, default_value = "ios27")]
     pub kind: String,
+    /// visionOS: the folder of the six synthetic rooms (seedrooms.rs adds them to the seed)
+    #[arg(long)]
+    pub rooms: Option<PathBuf>,
+    /// visionOS: the files added with the rooms (preferences/FeatureFlags/...)
+    #[arg(long)]
+    pub seed_extra: Option<PathBuf>,
     /// The hook's path in the kit (its SHA-256 goes into tweaks.json)
     #[arg(long, default_value = "oneios/userland/image-hook")]
     pub hook: String,
@@ -334,7 +340,7 @@ fn run(j: &mut Job, a: &Args) {
     };
     let ran: Result<String, String> = match a.kind.as_str() {
         "ios27" => crate::rt_hook::run(&root, &hargs),
-        "ios16" | "watchos" => {
+        "ios16" | "watchos" | "visionos" => {
             let g = crate::hk_guests::GuestArgs {
                 data: w("data"),
                 overlay: w("overlay"),
@@ -347,11 +353,13 @@ fn run(j: &mut Job, a: &Args) {
             };
             if a.kind == "ios16" {
                 crate::hk_guests::ios16(&root, sysroot.as_ref().map(|r| r as &dyn crate::rt_tree::OsRoot), &g).map(|_| String::new())
+            } else if a.kind == "visionos" {
+                crate::hk_guests::visionos(&root, &g).map(|_| String::new())
             } else {
                 crate::hk_guests::watchos(&root, &g).map(|_| String::new())
             }
         }
-        other => j.die(2, &format!("hook kind '{other}' is not ios27, ios16 or watchos")),
+        other => j.die(2, &format!("hook kind '{other}' is not ios27, ios16, watchos or visionos")),
     };
     match ran {
         Ok(report) => {
@@ -469,6 +477,33 @@ fn run(j: &mut Job, a: &Args) {
     if fs::metadata(w("data.seed")).map(|m| m.len() == 0).unwrap_or(true) {
         j.die(6, "seed-pack made no data.seed");
     }
+    // ---- 3a. visionOS: the synthetic rooms and the feature flag, behind the seed's own members
+    let mut sj = sj;
+    if a.kind == "visionos" {
+        j.stage = "rooms".into();
+        j.progress(80, "Putting the rooms into the seed");
+        let (Some(rooms), Some(extra)) = (&a.rooms, &a.seed_extra) else {
+            j.die(2, "no --rooms or --seed-extra")
+        };
+        let done = match crate::seedrooms::append(&w("data.seed"), rooms, extra, a.epoch as u64) {
+            Ok(d) => d,
+            Err(e) => j.die(4, &format!("the rooms could not be added to the seed ({e})")),
+        };
+        let v = match pyjson::parse(&sj) {
+            Ok(Value::Dict(items)) => items
+                .into_iter()
+                .map(|(k, v)| {
+                    let v = if k == "entries" { Value::Int(v.as_int().unwrap_or(0) + done.members as i128) } else { v };
+                    (k, v)
+                })
+                .collect(),
+            _ => j.die(6, "seed.json"),
+        };
+        sj = format!("{}\n", pyjson::dumps(&Value::Dict(v), None, false));
+        let _ = fs::write(w("seed.json"), &sj);
+        out(&format!("ASOFT: {tag} rooms: {} folders and files added, data.seed {} bytes", done.members, done.bytes));
+        j.timing("rooms");
+    }
     // the copy is not needed any more (the phone's room counts)
     let _ = fs::remove_dir_all(w("data"));
     let _ = fs::remove_file(w("data.meta.json"));
@@ -480,7 +515,8 @@ fn run(j: &mut Job, a: &Args) {
     if let Some(dt) = &a.devicetree {
         j.stage = "identity".into();
         j.progress(88, "Making the device description");
-        match crate::hk_guests::make_identity(dt, &w("identity.adt")) {
+        let make = if a.kind == "visionos" { crate::hk_guests::make_identity_vision } else { crate::hk_guests::make_identity };
+        match make(dt, &w("identity.adt")) {
             Ok(line) => out(&line),
             Err(e) => {
                 out(&format!("make-identity: {e}"));
