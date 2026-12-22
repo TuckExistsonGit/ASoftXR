@@ -12,7 +12,7 @@
 
 use crate::ios7_apfs::{self as apfs, Image, Node, VolumeSpec, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG};
 use crate::ios7_hfs::{self as hfs, Entry, Volume, ROOT_ID};
-use crate::ios7_sign::{self as sign, Content, Run, Src};
+use crate::ios7_sign::{self as sign, Content, Old, Part, Run, Src};
 use crate::plist::{self, P};
 use base64::Engine;
 use oneios_common::pyjson::{self, Value};
@@ -183,6 +183,8 @@ fn unhex(s: &str) -> Result<Vec<u8>, String> {
     Ok((0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect())
 }
 
+/// A run is [offset, old, new, why]. old: the bytes as hex, or {"len": N, "sha256": HEX}. new: the bytes as hex, or a list of
+/// hex strings and [from, length] pieces of the run's own original.
 pub fn parse_patches(text: &str) -> Result<BTreeMap<String, Vec<Run>>, String> {
     let doc = pyjson::parse(text).map_err(|e| format!("the patches: {e}"))?;
     let files = doc.get("files").and_then(Value::as_dict).ok_or("the patches have no \"files\"")?;
@@ -192,12 +194,29 @@ pub fn parse_patches(text: &str) -> Result<BTreeMap<String, Vec<Run>>, String> {
         let mut runs = Vec::new();
         for r in f.get("runs").and_then(Value::as_list).ok_or_else(bad)? {
             let r = r.as_list().filter(|r| r.len() == 4).ok_or_else(bad)?;
-            runs.push(Run {
-                at: r[0].as_u64().ok_or_else(bad)?,
-                old: unhex(r[1].as_str().ok_or_else(bad)?)?,
-                new: unhex(r[2].as_str().ok_or_else(bad)?)?,
-                why: r[3].as_str().ok_or_else(bad)?.to_string(),
-            });
+            let old = match r[1].as_str() {
+                Some(s) => Old::Bytes(unhex(s)?),
+                None => Old::Sha256 {
+                    len: r[1].get("len").and_then(Value::as_u64).ok_or_else(bad)?,
+                    hash: unhex(r[1].get("sha256").and_then(Value::as_str).ok_or_else(bad)?)?.try_into().map_err(|_| bad())?,
+                },
+            };
+            let new = match r[2].as_str() {
+                Some(s) => vec![Part::Bytes(unhex(s)?)],
+                None => r[2]
+                    .as_list()
+                    .ok_or_else(bad)?
+                    .iter()
+                    .map(|p| match p.as_str() {
+                        Some(s) => unhex(s).map(Part::Bytes),
+                        None => {
+                            let k = p.as_list().filter(|k| k.len() == 2).ok_or_else(bad)?;
+                            Ok(Part::Keep(k[0].as_u64().ok_or_else(bad)?, k[1].as_u64().ok_or_else(bad)?))
+                        }
+                    })
+                    .collect::<Result<Vec<_>, String>>()?,
+            };
+            runs.push(Run { at: r[0].as_u64().ok_or_else(bad)?, old, new, why: r[3].as_str().ok_or_else(bad)?.to_string() });
         }
         out.insert(path.clone(), runs);
     }
@@ -784,6 +803,26 @@ mod tests {
         assert!(!r.drops("/a/b/Info.plist"));
         assert!(glob(b"a[0-9]c", b"a5c") && !glob(b"a[!0-9]c", b"a5c") && glob(b"*x*", b"aaxbb"));
         Rules::parse(TRIM_RULES).unwrap();
+    }
+
+    #[test]
+    fn a_run_of_hashes_and_kept_pieces_patches_like_one_of_bytes() {
+        let original: Vec<u8> = (0..32).collect();
+        let sha: String = Sha256::digest(&original[8..16]).iter().map(|b| format!("{b:02x}")).collect();
+        // the new bytes: two of its own, then the original's bytes 4..8, then two more
+        let table = format!(r#"{{"files": {{"f": {{"runs": [[8, {{"len": 8, "sha256": "{sha}"}}, ["aabb", [4, 4], "ccdd"], "w"]]}}}}}}"#);
+        let runs = parse_patches(&table).unwrap().remove("f").unwrap();
+        let mut c = Content::plain(Src::Mem(original.clone()));
+        sign::apply_patches(&mut c, &runs).unwrap();
+        assert_eq!(c.read(8, 8).unwrap(), [0xaa, 0xbb, 12, 13, 14, 15, 0xcc, 0xdd]);
+        let mut other = Content::plain(Src::Mem(vec![0; 32]));
+        assert!(sign::apply_patches(&mut other, &runs).unwrap_err().contains("other bytes"));
+        // the pieces must add up to the run's length, and keep only what the run has
+        for new in [r#"["aabb"]"#, r#"["aabb", [6, 4], "ccdd"]"#] {
+            let t = format!(r#"{{"files": {{"f": {{"runs": [[8, {{"len": 8, "sha256": "{sha}"}}, {new}, "w"]]}}}}}}"#);
+            let runs = parse_patches(&t).unwrap().remove("f").unwrap();
+            assert!(sign::apply_patches(&mut Content::plain(Src::Mem(original.clone())), &runs).is_err(), "{new}");
+        }
     }
 
     #[test]

@@ -118,22 +118,83 @@ impl Content {
 #[derive(Debug)]
 pub struct Run {
     pub at: u64,
-    pub old: Vec<u8>,
-    pub new: Vec<u8>,
+    pub old: Old,
+    pub new: Vec<Part>,
     pub why: String,
 }
 
-/// apply_patches: every original must be there (or the new bytes already).
+/// What a run expects the file to hold: the bytes themselves (the PC's table), or their length and SHA-256 (the app's kit,
+/// which carries no bytes of Apple's).
+#[derive(Debug)]
+pub enum Old {
+    Bytes(Vec<u8>),
+    Sha256 { len: u64, hash: [u8; 32] },
+}
+
+impl Old {
+    pub fn len(&self) -> u64 {
+        match self {
+            Old::Bytes(b) => b.len() as u64,
+            Old::Sha256 { len, .. } => *len,
+        }
+    }
+}
+
+/// A piece of a run's new bytes: given, or taken from the run's own original bytes (from, length) so that the table does not
+/// have to name them.
+#[derive(Debug)]
+pub enum Part {
+    Bytes(Vec<u8>),
+    Keep(u64, u64),
+}
+
+impl Run {
+    fn new_len(&self) -> Option<u64> {
+        self.new.iter().try_fold(0u64, |n, p| {
+            n.checked_add(match p {
+                Part::Bytes(b) => b.len() as u64,
+                Part::Keep(from, len) => {
+                    from.checked_add(*len).filter(|end| *end <= self.old.len())?;
+                    *len
+                }
+            })
+        })
+    }
+
+    /// The new bytes, with the kept pieces taken from @have (the run's original bytes).
+    fn make(&self, have: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for p in &self.new {
+            match p {
+                Part::Bytes(b) => out.extend_from_slice(b),
+                Part::Keep(from, len) => out.extend_from_slice(&have[*from as usize..(from + len) as usize]),
+            }
+        }
+        out
+    }
+}
+
+/// apply_patches: every original must be there (or, where the table gives bytes on both sides, the new ones already).
 pub fn apply_patches(c: &mut Content, runs: &[Run]) -> Result<(), String> {
     for r in runs {
-        if r.old.len() != r.new.len() || r.at.checked_add(r.new.len() as u64).is_none_or(|e| e > c.keep) {
+        let len = r.old.len();
+        if r.new_len() != Some(len) || r.at.checked_add(len).is_none_or(|e| e > c.keep) {
             return Err(format!("patch at {:#x} ({}): outside the file or of two lengths", r.at, r.why));
         }
-        let have = c.read(r.at, r.old.len())?;
-        if have != r.old && have != r.new {
-            return Err(format!("patch at {:#x} ({}): other bytes", r.at, r.why));
-        }
-        c.patches.push((r.at, r.new.clone()));
+        let have = c.read(r.at, len as usize)?;
+        let there = match &r.old {
+            Old::Bytes(old) => have == *old,
+            Old::Sha256 { hash, .. } => <[u8; 32]>::from(Sha256::digest(&have)) == *hash,
+        };
+        let new = if there {
+            r.make(&have)
+        } else {
+            match (&r.old, r.new.as_slice()) {
+                (Old::Bytes(_), [Part::Bytes(n)]) if have == *n => n.clone(),
+                _ => return Err(format!("patch at {:#x} ({}): other bytes", r.at, r.why)),
+            }
+        };
+        c.patches.push((r.at, new));
     }
     Ok(())
 }

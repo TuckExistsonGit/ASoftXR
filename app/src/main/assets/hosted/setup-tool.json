@@ -1,9 +1,9 @@
 {
   "format": 1,
   "file": "libasoftsetup.so",
-  "size": 6745320,
-  "sha256": "05f9bedc80d821bed633fafb431af38fde4607b3e205f8c7f788298a781760af",
-  "what": "the setup's own tool (kernel job, macOS seed job, iOS 27 / iOS 16 / watchOS seed job with the hooks ported to Rust; asoft-setup in tools/setup-native): an executable under a library's name, run from nativeLibraryDir. Replaces the helper VM (QEMU + Linux) of the hosted setups.",
+  "size": 7162336,
+  "sha256": "4e5c33cfa8f226cf07d805971c02e80bb7bca4afb57a7b2e7688f572ad14add1",
+  "what": "the setup's own tool (kernel job, macOS seed job, iOS 27 / iOS 16 / watchOS seed job with the hooks ported to Rust, iOS 7's root and image set; asoft-setup in tools/setup-native): an executable under a library's name, run from nativeLibraryDir. Replaces the helper VM (QEMU + Linux) of the hosted setups.",
   "source": "tools/setup-native (MIT, ours) built inside OneiOS's oneios-tool workspace (MIT; D:\\asoft-android/oneios-src tools/oneios-tool 4c2b05f) with tools/setup-native/patches/0001-0004 applied (APFS write_file; the macOS prelink layout and the AppleVPKeyStore root of OneiOS's macOS tree, uncommitted there at the time; an LZVN decoder for decmpfs chunks without an end mark)",
   "build": "bash tools/build-setup-native.sh (WSL, NDK r29, API 24, rustc 1.98.1, cargo build --release --offline --target aarch64-linux-android, strip, remapped paths); host test build: bash tools/build-setup-native.sh host / test",
   "shipped_in": "every build (app/src/oneios/jniLibs, git-ignored): tools/build-setup-native.sh checks this hash"
