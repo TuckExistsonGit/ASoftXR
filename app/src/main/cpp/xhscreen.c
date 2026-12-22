@@ -49,6 +49,7 @@ struct context {
   pthread_mutex_t layer_lock;
   ASurfaceControl *layer;
   uint32_t view_w, view_h;
+  int turn;                                        // quarter turns clockwise the frame is shown at (0: as it is)
   uint64_t frames, lock_ns, copy_ns, pixels;       // totals, read by nStats from another thread (atomics)
 };
 
@@ -171,6 +172,13 @@ JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nClose(JNIEnv *env, jclas
 }
 
 // Posts frames until the socket closes (0) or nStop (1); negative on an error.
+// Quarter turns clockwise as Android's buffer transform.
+static int32_t turn_transform(int turn)
+{
+  return turn == 1 ? ANATIVEWINDOW_TRANSFORM_ROTATE_90 : turn == 2 ? ANATIVEWINDOW_TRANSFORM_ROTATE_180
+       : turn == 3 ? ANATIVEWINDOW_TRANSFORM_ROTATE_270 : ANATIVEWINDOW_TRANSFORM_IDENTITY;
+}
+
 // Pacing as in the reference: ANativeWindow_lock blocks until the next buffer is free, every flush that
 // came meanwhile is one post.
 JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRun(JNIEnv *env, jclass type, jlong handle, jobject surface)
@@ -186,6 +194,10 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRun(JNIEnv *env, jclass 
   // buffer can be had.
   int format = FORMAT_RGBX_8888;
   ANativeWindow_setBuffersGeometry(window, (int32_t)f->width, (int32_t)f->height, format);
+  pthread_mutex_lock(&c->layer_lock);
+  int turn = c->turn;
+  pthread_mutex_unlock(&c->layer_lock);
+  if (turn) ANativeWindow_setBuffersTransform(window, turn_transform(turn));
   struct xhd_rect pending = { 0, 0, f->width, f->height };
   unsigned long frames = 0;
   int result = 0;
@@ -593,12 +605,13 @@ static void ring_place(struct context *c)
 {
   if (!c->view_w || !c->view_h) return;
   struct xhd_fit fit;
-  xhd_fit(c->frame.width, c->frame.height, c->view_w, c->view_h, &fit);
+  bool across = c->turn & 1;                       // a quarter turn: the frame's height is what is seen across
+  xhd_fit(across ? c->frame.height : c->frame.width, across ? c->frame.width : c->frame.height, c->view_w, c->view_h, &fit);
   ARect source = { 0, 0, (int32_t)c->frame.width, (int32_t)c->frame.height };
   ARect dest = { (int32_t)fit.x, (int32_t)fit.y, (int32_t)(fit.x + fit.w), (int32_t)(fit.y + fit.h) };
   ASurfaceTransaction *t = ASurfaceTransaction_create();
   if (!t) return;
-  ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, 0);
+  ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, turn_transform(c->turn));
   ASurfaceTransaction_setVisibility(t, c->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
   ASurfaceTransaction_setBufferTransparency(t, c->layer, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);   // the X byte is not alpha
   ASurfaceTransaction_apply(t);
@@ -614,6 +627,18 @@ JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nSetViewSize(JNIEnv *env,
   pthread_mutex_lock(&c->layer_lock);
   c->view_w = (uint32_t)width;
   c->view_h = (uint32_t)height;
+  if (c->layer) ring_place(c);
+  pthread_mutex_unlock(&c->layer_lock);
+}
+
+// The quarter turns clockwise the frame is shown at; kept for when the layer exists. Before nRun: the copy path reads it once.
+JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nSetTurn(JNIEnv *env, jclass type, jlong handle, jint turn)
+{
+  (void)env; (void)type;
+  struct context *c = (struct context *)(intptr_t)handle;
+  if (!c) return;
+  pthread_mutex_lock(&c->layer_lock);
+  c->turn = (int)turn & 3;
   if (c->layer) ring_place(c);
   pthread_mutex_unlock(&c->layer_lock);
 }
@@ -890,6 +915,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     ssize_t n = recv(c->fd, &m, sizeof m, MSG_DONTWAIT);
     if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
     if (n <= 0) { result = 0; break; }
+    if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHD1", 4)) { LOGI("screen: ring: a new hello: connecting again"); result = 0; break; }
     if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHDW", 4)) { pace_start(layer, gen, m.a, m.b, m.c); continue; }
     if (n != (ssize_t)sizeof m || memcmp(m.magic, "XHDS", 4) || m.a >= made) continue;          // flushes: the memfd's, not shown now
     unsigned index = m.a;

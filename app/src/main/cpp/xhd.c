@@ -180,6 +180,8 @@ int xhd_drain(int fd, const struct xhd_frame *frame, struct xhd_rect *damage)
       return -1;
     }
     if (n == 0) { fprintf(stderr, "oneios-display: xnuhost closed the socket\n"); return -1; }
+    // a hello in the middle: the frame is another one now (a foldable's other panel), so this connection's is over
+    if (n == sizeof m && !memcmp(m.magic, "XHD1", 4)) { fprintf(stderr, "oneios-display: a new hello: connecting again\n"); return -1; }
     if (n != sizeof m || memcmp(m.magic, "XHDF", 4)) continue;      // not a flush: ignored
     struct xhd_rect r = { m.a, m.b, m.c, m.d };
     if (xhd_rect_clip(&r, frame->width, frame->height)) xhd_rect_union(damage, &r);

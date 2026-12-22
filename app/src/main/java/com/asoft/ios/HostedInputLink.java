@@ -50,6 +50,15 @@ final class HostedInputLink implements HostedTouch.Sink {
     private int sent, dropped;
     private volatile boolean closed;
 
+    /** Told of the panel the engine lights (DuoLink.Panel), on the link's reader thread. */
+    interface Panels {
+        void panel(DuoLink.Panel p);
+    }
+
+    private Panels panels;                               // set once by listen(); null: nothing is ever read
+    private int foldLast = -1;                           // the input thread's: the newest angle, sent again on a new connection
+    private final java.util.concurrent.atomic.AtomicInteger foldWaiting = new java.util.concurrent.atomic.AtomicInteger(-1);
+
     HostedInputLink(String path) {
         this.path = path;
         thread.start();
@@ -66,6 +75,63 @@ final class HostedInputLink implements HostedTouch.Sink {
             b.putShort((short) ev[3 * i]).putShort((short) ev[3 * i + 1]).putInt(ev[3 * i + 2]);
         }
         return b.array();
+    }
+
+    /** The Duo's: connects by itself, stays connected, and tells @p each lit panel the engine names. */
+    void listen(Panels p) {
+        handler.post(() -> {
+            panels = p;
+            stay();
+        });
+    }
+
+    private void stay() {
+        if (closed) {
+            return;
+        }
+        if (socket == null) {
+            connect();
+        }
+        handler.postDelayed(this::stay, RETRY_MS + 10);
+    }
+
+    /** The hinge's angle, from any thread. Only the newest unsent one is kept: a slow guest gets fewer steps, never late ones. */
+    void fold(int centidegrees) {
+        if (!closed && foldWaiting.getAndSet(centidegrees) < 0) {
+            handler.post(() -> {
+                foldLast = foldWaiting.getAndSet(-1);
+                if (socket != null) {
+                    send(DuoLink.fold(foldLast));
+                }
+            });
+        }
+    }
+
+    // One thread a connection: it ends when the socket does (drop() closes it).
+    private void read(LocalSocket s) {
+        final Panels told = panels;
+        Thread t = new Thread(() -> {
+            byte[] m = new byte[64];
+            try {
+                java.io.InputStream in = s.getInputStream();
+                for (int n; (n = in.read(m)) > 0; ) {
+                    DuoLink.Panel p = DuoLink.panel(m, n);
+                    if (p != null) {
+                        Log.i(TAG, "duo: the lit panel is " + (p.panel == DuoGeometry.INNER ? "inner" : "cover") + ", " + p.width + "x" + p.height);
+                        told.panel(p);
+                    }
+                }
+            } catch (IOException | RuntimeException e) {
+                // closed
+            }
+            handler.post(() -> {
+                if (socket == s) {
+                    drop();
+                }
+            });
+        }, "hosted-input-read");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** Called from any thread (the UI thread); never blocks. */
@@ -96,6 +162,9 @@ final class HostedInputLink implements HostedTouch.Sink {
     private void drop() {
         try {
             if (socket != null) {
+                if (panels != null) {
+                    socket.shutdownInput();         // a read that waits in read() ends; a close alone does not wake it
+                }
                 socket.close();
             }
         } catch (IOException ignored) {
@@ -118,6 +187,12 @@ final class HostedInputLink implements HostedTouch.Sink {
             out = s.getOutputStream();
             socket = s;
             Log.i(TAG, "input: connected");
+            if (panels != null) {
+                read(s);
+                if (foldLast >= 0) {
+                    send(DuoLink.fold(foldLast));
+                }
+            }
             return true;
         } catch (IOException | RuntimeException e) {
             try {
