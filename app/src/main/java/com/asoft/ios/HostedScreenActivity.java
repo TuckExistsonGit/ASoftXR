@@ -36,6 +36,9 @@ import java.io.IOException;
  * keys back, over the session's sockets (HostedScreenView). Only a viewer: the guest belongs to HostedService, so
  * closing this and opening it again (or the system recreating it) reconnects, and a start is never made from here.
  *
+ * visionOS's head follows the phone (HostedHeadSensor) while this screen is resumed and not the small window, unless turned off
+ * with the bar's head button.
+ *
  * iOS powers its display off by itself (the lock screen's idle sleep): xnuhost writes session/display-power ("1" / "0")
  * from the guest kernel's power line. While it is 0 a cover lies over the screen; a tap on it presses Home, which wakes
  * iOS's display. The bar's side button presses iOS's side button (KEY_POWER): iOS locks and its display goes off, or
@@ -63,6 +66,10 @@ public class HostedScreenActivity extends Activity {
     private HostedWatchCase watchCase;
     /** visionOS's Digital Crown at the right edge of its landscape screen; null for every other system. */
     private HostedVisionCrown visionCrown;
+    /** visionOS's head, from the phone's rotation sensor; null for every other system and on a phone without one. */
+    private HostedHeadSensor head;
+    /** Between onResume and onPause. */
+    private boolean resumed;
     private HostedBar bar;
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
@@ -209,6 +216,10 @@ public class HostedScreenActivity extends Activity {
             keyboard = new HostedKeyboard(this, frame, v::sendKey);
             v.onLift(keyboard::clicked);
         }
+        if (shown.vision()) {
+            HostedScreenView v = screenView;
+            head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v::headPose);
+        }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
             @Override
@@ -234,7 +245,22 @@ public class HostedScreenActivity extends Activity {
                     keyboard.toggle();
                 }
             }
-        }, keyboard != null);
+
+            @Override
+            public void recentre() {
+                if (head != null) {
+                    head.recentre();
+                }
+            }
+
+            @Override
+            public void headTracking(boolean on) {
+                updateHead();
+                if (!on && head != null) {
+                    head.sendIdentity();
+                }
+            }
+        }, keyboard != null, head != null);
         frame.addView(bar.view(), bar.layoutParams());
         frame.addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> {
             if (b2 - t != ob - ot) {
@@ -489,6 +515,7 @@ public class HostedScreenActivity extends Activity {
         if (inSmallWindow && keyboard != null) {
             keyboard.hide();
         }
+        updateHead();
         // the bar's buttons could not be touched in the small window, and would cover a third of it
         bar.view().setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
         if (inSmallWindow) {
@@ -822,8 +849,24 @@ public class HostedScreenActivity extends Activity {
         HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
     }
 
+    /** The sensor runs only while this screen is resumed, not the small window, and head tracking is on. */
+    private void updateHead() {
+        if (head != null) {
+            head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        updateHead();
+    }
+
     @Override
     protected void onPause() {
+        resumed = false;
+        updateHead();
         keepThumb(true);
         if (keyboard != null) {
             keyboard.hide();
@@ -841,6 +884,10 @@ public class HostedScreenActivity extends Activity {
         if (back != null) {
             back.release();
             back = null;
+        }
+        if (head != null) {
+            head.release();
+            head = null;
         }
         if (screenView != null) {
             screenView.release();

@@ -25,6 +25,10 @@ import android.widget.Toast;
  * screen pinning and Turn off. Each button says what it does on a long press. There is no Saves: iOS 27 here has no
  * saved states, it keeps its Data store; Turn off stands in its place, with its own icon (the power icon is the side
  * button's, as on the other screens).
+ *
+ * visionOS has one button more, the head's (only on a phone with a rotation sensor): a tap recentres, a long press turns head
+ * tracking off or on (its icon is dim while off). The bar is then seven 44 dp buttons, handle included, {@link #heightDp} = 314 dp:
+ * whole on a landscape phone, whose height is 360 dp or more.
  */
 final class HostedBar {
     /** What the buttons do; the activity knows the screen and the guest. */
@@ -40,6 +44,14 @@ final class HostedBar {
 
         /** Shows or hides the on-screen keyboard (there is a button for it only where the guest takes one: macOS). */
         void keyboard();
+
+        /** visionOS: the way the phone is held now becomes straight ahead. */
+        default void recentre() {
+        }
+
+        /** visionOS: the head follows the phone, or looks straight ahead. */
+        default void headTracking(boolean on) {
+        }
     }
 
     private static final String PREFS = "guest";
@@ -49,6 +61,8 @@ final class HostedBar {
     private final LinearLayout bar, items;
     private final ImageButton handle, touchLockButton, pinButton;
     private boolean touchLocked;
+    /** visionOS's head button; null where there is none. */
+    private ImageButton headButton;
     /** The running system's name (iOS 27 or macOS) for the buttons' words. */
     private final String name;
     private float downY;
@@ -61,7 +75,12 @@ final class HostedBar {
         return HostedService.system().ios27() ? activity.getString(ios27) : other;
     }
 
-    HostedBar(Activity a, Actions actions, boolean withKeyboard) {
+    /** The bar's height with @buttons buttons, the handle among them: 44 dp each and 3 dp of padding at both ends. */
+    static int heightDp(int buttons) {
+        return 44 * buttons + 6;
+    }
+
+    HostedBar(Activity a, Actions actions, boolean withKeyboard, boolean withHead) {
         this.activity = a;
         this.actions = actions;
         this.name = HostedService.system().name;
@@ -80,6 +99,17 @@ final class HostedBar {
         items.setOrientation(LinearLayout.VERTICAL);
         items.addView(button(R.drawable.ic_bar_home, activity.getString(R.string.hosted_bar_home_desc), actions::home));
         items.addView(button(R.drawable.ic_bar_power, word(R.string.hosted_bar_side_desc, "Side button: lock or wake " + name), actions::sideButton));
+        if (withHead) {
+            headButton = button(R.drawable.ic_bar_head, "Head: tap to look straight ahead, long press to turn head tracking on or off",
+                    this::tapHead);
+            headButton.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                toggleHead();
+                return true;
+            });
+            showHead(HostedPrefs.headTracking(a));
+            items.addView(headButton);
+        }
         touchLockButton = button(R.drawable.ic_bar_touch, word(R.string.hosted_bar_touch_desc, "Touch lock: touches do not reach " + name),
                 this::toggleTouchLock);
         items.addView(touchLockButton);
@@ -234,6 +264,27 @@ final class HostedBar {
             lp.topMargin = want;
             bar.setLayoutParams(lp);
         }
+    }
+
+    private void tapHead() {
+        if (HostedPrefs.headTracking(activity)) {
+            headButton.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            actions.recentre();
+        } else {
+            toast("Head tracking off: long press to turn it on");
+        }
+    }
+
+    private void toggleHead() {
+        boolean on = !HostedPrefs.headTracking(activity);
+        HostedPrefs.setHeadTracking(activity, on);
+        showHead(on);
+        actions.headTracking(on);
+        toast(on ? "Head tracking on" : "Head tracking off");
+    }
+
+    private void showHead(boolean on) {
+        headButton.setImageAlpha(on ? 255 : 90);
     }
 
     private void toggleTouchLock() {

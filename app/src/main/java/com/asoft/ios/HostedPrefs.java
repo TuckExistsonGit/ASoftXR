@@ -295,6 +295,17 @@ final class HostedPrefs {
         p(c, HostedSystem.WATCHOS).edit().putBoolean(KEY_METAL, on).apply();
     }
 
+    private static final String KEY_HEAD_TRACKING = "head-tracking";
+
+    /** visionOS's head follows the phone (HostedHeadSensor): on unless turned off with the bar's head button. */
+    static boolean headTracking(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_HEAD_TRACKING, true);
+    }
+
+    static void setHeadTracking(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_HEAD_TRACKING, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */

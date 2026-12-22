@@ -109,7 +109,8 @@ public class HostedVisionTest {
         List<String> c = HostedRun.command(HostedSystem.VISIONOS, "/lib/libxnuhost.so", with, DATA, SESSION, HostedSystem.VISIONOS.ramMiB, null);
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", with.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "6144M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off"), c);
+                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off",
+                "--set", "boot-args-add=asoft-headpose-live=1"), c);
         // 4 GB is the other choice; 3 GB (the watch's) is not one of its sizes
         assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 4096, null).contains("4096M"));
         assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 3072, null).contains("6144M"));
@@ -121,6 +122,24 @@ public class HostedVisionTest {
             assertFalse(x, x.contains("timezone") || x.contains("display-ready") || x.startsWith("wifi") || x.contains("actuator")
                     || x.contains("display-ppi"));
         }
+    }
+
+    @Test
+    public void theLiveHeadPoseWordIsVisionosAloneAndSurvivesOtherBootWords() throws IOException {
+        File set = tmp.newFolder("set");
+        for (HostedSystem s : HostedSystem.EVERY) {
+            List<String> c = HostedRun.command(s, "/e", set, DATA, SESSION, s.ramMiB, null);
+            assertEquals(s.name, s == HostedSystem.VISIONOS ? 1 : 0,
+                    Collections.frequency(c, "boot-args-add=asoft-headpose-live=1"));
+            assertEquals(s.name, s == HostedSystem.VISIONOS, c.toString().contains("headpose"));
+        }
+        // the shader cap's and a dev-args.txt's boot-args-add join it in the one setting the engine keeps (HostedService)
+        List<String> c = new java.util.ArrayList<>(HostedRun.command(HostedSystem.VISIONOS, "/e", set, DATA, SESSION, 6144,
+                Collections.singletonList("boot-args-add=asoft-shcache-cap=64")));
+        c.add("--set");
+        c.add("boot-args-add=asoft-rooms=1");
+        List<String> joined = HostedRun.joinBootArgsAdd(c);
+        assertTrue(joined.contains("boot-args-add=asoft-headpose-live=1 asoft-shcache-cap=64 asoft-rooms=1"));
     }
 
     @Test

@@ -110,6 +110,13 @@ final class HostedRun {
      */
     static final String WARM_OFF = "asoft-warm=0";
 
+    /**
+     * visionOS's guest boot word for a head pose that follows input.sock's XHP1 messages (HostedHeadPose; the engine's side takes
+     * them). It is a setting of its own that HostedService joins with the other boot-args-add settings (joinBootArgsAdd), so a
+     * boot-args-add of dev-args.txt is added to it and does not replace it, and a `boot-args=` there does not take it away either.
+     */
+    static final String HEADPOSE_LIVE = "boot-args-add=asoft-headpose-live=1";
+
     /** A --set key: lower case, digits, dashes; its value has no space and no NUL. */
     private static final Pattern SET = Pattern.compile("[a-z][a-z0-9-]*=[^\\s\\u0000]+");
 
@@ -414,8 +421,8 @@ final class HostedRun {
     /**
      * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS and iOS 16: the same start
      * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) without
-     * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image) and
-     * @extraSets.
+     * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image), for visionOS
+     * HEADPOSE_LIVE, and @extraSets.
      */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
         return command(s, engine, image, data, session, ramMiB, extraSets, false);
@@ -450,6 +457,9 @@ final class HostedRun {
         a.add("--set");
         a.add("input-socket=1");
         List<String> sets = new ArrayList<>(watchSets(image, cpuDraw));
+        if (s.vision()) {
+            sets.add(HEADPOSE_LIVE);
+        }
         if (extraSets != null) {
             sets.addAll(extraSets);
         }

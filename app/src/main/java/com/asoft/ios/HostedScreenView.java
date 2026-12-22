@@ -292,6 +292,11 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return hardware.crown(units);
     }
 
+    /** visionOS's head pose in 16.16 fixed point (HostedHeadSensor); any thread. */
+    void headPose(int w, int x, int y, int z) {
+        input.postPose(w, x, y, z);
+    }
+
     /** A hardware keyboard's key by its Linux key code (HostedHardware.key): true when it is the guest's. */
     boolean hardwareKey(int scanCode, boolean press, int repeat) {
         return hardware.key(scanCode, press, repeat);
