@@ -94,6 +94,22 @@ P(0x18e290920,sp,'posix_spawn: the attribute block and its description as today\
 # left out for ENOENT; it was there once per caller (the lines replaced), which is dropped. Memory pressure is not reported to iOS 7's programs.
 assert c.u(0x18e180750)&0x9f00001f==0x90000008 and c.u(0x18e180760)==0x54000140 and c.u(0x18e180740)==0xaa0303f6
 P(0x18e180750,struct.pack('<6I',0x71000adf,0x540001a0,*[0xd503201f]*4),'dispatch: no log line for ENOENT at a kevent delete')      # cmp w22, #2 ; b.eq the epilogue
+# 16 KiB alignment for new memory: align.s, in the place of lock_make_stable, lock_handoff and lock_handoff_accept (lock sets are gone from the kernel)
+def asm(o):
+    import subprocess
+    r=subprocess.run(['llvm-nm-18','-n',o],capture_output=True,text=True).stdout.split('\n')
+    return bytearray(text_of(open(o,'rb').read())),{l.split()[2]:int(l.split()[0],16) for l in r if ' T ' in l}
+al,ay=asm('/root/ios7/align.o'); AT=0x18e282050; assert len(al)<=804
+for n_,t_ in (('_a7_mmap_orig',0x18e292044),('_a7_vm_orig',0x18e279bc0)):
+    o_=ay[n_]; assert al[o_:o_+4]==bytes(4); al[o_:o_+4]=b_(AT+o_,t_)
+AL='new memory is 16 KiB aligned, as iOS 7 knows it'
+P(AT,bytes(al),AL)
+assert c.u(0x18e27a540)==struct.unpack('<I',bl(0x18e27a540,0x18e292044))[0] and c.u(0x18e27b4dc)==struct.unpack('<I',bl(0x18e27b4dc,0x18e279bc0))[0] and c.u(0x18e279be4)==0x928001d0
+P(0x18e27a540,bl(0x18e27a540,AT+ay['_a7_mmap']),AL); P(0x18e27b4dc,bl(0x18e27b4dc,AT+ay['_a7_vm_allocate']),AL)
+# no modem: libTelephonyBaseband finds no controller in the registry and CommCenter calls it all the same (TelephonyBasebandControllerPowercycleModem(NULL)
+# reads address 0). Every such call goes through _TelephonyBasebandControllerCallMethod: no controller is a call that failed.
+assert [c.u(0x18d1ac230+4*k) for k in range(3)]==[0xaa0003e8,0x52800000,0xb9400108]
+P(0x18d1ac230,struct.pack('<3I',0xb4000300,0xb9400008,0x52800000),'telephony: no controller, no call')      # cbz x0, out ; ldr w8, [x0] ; mov w0, #0
 if '--bug-brk' in sys.argv: P(0x18e18072c,struct.pack('<I',0xd4200020),'diagnosis only: stop at _dispatch_bug_kevent_client, x1..x3 = the filter, the operation, the error')
 def funcs(o):      # text and {symbol: offset} of an object
     import subprocess
@@ -139,4 +155,7 @@ for k,v in table.items():
 # Programs that need more entitlements than iOS 7 gave them: {path: XML}. (seatbelt-profiles=backboardd was tried for the panel's driver: iOS 27's profile of that
 # name kills iOS 7's backboardd at _audit_session_self, exit reason 25/0xdd.)
 ent={}
-json.dump({'build':'11D257','device':'iPhone6,1','files':table,'entitlements':ent},open(out,'w'),indent=0)
+# Programs that name a sandbox profile of iOS 7's: iOS 7's cannot be loaded, the kernel takes iOS 27's of that name, and it refuses dyld our library's signature.
+# SpringBoard waits for CommCenter. The two run unsandboxed (as mediaserverd and librariand, whose names iOS 27 does not have: oneios-mac-exec-skip).
+without={'System/Library/Frameworks/CoreTelephony.framework/Support/CommCenter':['seatbelt-profiles'],'usr/libexec/ptpd':['seatbelt-profiles']}
+json.dump({'build':'11D257','device':'iPhone6,1','files':table,'entitlements':ent,'without':without},open(out,'w'),indent=0)

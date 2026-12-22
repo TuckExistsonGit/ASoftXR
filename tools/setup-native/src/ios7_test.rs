@@ -306,6 +306,20 @@ fn a_program_gets_entitlements_on_top_of_its_own() {
 }
 
 #[test]
+fn a_program_is_signed_without_a_key() {
+    let blob = |x: &str| [&0xfade_7171u32.to_be_bytes()[..], &(8 + x.len() as u32).to_be_bytes(), x.as_bytes()].concat();
+    let k = |s: &str| vec![s.to_string()];
+    let own = blob("<plist version=\"1.0\"><dict><key>a</key><true/>\n<key>p</key>\n<array>\n<string>x</string></array><key>z</key><string>y</string></dict></plist>");
+    for (key, left) in [("p", ["a", "z"]), ("a", ["p", "z"]), ("z", ["a", "p"])] {
+        let out = sign::without_entitlements(&own, &k(key)).unwrap();
+        let crate::plist::P::Dict(d) = crate::plist::parse_xml(&out[8..]).unwrap() else { panic!() };
+        assert_eq!(d.iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>(), left);
+        assert_eq!(u32::from_be_bytes(out[4..8].try_into().unwrap()) as usize, out.len());
+    }
+    assert!(sign::without_entitlements(&own, &k("q")).is_err());
+}
+
+#[test]
 fn the_set_of_a_synthetic_volume_reads_back() {
     let dir = std::env::temp_dir().join(format!("asoft-ios7-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

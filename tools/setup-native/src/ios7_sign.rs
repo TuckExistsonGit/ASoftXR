@@ -67,12 +67,14 @@ pub struct Content {
     pub tail: Vec<u8>,
     /// XML of the entitlements a program gets on top of its own (`<key>..</key><value>`...); empty: none
     pub entitlements: String,
+    /// Keys of its own entitlements it is signed without
+    pub without: Vec<String>,
 }
 
 impl Content {
     pub fn plain(src: Src) -> Content {
         let keep = src.len();
-        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), entitlements: String::new() }
+        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), entitlements: String::new(), without: Vec::new() }
     }
 
     pub fn len(&self) -> u64 {
@@ -267,6 +269,37 @@ pub fn der_entitlements(xml_blob: &[u8]) -> Option<Vec<u8>> {
     out.extend((8 + body.len() as u32).to_be_bytes());
     out.extend(body);
     Some(out)
+}
+
+/// An XML entitlements blob without some of its keys; a key that is not there is an error, as in [with_entitlements].
+pub fn without_entitlements(xml_blob: &[u8], keys: &[String]) -> Result<Vec<u8>, String> {
+    let bad = |k: &str, e: &str| format!("entitlements: {k}: {e}");
+    let mut text = std::str::from_utf8(xml_blob.get(8..).unwrap_or_default()).map_err(|_| bad("", "not text"))?.to_string();
+    for k in keys {
+        let name = format!("<key>{k}</key>");
+        let at = text.find(&name).ok_or_else(|| bad(k, "not there"))?;
+        let rest = &text[at + name.len()..];
+        let open = rest.find('<').ok_or_else(|| bad(k, "no value"))?;
+        let tag = &rest[open + 1..open + rest[open..].find('>').ok_or_else(|| bad(k, "no value"))?];
+        let end = if tag.ends_with('/') {
+            open + tag.len() + 2
+        } else {
+            let close = format!("</{tag}>");
+            let e = rest.find(&close).ok_or_else(|| bad(k, "a value with no end"))?;
+            if rest[open + 1..e].contains(&format!("<{tag}>")) {
+                return Err(bad(k, "a value inside a value of its kind"));
+            }
+            e + close.len()
+        };
+        text.replace_range(at..at + name.len() + end, "");
+    }
+    if !matches!(plist::parse_xml(text.as_bytes()), Ok(P::Dict(_))) {
+        return Err(bad("", "not a dictionary any more"));
+    }
+    let mut out = 0xfade_7171u32.to_be_bytes().to_vec();
+    out.extend((8 + text.len() as u32).to_be_bytes());
+    out.extend(text.as_bytes());
+    Ok(out)
 }
 
 /// An XML entitlements blob with more keys in it. A key the program has already is an error: the table would be wrong about the program.
@@ -472,8 +505,10 @@ pub fn plan_macho(c: &mut Content) -> Result<Option<Plan>, String> {
         return Ok(None);
     }
     let more;
-    if !c.entitlements.is_empty() {
-        more = with_entitlements(old.iter().find(|e| e.0 == 5).map(|e| e.1), &c.entitlements)?;
+    if !c.entitlements.is_empty() || !c.without.is_empty() {
+        let own = old.iter().find(|e| e.0 == 5).map(|e| e.1);
+        let less = if c.without.is_empty() { None } else { Some(without_entitlements(own.ok_or("no entitlements to take a key from")?, &c.without)?) };
+        more = with_entitlements(less.as_deref().or(own), &c.entitlements)?;
         old.retain(|e| e.0 != 5);
         old.push((5, &more));
     }

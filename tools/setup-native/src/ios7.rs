@@ -215,6 +215,19 @@ pub fn parse_entitlements(text: &str) -> Result<BTreeMap<String, String>, String
     Ok(out)
 }
 
+/// "without" of the table: {path: [the keys of its own entitlements a program is signed without]}
+pub fn parse_without(text: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let doc = pyjson::parse(text).map_err(|e| format!("the patches: {e}"))?;
+    let Some(v) = doc.get("without") else { return Ok(BTreeMap::new()) };
+    let bad = || "the patches' \"without\" is not {path: [key]}".to_string();
+    let mut out = BTreeMap::new();
+    for (path, x) in v.as_dict().ok_or_else(bad)? {
+        let keys = x.as_list().ok_or_else(bad)?.iter().map(|k| k.as_str().map(str::to_string)).collect::<Option<Vec<_>>>().ok_or_else(bad)?;
+        out.insert(path.clone(), keys);
+    }
+    Ok(out)
+}
+
 pub fn parse_uuid(s: &str) -> Result<[u8; 16], String> {
     let groups: Vec<&str> = s.split('-').collect();
     if groups.iter().map(|g| g.len()).collect::<Vec<_>>() != [8, 4, 4, 4, 12] {
@@ -362,6 +375,7 @@ struct Job<'a> {
     inodes: HashMap<u32, &'a Entry>,
     patches: BTreeMap<String, Vec<Run>>,
     entitlements: BTreeMap<String, String>,
+    without: BTreeMap<String, Vec<String>>,
     patched: usize,
     rules: Rules,
     img: Image,
@@ -509,6 +523,9 @@ impl Job<'_> {
                     if let Some(x) = self.entitlements.get(&p) {
                         c.entitlements = x.clone();
                     }
+                    if let Some(x) = self.without.get(&p) {
+                        c.without = x.clone();
+                    }
                     let plan = if cache { sign::plan_cache(&mut c) } else { sign::plan_macho(&mut c) }.map_err(|x| format!("/{p}: {x}"))?;
                     let hash = match var {
                         Some(rel) => {
@@ -573,7 +590,7 @@ pub fn run(a: &Args) -> Result<(), String> {
         return Err("the set id is not a plain line of text".into());
     }
     let table = fs::read_to_string(&a.patches).map_err(|e| format!("{}: {e}", a.patches.display()))?;
-    let (patches, entitlements) = (parse_patches(&table)?, parse_entitlements(&table)?);
+    let (patches, entitlements, without) = (parse_patches(&table)?, parse_entitlements(&table)?, parse_without(&table)?);
     let rules = match &a.rules {
         Some(p) => Rules::parse(&fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?)?,
         None => Rules::parse(TRIM_RULES)?,
@@ -611,6 +628,7 @@ pub fn run(a: &Args) -> Result<(), String> {
         inodes,
         patches,
         entitlements,
+        without,
         patched: 0,
         rules,
         img: Image::create(os.to_str().ok_or("the set's path is not UTF-8")?)?,
@@ -629,7 +647,7 @@ pub fn run(a: &Args) -> Result<(), String> {
     progress(3, "Writing the system volume");
     job.walk(ROOT_ID, "", 0)?;
     job.slots(&a.slots)?;
-    for path in job.patches.keys().chain(job.entitlements.keys()) {
+    for path in job.patches.keys().chain(job.entitlements.keys()).chain(job.without.keys()) {
         if !job.folders.contains_key(path) && !job.cd_text.lines().any(|l| l.ends_with(&format!(" /{path}"))) {
             say(&format!("ios7-note patches name /{path}, which was not signed"));
         }
