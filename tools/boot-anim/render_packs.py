@@ -1,6 +1,7 @@
-"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,mac,mac-rooted,mac-back}.pack) from the draft scenes
-(droid3d.js + common.js + watch.js / ios16.js / mac.js here) in a headless Edge or Chrome, and packs them.
-   python render_packs.py watch|ios16|mac|mac-rooted|mac-back [--three PATH-to-three.min.js] [--out DIR]
+"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,mac,mac-rooted,mac-back,vision}.pack) from the draft scenes
+(droid3d.js + common.js + watch.js / ios16.js / mac.js / vision.js here) in a headless Edge or Chrome, and packs them.
+   python render_packs.py watch|ios16|mac|mac-rooted|mac-back|vision [--three PATH-to-three.min.js] [--out DIR]
+The vision pack: --scale 0.6667 --fps 30 --quality 0.95 --alpha-quality 95, then pack_video.py --crf 37 --gop 30 --preset 6.
 Needs Python 3, Edge or Chrome, and three.min.js (r1xx build the drafts use; default: $THREE_JS or notes/rebrand/vendor).
 The frames are the 3D layer only, on a transparent ground, cropped to the picture's box; the app draws the ring and the texts
 (ring under the picture), which is why the pack format is version 2 (see BootPack.java): width, height, the picture's box and
@@ -24,8 +25,9 @@ for i, a in enumerate(sys.argv):
     if a == '--alpha-quality': ALPHA_Q = int(sys.argv[i + 1])
 os.makedirs(OUT, exist_ok=True)
 VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'mac': ('mac', 'rootless'),
-                 'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back')}[NAME]
-SIZE = '[1920,1080]' if VARIANT == 'mac' else '[1080,1920]'
+                 'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back'), 'vision': ('vision', 'rootless')}[NAME]
+# visionOS: the composition of 1920 with 240 more on each side, its orchard fills a panel wider than 16:9
+SIZE = {'mac': '[1920,1080]', 'vision': '[2400,1080]'}.get(VARIANT, '[1080,1920]')
 rd = lambda p: open(p, encoding='utf-8').read().replace('</script>', '<\\/script>')
 page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s,fps:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), SCALE, FPS)
         + ''.join('<script>%s</script>' % rd(p) for p in (THREE, os.path.join(HERE, 'droid3d.js'), os.path.join(HERE, 'common.js'), os.path.join(HERE, VARIANT + '.js'), os.path.join(HERE, 'pack-driver.js')))
@@ -43,7 +45,7 @@ class H(http.server.BaseHTTPRequestHandler):
         else:
             _, _, i, p = self.path.split('/'); o = io.BytesIO()
             Image.open(io.BytesIO(b)).save(o, 'WEBP', quality=int(QUALITY * 100), alpha_quality=ALPHA_Q, method=4); got[int(i)] = (o.getvalue(), int(p))
-        self.send_response(204); self.end_headers()
+        self.send_response(204); self.send_header('Content-Length', '0'); self.end_headers()
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 edge = next(p for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Google\Chrome\Application\chrome.exe') if os.path.exists(p))
 prof = tempfile.mkdtemp(); t0 = time.time()

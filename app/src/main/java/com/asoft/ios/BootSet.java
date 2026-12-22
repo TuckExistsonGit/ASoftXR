@@ -2,13 +2,14 @@ package com.asoft.ios;
 
 /**
  * What the rootless boot screen is made of for one system: the title, the line for each stage, the picture pack and the
- * layout kind. iOS 27 is the screen as it was (its own pack and its own numbers); macOS, watchOS and iOS 16 each have a story
+ * layout kind. iOS 27 is the screen as it was (its own pack and its own numbers); macOS, watchOS, iOS 16 and visionOS each have a story
  * of their own (a box pack, {@link BootPack}, over {@link BootLayout}). No Android classes. The pack's frames show only the
  * picture; every word on the screen is here or in {@link RootedBootStage}.
  */
 final class BootSet {
     /** The assets of the packs; iOS 27's is {@link BootPack#ASSET}. */
-    static final String PACK_MAC = "boot/boot-mac.pack", PACK_WATCH = "boot/boot-watch.pack", PACK_IOS16 = "boot/boot-ios16.pack";
+    static final String PACK_MAC = "boot/boot-mac.pack", PACK_WATCH = "boot/boot-watch.pack", PACK_IOS16 = "boot/boot-ios16.pack",
+            PACK_VISION = "boot/boot-vision.pack";
 
     final HostedSystem system;
     final String title;
@@ -38,8 +39,7 @@ final class BootSet {
             return new BootSet(s, "iOS 16", PACK_IOS16, false, true);
         }
         if (s == HostedSystem.VISIONOS) {
-            // no picture pack of its own: the iOS 16 story (a plain box story with no device in it), said with visionOS's name
-            return new BootSet(s, "visionOS 27", PACK_IOS16, false, true);
+            return new BootSet(s, "visionOS 27", PACK_VISION, false, true);
         }
         return new BootSet(HostedSystem.IOS27, BootText.TITLE, BootPack.ASSET, false, false);
     }
@@ -66,7 +66,10 @@ final class BootSet {
         return system.watch() ? RootedBootStage.watchCaption(stage) : RootedBootStage.caption(stage, "iOS 16", "lock screen");
     }
 
-    /** The layout for a frame: watchOS and iOS 16 {@link BootLayout#story}, macOS {@link BootLayout#mac}; null for iOS 27. */
+    /**
+     * The layout for a frame: watchOS and iOS 16 {@link BootLayout#story}, macOS {@link BootLayout#mac}, visionOS
+     * {@link BootLayout#vision}; null for iOS 27.
+     */
     BootLayout layout(int width, int height, boolean small, float value, BootPack pack, boolean landscapeGuest) {
         if (!box) {
             return null;
@@ -74,6 +77,9 @@ final class BootSet {
         if (mac) {
             return BootLayout.mac(width, height, small, value, pack == null ? null : pack.box(), pack == null ? null : pack.hole(),
                     landscapeGuest);
+        }
+        if (system.vision()) {
+            return BootLayout.vision(width, height, small, value, pack == null ? null : pack.hole());
         }
         return BootLayout.story(width, height, small, value);
     }

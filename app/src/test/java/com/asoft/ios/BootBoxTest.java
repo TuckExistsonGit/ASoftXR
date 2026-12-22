@@ -119,6 +119,26 @@ public class BootBoxTest {
     }
 
     @Test
+    public void theHeadsetsPictureRunsOffThePanelAndItsTextsDoNot() {
+        int[] glass = {-446, -371, 446, 28};
+        for (int[] panel : new int[][] {{3120, 1440}, {1920, 1080}, {2520, 1080}, {2160, 1856}}) {
+            int w = panel[0], h = panel[1];
+            BootLayout l = BootLayout.vision(w, h, false, 1f, glass), m = BootLayout.mac(w, h, false, 1f, null, null, false);
+            // the notebook's places
+            assertEquals(m.anchorX, l.anchorX, 0f);
+            assertEquals(m.titleBase, l.titleBase, 0f);
+            assertEquals(1f, l.ring2Alpha, 0f);
+            assertTrue(l.hole[0] > 0 && l.hole[2] < w && l.hole[1] > 0 && l.hole[3] < h);
+            assertEquals(0.45f * (l.hole[3] - l.hole[1]), l.holeCorner, 0.01f);
+        }
+        // a panel that is not wide: the robot is as large as the panel allows, not as the orchard would
+        BootLayout p = BootLayout.vision(1080, 2340, false, 1f, glass);
+        assertEquals(0.4f * 1080, p.anchorR, 0.5f);
+        assertTrue(p.titleBase > p.ring2Y + p.ring2R);
+        assertTrue(p.lineStart + 3 * 23f * p.unit < 2340);
+    }
+
+    @Test
     public void everySystemHasItsOwnWords() {
         assertEquals("iOS 27", BootSet.of(HostedSystem.IOS27).title);
         assertEquals("Starting iOS 27", BootSet.of(HostedSystem.IOS27).caption(0));
@@ -129,6 +149,9 @@ public class BootBoxTest {
         assertEquals("The display server (backboardd) is up", BootSet.of(HostedSystem.WATCHOS).caption(8));
         assertEquals("iOS 16 runs; its first picture is still to come", BootSet.of(HostedSystem.IOS16).caption(10));
         assertEquals("The lock screen (SpringBoard) is starting", BootSet.of(HostedSystem.IOS16).caption(9));
+        assertEquals("boot/boot-vision.pack", BootSet.of(HostedSystem.VISIONOS).pack);
+        assertEquals("visionOS runs; its first picture is still to come", BootSet.of(HostedSystem.VISIONOS).caption(10));
+        assertTrue(BootSet.of(HostedSystem.VISIONOS).layout(3120, 1440, false, 1f, null, false).ring2);
         assertNull(BootSet.of(HostedSystem.IOS27).layout(1080, 2340, false, 0f, null, false));
         assertEquals("The home screen (SpringBoard) is starting", RootedBootStage.caption(9));
     }

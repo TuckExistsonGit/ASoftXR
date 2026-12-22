@@ -295,7 +295,7 @@ public class BootStoryTest {
 
     @Test
     public void aBoxStorysPackBringsItsOwnWaitAndItPlaysAgainAndAgain() throws IOException {
-        for (String name : new String[] {"boot-mac.pack", "boot-watch.pack", "boot-ios16.pack"}) {
+        for (String name : new String[] {"boot-mac.pack", "boot-watch.pack", "boot-ios16.pack", "boot-vision.pack"}) {
             BootPack pack = real(name);
             if (pack == null) {
                 return;

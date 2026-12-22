@@ -60,7 +60,7 @@ final class BootPainter {
          */
         boolean holeByClip;
         /**
-         * Where the box stories (watchOS, iOS 16, macOS) put the ring, the texts and the opening's start (BootLayout); null for
+         * Where the box stories (watchOS, iOS 16, macOS, visionOS) put the ring, the texts and the opening's start (BootLayout); null for
          * iOS 27, whose numbers are this painter's own.
          */
         BootLayout layout;
@@ -266,12 +266,14 @@ final class BootPainter {
             if (own > 0f) {
                 ring(canvas, middle, centreY, radius, stroke, filled, staying * own);
             }
-            if (lay != null && lay.ring2 && lay.ring2Alpha > 0f) {
-                ring(canvas, lay.ring2X, lay.ring2Y, lay.ring2R, lay.stroke2(), filled, staying * lay.ring2Alpha);
-            }
         }
         if (scene != null && sceneShare > 0f && over) {
             scene.draw(canvas, middle, centreY, SCENE_SIDE * radius, Math.min(1f, sceneShare));
+        }
+        // the small ring stands with the texts, over the picture: visionOS's orchard goes on behind both
+        if (staying > 0f && lay != null && lay.ring2 && lay.ring2Alpha > 0f) {
+            float filled = picture.emptying ? RootedBootStage.TOP - m.ring : m.ring;
+            ring(canvas, lay.ring2X, lay.ring2Y, lay.ring2R, lay.stroke2(), filled, staying * lay.ring2Alpha);
         }
 
         float logoShare = m.logoAlpha * (1f - Math.min(1f, opening * 1.5f));
