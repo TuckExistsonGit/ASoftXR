@@ -13,7 +13,7 @@ import java.nio.ByteBuffer;
 
 /**
  * Debug builds only: one picture of a boot screen at a chosen moment, with no guest. Start it with
- * adb -s emulator-5554 shell am start -n com.asoft.ios.dev/com.asoft.ios.BootPreviewActivity --es sys ios27|mac|watch|ios16
+ * adb -s emulator-5554 shell am start -n com.asoft.ios.dev/com.asoft.ios.BootPreviewActivity --es sys ios27|mac|watch|ios16|duo
  * --es mode rootless|rooted|back --ef t SECONDS [--ez land true] [--ef open 0..1] [--ez small true].
  * The story is played from 0 to t in 33 ms steps against a made-up boot (the stages come at the seconds the drafts show: 1, 3, 5,
  * 9, 10, 14, 18, 30, 41, 52; rooted: four times faster), so the playhead, the hold and the tail are the real code's.
@@ -54,7 +54,7 @@ public class BootPreviewActivity extends Activity {
             small = i.getBooleanExtra("small", false);
             HostedSystem s = "mac".equals(sys) ? HostedSystem.MACOS : "watch".equals(sys) ? HostedSystem.WATCHOS
                     : "ios16".equals(sys) ? HostedSystem.IOS16 : HostedSystem.IOS27;
-            set = BootSet.of(s);
+            set = "duo".equals(sys) ? BootSet.duo(s) : BootSet.of(s);
             String asset = set.pack;
             if ("rooted".equals(mode)) {
                 asset = set.mac ? "boot/boot-mac-rooted.pack" : "boot/boot-seed-rooted.pack";

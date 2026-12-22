@@ -1,6 +1,7 @@
-"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,mac,mac-rooted,mac-back}.pack) from the draft scenes
-(droid3d.js + common.js + watch.js / ios16.js / mac.js here) in a headless Edge or Chrome, and packs them.
-   python render_packs.py watch|ios16|mac|mac-rooted|mac-back|orchard [--three PATH-to-three.min.js] [--out DIR]
+"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,mac,mac-rooted,mac-back,duo}.pack) from the draft scenes
+(droid3d.js + common.js + watch.js / ios16.js / mac.js / duo.js here) in a headless Edge or Chrome, and packs them.
+   python render_packs.py watch|ios16|mac|mac-rooted|mac-back|duo|orchard [--three PATH-to-three.min.js] [--out DIR]
+The duo pack: --scale 0.6667 --quality 0.95 --alpha-quality 95, then pack_video.py --crf 41 --gop 30 --preset 5.
 orchard is the first run's and the what's new screen's picture (orchard.js): it also writes boot-orchard.track (where the apples
 hang, which the app draws) and the two apple pictures orchard-apple-{green,red}.webp.
 Needs Python 3, Edge or Chrome, and three.min.js (r1xx build the drafts use; default: $THREE_JS or notes/rebrand/vendor).
@@ -26,8 +27,8 @@ for i, a in enumerate(sys.argv):
     if a == '--alpha-quality': ALPHA_Q = int(sys.argv[i + 1])
 os.makedirs(OUT, exist_ok=True)
 VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'mac': ('mac', 'rootless'),
-                 'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back'), 'orchard': ('orchard', 'rootless')}[NAME]
-SIZE = '[1920,1080]' if VARIANT == 'mac' else '[1080,1440]' if VARIANT == 'orchard' else '[1080,1920]'
+                 'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back'), 'orchard': ('orchard', 'rootless'), 'duo': ('duo', 'rootless')}[NAME]
+SIZE = '[1920,1080]' if VARIANT in ('mac', 'duo') else '[1080,1440]' if VARIANT == 'orchard' else '[1080,1920]'
 rd = lambda p: open(p, encoding='utf-8').read().replace('</script>', '<\\/script>')
 page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s,fps:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), SCALE, FPS)
         + ''.join('<script>%s</script>' % rd(p) for p in (THREE, os.path.join(HERE, 'droid3d.js'), os.path.join(HERE, 'common.js'), os.path.join(HERE, VARIANT + '.js'), os.path.join(HERE, 'pack-driver.js')))
@@ -48,7 +49,7 @@ class H(http.server.BaseHTTPRequestHandler):
         else:
             _, _, i, p = self.path.split('/'); o = io.BytesIO()
             Image.open(io.BytesIO(b)).save(o, 'WEBP', quality=int(QUALITY * 100), alpha_quality=ALPHA_Q, method=4); got[int(i)] = (o.getvalue(), int(p))
-        self.send_response(204); self.end_headers()
+        self.send_response(204); self.send_header('Content-Length', '0'); self.end_headers()
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 edge = next(p for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Google\Chrome\Application\chrome.exe') if os.path.exists(p))
 prof = tempfile.mkdtemp(); t0 = time.time()
@@ -57,7 +58,10 @@ pr = subprocess.Popen([edge, '--headless=new', '--user-data-dir=' + prof, '--no-
 while not done.wait(20):
     if time.time() - t0 > 5400: break
     print('frames', len(got), '/', meta.get('frames'), flush=True)
-pr.terminate(); shutil.rmtree(prof, ignore_errors=True)
+# Edge's first process hands over to another one: all that run on this profile are ended, or each render leaves one behind
+if os.name == 'nt':
+    subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'msedge.exe','chrome.exe' -and $_.CommandLine -like '*%s*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" % os.path.basename(prof)], stderr=subprocess.DEVNULL)
+pr.terminate(); time.sleep(1); shutil.rmtree(prof, ignore_errors=True)
 assert result.get('msg') == 'ok' and len(got) == meta['frames'], (result, len(got), meta.get('frames'))
 R = 450.0                                     # the ring's radius in frame pixels at the drafts' 1080 px frame (150 units of 3 px)
 rx, ry = meta['ring']; x0, y0, x1, y1 = meta['rect']; ow, oh = meta['out']
