@@ -5,7 +5,7 @@ package com.asoft.ios;
  * picture's anchor, the texts and the opening's start, as numbers in pixels for a panel of {@code width} x {@code height}. No
  * Android classes, so a test covers it. iOS 27's screen has no layout of its own: BootPainter keeps its own numbers for it.
  *
- * <p>Two kinds. {@link #story} is the portrait picture of watchOS and iOS 16: the ring as iOS 27's, the texts under it; the
+ * <p>Three kinds. {@link #lock} is iOS 7's, whose picture is the whole screen. {@link #story} is the portrait picture of watchOS and iOS 16: the ring as iOS 27's, the texts under it; the
  * watch's arm reaches below the ring, so the texts go down by a share of the ring's radius that the pack says per frame.
  * {@link #mac} is the notebook: wide, the draft's own composition of 1920 x 1080 units scaled into the panel, the round ring
  * round the robot until the display widens, then a small ring in the column of texts at the right; not wide, the same
@@ -18,8 +18,14 @@ final class BootLayout {
     private static final float RING2_X = 1510f, RING2_Y = 300f, RING2_R = 174f, TEXT_X = 1510f, TITLE_Y = 588f;
     /** The watch's texts go down by this many ring radii when its arm is up (the draft: 115 of its 150 units). */
     static final float DROP_RADII = 0.765f;
+    /** iOS 7's composition: 1320 x 2640 units, the ring's middle at (660, 990), its radius 450. */
+    private static final float LOCK_W = 1320f, LOCK_H = 2640f, LOCK_Y = 990f, LOCK_R = 450f;
 
     float unit;
+    /** iOS 7: the screen slides out instead of opening from a disc. */
+    boolean slide;
+    /** 0 to 1: how far the ring and the texts have turned thin and white, for the light sky (iOS 7). */
+    float white;
     /** The picture's measure: where the round ring round the robot is, whether it is drawn or not, and its radius. */
     float anchorX, anchorY, anchorR;
     float ringAlpha = 1f;
@@ -62,6 +68,32 @@ final class BootLayout {
         l.hintX = width / 2f;
         l.hintBase = height - 56f * l.unit;
         l.hintWidth = width - 56f * l.unit;
+        return l;
+    }
+
+    /**
+     * iOS 7: the ring and the texts where {@link #story} has them, but the radius grows until the picture covers a panel
+     * that is upright; {@code flat} (the pack's layout value) is how light the world has become.
+     */
+    static BootLayout lock(int width, int height, boolean small, float flat) {
+        BootLayout l = story(width, height, small, 0f);
+        if (height >= width) {
+            float cover = Math.max(width * LOCK_R / LOCK_W, Math.max(l.anchorY * LOCK_R / LOCK_Y,
+                    (height - l.anchorY) * LOCK_R / (LOCK_H - LOCK_Y)));
+            if (cover > l.anchorR) {
+                l.titleBase += cover - l.anchorR;
+                l.lineStart += cover - l.anchorR;
+                l.anchorR = cover;
+            }
+        }
+        // a near square panel (an unfolded fold): the three lines and the seconds stay on it
+        float over = l.lineStart + 2f * 23f * l.unit + 22f * l.unit + 16f * l.unit - height;
+        if (over > 0f && !small) {
+            l.titleBase -= over;
+            l.lineStart -= over;
+        }
+        l.slide = true;
+        l.white = Math.max(0f, Math.min(1f, flat));
         return l;
     }
 
@@ -142,7 +174,7 @@ final class BootLayout {
 
     /** The ring's stroke in pixels (iOS 27's: 4 units, never under 2). */
     float stroke() {
-        return Math.max(2f, 4f * unit);
+        return Math.max(2f, (4f - 2f * white) * unit);
     }
 
     /** The small ring's stroke (the draft's line is two thirds of the round ring's). */

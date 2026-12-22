@@ -129,9 +129,9 @@ final class HostedSystem {
         return !ios7();
     }
 
-    /** Its start has a boot screen of its own (BootSet); without one the cover's words stand while it starts. */
+    /** Its start has a boot screen of its own (BootSet: every system has one); without one the cover's words stand while it starts. */
     boolean bootScreen() {
-        return !ios7();
+        return true;
     }
 
     /** It has the Graphics choice (the CPU, or the phone's GPU through a Metal add-on) and the kernel update that goes with it. */

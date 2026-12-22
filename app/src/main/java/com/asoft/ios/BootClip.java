@@ -12,9 +12,9 @@ final class BootClip {
     private int a, b, c;
     private float fraction;
 
-    /** {@code first}, {@code count} and {@code durationMs} of the part; {@code last}: the pack's last frame. */
+    /** {@code first}, {@code count} and {@code durationMs} of the part; {@code last}: its end picture: a frame after the part, or its first one (a loop). */
     BootClip(int pack, int first, int count, long durationMs, int last) {
-        if (count < 1 || durationMs < 1 || first < 0 || last < first + count) {
+        if (count < 1 || durationMs < 1 || first < 0 || (last < first + count && last != first)) {
             throw new IllegalArgumentException("clip");
         }
         this.pack = pack;
@@ -41,7 +41,7 @@ final class BootClip {
         int next = k + 1 < count ? first + k + 1 : last;
         a = BootFrames.id(pack, first + k);
         b = BootFrames.id(pack, next);
-        c = BootFrames.id(pack, Math.min(last, next + 1));
+        c = BootFrames.id(pack, next == last ? last : next + 1 < first + count ? next + 1 : last);
         fraction = (float) (at - Math.floor(at));
     }
 

@@ -13,10 +13,11 @@ import java.nio.ByteBuffer;
 
 /**
  * Debug builds only: one picture of a boot screen at a chosen moment, with no guest. Start it with
- * adb -s emulator-5554 shell am start -n com.asoft.ios.dev/com.asoft.ios.BootPreviewActivity --es sys ios27|mac|watch|ios16
+ * adb -s emulator-5554 shell am start -n com.asoft.ios.dev/com.asoft.ios.BootPreviewActivity --es sys ios27|mac|watch|ios16|ios7
  * --es mode rootless|rooted|back --ef t SECONDS [--ez land true] [--ef open 0..1] [--ez small true].
  * The story is played from 0 to t in 33 ms steps against a made-up boot (the stages come at the seconds the drafts show: 1, 3, 5,
  * 9, 10, 14, 18, 30, 41, 52; rooted: four times faster), so the playhead, the hold and the tail are the real code's.
+ * iOS 7's {@code open} is how far its whole end has played (the robot slides the line, then the screen slides out).
  * It draws with the same painter, layout and scene as the screens. The rooted hint (both volume keys) is not drawn here.
  */
 public class BootPreviewActivity extends Activity {
@@ -53,7 +54,7 @@ public class BootPreviewActivity extends Activity {
             open = i.getFloatExtra("open", 0f);
             small = i.getBooleanExtra("small", false);
             HostedSystem s = "mac".equals(sys) ? HostedSystem.MACOS : "watch".equals(sys) ? HostedSystem.WATCHOS
-                    : "ios16".equals(sys) ? HostedSystem.IOS16 : HostedSystem.IOS27;
+                    : "ios16".equals(sys) ? HostedSystem.IOS16 : "ios7".equals(sys) ? HostedSystem.IOS7 : HostedSystem.IOS27;
             set = BootSet.of(s);
             String asset = set.pack;
             if ("rooted".equals(mode)) {
@@ -75,6 +76,11 @@ public class BootPreviewActivity extends Activity {
                             "rooted".equals(mode));
                 }
             }
+        }
+
+        /** {@code open} as the time since the guest drew, for iOS 7's end. */
+        private long openMs() {
+            return (long) (open * (RootedBootMotion.SLIDE_AT_MS + RootedBootMotion.SLIDE_MS));
         }
 
         private int stageAt(float seconds) {
@@ -125,6 +131,9 @@ public class BootPreviewActivity extends Activity {
                         clip.set(end / (double) clip.durationMs());
                         frames.choose(clip.frameA(), clip.frameB(), clip.frameAhead(), end, scene, clip.fraction());
                     } else {
+                        if (open > 0f && story.hasOpening()) {
+                            story.open(openMs());
+                        }
                         frames.choose(story.frameA(), story.frameB(), story.frameAhead(), end, scene, story.fraction());
                     }
                 }
@@ -140,7 +149,7 @@ public class BootPreviewActivity extends Activity {
             m.logoAlpha = 1f;
             m.black = 1f;
             m.arrive = 1f;
-            m.opening = open;
+            m.opening = set.slides ? (open > 0f ? RootedBootMotion.slide(openMs()) : 0f) : open;
             m.small = small;
             m.corner = 60f;
             m.layout = set.layout(w, h, small, scene.param(), pack, getContext() instanceof Activity && ((Activity) getContext()).getIntent().getBooleanExtra("lg", false));

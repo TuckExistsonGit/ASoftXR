@@ -1,6 +1,8 @@
-"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,mac,mac-rooted,mac-back}.pack) from the draft scenes
-(droid3d.js + common.js + watch.js / ios16.js / mac.js here) in a headless Edge or Chrome, and packs them.
-   python render_packs.py watch|ios16|mac|mac-rooted|mac-back [--three PATH-to-three.min.js] [--out DIR]
+"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,ios7,mac,mac-rooted,mac-back}.pack) from the draft scenes
+(droid3d.js + common.js + watch.js / ios16.js / ios7.js / mac.js here) in a headless Edge or Chrome, and packs them.
+   python render_packs.py watch|ios16|ios7|mac|mac-rooted|mac-back [--three PATH-to-three.min.js] [--out DIR]
+iOS 7's pack: --scale 0.55 --quality 0.95, then pack_video.py --crf 26 --gop 30 --preset 6. Its picture is the whole screen
+(ios7.js), drawn under the ring, and has a twelfth part that plays when the guest's first picture came.
 Needs Python 3, Edge or Chrome, and three.min.js (r1xx build the drafts use; default: $THREE_JS or notes/rebrand/vendor).
 The frames are the 3D layer only, on a transparent ground, cropped to the picture's box; the app draws the ring and the texts
 (ring under the picture), which is why the pack format is version 2 (see BootPack.java): width, height, the picture's box and
@@ -23,9 +25,9 @@ for i, a in enumerate(sys.argv):
     if a == '--fps': FPS = int(sys.argv[i + 1])
     if a == '--alpha-quality': ALPHA_Q = int(sys.argv[i + 1])
 os.makedirs(OUT, exist_ok=True)
-VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'mac': ('mac', 'rootless'),
+VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'ios7': ('ios7', 'rootless'), 'mac': ('mac', 'rootless'),
                  'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back')}[NAME]
-SIZE = '[1920,1080]' if VARIANT == 'mac' else '[1080,1920]'
+SIZE = {'mac': '[1920,1080]', 'ios7': '[1320,2640]'}.get(VARIANT, '[1080,1920]')
 rd = lambda p: open(p, encoding='utf-8').read().replace('</script>', '<\\/script>')
 page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s,fps:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), SCALE, FPS)
         + ''.join('<script>%s</script>' % rd(p) for p in (THREE, os.path.join(HERE, 'droid3d.js'), os.path.join(HERE, 'common.js'), os.path.join(HERE, VARIANT + '.js'), os.path.join(HERE, 'pack-driver.js')))
@@ -58,7 +60,7 @@ R = 450.0                                     # the ring's radius in frame pixel
 rx, ry = meta['ring']; x0, y0, x1, y1 = meta['rect']; ow, oh = meta['out']
 rel = lambda v, c: int(round((v - c) / R * 1000))
 parts = [(n, ms) for n, ms in meta['counts']]
-flags = 1 | (2 if hole else 0)
+flags = (0 if VARIANT == 'ios7' else 1) | (2 if hole else 0)        # 1: drawn over the ring (not a full screen picture)
 hb = [rel(hole[0], rx), rel(hole[1], ry), rel(hole[2], rx), rel(hole[3], ry)] if hole else [0, 0, 0, 0]
 h = b'ASBP' + struct.pack('>iiiii', 2, ow, oh, len(parts), flags) + struct.pack('>4i', rel(x0, rx), rel(y0, ry), rel(x1, rx), rel(y1, ry)) + struct.pack('>4i', *hb)
 f = 0

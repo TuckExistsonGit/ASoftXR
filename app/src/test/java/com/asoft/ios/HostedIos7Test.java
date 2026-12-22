@@ -36,7 +36,7 @@ public class HostedIos7Test {
         assertEquals("iPhone", s.device);
         assertEquals("hosted_hosted7", s.channelId());
         assertTrue(s.ios7() && s.own() && s.homeKey());
-        assertFalse(s.hasSetup() || s.metalChoice() || s.edgeGestures() || s.bootScreen() || s.ios27() || s.ios16() || s.watch());
+        assertFalse(s.hasSetup() || s.metalChoice() || s.edgeGestures() || !s.bootScreen() || s.ios27() || s.ios16() || s.watch());
         assertFalse(Arrays.asList(HostedSystem.ALL).contains(s));
         assertTrue(Arrays.asList(HostedSystem.EVERY).contains(s));
         // in ALL is what "has a setup" means
