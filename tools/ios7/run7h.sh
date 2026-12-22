@@ -24,7 +24,7 @@ L=$RUN/xnuhost.log
 exec 9>/root/asoft-build.lock
 echo "waiting for the build lock $(date +%T)"; flock 9; echo "lock taken $(date +%T)"
 choom -n 700 -- timeout -s TERM -k 10 "$TIMEOUT" "$QEMU" -cpu cortex-a710 "$XNUHOST" --mode bench --image "$SET" --kernel "$KERNEL" \
-  --data "$RUN/data" --session "$RUN/session" --cpus 4 --ram 3G --display shm --width 640 --height 1136 --no-input \
+  --data "$RUN/data" --session "$RUN/session" --cpus 4 --ram 3G --display shm --width 640 --height 1136 --no-input ${SETS:-} \
   --set clusters=EEPPPP --set baseband=off --boot-args "$ARGS" >"$L" 2>&1 </dev/null &
 PID=$!
 echo "qemu pid $PID"

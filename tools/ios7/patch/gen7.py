@@ -106,6 +106,27 @@ AL='new memory is 16 KiB aligned, as iOS 7 knows it'
 P(AT,bytes(al),AL)
 assert c.u(0x18e27a540)==struct.unpack('<I',bl(0x18e27a540,0x18e292044))[0] and c.u(0x18e27b4dc)==struct.unpack('<I',bl(0x18e27b4dc,0x18e279bc0))[0] and c.u(0x18e279be4)==0x928001d0
 P(0x18e27a540,bl(0x18e27a540,AT+ay['_a7_mmap']),AL); P(0x18e27b4dc,bl(0x18e27b4dc,AT+ay['_a7_vm_allocate']),AL)
+def linked(o):
+    """The code of an object file with its calls between its own functions filled in, and where its functions are."""
+    d=open(o,'rb').read(); code=bytearray(text_of(d)); n=struct.unpack_from('<I',d,16)[0]; p=32; sy=[]
+    for _ in range(n):
+        k,z=struct.unpack_from('<II',d,p)
+        if k==0x19: assert struct.unpack_from('<I',d,p+64)[0]==1,'more than code'; rel=struct.unpack_from('<II',d,p+72+56)
+        if k==2:
+            so,sn,sto,_=struct.unpack_from('<IIII',d,p+8)
+            for i in range(sn): x,_t,_s,_d,v=struct.unpack_from('<IBBHQ',d,so+16*i); sy.append((d[sto+x:d.index(b'\0',sto+x)].decode(),_s,v))
+        p+=z
+    for i in range(rel[1]):
+        at,w=struct.unpack_from('<iI',d,rel[0]+8*i); nm,sec,v=sy[w&0xffffff]; assert w>>28==2 and sec==1,(nm,w>>28)      # ARM64_RELOC_BRANCH26, in this file
+        op=struct.unpack_from('<I',code,at)[0]; assert op&0x3ffffff==0; struct.pack_into('<I',code,at,op|((v-at)>>2)&0x3ffffff)
+    return bytes(code),{a_:b_ for a_,_,b_ in sy}
+# All properties of a registry entry (props.c): asked for in the binary form, and turned into the XML iOS 7 reads. Without them IOHIDLib's event service does not start
+# (no touch), and every IORegistryEntryCreateCFProperties fails. The code lies in OSKextFindLinkDependencies, which only links kernel extensions: it finds none now.
+pc,py=linked('/root/ios7/props.o'); PA=0x1825d7cec+8; assert len(pc)<=3068-8,len(pc)
+P(0x1825d7cec,struct.pack('<II',0xd2800000,0xd65f03c0),'no kernel extensions to link'); P(PA,pc,'registry properties: binary to XML')
+assert (c.u(0x1825eca28),c.u(0x1825eca7c))==(0x52800000|0xafb<<5|9,0x7100001f|0xb5f<<10|8<<5) and c.u(0x18259ccd0)==struct.unpack('<I',bl(0x18259ccd0,0x1825ec9e0))[0]
+P(0x1825eca28,struct.pack('<I',0x52800000|0xb51<<5|9),'registry properties: the binary form'); P(0x1825eca7c,struct.pack('<I',0x7100001f|0xbb5<<10|8<<5),'registry properties: the binary form')
+P(0x18259ccd0,bl(0x18259ccd0,PA+py['_a7_props']),'registry properties: binary to XML')
 # no modem: libTelephonyBaseband finds no driver, gives CommCenter NULL for its controller, and CommCenter uses it all the same (address 0x10, 0x18...). The library
 # knows a controller with no connection: its calls fail one by one. Give that one instead of NULL.
 assert c.u(0x18d1ab7cc)==0x36000060
@@ -154,6 +175,9 @@ ld='usr/lib/system/introspection/libdispatch.dylib'; x=t.extractfile(ld).read();
 # everyone who logs waits for syslogd). Without EV_CLEAR today's kernel arms it again while a message waits.
 lx=open('/root/ios7/launchd','rb').read(); assert struct.unpack_from('<3I',lx,0x7178)==(0x11000ae8,0x7100091f,0x54000183)
 add('sbin/launchd',lx,[(0x7178,struct.pack('<3I',0x310022ff,0x3a431ae0,0x5400018c))],'demand for a job: no EV_CLEAR on EVFILT_MACHPORT')      # cmn w23, #8 ; ccmn w23, #3, #0, ne ; b.gt
+# sandbox_check: may this process do that? The kernel's answer is no for assetsd's own database, although nothing refuses the write itself: it opens it read-only and dies
+# ("has no persistent stores"). iOS 7's profiles are not in the kernel and its programs run without one: nothing is refused.
+P(0x18e31ad50,struct.pack('<II',0x52800000,0xd65f03c0),'sandbox_check: no profile, nothing refused')      # mov w0, #0 ; ret
 # lockdownd asks a server to activate the phone. For a development board it does not (MobileGestalt's ShouldHactivate: "Short circuiting activation state to Activated"), and
 # this machine has no more of an identity than one of those. Without it SpringBoard opens Setup whatever the preferences say (brickedDevice).
 ln='usr/libexec/lockdownd'; lx=open('/root/ios7/lockdownd.orig','rb').read(); at=next(i for i in range(0,len(lx),4) if lx[i:i+4]==struct.pack('<I',0x39006e80) and struct.unpack_from('<I',lx,i-4)[0]>>26==0x25)
@@ -168,7 +192,8 @@ for k,v in table.items():
     for a,b in zip(v['runs'],v['runs'][1:]): assert a[0]+len(a[1])//2<=b[0]
 # Programs that need more entitlements than iOS 7 gave them: {path: XML}. (seatbelt-profiles=backboardd was tried for the panel's driver: iOS 27's profile of that
 # name kills iOS 7's backboardd at _audit_session_self, exit reason 25/0xdd.)
-ent={}
+# backboardd reads the touch screen from the event service, which iOS 27's IOHIDFamily opens only to this entitlement (IOHIDEventServiceUserClient::initWithTask).
+ent={'usr/libexec/backboardd':'<key>com.apple.hid.system.user-access-service</key><true/>'}
 # 42 programs name a sandbox profile of iOS 7's (apsd, mobileassetd, CommCenter, Maps, Camera, Calendar ...). Those cannot be loaded; the kernel takes the newer
 # system's profile of that name, which refuses what iOS 7's libraries need: dyld our library's signature (CommCenter), libxpc its exception port (apsd and
 # mobileassetd trap at every start). They run unsandboxed.
