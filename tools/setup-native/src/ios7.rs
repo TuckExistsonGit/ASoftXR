@@ -13,6 +13,7 @@
 use crate::ios7_apfs::{self as apfs, Image, Node, VolumeSpec, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG};
 use crate::ios7_hfs::{self as hfs, Entry, Volume, ROOT_ID};
 use crate::ios7_sign::{self as sign, Content, Run, Src};
+use crate::plist::{self, P};
 use base64::Engine;
 use oneios_common::pyjson::{self, Value};
 use oneios_common::pytar;
@@ -237,6 +238,16 @@ pub fn parse_uuid(s: &str) -> Result<[u8; 16], String> {
 }
 
 // ------------------------------------------------------------------------------------------------------ outputs
+
+/// What a first start leaves in the user's preferences, so that iOS 7 goes to its home screen as the other guests do (hk_guests.rs): DataMigration compares
+/// LastSystemVersion with the system's build and does nothing when they agree; SpringBoard opens the Setup app unless both flags are there.
+pub fn first_start_done() -> Vec<(String, Vec<u8>)> {
+    let pref = |domain: &str, values: Vec<(&str, P)>| (format!("mobile/Library/Preferences/{domain}.plist"), plist::dumps_binary(&P::dict(values)));
+    vec![
+        pref("com.apple.migration", vec![("LastSystemVersion", P::Str("11D257".into()))]),
+        pref("com.apple.purplebuddy", vec![("SetupDone", P::Bool(true)), ("SetupFinishedAllSteps", P::Bool(true))]),
+    ]
+}
 
 /// data.seed as Python's tarfile writes it.
 struct Tar {
@@ -652,7 +663,12 @@ pub fn run(a: &Args) -> Result<(), String> {
             say(&format!("ios7-note patches name /{path}, which was not signed"));
         }
     }
-    let Job { img, tar, nodes, cdhashes, cd_text, dropped, trimmed, patched, .. } = job;
+    let Job { img, mut tar, nodes, cdhashes, cd_text, dropped, trimmed, patched, .. } = job;
+    for (name, data) in first_start_done() {
+        tar.header(&name, pytar::REG, 0o600, 501, 501, data.len() as u64, "", &[])?;
+        tar.put(&data)?;
+        tar.pad()?;
+    }
     let seed_entries = tar.close()?;
     for d in &dropped {
         say(&format!("ios7-note left out {d}"));
