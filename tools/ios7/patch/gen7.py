@@ -106,10 +106,12 @@ AL='new memory is 16 KiB aligned, as iOS 7 knows it'
 P(AT,bytes(al),AL)
 assert c.u(0x18e27a540)==struct.unpack('<I',bl(0x18e27a540,0x18e292044))[0] and c.u(0x18e27b4dc)==struct.unpack('<I',bl(0x18e27b4dc,0x18e279bc0))[0] and c.u(0x18e279be4)==0x928001d0
 P(0x18e27a540,bl(0x18e27a540,AT+ay['_a7_mmap']),AL); P(0x18e27b4dc,bl(0x18e27b4dc,AT+ay['_a7_vm_allocate']),AL)
-# no modem: libTelephonyBaseband finds no controller in the registry and CommCenter calls it all the same (TelephonyBasebandControllerPowercycleModem(NULL)
-# reads address 0). Every such call goes through _TelephonyBasebandControllerCallMethod: no controller is a call that failed.
-assert [c.u(0x18d1ac230+4*k) for k in range(3)]==[0xaa0003e8,0x52800000,0xb9400108]
-P(0x18d1ac230,struct.pack('<3I',0xb4000300,0xb9400008,0x52800000),'telephony: no controller, no call')      # cbz x0, out ; ldr w8, [x0] ; mov w0, #0
+# no modem: libTelephonyBaseband finds no driver, gives CommCenter NULL for its controller, and CommCenter uses it all the same (address 0x10, 0x18...). The library
+# knows a controller with no connection: its calls fail one by one. Give that one instead of NULL.
+assert c.u(0x18d1ab7cc)==0x36000060
+P(0x18d1ab7cc,struct.pack('<I',0xd503201f),'telephony: a controller without a modem')      # tbz w0, #0, release it and return NULL
+assert [c.u(0x18d1ac7a8+4*k) for k in range(11)]==[0xaa0303e8,0xaa0203e9,0xaa0103f3,0xaa0003f4,0xf9400680,0x91004281,0xb9400682,0xf9400e83,0xaa1303e4,0xaa0903e5,0xaa0803e6]
+P(0x18d1ac7a8,struct.pack('<11I',0xaa0303e6,0xaa0203e5,0xaa0103f3,0xaa0003f4,0xf9400680,0xb4000120,0x91004281,0xb9400682,0xf9400e83,0xaa1303e4,0xd503201f),'telephony: a controller without a modem')      # RegisterForReset: no notification port, nothing to register
 if '--bug-brk' in sys.argv: P(0x18e18072c,struct.pack('<I',0xd4200020),'diagnosis only: stop at _dispatch_bug_kevent_client, x1..x3 = the filter, the operation, the error')
 def funcs(o):      # text and {symbol: offset} of an object
     import subprocess
