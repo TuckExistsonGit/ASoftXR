@@ -124,8 +124,11 @@ final class HostedDuo {
         return confThere ? null : "The iPhone Duo's set is not whole: " + CFG + "/" + CONF + " is missing";
     }
 
+    /** The engine, --session-abi 1 --mode overlay. */
+    private static final int HEAD = 5;
+
     /**
-     * Puts the set's duo.conf into @cmd (argv, the engine first) before every other argument, and after them the three files the engine
+     * Puts the set's duo.conf into @cmd (argv, the engine first) behind the ABI and the mode, before every other argument, and after them the three files the engine
      * takes by a full path, each when it is there, at its place under @root: the conf's own paths are of the build that wrote them. With a --config
      * among @devArgs (a dev build's dev-args.txt) nothing is added: that one is the user's.
      */
@@ -134,8 +137,10 @@ final class HostedDuo {
         if (devArgs.contains("--config") || !conf.isFile()) {
             return;
         }
-        cmd.add(1, "--config");
-        cmd.add(2, conf.getPath());
+        // after "--session-abi 1 --mode overlay": HostedRun.ownCmdline knows a running engine by those right behind its name, and
+        // with --config in front of them Turn off found "no xnuhost" and left the Duo running (S25, 2026-12-23)
+        cmd.add(HEAD, "--config");
+        cmd.add(HEAD + 1, conf.getPath());
         for (String[] f : new String[][] {{"depac-map", CODE_MAP}, {"identity", IDENTITY}, {"x1-table", ISLANDS}}) {
             File file = new File(conf.getParentFile(), f[1]);
             if (file.isFile()) {

@@ -55,11 +55,13 @@ public class HostedDuoTest {
         for (String f : new String[] {"duo.conf", "cache-x1.dpcm", "identity.adt", "cache.x1islands"}) {
             assertTrue(new File(cfg, f).createNewFile());
         }
-        List<String> cmd = new ArrayList<>(Arrays.asList("/engine", "--ram", "4096"));
+        List<String> cmd = new ArrayList<>(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--ram", "4096"));
         HostedDuo.configure(cmd, root, Collections.emptyList());
-        assertEquals(Arrays.asList("/engine", "--config", new File(cfg, "duo.conf").getPath(), "--ram", "4096",
+        assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--config", new File(cfg, "duo.conf").getPath(), "--ram", "4096",
                 "--set", "depac-map=" + new File(cfg, "cache-x1.dpcm").getPath(), "--set", "identity=" + new File(cfg, "identity.adt").getPath(),
                 "--set", "x1-table=" + new File(cfg, "cache.x1islands").getPath()), cmd);
+        // Turn off, and a leftover engine, are found by the command line's head
+        assertTrue(HostedRun.ownCmdline(String.join("\0", cmd)));
         for (String a : cmd) {
             assertFalse(a, a.contains("hosted27"));
         }
