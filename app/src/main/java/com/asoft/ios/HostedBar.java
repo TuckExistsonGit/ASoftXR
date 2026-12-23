@@ -37,8 +37,8 @@ import java.util.Collections;
  *
  * <p>visionOS has one button more, the head's (only on a phone with a rotation sensor): a tap recentres, a long press turns head
  * tracking off or on (its icon is dim while off). And the goggles' (HostedGoggles): a tap puts the picture into phone goggles, a
- * long press fits the lenses. The bar is then eight 44 dp buttons, handle included, {@link #heightDp} = 358 dp: whole on a
- * landscape phone, whose height is 360 dp or more.
+ * long press fits the lenses. With them, the keyboard's and a controller's there are more buttons than a phone held across is
+ * high (the last one is Turn off): the buttons then stand in two columns (BarButtons, {@link #fit}).
  */
 final class HostedBar {
     /** What the buttons do; the activity knows the screen and the guest. */
@@ -76,7 +76,8 @@ final class HostedBar {
 
     private final Activity activity;
     private final Actions actions;
-    private final LinearLayout bar, items;
+    private final LinearLayout bar;
+    private final BarButtons items;
     private final ImageButton handle, touchLockButton, pinButton;
     /** The closed bar's thin line: the strip that takes its touches, and the line drawn in it. */
     private final FrameLayout tab;
@@ -120,7 +121,7 @@ final class HostedBar {
         ground = new GradientDrawable();
         ground.setColor(0xaa000000);
         ground.setCornerRadius(dp(26));
-        boolean left = HostedService.system().watch();
+        boolean left = onLeft();
         tab = new FrameLayout(a);
         line = new View(a);
         FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(dp(LINE_DP), dp(LINE_LONG_DP),
@@ -146,8 +147,7 @@ final class HostedBar {
         handle = button(R.drawable.ic_bar_handle, null, null);
         handle.setOnTouchListener(this::onHandleTouch);
         bar.addView(handle);
-        items = new LinearLayout(a);
-        items.setOrientation(LinearLayout.VERTICAL);
+        items = new BarButtons(a);
         items.addView(button(R.drawable.ic_bar_home, activity.getString(R.string.hosted_bar_home_desc), actions::home));
         items.addView(button(R.drawable.ic_bar_power, word(R.string.hosted_bar_side_desc, "Side button: lock or wake " + name), actions::sideButton));
         if (withHead) {
@@ -184,7 +184,8 @@ final class HostedBar {
                 this::togglePin);
         items.addView(pinButton);
         items.addView(button(R.drawable.ic_bar_off, word(R.string.hosted_bar_off_desc, "Turn " + name + " off"), this::askTurnOff));
-        bar.addView(items);
+        // its own width: the default (as wide as the bar) would cut the second column
+        bar.addView(items, new LinearLayout.LayoutParams(-2, -2));
         show(prefs().getBoolean("bar-open", false));
     }
 
@@ -242,7 +243,7 @@ final class HostedBar {
         int way = row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL;
         bar.setOrientation(way);
         bar.setGravity(row ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
-        items.setOrientation(way);
+        items.setRow(row);
         brand.setPadding(row ? dp(10) : 0, row ? 0 : dp(5), 0, 0);
         tab.setLayoutParams(new LinearLayout.LayoutParams(dp(row ? LINE_LONG_DP + 16 : STRIP_DP), dp(row ? STRIP_DP : LINE_LONG_DP + 16)));
         FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(dp(row ? LINE_LONG_DP : LINE_DP), dp(row ? LINE_DP : LINE_LONG_DP),
@@ -276,12 +277,17 @@ final class HostedBar {
         return in > slop && in > Math.abs(dy);
     }
 
+    /** The systems whose bar is at the left edge ({@link #layoutParams} says why). */
+    private static boolean onLeft() {
+        return HostedService.system().watch() || HostedService.system().vision();
+    }
+
     /**
      * Mid right edge: iOS keeps nothing there on the lock screen, home screen or dock. The watch's right edge is its crown's and
      * side button's (HostedWatchCase), so its bar is on the left. visionOS's Digital Crown is at the right edge (HostedVisionCrown): its bar is on the left too.
      */
     FrameLayout.LayoutParams layoutParams() {
-        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (HostedService.system().watch() || HostedService.system().vision() ? Gravity.START : Gravity.END));
+        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (onLeft() ? Gravity.START : Gravity.END));
     }
 
     View view() {
@@ -367,7 +373,7 @@ final class HostedBar {
                     return true;
                 }
                 if (!moved && v == tab && pullsOpen(e.getRawX() - downX, dy, ViewConfiguration.get(activity).getScaledTouchSlop(),
-                        HostedService.system().watch())) {
+                        onLeft())) {
                     pulled = true;
                     v.setPressed(false);
                     v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
@@ -410,8 +416,24 @@ final class HostedBar {
         }
     }
 
+    /** As many columns of buttons as the screen's height asks for (as a row: rows, for its width). */
+    private void fit() {
+        View parent = (View) bar.getParent();
+        int room = parent == null ? 0 : across ? parent.getWidth() : parent.getHeight();
+        if (room <= 0 || items.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        brand.measure(free, free);
+        handle.measure(View.MeasureSpec.makeMeasureSpec(dp(44), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(44), View.MeasureSpec.EXACTLY));
+        int rest = across ? brand.getMeasuredWidth() + handle.getMeasuredWidth() + bar.getPaddingLeft() + bar.getPaddingRight()
+                : brand.getMeasuredHeight() + handle.getMeasuredHeight() + bar.getPaddingTop() + bar.getPaddingBottom();
+        items.setLines(BarButtons.lines(items.shown(), room - rest, dp(44)));
+    }
+
     /** The bar's height when nothing cuts it: near the bottom the parent lays out only what fits under its top margin. */
     private int wholeHeight() {
+        fit();
         int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
         bar.measure(free, free);
         return bar.getMeasuredHeight();

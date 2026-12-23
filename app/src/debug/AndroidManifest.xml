@@ -3,6 +3,9 @@
     <application>
         <!-- debug builds only (this file is in src/debug): the home page with four made-up systems, to look at it without engines -->
         <activity
+            android:name=".BarPreviewActivity"
+            android:exported="true" />
+        <activity
             android:name=".HomePreviewActivity"
             android:exported="true" />
         <activity

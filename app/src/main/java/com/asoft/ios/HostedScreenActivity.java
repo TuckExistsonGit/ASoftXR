@@ -149,7 +149,7 @@ public class HostedScreenActivity extends Activity {
         screenView.setPointerReady(session != null && new File(session, "mouse").exists() && (!vision || own && !hover));
         screenView.setHover(hover && own);
         if (vision && bar != null) {
-            bar.controller(HostedPad.first() != null);
+            bar.controller(HostedPad.first() != null || preview && getIntent().getBooleanExtra("pad", false));
         }
     }
 
