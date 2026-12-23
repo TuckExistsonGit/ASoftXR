@@ -361,12 +361,12 @@ public class HostedScreenActivity extends Activity {
         }
     }
 
-    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one (and iOS 7's start). */
+    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one, and a start without a boot screen. */
     private void showCover() {
         if (cover == null) {
             return;
         }
-        // a start without a boot screen (iOS 7) says that it is starting
+        // a start without a boot screen says that it is starting
         boolean words = coverState == COVER_OFF || coverState == COVER_STARTING && !HostedService.system().bootScreen();
         if (words) {
             cover.setTextSize(SmallWindow.textSize(small, 16));

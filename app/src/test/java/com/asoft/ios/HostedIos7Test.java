@@ -36,7 +36,7 @@ public class HostedIos7Test {
         assertEquals("iPhone", s.device);
         assertEquals("hosted_hosted7", s.channelId());
         assertTrue(s.ios7() && s.own() && s.homeKey());
-        assertFalse(s.metalChoice() || s.edgeGestures() || s.bootScreen() || s.ios27() || s.ios16() || s.watch());
+        assertFalse(s.metalChoice() || s.edgeGestures() || !s.bootScreen() || s.ios27() || s.ios16() || s.watch());
         assertTrue(Arrays.asList(HostedSystem.ALL).contains(s));
         assertEquals("hosted7.json", s.planFile());
         // the setup's notification, its Cancel and its section find it
