@@ -43,7 +43,8 @@ final class SystemPage extends LinearLayout {
         setGravity(Gravity.CENTER);
         stage = new StageView(a);
         stage.setTap(this::tapped);
-        stage.setChose(i -> choose(i, false));
+        stage.setChose(this::left);
+        stage.setPassing(this::passing);
         strip = new SystemStrip(a);
         strip.setPick(g -> choose(groups.system(g, stage.version(g)), true));
         addView(stage, new LayoutParams(-1, minStagePx));
@@ -227,6 +228,25 @@ final class SystemPage extends LinearLayout {
     }
 
     /** System @idx becomes the selected one; @move the stage goes there (a tap on the strip): a swipe has moved it already. */
+    /**
+     * A finger runs over the versions: the name goes with it, and what belongs to the version chosen before (its state and its
+     * button) steps back until the finger leaves. The rows keep their place, so the numbers do not move away under the finger.
+     */
+    private void passing(int idx) {
+        title.setText(systems.get(idx).name());
+        for (View v : new View[] {line, button, linkRow, quickRow}) {
+            v.animate().alpha(idx == selected ? 1f : 0.25f).setDuration(120).start();
+        }
+    }
+
+    /** The stage settled on @idx; the version the finger came from is there again when it went back to it. */
+    private void left(int idx) {
+        if (idx == selected) {
+            passing(idx);
+        }
+        choose(idx, false);
+    }
+
     private void choose(int idx, boolean move) {
         if (idx < 0 || idx >= systems.size() || idx == selected && !move) {
             return;
@@ -274,7 +294,7 @@ final class SystemPage extends LinearLayout {
         if (s == null) {
             return;
         }
-        if (!s.name().contentEquals(title.getText())) {
+        if (stage.selected() == selected && !s.name().contentEquals(title.getText())) {
             title.setText(s.name());
         }
         SystemLine l = s.line();

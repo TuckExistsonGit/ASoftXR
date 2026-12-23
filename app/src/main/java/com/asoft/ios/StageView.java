@@ -36,6 +36,11 @@ final class StageView extends FrameLayout {
         void chose(int index);
     }
 
+    /** The page hears which version a finger on the numbers is beside, before it is left there. */
+    interface Passing {
+        void passing(int index);
+    }
+
     private static final long MOVE_MS = 280;
 
     private final List<View> devices = new ArrayList<>();
@@ -56,6 +61,7 @@ final class StageView extends FrameLayout {
     private int selected;
     private Tap tap;
     private Chose chose;
+    private Passing passing;
     private ValueAnimator move;
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private StageGeometry.Box[] boxes = new StageGeometry.Box[0];
@@ -97,6 +103,9 @@ final class StageView extends FrameLayout {
                 }
                 selected = groups.system(railOf, k);
                 settleOn(selected, true);
+                if (passing != null) {
+                    passing.passing(selected);
+                }
             }
 
             @Override
@@ -111,6 +120,10 @@ final class StageView extends FrameLayout {
 
     void setTap(Tap t) {
         tap = t;
+    }
+
+    void setPassing(Passing p) {
+        passing = p;
     }
 
     void setChose(Chose c) {
