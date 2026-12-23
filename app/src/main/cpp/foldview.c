@@ -8,7 +8,7 @@
 //   XHVG (app)                 a = buffers a panel                  XHVA (engine)  a = that number, 0: refused
 //   XHVW (app)                 a = 1 frames wanted, 0 not wanted
 //   XHVP (engine)              a = panel, b = 1 on, 0 off: both after XHVW 1 and at each change while wanted
-//   XHVS (engine)              a = panel << 8 | index, b = sequence: that buffer holds the panel's newest frame
+//   XHVS (engine)              a = panel << 8 | index, b = sequence: that buffer holds the panel's newest frame; c = 1: it is black
 //   XHVR (app)                 a = panel << 8 | index, b = that sequence: the buffer may be written again
 // The socket is in the guest's folder: nothing that comes over it is trusted.
 #define _GNU_SOURCE
@@ -178,7 +178,7 @@ JNIEXPORT jobject JNICALL Java_com_asoft_ios_HostedFoldView_nBuffer(JNIEnv *env,
 }
 
 // Waits for the next message that says something (HostedFoldView.java): kind << 48 | panel << 40 | index << 32 | value,
-// kind 0 a frame (value: its sequence), kind 1 a panel's power (value: 1 on, 0 off); -1 when the connection is over.
+// kind 0 a frame (value: its sequence; bit 52: it is black all over), kind 1 a panel's power (value: 1 on, 0 off); -1 when the connection is over.
 // Messages of other kinds are ignored.
 JNIEXPORT jlong JNICALL Java_com_asoft_ios_HostedFoldView_nRead(JNIEnv *env, jclass type, jlong handle)
 {
@@ -191,7 +191,7 @@ JNIEXPORT jlong JNICALL Java_com_asoft_ios_HostedFoldView_nRead(JNIEnv *env, jcl
     if (!got) continue;
     if (!memcmp(m.magic, "XHVS", 4)) {
       uint32_t panel = m.a >> 8, index = m.a & 0xff;
-      if (panel < PANELS && index < BUFFERS) return (jlong)((uint64_t)panel << 40 | (uint64_t)index << 32 | m.b);
+      if (panel < PANELS && index < BUFFERS) return (jlong)((uint64_t)(m.c == 1) << 52 | (uint64_t)panel << 40 | (uint64_t)index << 32 | m.b);
     } else if (!memcmp(m.magic, "XHVP", 4) && m.a < PANELS && m.b <= 1) {
       return (jlong)(1ull << 48 | (uint64_t)m.a << 40 | m.b);
     }

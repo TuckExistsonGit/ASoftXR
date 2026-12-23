@@ -14,6 +14,12 @@ final class DuoFrames {
     static final int RELEASE_AFTER = 3;
     /** A picture comes onto dark glass, or leaves it, in this long (ms). */
     static final float FADE_MS = 200f;
+    /**
+     * iOS draws a panel it has just switched on black first, for 0.5 to 3 s on the S25 (2026-12-23). For this long the panel's last
+     * real picture stays instead (ms).
+     */
+    static final long HOLD_MS = 3000;
+    private static final long WAITS = -1;
 
     /** A buffer to give back: XHVR's words. */
     static final class Back {
@@ -30,7 +36,12 @@ final class DuoFrames {
     private static final class Panel {
         Back newest;
         /** The engine's word (XHVP); a frame says on too. */
+        boolean lit = true;
+        /** The picture shows, or is on its way out: only both panels off (iOS's display is off) take it away at once. */
         boolean on = true;
+        /** The picture is an older one: the panel is off, or on and still black. It goes HOLD_MS after @staleAt (WAITS: not yet counted). */
+        boolean stale;
+        long staleAt;
         /** In this period of wanting: the engine said something about the panel; a frame of it came. */
         boolean known, got;
         /** The picture's strength was @from at @since and goes towards on ? 1 : 0. */
@@ -42,7 +53,12 @@ final class DuoFrames {
                 return 0f;
             }
             float step = Math.max(0, now - since) / FADE_MS;
-            return on ? Math.min(1f, from + step) : Math.max(0f, from - step);
+            float a = on ? Math.min(1f, from + step) : Math.max(0f, from - step);
+            return expired(now) ? a * Math.max(0f, 1f - (now - staleAt - HOLD_MS) / FADE_MS) : a;
+        }
+
+        boolean expired(long now) {
+            return stale && staleAt != WAITS && now - staleAt > HOLD_MS;
         }
 
         void turn(boolean to, long now) {
@@ -55,10 +71,57 @@ final class DuoFrames {
     private final Panel[] panels = {new Panel(), new Panel()};
     private final List<Back> retired = new ArrayList<>();
 
-    /** Frames are wanted again (XHVW 1): what the panels say from here on counts, a kept picture is not shown before they do. */
-    void period() {
+    /** Frames are wanted again (XHVW 1): what the panels say from here on counts; an older picture stays until then. */
+    void period(long now) {
         for (Panel p : panels) {
             p.known = p.got = false;
+            if (p.stale) {
+                p.staleAt = now;
+            }
+        }
+    }
+
+    /** XHVS of a frame that is black all over: true when the panel's last real picture stays in its place, and the buffer goes back. */
+    boolean dark(int panel, int index, int sequence, long now) {
+        Panel p = panels[panel];
+        if (p.newest == null || !p.on || p.newest.index == index || p.expired(now)) {
+            return false;
+        }
+        if (!p.stale || p.staleAt == WAITS) {
+            p.stale = true;
+            p.staleAt = now;
+        }
+        p.lit = p.known = p.got = true;
+        again(panel, index);
+        Back b = new Back(panel, index, sequence);
+        b.age = RELEASE_AFTER;                  // never drawn: back at once
+        retired.add(b);
+        return true;
+    }
+
+    /** @panel shows an older picture, for a while yet. */
+    boolean holding(int panel, long now) {
+        Panel p = panels[panel];
+        return p.newest != null && p.on && p.stale && !p.expired(now);
+    }
+
+    /** iOS's display went off: nothing of before is shown when it comes on again. */
+    void forget() {
+        for (Panel p : panels) {
+            if (p.newest != null) {
+                retired.add(p.newest);
+            }
+            p.newest = null;
+            p.stale = false;
+        }
+    }
+
+    // An index the engine took again before it was given back is no longer ours to give.
+    private void again(int panel, int index) {
+        for (int i = retired.size() - 1; i >= 0; i--) {
+            if (retired.get(i).panel == panel && retired.get(i).index == index) {
+                retired.remove(i);
+            }
         }
     }
 
@@ -71,25 +134,30 @@ final class DuoFrames {
             p.from = a;
             p.since = now;
         }
-        // (an index the engine took again before it was given back is no longer ours to give)
-        for (int i = retired.size() - 1; i >= 0; i--) {
-            if (retired.get(i).panel == panel && retired.get(i).index == index) {
-                retired.remove(i);
-            }
-        }
+        again(panel, index);
         if (p.newest != null && p.newest.index != index) {
             retired.add(p.newest);
         }
         p.newest = new Back(panel, index, sequence);
-        p.known = p.got = true;
+        p.lit = p.known = p.got = true;
+        p.stale = false;
     }
 
-    /** XHVP. A panel that comes on again waits for its next frame. */
+    /** XHVP. With the other panel on, one that goes off keeps its picture for the moment it turns into sight again. */
     void power(int panel, boolean on, long now) {
         Panel p = panels[panel];
         p.known = true;
-        if (!on && p.on) {
-            p.turn(false, now);
+        p.lit = on;
+        if (!on && !panels[1 - panel].lit) {
+            for (Panel each : panels) {
+                if (each.on) {
+                    each.turn(false, now);
+                }
+                each.stale = false;
+            }
+        } else if (p.newest != null && p.on && (!on || p.stale)) {
+            p.stale = true;
+            p.staleAt = on ? now : WAITS;
         }
     }
 
@@ -101,15 +169,14 @@ final class DuoFrames {
 
     /** How strongly @panel's picture shows now, 0 (dark glass) to 1. */
     float alpha(int panel, long now) {
-        Panel p = panels[panel];
-        return p.known ? p.alpha(now) : 0f;
+        return panels[panel].alpha(now);
     }
 
     /** Some picture is on its way in or out. */
     boolean fading(long now) {
         for (Panel p : panels) {
             float a = p.alpha(now);
-            if (p.newest != null && (p.on ? a < 1f : a > 0f)) {
+            if (p.newest != null && (p.on && !p.expired(now) ? a < 1f : a > 0f)) {
                 return true;
             }
         }
@@ -119,7 +186,7 @@ final class DuoFrames {
     /** Each panel has said in this period what there is to show: its newest picture, or that it is off. */
     boolean fresh() {
         for (Panel p : panels) {
-            if (!p.known || p.on && !p.got) {
+            if (!p.known || p.lit && !p.got) {
                 return false;
             }
         }
@@ -129,7 +196,7 @@ final class DuoFrames {
     /** Buffers are waiting to go back, or a dark panel's last picture is still to be dropped. */
     boolean pending() {
         for (Panel p : panels) {
-            if (!p.on && p.newest != null) {
+            if (p.newest != null && (!p.on || p.stale && p.staleAt != WAITS)) {
                 return true;
             }
         }
@@ -147,10 +214,11 @@ final class DuoFrames {
             }
         }
         for (Panel p : panels) {
-            // a panel that is off and dark drops its last frame
-            if (!p.on && p.newest != null && p.alpha(now) == 0f) {
+            // a picture that has gone from its glass is dropped
+            if ((!p.on || p.expired(now)) && p.newest != null && p.alpha(now) == 0f) {
                 retired.add(p.newest);
                 p.newest = null;
+                p.stale = false;
             }
         }
         return out;

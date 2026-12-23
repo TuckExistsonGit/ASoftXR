@@ -85,7 +85,7 @@ final class HostedFoldView {
         }
         wanted = on;
         if (on) {
-            frames.period();
+            frames.period(SystemClock.uptimeMillis());
         }
         synchronized (this) {
             if (handle != 0 && up) {
@@ -112,6 +112,16 @@ final class HostedFoldView {
 
     float alpha(int panel) {
         return frames.alpha(panel, SystemClock.uptimeMillis());
+    }
+
+    /** @panel shows an older picture: iOS has not drawn it anew yet. */
+    boolean holding(int panel) {
+        return frames.holding(panel, SystemClock.uptimeMillis());
+    }
+
+    /** iOS's display went off. */
+    void forget() {
+        frames.forget();
     }
 
     boolean fading() {
@@ -158,7 +168,7 @@ final class HostedFoldView {
         up = true;
         synchronized (this) {
             if (handle != 0 && wanted) {
-                frames.period();
+                frames.period(SystemClock.uptimeMillis());
                 nWant(handle, true);
             }
         }
@@ -169,11 +179,11 @@ final class HostedFoldView {
         if (!up || number != connection) {
             return;
         }
-        int kind = (int) (message >>> 48), panel = (int) (message >>> 40) & 0xff, index = (int) (message >>> 32) & 0xff;
+        int kind = (int) (message >>> 48) & 0xf, panel = (int) (message >>> 40) & 0xff, index = (int) (message >>> 32) & 0xff;
         long now = SystemClock.uptimeMillis();
         if (kind == 1) {
             frames.power(panel, (message & 1) != 0, now);
-        } else {
+        } else if ((message >>> 52 & 1) == 0 || !frames.dark(panel, index, (int) message, now)) {
             // a new wrap for each frame: nothing that was kept of the buffer's last content is drawn
             Bitmap one = null;
             try {
