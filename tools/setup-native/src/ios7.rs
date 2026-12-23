@@ -9,10 +9,16 @@
 //!   SET/data.seed               the /private/var tar
 //!   SET/trust/static.trustcache the CDHashes of the signed code
 //!   SET/overlay/userland/xnuhost.conf, SET/manifest.json
+//!   SET/os.img.undo             what `ios7-update` needs to go back to Apple's files (ios7_undo.rs)
+//!
+//! `ios7-update` makes the same set again with another kit from a finished one, os.img and os.img.undo in the place of the root
+//! volume: the bytes are those `ios7-image` makes of the volume with that kit. data.seed stays the set's (the user's data was started
+//! from it), and so nothing of it is written.
 
 use crate::ios7_apfs::{self as apfs, Image, Node, VolumeSpec, S_IFDIR, S_IFLNK, S_IFMT, S_IFREG};
 use crate::ios7_hfs::{self as hfs, Entry, Volume, ROOT_ID};
 use crate::ios7_sign::{self as sign, Content, Old, Part, Run, Src};
+use crate::ios7_undo::{self as undo, Item, Undo};
 use crate::plist::{self, P};
 use base64::Engine;
 use oneios_common::pyjson::{self, Value};
@@ -23,6 +29,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The rules that make the trimmed root (files iOS 7 boots without).
 const TRIM_RULES: &str = include_str!("ios7-trim.rules");
@@ -55,12 +62,37 @@ pub struct Args {
     /// The manifest's "id"
     #[arg(long)]
     pub set_id: String,
+    /// The SHA-256 of the kit the patches and slots are of, for the manifest
+    #[arg(long)]
+    pub kit_sha256: Option<String>,
     /// Trim rules ("drop RULE" / "keep RULE" lines) in place of the built-in ones
     #[arg(long)]
     pub rules: Option<PathBuf>,
     /// Also write "CDHASH HASHTYPE PATH" lines here
     #[arg(long)]
     pub cdhashes: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct UpdateArgs {
+    /// The finished set's folder; it is only read
+    #[arg(long)]
+    pub set: PathBuf,
+    #[arg(long)]
+    pub patches: PathBuf,
+    #[arg(long)]
+    pub slots: PathBuf,
+    /// The folder of the new files, another one than the set's
+    #[arg(long)]
+    pub out: PathBuf,
+    #[arg(long)]
+    pub volume_uuid: String,
+    #[arg(long)]
+    pub set_id: String,
+    #[arg(long)]
+    pub kit_sha256: Option<String>,
+    #[arg(long)]
+    pub rules: Option<PathBuf>,
 }
 
 pub fn progress(pct: u64, text: &str) {
@@ -80,6 +112,16 @@ pub fn main(a: Args) -> i32 {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("ios7-image: {e}");
+            1
+        }
+    }
+}
+
+pub fn main_update(a: UpdateArgs) -> i32 {
+    match update(&a) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("ios7-update: {e}");
             1
         }
     }
@@ -354,6 +396,7 @@ pub fn trust_cache(hashes: &[([u8; 20], u8)]) -> Vec<u8> {
 struct Hashed {
     size: u64,
     sha256: String,
+    whole: [u8; 32],
     /// of each 1 MiB
     chunks: Vec<u8>,
 }
@@ -381,8 +424,9 @@ fn hash_file(path: &Path) -> Result<Hashed, String> {
         chunks.extend(parts.concat());
         size += n as u64;
     }
-    let sha256 = whole.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    Ok(Hashed { size, sha256, chunks })
+    let whole = <[u8; 32]>::from(whole.finalize());
+    let sha256 = whole.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(Hashed { size, sha256, whole, chunks })
 }
 
 /// The chunk hash list of docs/image-format.md section 4.
@@ -402,16 +446,17 @@ fn write(path: &Path, data: &[u8]) -> Result<(), String> {
 
 // ------------------------------------------------------------------------------------------------------ the walk
 
-struct Job<'a> {
-    vol: &'a Volume,
-    inodes: HashMap<u32, &'a Entry>,
+const NO_SEED: &str = "a file of the data seed in an update";
+
+struct Job {
     patches: BTreeMap<String, Vec<Run>>,
     entitlements: BTreeMap<String, String>,
     without: BTreeMap<String, Vec<String>>,
     patched: usize,
     rules: Rules,
     img: Image,
-    tar: Tar,
+    /// data.seed; None in an update, which leaves the set's
+    tar: Option<Tar>,
     nodes: Vec<Node>,
     /// folders of the volume by path ("" is the root)
     folders: HashMap<String, u64>,
@@ -419,13 +464,21 @@ struct Job<'a> {
     cdhashes: Vec<([u8; 20], u8)>,
     cd_text: String,
     dropped: Vec<String>,
-    trimmed: usize,
+    trimmed: Vec<String>,
+    seed_code: Vec<([u8; 20], String)>,
+    items: Vec<Item>,
     bytes: u64,
     expect: u64,
     shown: u64,
 }
 
-impl Job<'_> {
+/// The volume and, by number, the files that have hard links.
+struct Root<'a> {
+    vol: &'a Volume,
+    inodes: HashMap<u32, &'a Entry>,
+}
+
+impl Job {
     fn tick(&mut self, n: u64) {
         self.bytes += n;
         let pct = 3 + (self.bytes.min(self.expect) * 77) / self.expect.max(1);
@@ -478,11 +531,11 @@ impl Job<'_> {
         Ok(hash)
     }
 
-    fn walk(&mut self, parent: u32, path: &str, depth: u32) -> Result<(), String> {
+    fn walk(&mut self, from: &Root, parent: u32, path: &str, depth: u32) -> Result<(), String> {
         if depth > 64 {
             return Err(format!("{path}: folders nested deeper than 64"));
         }
-        let vol = self.vol;
+        let vol = from.vol;
         let mut kids: Vec<&Entry> = vol.children.get(&parent).map(|v| v.iter().collect()).unwrap_or_default();
         kids.sort_by(|a, b| a.name.cmp(&b.name));
         for e in kids {
@@ -499,13 +552,15 @@ impl Job<'_> {
             let (mut owner, mut group, mut mode, special) = e.bsd();
             let mut rec: &Entry = e;
             let mut xa_id = e.id;
+            let mut hard = false;
             if !e.folder {
                 if &e.rec[48..56] == b"hlnkhfs+" {
-                    rec = self.inodes.get(&special).copied().ok_or_else(|| format!("/{p}: a hard link to nothing"))?;
+                    rec = from.inodes.get(&special).copied().ok_or_else(|| format!("/{p}: a hard link to nothing"))?;
                     (owner, group, mode, _) = rec.bsd();
                     xa_id = rec.id;
+                    hard = true;
                 } else if self.rules.drops(&format!("/{p}")) {
-                    self.trimmed += 1;
+                    self.trimmed.push(p);
                     continue;
                 }
             }
@@ -515,12 +570,13 @@ impl Job<'_> {
             let var = p.strip_prefix("private/var/");
             if e.folder {
                 match var {
-                    Some(rel) => self.tar.header(rel, pytar::DIR, perm, owner, group, 0, "", &xa)?,
+                    Some(rel) => self.tar.as_mut().ok_or(NO_SEED)?.header(rel, pytar::DIR, perm, owner, group, 0, "", &xa)?,
                     None => {
+                        self.items.push(Item { path: p.clone(), mode: S_IFDIR | perm, uid: owner, gid: group, xattrs: xa.clone(), ..Item::default() });
                         self.add_node(&p, S_IFDIR | perm, owner, group, xa, None)?;
                     }
                 }
-                self.walk(e.id, &p, depth + 1)?;
+                self.walk(from, e.id, &p, depth + 1)?;
                 continue;
             }
             let fork = |at: usize, kind: u8| vol.fork(&rec.rec[at..at + 80], rec.id, kind).map_err(|x| format!("/{p}: {x}"));
@@ -528,57 +584,93 @@ impl Job<'_> {
                 S_IFLNK => {
                     let target = String::from_utf8(fork(88, 0)?.all()?).map_err(|_| format!("/{p}: a link target that is not UTF-8"))?;
                     match var {
-                        Some(rel) => self.tar.header(rel, pytar::SYM, perm, owner, group, 0, &target, &xa)?,
+                        Some(rel) => self.tar.as_mut().ok_or(NO_SEED)?.header(rel, pytar::SYM, perm, owner, group, 0, &target, &xa)?,
                         None => {
+                            self.items.push(Item { path: p.clone(), mode: S_IFLNK | perm, uid: owner, gid: group, xattrs: xa.clone(), target: target.clone(), ..Item::default() });
                             self.add_node(&p, S_IFLNK | perm, owner, group, xa, Some(target))?;
                         }
                     }
                 }
                 S_IFREG | 0 => {
-                    let src = if p == "private/etc/fstab" {
-                        Src::Mem(FSTAB.to_vec())
-                    } else {
-                        match &decmpfs {
-                            Some(d) => Src::Mem(hfs::decmpfs(d, || fork(168, 0xff)?.all()).map_err(|x| format!("/{p}: {x}"))?),
-                            None => Src::Fork(fork(88, 0)?),
-                        }
+                    let src = match &decmpfs {
+                        Some(d) => Src::Mem(hfs::decmpfs(d, || fork(168, 0xff)?.all()).map_err(|x| format!("/{p}: {x}"))?),
+                        None => Src::Fork(fork(88, 0)?),
                     };
-                    let mut c = Content::plain(src);
-                    let cache = p.starts_with(CACHE_DIR);
-                    if let Some(runs) = self.patches.get(&p) {
-                        if !cache {
-                            sign::thin(&mut c).map_err(|x| format!("/{p}: {x}"))?;
-                        }
-                        sign::apply_patches(&mut c, runs).map_err(|x| format!("/{p}: {x}"))?;
-                        self.patched += 1;
-                    }
-                    if let Some(x) = self.entitlements.get(&p) {
-                        c.entitlements = x.clone();
-                    }
-                    if let Some(x) = self.without.get(&p) {
-                        c.without = x.clone();
-                    }
-                    if let Some(x) = self.without.get("*") {
-                        c.without_any = x.clone();
-                    }
-                    let plan = if cache { sign::plan_cache(&mut c) } else { sign::plan_macho(&mut c) }.map_err(|x| format!("/{p}: {x}"))?;
-                    let hash = match var {
-                        Some(rel) => {
-                            let size = plan.as_ref().map_or(c.len(), sign::Plan::len);
-                            self.tar.header(rel, pytar::REG, perm, owner, group, size, "", &xa)?;
-                            let tar = &mut self.tar;
-                            let hash = sign::emit(&mut c, plan.as_ref(), |piece| tar.put(piece))?;
-                            self.tar.pad()?;
-                            self.tick(size);
-                            hash
-                        }
-                        None => self.file(&p, perm, owner, group, xa, c, plan)?,
-                    };
-                    if let Some(h) = hash {
-                        self.hashed(h, &p);
-                    }
+                    self.regular(&p, perm, owner, group, xa, src, hard)?;
                 }
                 _ => self.dropped.push(format!("{p} (mode {mode:o})")),
+            }
+        }
+        Ok(())
+    }
+
+    /// A file of the volume with its original content (`hard`: a hard link, which the trim rules leave alone): patched, signed again and written, or into the seed.
+    #[allow(clippy::too_many_arguments)]
+    fn regular(&mut self, p: &str, perm: u16, owner: u32, group: u32, xa: Vec<(String, Vec<u8>)>, src: Src, hard: bool) -> Result<(), String> {
+        let src = if p == "private/etc/fstab" { Src::Mem(FSTAB.to_vec()) } else { src };
+        let mut c = Content::plain(src);
+        let cache = p.starts_with(CACHE_DIR);
+        if let Some(runs) = self.patches.get(p) {
+            if !cache {
+                sign::thin(&mut c).map_err(|x| format!("/{p}: {x}"))?;
+            }
+            sign::apply_patches(&mut c, runs).map_err(|x| format!("/{p}: {x}"))?;
+            self.patched += 1;
+        }
+        if let Some(x) = self.entitlements.get(p) {
+            c.entitlements = x.clone();
+        }
+        if let Some(x) = self.without.get(p) {
+            c.without = x.clone();
+        }
+        if let Some(x) = self.without.get("*") {
+            c.without_any = x.clone();
+        }
+        let plan = if cache { sign::plan_cache(&mut c) } else { sign::plan_macho(&mut c) }.map_err(|x| format!("/{p}: {x}"))?;
+        let hash = match p.strip_prefix("private/var/") {
+            Some(rel) => {
+                let size = plan.as_ref().map_or(c.len(), sign::Plan::len);
+                self.tar.as_mut().ok_or(NO_SEED)?.header(rel, pytar::REG, perm, owner, group, size, "", &xa)?;
+                let tar = self.tar.as_mut().ok_or(NO_SEED)?;
+                let hash = sign::emit(&mut c, plan.as_ref(), |piece| tar.put(piece))?;
+                tar.pad()?;
+                self.tick(size);
+                hash
+            }
+            None => {
+                let mut item = Item { path: p.to_string(), mode: S_IFREG | perm, uid: owner, gid: group, xattrs: xa.clone(), hard, back: undo::back(&c)?, ..Item::default() };
+                let hash = self.file(p, perm, owner, group, xa, c, plan)?;
+                let n = self.nodes.last().ok_or("no node")?;
+                (item.start, item.size) = (n.start, n.size);
+                self.items.push(item);
+                hash
+            }
+        };
+        if let Some(h) = hash {
+            if p.starts_with("private/var/") {
+                self.seed_code.push((h, p.to_string()));
+            }
+            self.hashed(h, p);
+        }
+        Ok(())
+    }
+
+    /// The entries of a finished set's volume in place of the walk: their originals are read out of its os.img.
+    fn again(&mut self, os: &Arc<File>, items: Vec<Item>) -> Result<(), String> {
+        for i in items {
+            match i.mode & S_IFMT {
+                S_IFREG if !i.hard && self.rules.drops(&format!("/{}", i.path)) => self.trimmed.push(i.path),
+                S_IFREG => {
+                    let src = i.source(os)?;
+                    self.regular(&i.path, i.mode & 0o7777, i.uid, i.gid, i.xattrs, src, i.hard)?;
+                }
+                S_IFLNK if self.rules.drops(&format!("/{}", i.path)) => self.trimmed.push(i.path),
+                S_IFLNK | S_IFDIR => {
+                    let target = (i.mode & S_IFMT == S_IFLNK).then(|| i.target.clone());
+                    self.add_node(&i.path, i.mode, i.uid, i.gid, i.xattrs.clone(), target)?;
+                    self.items.push(i);
+                }
+                _ => return Err(format!("/{}: an entry of no kind", i.path)),
             }
         }
         Ok(())
@@ -618,21 +710,72 @@ impl Job<'_> {
     }
 }
 
-pub fn run(a: &Args) -> Result<(), String> {
-    progress(1, "Reading the system volume");
-    let uuid = parse_uuid(&a.volume_uuid)?;
-    if a.set_id.is_empty() || !a.set_id.bytes().all(|b| (b' '..0x7f).contains(&b) && b != b'"' && b != b'\\') {
+/// What both commands are given: where the set goes, what it is called, the kit.
+struct Kit<'a> {
+    out: &'a Path,
+    /// where data.seed is: the folder of the set
+    seed: &'a Path,
+    uuid: [u8; 16],
+    volume_uuid: &'a str,
+    set_id: &'a str,
+    sha256: Option<&'a str>,
+    slots: &'a Path,
+}
+
+fn job(kit: &Kit, patches: &Path, rules: Option<&Path>, seed: bool, expect: u64) -> Result<Job, String> {
+    if kit.set_id.is_empty() || !kit.set_id.bytes().all(|b| (b' '..0x7f).contains(&b) && b != b'"' && b != b'\\') {
         return Err("the set id is not a plain line of text".into());
     }
-    let table = fs::read_to_string(&a.patches).map_err(|e| format!("{}: {e}", a.patches.display()))?;
+    if kit.sha256.is_some_and(|k| k.len() != 64 || !k.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) {
+        return Err("the kit's SHA-256 is not one".into());
+    }
+    let table = fs::read_to_string(patches).map_err(|e| format!("{}: {e}", patches.display()))?;
     let (patches, entitlements, without) = (parse_patches(&table)?, parse_entitlements(&table)?, parse_without(&table)?);
-    let rules = match &a.rules {
+    let rules = match rules {
         Some(p) => Rules::parse(&fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?)?,
         None => Rules::parse(TRIM_RULES)?,
     };
-    if !a.slots.is_dir() {
-        return Err(format!("{}: not a folder", a.slots.display()));
+    if !kit.slots.is_dir() {
+        return Err(format!("{}: not a folder", kit.slots.display()));
     }
+    fs::create_dir_all(kit.out.join("trust")).map_err(|e| format!("{}: {e}", kit.out.display()))?;
+    fs::create_dir_all(kit.out.join("overlay/userland")).map_err(|e| format!("{}: {e}", kit.out.display()))?;
+    // the manifest is what says a set is whole: the old one goes first
+    let _ = fs::remove_file(kit.out.join("manifest.json"));
+    Ok(Job {
+        patches,
+        entitlements,
+        without,
+        patched: 0,
+        rules,
+        img: Image::create(kit.out.join("os.img").to_str().ok_or("the set's path is not UTF-8")?)?,
+        tar: if seed { Some(Tar::create(&kit.out.join("data.seed"))?) } else { None },
+        nodes: Vec::new(),
+        folders: HashMap::from([(String::new(), apfs::ROOT_INO)]),
+        next_id: apfs::FIRST_INO,
+        cdhashes: Vec::new(),
+        cd_text: String::new(),
+        dropped: Vec::new(),
+        trimmed: Vec::new(),
+        seed_code: Vec::new(),
+        items: Vec::new(),
+        bytes: 0,
+        expect,
+        shown: 1,
+    })
+}
+
+pub fn run(a: &Args) -> Result<(), String> {
+    progress(1, "Reading the system volume");
+    let kit = Kit {
+        out: &a.out,
+        seed: &a.out,
+        uuid: parse_uuid(&a.volume_uuid)?,
+        volume_uuid: &a.volume_uuid,
+        set_id: &a.set_id,
+        sha256: a.kit_sha256.as_deref(),
+        slots: &a.slots,
+    };
     let root = a.root.to_str().ok_or("the root image's path is not UTF-8")?;
     let vol = Volume::open(root)?;
     // the private folder of the files that have hard links
@@ -652,48 +795,71 @@ pub fn run(a: &Args) -> Result<(), String> {
             _ => hfs::be64(&e.rec, 88),
         };
     }
-
-    fs::create_dir_all(a.out.join("trust")).map_err(|e| format!("{}: {e}", a.out.display()))?;
-    fs::create_dir_all(a.out.join("overlay/userland")).map_err(|e| format!("{}: {e}", a.out.display()))?;
-    // the manifest is what says a set is whole: the old one goes first
-    let _ = fs::remove_file(a.out.join("manifest.json"));
-    let os = a.out.join("os.img");
-    let mut job = Job {
-        vol: &vol,
-        inodes,
-        patches,
-        entitlements,
-        without,
-        patched: 0,
-        rules,
-        img: Image::create(os.to_str().ok_or("the set's path is not UTF-8")?)?,
-        tar: Tar::create(&a.out.join("data.seed"))?,
-        nodes: Vec::new(),
-        folders: HashMap::from([(String::new(), apfs::ROOT_INO)]),
-        next_id: apfs::FIRST_INO,
-        cdhashes: Vec::new(),
-        cd_text: String::new(),
-        dropped: Vec::new(),
-        trimmed: 0,
-        bytes: 0,
-        expect,
-        shown: 1,
-    };
+    let mut job = job(&kit, &a.patches, a.rules.as_deref(), true, expect)?;
     progress(3, "Writing the system volume");
-    job.walk(ROOT_ID, "", 0)?;
+    job.walk(&Root { vol: &vol, inodes }, ROOT_ID, "", 0)?;
     job.slots(&a.slots)?;
-    for path in job.patches.keys().chain(job.entitlements.keys()).chain(job.without.keys()) {
-        if path != "*" && !job.folders.contains_key(path) && !job.cd_text.lines().any(|l| l.ends_with(&format!(" /{path}"))) {
-            say(&format!("ios7-note patches name /{path}, which was not signed"));
-        }
-    }
-    let Job { img, mut tar, nodes, cdhashes, cd_text, dropped, trimmed, patched, .. } = job;
+    let mut tar = job.tar.take().ok_or(NO_SEED)?;
     for (name, data) in first_start_done() {
         tar.header(&name, pytar::REG, 0o600, 501, 501, data.len() as u64, "", &[])?;
         tar.put(&data)?;
         tar.pad()?;
     }
     let seed_entries = tar.close()?;
+    finish(&kit, job, seed_entries, a.cdhashes.as_deref())
+}
+
+/// `ios7-update`: the finished set in `a.set` again with another kit, into `a.out`. The set is only read, and only one whose os.img is
+/// the one its undo file is of is taken.
+pub fn update(a: &UpdateArgs) -> Result<(), String> {
+    progress(1, "Reading the set");
+    if a.out == a.set {
+        return Err("the new files would go over the set's".into());
+    }
+    let kit = Kit {
+        out: &a.out,
+        seed: &a.set,
+        uuid: parse_uuid(&a.volume_uuid)?,
+        volume_uuid: &a.volume_uuid,
+        set_id: &a.set_id,
+        sha256: a.kit_sha256.as_deref(),
+        slots: &a.slots,
+    };
+    let was = Undo::read(&a.set.join(undo::NAME))?;
+    let path = a.set.join("os.img");
+    let have = hash_file(&path)?;
+    if have.size != was.os_size || have.whole != was.os_sha256 {
+        return Err("os.img is not the one the set's undo file is of".into());
+    }
+    let os = Arc::new(File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?);
+    let expect = was.items.iter().map(|i| i.size).sum::<u64>() + (SLOT_MIB.iter().sum::<u64>() << 20);
+    let mut job = job(&kit, &a.patches, a.rules.as_deref(), false, expect)?;
+    // (what is below /private/var is the seed's, and that stays)
+    if let Some(p) = was.trimmed.iter().find(|p| !p.starts_with("private/var/") && !job.rules.drops(&format!("/{p}"))) {
+        return Err(format!("this version keeps /{p}, which the set was made without: only Set up can bring it"));
+    }
+    progress(3, "Writing the system volume");
+    job.trimmed = was.trimmed;
+    // in the walk's order the seed's code comes where /private/var is; the trust cache is sorted, so that here is as good
+    for (h, p) in was.seed_code {
+        job.hashed(h, &p);
+        job.seed_code.push((h, p));
+    }
+    job.again(&os, was.items)?;
+    job.slots(&a.slots)?;
+    finish(&kit, job, was.seed_entries, None)
+}
+
+/// Everything after the files: the volume's records, the trust cache, the lists, the undo file, the manifest last.
+fn finish(kit: &Kit, job: Job, seed_entries: u64, cdhashes_to: Option<&Path>) -> Result<(), String> {
+    let (out, uuid) = (kit.out, kit.uuid);
+    let os = out.join("os.img");
+    for path in job.patches.keys().chain(job.entitlements.keys()).chain(job.without.keys()) {
+        if path != "*" && !job.folders.contains_key(path) && !job.cd_text.lines().any(|l| l.ends_with(&format!(" /{path}"))) {
+            say(&format!("ios7-note patches name /{path}, which was not signed"));
+        }
+    }
+    let Job { img, nodes, cdhashes, cd_text, dropped, mut trimmed, seed_code, items, patched, .. } = job;
     for d in &dropped {
         say(&format!("ios7-note left out {d}"));
     }
@@ -714,37 +880,46 @@ pub fn run(a: &Args) -> Result<(), String> {
         u
     };
     let data_spec = VolumeSpec { name: "Data".into(), uuid: id("asoft ios7 data volume"), container_uuid: id("asoft ios7 data container"), time: MTIME * 1_000_000_000, root_mode: 0o755, root_uid: 0, root_gid: 0, root_xattrs: Vec::new() };
-    let blank = apfs::blank_blocks(a.out.join("data.container.new").to_str().ok_or("the set's folder has a name that is not UTF-8")?, &data_spec)?;
-    write(&a.out.join("data.container"), &blank)?;
+    let blank = apfs::blank_blocks(out.join("data.container.new").to_str().ok_or("the set's folder has a name that is not UTF-8")?, &data_spec)?;
+    write(&out.join("data.container"), &blank)?;
 
     let trust = trust_cache(&cdhashes);
-    write(&a.out.join("trust/static.trustcache"), &trust)?;
-    if let Some(p) = &a.cdhashes {
+    write(&out.join("trust/static.trustcache"), &trust)?;
+    if let Some(p) = cdhashes_to {
         write(p, cd_text.as_bytes())?;
     }
-    write(&a.out.join("overlay/userland/xnuhost.conf"), XNUHOST_CONF)?;
+    write(&out.join("overlay/userland/xnuhost.conf"), XNUHOST_CONF)?;
 
     progress(88, "Hashing the set");
     let os_hash = hash_file(&os)?;
-    write(&a.out.join("os.img.hashes"), &hash_list(&os_hash))?;
-    let manifest = manifest(a, &os_hash, seed_entries)?;
-    write(&a.out.join("manifest.json"), manifest.as_bytes())?;
+    write(&out.join("os.img.hashes"), &hash_list(&os_hash))?;
+    let code = cdhashes.len();
+    trimmed.sort_unstable();
+    let left_out = trimmed.len();
+    let undo = Undo { os_size: os_hash.size, os_sha256: os_hash.whole, seed_entries, trimmed, seed_code, items };
+    undo.write(&out.join(undo::NAME))?;
+    let manifest = manifest(kit, &os_hash, seed_entries)?;
+    // on the disk before anything says so: an update renames these over the set's
+    for f in ["os.img", "os.img.hashes", "data.container", "trust/static.trustcache", "overlay/userland/xnuhost.conf"] {
+        File::open(out.join(f)).and_then(|f| f.sync_all()).map_err(|e| format!("{f}: {e}"))?;
+    }
+    write(&out.join("manifest.json"), manifest.as_bytes())?;
     say(&format!(
         "ios7-set {entries} entries, {seed_entries} in data.seed, {} trimmed, {patched} patched, {} CDHashes; os.img {} MB, {} MB used ({} MB of file data, {} tree nodes), volume {}",
-        trimmed,
-        cdhashes.len(),
+        left_out,
+        code,
         (made.blocks * apfs::BS as u64) >> 20,
         (made.used * apfs::BS as u64) >> 20,
         (made.data_blocks * apfs::BS as u64) >> 20,
         made.fs_nodes,
-        a.volume_uuid.to_uppercase(),
+        kit.volume_uuid.to_uppercase(),
     ));
     progress(100, "Done");
     Ok(())
 }
 
 /// mkset7.sh's manifest.json.
-fn manifest(a: &Args, os: &Hashed, seed_entries: u64) -> Result<String, String> {
+fn manifest(kit: &Kit, os: &Hashed, seed_entries: u64) -> Result<String, String> {
     let s = |v: &str| Value::str(v);
     let n = |v: u64| Value::from(v);
     let dict = |d: Vec<(&str, Value)>| Value::Dict(d.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
@@ -753,12 +928,12 @@ fn manifest(a: &Args, os: &Hashed, seed_entries: u64) -> Result<String, String> 
         d.extend(extra);
         dict(d)
     };
-    let h = |p: &str| hash_file(&a.out.join(p));
-    let volume = dict(vec![("name", s(VOLUME_NAME)), ("uuid", Value::str(a.volume_uuid.to_uppercase()))]);
+    let h = |p: &str| hash_file(&kit.out.join(p));
+    let volume = dict(vec![("name", s(VOLUME_NAME)), ("uuid", Value::str(kit.volume_uuid.to_uppercase()))]);
     let files = vec![
         file("os.img", os, "os", vec![("format", s("apfs-raw")), ("read_only", Value::Bool(true)), ("hashes", s("os.img.hashes")), ("apfs", dict(vec![("volumes", Value::List(vec![volume]))]))]),
         file("os.img.hashes", &h("os.img.hashes")?, "hashes", vec![]),
-        file("data.seed", &h("data.seed")?, "data-seed", vec![("format", s("tar")), ("root", s("/private/var")), ("entries", n(seed_entries))]),
+        file("data.seed", &hash_file(&kit.seed.join("data.seed"))?, "data-seed", vec![("format", s("tar")), ("root", s("/private/var")), ("entries", n(seed_entries))]),
         file("data.container", &h("data.container")?, "data-container", vec![("format", s("apfs-blocks"))]),
         file("trust/static.trustcache", &h("trust/static.trustcache")?, "trust-static", vec![("format", s("img4-payload"))]),
         file("overlay/userland/xnuhost.conf", &h("overlay/userland/xnuhost.conf")?, "overlay", vec![]),
@@ -770,10 +945,10 @@ fn manifest(a: &Args, os: &Hashed, seed_entries: u64) -> Result<String, String> 
         ("case_sensitive", Value::Bool(true)),
         ("store_gib", n(16)),
     ]);
-    let doc = dict(vec![
+    let mut doc = vec![
         ("format", n(1)),
         ("name", s("oneios-image")),
-        ("id", Value::str(a.set_id.clone())),
+        ("id", Value::str(kit.set_id.to_string())),
         ("os", s("iOS")),
         ("version", s("7.1.2")),
         ("build", s("11D257")),
@@ -786,8 +961,12 @@ fn manifest(a: &Args, os: &Hashed, seed_entries: u64) -> Result<String, String> 
         ("data", data),
         ("kernel", Value::Null),
         ("files", Value::List(files)),
-    ]);
-    Ok(pyjson::dumps(&doc, Some(2), false))
+    ];
+    // which kit made it, for a later version of the app to compare its own with
+    if let Some(k) = kit.sha256 {
+        doc.push(("setup", dict(vec![("kit_sha256", s(k)), ("undo", s(undo::NAME))])));
+    }
+    Ok(pyjson::dumps(&dict(doc), Some(2), false))
 }
 
 #[cfg(test)]

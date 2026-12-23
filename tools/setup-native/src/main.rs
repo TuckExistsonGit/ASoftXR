@@ -8,6 +8,7 @@
 //!
 //!   asoft-setup ios7-root ... iOS 7's root volume (raw HFS+) out of Apple's encrypted DMG (ios7_dmg.rs)
 //!   asoft-setup ios7-image ...the iOS 7 image set from that volume, the APFS volume written here (ios7.rs, ios7_apfs.rs)
+//!   asoft-setup ios7-update ..a finished iOS 7 set again with another kit, from its own os.img (ios7.rs, ios7_undo.rs)
 //!
 //! The first two are the same code as the `oneios-tool` the kernel kit carries, reached through the same clap layout, so a step
 //! gives the same bytes and the same exit status. `kernel` runs them as child processes of this binary (as the script did), so
@@ -21,6 +22,7 @@ mod ios7_hfs;
 mod ios7_sign;
 #[cfg(test)]
 mod ios7_test;
+mod ios7_undo;
 mod kernel;
 mod macseed;
 mod plist;
@@ -68,6 +70,8 @@ enum Tool {
     Ios7Root(ios7_dmg::Args),
     /// The iOS 7 image set (os.img, os.img.hashes, trust cache, data.seed, manifest.json) from the HFS+ root volume
     Ios7Image(ios7::Args),
+    /// A finished iOS 7 set with another kit: its new files in a folder of their own
+    Ios7Update(ios7::UpdateArgs),
 }
 
 #[derive(clap::Args, Debug)]
@@ -210,6 +214,7 @@ fn main() {
             Tool::GuestDir(a) => guest_dir(a),
             Tool::Ios7Root(a) => ios7_dmg::main(a),
             Tool::Ios7Image(a) => ios7::main(a),
+            Tool::Ios7Update(a) => ios7::main_update(a),
         },
         Err(e) if !e.use_stderr() => {
             let _ = e.print();

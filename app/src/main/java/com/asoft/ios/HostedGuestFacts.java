@@ -39,6 +39,8 @@ final class HostedGuestFacts {
         f.extra = extra == null ? "" : extra;
         if (sys.ios7()) {
             f.extra = IOS7 + (f.extra.isEmpty() ? "" : " " + f.extra);
+            String note = setWhole && us != null ? Ios7Update.note(us.action) : null;
+            f.extra += note == null ? "" : " " + note;
         }
         int firstStart = HostedFirstStart.text(sys, metalUsed, cacheMade);
         if (firstStart != 0) {

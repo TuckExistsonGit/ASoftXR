@@ -94,7 +94,7 @@ final class HostedIos7 {
     }
 
     /** Runs the tool for @step; its progress is the step's. A failure throws with the tool's last lines. */
-    private static void tool(HostedSetupCore.Env e, String step, List<String> args) throws IOException {
+    static void tool(HostedSetupCore.Env e, String step, List<String> args) throws IOException {
         if (e.tool == null) {
             throw new IOException("the setup tool cannot run here");
         }
@@ -162,7 +162,8 @@ final class HostedIos7 {
         new File(image, "data.container.new").delete();
         HostedSetupPlan.Image pins = e.plan.needImage();
         tool(e, "image", Arrays.asList("ios7-image", "--root", fs.getPath(), "--patches", patches.getPath(), "--slots", slots.getPath(),
-                "--out", image.getPath(), "--volume-uuid", pins.volumeUuid, "--set-id", pins.setId));
+                "--out", image.getPath(), "--volume-uuid", pins.volumeUuid, "--set-id", pins.setId,
+                "--kit-sha256", e.plan.needKit().sha256));
         if (!imageMade(e.root)) {
             throw new IOException("the setup tool left no " + HostedImage.MANIFEST);
         }
@@ -174,8 +175,8 @@ final class HostedIos7 {
 
     // -- manifest -------------------------------------------------------------------------------------------------
 
-    private static Map<String, Object> entry(File image, String path, String role, String... more) throws IOException {
-        File f = new File(image, path);
+    private static Map<String, Object> entry(File image, File stage, String path, String role, String... more) throws IOException {
+        File f = new File(stage != null && new File(stage, path).isFile() ? stage : image, path);
         if (!f.isFile()) {
             throw new IOException(path + " is missing: an earlier step did not make it");
         }
@@ -195,6 +196,11 @@ final class HostedIos7 {
      * @doc is changed; entries of those three that are there already (the step ran before) are replaced.
      */
     static String withKernel(File image, Map<String, Object> doc) throws IOException {
+        return withKernel(image, null, doc);
+    }
+
+    /** As above with @stage's files, where it has them, in the place of @image's (an update: Ios7Update). */
+    static String withKernel(File image, File stage, Map<String, Object> doc) throws IOException {
         Object files = doc.get("files");
         if (!(files instanceof List)) {
             throw new IOException(HostedImage.MANIFEST + " lists no files");
@@ -210,12 +216,12 @@ final class HostedIos7 {
             }
             all.add(o);
         }
-        Map<String, Object> kernel = entry(image, HostedKernelImport.KERNEL, "kernel", "format", "kernel-collection");
+        Map<String, Object> kernel = entry(image, stage, HostedKernelImport.KERNEL, "kernel", "format", "kernel-collection");
         kernel.put("read_only", true);
         kernel.put("hashes", KERNEL_HASHES);
         all.add(kernel);
-        all.add(entry(image, KERNEL_HASHES, "hashes", "format", "oneios-hash-list-1"));
-        all.add(entry(image, CONF, "conf"));
+        all.add(entry(image, stage, KERNEL_HASHES, "hashes", "format", "oneios-hash-list-1"));
+        all.add(entry(image, stage, CONF, "conf"));
         doc.put("kernel", HostedKernelImport.KERNEL);
         doc.put("files", all);
         return HostedManifest.dumps(doc) + "\n";
@@ -279,7 +285,7 @@ final class HostedIos7 {
     static List<File> own(File root) {
         File image = HostedRun.image(root);
         List<File> out = new ArrayList<>();
-        for (String n : new String[] {"os.img", "os.img.hashes", "data.seed", "data.container", "trust", "overlay", CONF, HostedImage.MANIFEST}) {
+        for (String n : new String[] {"os.img", "os.img.hashes", Ios7Update.UNDO, "data.seed", "data.container", "trust", "overlay", CONF, HostedImage.MANIFEST}) {
             out.add(new File(image, n));
             out.add(new File(image, n + ".part"));
         }

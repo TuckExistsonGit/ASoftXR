@@ -293,6 +293,7 @@ public class HostedIos7SetupTest {
         }));
         assertEquals("ios7-image", ran.get(0));
         assertEquals(plan.needImage().volumeUuid, ran.get(ran.indexOf("--volume-uuid") + 1));
+        assertEquals("the manifest says which kit made the set", plan.needKit().sha256, ran.get(ran.indexOf("--kit-sha256") + 1));
         assertFalse(HostedIos7.rootFs(root).exists());
         assertEquals("scale=2\n", new String(Files.readAllBytes(new File(image, HostedIos7.CONF).toPath()), StandardCharsets.UTF_8));
         put(new File(image, HostedKernelImport.KERNEL), new byte[] {1, 2, 3});
@@ -323,7 +324,7 @@ public class HostedIos7SetupTest {
         for (File f : HostedIos7.own(root)) {
             names.add(f.getName());
         }
-        for (String made : new String[] {"os.img", "os.img.hashes", "data.seed", "data.container", "data.container.new", "trust", "overlay",
+        for (String made : new String[] {"os.img", "os.img.hashes", "os.img.undo", "data.seed", "data.container", "data.container.new", "trust", "overlay",
                 "xnuhost.conf", "manifest.json"}) {
             assertTrue(made, names.contains(made));
         }

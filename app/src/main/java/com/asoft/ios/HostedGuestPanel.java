@@ -58,7 +58,7 @@ final class HostedGuestPanel implements HomeSystem {
     private boolean dataThere;
     /** The build has no setup plan for the system, and a setup of it was begun here and not finished (HostedSetupHome's facts). */
     private boolean noPlan, setupStarted;
-    /** iOS 16's set against this build's pins (PhoneSetupHosted.updateState); null for the watch and before the first check. */
+    /** The set against this build's pins (PhoneSetupHosted.updateState); null for a system without an update and before the first check. */
     private PhoneSetupHosted.UpdateState update;
     private static final HostedData.Sizer SIZER = FileTrees::allocated;
     private final Runnable poll = new Runnable() {
@@ -173,7 +173,7 @@ final class HostedGuestPanel implements HomeSystem {
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
         PhoneSetupHosted.UpdateState us = update;
-        if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
+        if (hasUpdate() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
             if (!us.waived && us.unfinished != null) {
                 // the way past an update that did not finish or was refused (no network, Apple's kernel too big to fetch): the
@@ -254,7 +254,7 @@ final class HostedGuestPanel implements HomeSystem {
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
             boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, sys), startedNow = PhoneSetupHosted.started(activity, sys);
-            PhoneSetupHosted.UpdateState us = hasGraphics() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
+            PhoneSetupHosted.UpdateState us = hasUpdate() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
@@ -421,7 +421,12 @@ final class HostedGuestPanel implements HomeSystem {
         }, "guest-limit").start();
     }
 
-    /** The system has the Graphics choice and the kernel update row (iOS 16 and the watch). */
+    /** The system's set is compared with this version's and has the update row. */
+    private boolean hasUpdate() {
+        return hasGraphics() || sys.ios7();
+    }
+
+    /** The system has the Graphics choice (iOS 16 and the watch). */
     private boolean hasGraphics() {
         return sys.metalChoice();
     }

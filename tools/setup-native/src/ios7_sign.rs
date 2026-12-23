@@ -18,6 +18,8 @@ pub enum Src {
     Fork(Fork),
     /// A slot file's filler (hfs2seed.py --slots): slot number and length.
     Slot(u32, u64),
+    /// A file as it was before a set changed it (ios7_undo.rs)
+    Over(Box<Content>),
 }
 
 impl Src {
@@ -26,11 +28,13 @@ impl Src {
             Src::Mem(v) => v.len() as u64,
             Src::Fork(f) => f.size,
             Src::Slot(_, n) => *n,
+            Src::Over(c) => c.len(),
         }
     }
 
-    fn read_at(&self, off: u64, buf: &mut [u8]) -> Result<(), String> {
+    pub fn read_at(&self, off: u64, buf: &mut [u8]) -> Result<(), String> {
         match self {
+            Src::Over(c) => c.read_at(off, buf),
             Src::Mem(v) => {
                 let s = usize::try_from(off).ok().and_then(|o| v.get(o..o + buf.len())).ok_or("a read past the end of a file")?;
                 buf.copy_from_slice(s);
@@ -65,6 +69,8 @@ pub struct Content {
     pub keep: u64,
     pub patches: Vec<(u64, Vec<u8>)>,
     pub tail: Vec<u8>,
+    /// Where the original's signature ends (an offset from base), once a plan has set `keep` to where it begins
+    pub end: Option<u64>,
     /// XML of the entitlements a program gets on top of its own (`<key>..</key><value>`...); empty: none
     pub entitlements: String,
     /// Keys of its own entitlements it is signed without
@@ -76,7 +82,7 @@ pub struct Content {
 impl Content {
     pub fn plain(src: Src) -> Content {
         let keep = src.len();
-        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), entitlements: String::new(), without: Vec::new(), without_any: Vec::new() }
+        Content { src, base: 0, keep, patches: Vec::new(), tail: Vec::new(), end: None, entitlements: String::new(), without: Vec::new(), without_any: Vec::new() }
     }
 
     pub fn len(&self) -> u64 {
@@ -513,6 +519,7 @@ pub fn plan_cache(c: &mut Content) -> Result<Option<Plan>, String> {
         return Ok(None);
     }
     let plan = Plan::new(&old, off, (0, 0, 0), true)?;
+    c.end = Some(c.keep);
     c.keep = off;
     Ok(Some(plan))
 }
@@ -604,6 +611,7 @@ pub fn plan_macho(c: &mut Content) -> Result<Option<Plan>, String> {
     c.patches = shift(&c.patches);
     c.base += base;
     c.keep = dataoff;
+    c.end = Some(dataoff + datasize);
     let mut cmd = (dataoff as u32).to_le_bytes().to_vec();
     cmd.extend((plan.size as u32).to_le_bytes());
     c.patches.push((sig as u64 + 8, cmd));

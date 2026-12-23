@@ -413,16 +413,12 @@ final class PhoneSetupHosted {
     static UpdateState updateState(Context c, HostedSystem system) {
         settle(c, system);
         HostedSetupPlan plan = planOnce(c, system);
-        if (system.ios7()) {
-            // iOS 7's set has no update yet (its plan pins no manifest to compare with)
-            return new UpdateState(null, plan, null, false);
-        }
         if (!installed(c, system) && system.ios27()) {
             return new UpdateState(null, plan, null, false);
         }
         File root = root(c, system);
         HostedCurrency.SetFacts set = HostedCurrency.read(HostedRun.image(root));
-        if (system.ios16() || system.watch()) {
+        if (system.ios16() || system.watch() || system.ios7()) {
             // iOS 16's and the watch's rule is iOS 27's (HostedCurrency.kernel): a kernel that is not the pinned one and not the user's own (kernel.own)
             // is old, whoever made it (the phone, or a PC that put the set there). A folder with no readable set has nothing to update.
             if (plan == null || set.problem != null || set.kernel == null) {
@@ -435,6 +431,10 @@ final class PhoneSetupHosted {
                 return new UpdateState(null, plan, null, false);
             }
         }
+        if (system.ios7()) {
+            // (its kernel, and the kit the rest of the set was made with)
+            return updateState(c, root, plan, Ios7Update.decide(HostedRun.image(root), set, plan, HostedSetupCore.ownKernel(root)));
+        }
         String madeRecipe = HostedSeedJob.madeRecipe(HostedSeedJob.keep(root));
         HostedCurrency.Result found = HostedCurrency.check(set, plan, HostedSetupCore.ownKernel(root),
                 system.ios27() || system.ios16() || system.watch() ? null : HostedSetupCore.madeKernel(root), madeRecipe, recipeNow(c, plan));
@@ -442,7 +442,11 @@ final class PhoneSetupHosted {
             // a set from a PC: its seed has no record to compare with, and the user's Data store is made from it; only the kernel is updated
             found = HostedCurrency.kernelOnly(found, "not compared: no record that this phone made the seed");
         }
-        HostedUpdate.Action a = HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)), system);
+        return updateState(c, root, plan, HostedUpdate.decide(found, plan, HostedData.exists(HostedRun.data(root)), system));
+    }
+
+    private static UpdateState updateState(Context c, File root, HostedSetupPlan plan, HostedUpdate.Action a) {
+        HostedSystem system = a.system;
         String w = waived.get(system);
         boolean fetches = a.kernel && plan.kernelKit != null && !kernelKitCarried(c, plan) && localKernelKit(root, plan) == null;
         return new UpdateState(a, plan, a.needed() ? unfinished.get(system) : null, w != null && w.equals(a.key()), fetches,
