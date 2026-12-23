@@ -20,11 +20,8 @@ final class HostedSetupWords {
     static final double MARGIN_GB = 1.5;
 
     /** A build without the system's plan (assets/setup/<id>.json): its words, which are an own answer (no record). */
-    /** The Duo's card and Details while its set is not on the phone. */
-    static final String DUO_SOON = "Not ready yet";
-
     static String noSetup(HostedSystem s) {
-        return s.duo() ? DUO_SOON : "This build has no " + s.name + " setup yet.";
+        return "This build has no " + s.name + " setup yet.";
     }
 
     /** The marks of the stops that are answers and not errors (OwnAnswer): what to do is in the words, and nothing was changed. */
@@ -48,6 +45,20 @@ final class HostedSetupWords {
             return PhoneSetupHosted.STEPS;
         }
         String os = plan == null ? s.name : plan.os + " " + plan.version;
+        if (s.duo()) {
+            // iOS 27's steps, and "device" before the kernel: the files the iPhone Duo has beside iOS 27's (HostedDuoSetup)
+            return new String[][] {
+                    {"fetch", os + " for the iPhone Duo from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
+                    {"decrypt", "Decrypt the OS and SystemOS images"},
+                    {"hashes", "Chunk hashes of the three images"},
+                    {"verify", "Check every file against Apple's pins"},
+                    {"kit", "OneiOS's helper files, about 37 MB"},
+                    {"seed", "Make the iPhone Duo's Data seed"},
+                    {HostedDuoSetup.MARK, "Make the iPhone Duo's identity and tables"},
+                    {"kernel", "Make the iPhone Duo's kernel collection"},
+                    {"manifest", "Write the manifest and check the whole set"},
+            };
+        }
         // (no "kit" row: these systems' helper kits are not fetched, HostedSetupPlan.Kit.fetched; iOS 27's table above has it)
         return new String[][] {
                 {"fetch", os + " from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
@@ -73,6 +84,10 @@ final class HostedSetupWords {
         }
         if (s.own() && plan != null) {
             return ownAddGB(s, plan, step);
+        }
+        if (s.duo() && plan != null) {
+            // (the seed job in the native tool had 2.6 GB in its work folder at most, measured on a PC: the copy of /private/var and the seed)
+            return "decrypt".equals(step) ? decryptGB(plan) : "seed".equals(step) ? 2.8 : ownAddGB(s, plan, step);
         }
         switch (step) {
             case "fetch": return plan == null ? 13.75 : Math.ceil(plan.downloadBytes() / 1e7) / 100;
@@ -117,6 +132,20 @@ final class HostedSetupWords {
             case "manifest": return 0.05;
             default: return 0.1;
         }
+    }
+
+    /**
+     * GB the decrypt adds: every image less the encrypted file it is made of, which is freed behind the decrypt. The files that still
+     * wait are in the fetch's own size, so a need that adds the two up counts them.
+     */
+    static double decryptGB(HostedSetupPlan plan) {
+        long n = 0;
+        for (HostedSetupPlan.Member m : plan.members) {
+            if (m.aea) {
+                n += plan.file(m.to).size - m.bytes;
+            }
+        }
+        return Math.ceil(n / 1e7) / 100;
     }
 
     /**
@@ -211,6 +240,15 @@ final class HostedSetupWords {
                     + "collection: the phone makes it with a helper file and a kernelcache of iOS 27.0.1 (23 MB, from Apple too), or, if you "
                     + "prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use it meanwhile.";
         }
+        if (s.duo()) {
+            return "The iPhone Duo" + (plan == null ? "" : ", " + plan.os + " " + plan.version + ",") + " for the hosted mode, from Apple's own servers"
+                    + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". The phone decrypts the OS images "
+                    + "itself, makes their hash lists and checks every file against Apple's pins, then fetches OneiOS's helper files (37 MB) "
+                    + "and makes the Data seed" + (plan == null ? "" : "; the set it makes is about " + Math.round(setBytes(plan) / 1e9) + " GB")
+                    + ". Then it makes the iPhone Duo's identity from Apple's device tree and its kernel collection from Apple's own kernelcache, "
+                    + "with another helper file" + (plan == null || plan.kernelKit == null ? "" : " (" + Math.round(plan.kernelKit.kit.size / 1e6) + " MB)")
+                    + ". Experimental: tried on the Galaxy S25 Ultra so far. Keep the phone on its charger; you can use it meanwhile.";
+        }
         long set = 0;
         if (plan != null) {
             for (HostedSetupPlan.FileSpec f : plan.files) {
@@ -225,6 +263,16 @@ final class HostedSetupWords {
                 + ". The last piece is the kernel collection: the phone makes it from Apple's own kernelcache with a helper file, or, "
                 + "if you prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use "
                 + "it meanwhile.";
+    }
+
+    /** The bytes of the plan's images and its seed. */
+    private static long setBytes(HostedSetupPlan plan) {
+        HostedSetupPlan.Expect seed = plan.seed.expectFor(plan.seed.roottweakArgs);
+        long n = seed == null ? 0 : seed.seedBytes;
+        for (HostedSetupPlan.FileSpec f : plan.files) {
+            n += f.size;
+        }
+        return n;
     }
 
     /** The section's idle info line. */
@@ -248,6 +296,10 @@ final class HostedSetupWords {
         if (s.ios27()) {
             return HostedStoreSeed.setupNote(storeBytes);
         }
+        if (s.duo()) {
+            return "The iPhone Duo's data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "")
+                    + " is still on this phone. Set up makes the set again and the data is used as it is.";
+        }
         if (s.own()) {
             return "The " + s.name + " data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "")
                     + " is still on this phone. Set up makes the set again and the data is used as it is.";
@@ -263,7 +315,7 @@ final class HostedSetupWords {
             return HostedStoreSeed.removeText(size, storeThere, storeBytes);
         }
         String data = storeBytes > 0 ? " (" + HostedData.size(storeBytes) + " of data)" : "";
-        if (s.own()) {
+        if (s.own() || s.duo()) {
             return "The image set (" + size + ") is deleted from this phone." + (storeThere ? " The " + s.name + " data" + data + " stays." : "")
                     + " Set up makes the set again from Apple's servers.";
         }

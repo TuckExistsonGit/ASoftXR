@@ -59,6 +59,9 @@ final class HostedSetupText {
 
     /** The same in @system's words: macOS's OS image is "macOS itself". */
     static String memberName(HostedSystem system, String role, String fallback) {
+        if (system.duo() && "os".equals(role)) {
+            return memberName(role, fallback);      // (it is iOS that the image holds)
+        }
         if (!system.ios27() && "os".equals(role)) {
             return "OS image (" + system.name + " itself)";
         }
@@ -98,7 +101,7 @@ final class HostedSetupText {
         }
         if (problem.startsWith(NOTHING)) {
             // nothing there at all: the way in, with no file path on the home screen
-            return system.name + " is not set up yet. Set up fetches it from Apple (about " + (system.ios27() ? "11" : "14")
+            return system.name + " is not set up yet. Set up fetches it from Apple (about " + (system.ios27() ? "11" : system.duo() ? "13" : "14")
                     + " GB) and makes the rest on this phone.";
         }
         return problem + "\nSet up fetches the set from Apple, or a set copied by hand goes in " + path;

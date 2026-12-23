@@ -68,7 +68,7 @@ public class HomePreviewActivity extends Activity {
         DuoPreviewActivity.Fake.paint(new Canvas(inner), 951, 669, true);
         boolean open = getIntent().getBooleanExtra("open", false), none = getIntent().getBooleanExtra("none", false);
         all.add(new Fake("iPhone Duo", HomeSystem.Device.DUO, HostedGuestPanel.TINT_DUO, none ? null : open ? inner : cover, !none,
-                none ? SystemLine.Kind.UNAVAILABLE : SystemLine.Kind.READY, none ? HostedSetupWords.DUO_SOON : "on this phone's own chip", none ? null : "Start"));
+                none ? SystemLine.Kind.NOT_THERE : SystemLine.Kind.READY, none ? "from Apple" : "on this phone's own chip", none ? "Set up" : "Start"));
         int n = Math.max(1, Math.min(5, getIntent().getIntExtra("n", 4)));
         List<HomeSystem> list = new ArrayList<>(all.subList(0, n));
         // the n=1 case keeps the first system; a way to see just the macOS or the watch: --ei only 1

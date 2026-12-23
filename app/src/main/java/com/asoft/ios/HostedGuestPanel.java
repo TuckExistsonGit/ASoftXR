@@ -191,9 +191,8 @@ final class HostedGuestPanel implements HomeSystem {
         }
         if (sys.duo()) {
             DuoRows.add(activity, rows, this::check);
-        } else {
-            rows.add(HostedFastMemory.row(activity, sys, this::check));     // (the Duo's set has its own pages and no cache file)
         }
+        rows.add(HostedFastMemory.row(activity, sys, this::check));
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::check)));
         if (dataThere && !erasing) {

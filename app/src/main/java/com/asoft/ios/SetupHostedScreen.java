@@ -86,7 +86,7 @@ final class SetupHostedScreen {
         this.a = a;
         this.system = system;
         sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.ios16() ? DeviceView.NOTCH
-                : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
+                : system.duo() ? DeviceView.DUO : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
         build();
         tick();
     }
@@ -212,6 +212,12 @@ final class SetupHostedScreen {
         onPrimary();
     }
 
+    /** The last check of the image folder found a whole set. */
+    private boolean whole() {
+        HostedImage.Check c = image;
+        return c != null && c.ok;
+    }
+
     private void onPrimary() {
         SetupService.State s = SetupService.state;
         said = "";
@@ -239,6 +245,19 @@ final class SetupHostedScreen {
         }
         if (system.ios27()) {
             Battery.askOnce(a, "The setup takes about an hour", true, () -> SetupService.startHosted(a, system));
+            return;
+        }
+        // the iPhone Duo: files that are there and were not made by a setup of this phone were put there from a PC
+        // (a whole set never comes here: PhoneSetupHosted.prestart refuses to start over one)
+        if (system.duo() && PhoneSetupHosted.filesThere(a, system) && !PhoneSetupHosted.started(a, system) && !whole()) {
+            new Ask(a).setTitle("Replace the iPhone Duo files?")
+                    .setMessage("There are iPhone Duo files on this phone that this setup did not make (put here from a PC), and they are "
+                            + "not whole. Set up replaces the images, the kernel, the GPU plug-in and the other files of the set with its "
+                            + "own. The iPhone Duo's data stays. Cancelling the setup on the way deletes the files of the set, the ones put "
+                            + "here from a PC too.")
+                    .setPositiveButton("Replace", (d, w) -> startAfterChecks())
+                    .setNegativeButton("Keep", null)
+                    .show();
             return;
         }
         startAfterChecks();
