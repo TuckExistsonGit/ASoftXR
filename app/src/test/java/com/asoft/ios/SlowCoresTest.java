@@ -42,4 +42,20 @@ public class SlowCoresTest {
         assertNull(SlowCores.slowCoresNote(null, true, true));
         assertNull(SlowCores.slowCoresNote(null, false, false));
     }
+
+    /** macOS's cpu-pin=2 only where no guest CPU can land on a slow core, and only for macOS. */
+    @Test
+    public void macOsIsPinnedOnlyWhereAllEightCoresAreFast() {
+        int[] even = {792, 792, 792, 792, 792, 792, 1024, 1024}, little = {325, 325, 922, 922, 922, 922, 922, 1024}, six = {1024, 1024, 1024, 1024, 1024, 1024};
+        assertTrue(SlowCores.allFast(8, c -> c < even.length ? even[c] : -1));
+        assertFalse(SlowCores.allFast(8, c -> c < little.length ? little[c] : -1));
+        assertFalse(SlowCores.allFast(8, c -> c < six.length ? six[c] : -1));
+        assertFalse(SlowCores.allFast(8, c -> -1));
+        assertFalse(SlowCores.allFast(8, c -> c == 3 ? -1 : 1024));
+        for (HostedSystem s : HostedSystem.ALL) {
+            assertEquals(s.id, s == HostedSystem.MACOS ? java.util.Collections.singletonList("cpu-pin=2") : java.util.Collections.<String>emptyList(),
+                    HostedRun.cpuPinSets(s, c -> c < even.length ? even[c] : -1));
+            assertTrue(s.id, HostedRun.cpuPinSets(s, c -> c < little.length ? little[c] : -1).isEmpty());
+        }
+    }
 }
