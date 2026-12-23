@@ -718,7 +718,22 @@ final class PhoneSetupHosted {
     static long needBytes(Context c, HostedSystem system) {
         HostedSetupPlan plan = planOnce(c, system);
         long need = HostedSetupWords.needBytes(system, plan, step -> done(c, system, step));
-        return done(c, system, "fetch") ? need : HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root(c, system)));
+        return lessOnDisk(c, system, plan, need, done(c, system, "fetch") ? done(c, system, "decrypt") ? "" : "decrypt" : "fetch");
+    }
+
+    /** @need, asked before @step, less what the steps up to the decrypted images have on the disk (HostedSetupWords.lessOnDisk, lessMade). */
+    private static long lessOnDisk(Context c, HostedSystem system, HostedSetupPlan plan, long need, String step) {
+        File root = root(c, system);
+        if (!system.duo() || plan == null) {
+            return "fetch".equals(step) ? HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root)) : need;
+        }
+        long images = 0;
+        for (HostedSetupPlan.Member m : plan.members) {
+            if (m.aea) {
+                images += FileTrees.allocated(new File(HostedSetupCore.image(root), m.to));
+            }
+        }
+        return HostedSetupWords.lessMade(plan, need, step, fetchedBytes(root), images);
     }
 
     /** The blocks the download's files hold (they are sparse until every chunk is in). */
@@ -958,9 +973,7 @@ final class PhoneSetupHosted {
                     throw new IOException("stopped");
                 }
                 long need = HostedSetupWords.needFrom(system, plan, i), free = c.getFilesDir().getUsableSpace();
-                if ("fetch".equals(s[0])) {
-                    need = HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root(c, system)));
-                }
+                need = lessOnDisk(c, system, plan, need, s[0]);
                 if (free < need) {
                     throw new IOException(OwnAnswer.noRoom(free, need));
                 }

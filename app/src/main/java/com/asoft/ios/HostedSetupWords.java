@@ -182,6 +182,26 @@ final class HostedSetupWords {
         return need - Math.min(Math.max(0, onDisk), (long) (addGB(s, plan, "fetch") * 1e9));
     }
 
+    /**
+     * The iPhone Duo's @need at its fetch or decrypt (@step; any other: as it is) less what is on the disk already. The two steps end
+     * with the decrypted images, and what they have then is what the encrypted files and the images hold on the way (@encrypted and
+     * @images, allocated bytes: a paused download, a decrypt that was stopped half way, images that were put there from a PC).
+     */
+    static long lessMade(HostedSetupPlan plan, long need, String step, long encrypted, long images) {
+        long have = Math.max(0, encrypted) + Math.max(0, images), decrypt = (long) (decryptGB(plan) * 1e9);
+        if ("fetch".equals(step)) {
+            return need - Math.min(have, (long) (addGB(HostedSystem.DUO, plan, "fetch") * 1e9) + decrypt);
+        }
+        if ("decrypt".equals(step)) {
+            long before = 0;
+            for (HostedSetupPlan.Member m : plan.members) {
+                before += m.aea ? m.bytes : 0;
+            }
+            return need - Math.min(Math.max(0, have - before), decrypt);
+        }
+        return need;
+    }
+
     /** The words of "not enough room", with the numbers; an own answer (OwnAnswer.NO_ROOM starts it). */
     static String noRoom(long freeBytes, long needBytes, String then) {
         return String.format(Locale.ROOT, OwnAnswer.NO_ROOM + " %.1f GB free, about %.1f GB needed. Free some space, then tap %s.",

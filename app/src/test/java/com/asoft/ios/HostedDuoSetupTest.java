@@ -318,6 +318,23 @@ public class HostedDuoSetupTest {
     }
 
     @Test
+    public void whatIsOnTheDiskIsNotAskedForTwice() throws IOException {
+        HostedSetupPlan p = plan();
+        long need = HostedSetupWords.needBytes(DUO, p, s -> false), afterFetch = HostedSetupWords.needBytes(DUO, p, s -> s.equals("fetch"));
+        long aea = 10066329600L + 2483027968L, images = 11486101504L + 6360662016L;
+        assertEquals(need, HostedSetupWords.lessMade(p, need, "fetch", 0, 0));
+        assertEquals(need - 5_000_000_000L, HostedSetupWords.lessMade(p, need, "fetch", 5_000_000_000L, 0));
+        // both images pushed from a PC: only what the steps after the decrypt take, and the small members
+        long rest = HostedSetupWords.lessMade(p, need, "fetch", 0, images);
+        assertTrue("" + rest, rest > 5e9 && rest < 5.5e9);
+        // the download is done and nothing decrypted: all of the decrypt's room; half way: what is left of it; at its end: none
+        assertEquals(afterFetch, HostedSetupWords.lessMade(p, afterFetch, "decrypt", aea, 0));
+        assertEquals(afterFetch - 1_000_000_000L, HostedSetupWords.lessMade(p, afterFetch, "decrypt", aea - 4_000_000_000L, 5_000_000_000L));
+        assertEquals(afterFetch - 5.3e9, HostedSetupWords.lessMade(p, afterFetch, "decrypt", 0, images), 2e7);
+        assertEquals(7L, HostedSetupWords.lessMade(p, 7L, "seed", 0, images));
+    }
+
+    @Test
     public void theWordsAreTheDuos() throws IOException {
         HostedSetupPlan p = plan();
         for (String w : new String[] {HostedSetupWords.details(DUO, p), HostedSetupWords.details(DUO, null), HostedSetupWords.storeNote(DUO, 5L << 30),
