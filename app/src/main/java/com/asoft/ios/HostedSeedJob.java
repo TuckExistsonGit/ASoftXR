@@ -134,7 +134,7 @@ final class HostedSeedJob {
             v.put("DIRTY", String.valueOf(plan.needManifest().dirty));
             return v;
         }
-        if (!plan.system.ios27()) {
+        if (!plan.system.full()) {
             // (no UI scale, no SpringBoard keys, no hook's commit; the account is a file of the job's, never a placeholder)
             v.put("ENTRIES", String.valueOf(seed.entries));
             v.put("PLAIN_SHA256", seed.plainSha256);
@@ -177,7 +177,7 @@ final class HostedSeedJob {
     static final String DEVICETREE = "inputs/devicetree.bin";
 
     static String[] out(HostedSetupPlan plan) {
-        return plan.system.own() ? OUT_GUEST : plan.system.ios27() ? OUT : OUT_PLAIN;
+        return plan.system.own() ? OUT_GUEST : plan.system.full() ? OUT : OUT_PLAIN;
     }
 
     /**
@@ -287,7 +287,7 @@ final class HostedSeedJob {
             throw wrong("it handed back no " + SEEDWORK + " folder");
         }
         boolean own = plan.system.own();
-        boolean ios = plan.system.ios27() || own;   // (a hook ran: hook-info.json and an overlay come back)
+        boolean ios = plan.system.full() || own;   // (a hook ran: hook-info.json and an overlay come back)
         File data = new File(sw, "data.seed");
         for (String n : own ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt", "identity.adt"}
                 : ios ? new String[] {"data.seed", "seed.json", "hook-info.json", "sums.txt"}
@@ -430,7 +430,7 @@ final class HostedSeedJob {
         }
         HostedSetupPlan.Seed seed = plan.seed;
         String args = seed == null ? "" : seed.roottweakArgs;
-        String label = !plan.system.ios27() ? plan.system.name : args.isEmpty() ? "awake on" : args;
+        String label = !plan.system.full() ? plan.system.name : args.isEmpty() ? "awake on" : args;
         HostedSetupPlan.Expect x = seed == null ? null : seed.expectFor(args);
         if (x == null) {
             return "no reference for these arguments (" + label + ")";
@@ -516,28 +516,34 @@ final class HostedSeedJob {
     // -- a Data store and the seed ----------------------------------------------------------------------------
 
     /**
-     * Why a seed that was made must not be put in place, null when it may: the Mac's rule on the result. A Data store in run/data
+     * Why a seed that was made must not be put in place, null when it may: the Mac's rule on the result, and the iPhone Duo's
+     * (a set put there by hand may have a store that another seed would erase). A Data store in run/data
      * (HostedData.exists) was started from one seed, which the store's record (data.img.seed, HostedStoreSeed) names; any other seed
      * makes the guest start the Mac over (the store's first 64 MiB are zeroed). So with a store there the result's SHA-256 has to be
      * the record, and a store with no record takes none. Nothing here erases or replaces anything. iOS 27's own rule is
      * HostedStoreSeed's, asked at the start: null here.
      */
     static String resultRefusal(File root, HostedSetupPlan plan, String resultSha256) {
-        if (!plan.system.mac() || !HostedData.exists(HostedRun.data(root))) {
+        if (!plan.system.mac() && !plan.system.duo() || !HostedData.exists(HostedRun.data(root))) {
             return null;
         }
         String recorded = HostedStoreSeed.recorded(HostedRun.data(root));
         if (recorded != null && recorded.equalsIgnoreCase(resultSha256)) {
             return null;
         }
-        return "The " + plan.system.device + " has data on this phone, and the seed just made is not the one it was started from: "
+        String device = plan.system.duo() ? plan.system.name : plan.system.device;
+        return "The " + device + " has data on this phone, and the seed just made is not the one it was started from: "
                 + plan.system.name + " would start it over and erase that data. The seed was not put in place and nothing was changed. "
-                + "To set it up again, erase the " + plan.system.device + " first (its menu on the home screen), then tap Set up.";
+                + "To set it up again, erase the " + device + " first (its menu on the home screen), then tap Set up.";
     }
 
     // -- the job --------------------------------------------------------------------------------------------
 
     private static String asset(Context c, String name) throws IOException {
+        if (c == null) {
+            // a PC run (HostedDuoHarness): the folder of the assets
+            return new String(Files.readAllBytes(new File(System.getProperty("asoft.setup.assets", ""), name).toPath()), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        }
         try (InputStream s = c.getAssets().open(name)) {
             return new String(Io.readAll(s), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
@@ -605,7 +611,7 @@ final class HostedSeedJob {
             throw new HostedSetupCore.Refetch("the " + plan.system.name + " helper files are not whole any more (" + why + "): they are made again");
         }
 
-        if (plan.system.ios27() || plan.system.own()) {
+        if (plan.system.full() || plan.system.own()) {
             // iOS 27 (and the guests that use the same tool): the hook is ported into the native tool, no helper VM
             runHook(c, e, plan, os, kitDir, toImage, toKeep);
             return;

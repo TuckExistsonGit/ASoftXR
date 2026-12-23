@@ -340,7 +340,7 @@ final class HostedPrefs {
 
     /** What the question says under the title: what @s does with it, and when to turn it off. */
     static String fastMemoryExplain(HostedSystem s) {
-        return s.name + " uses larger memory pages" + (HostedCacheFile.of(s) == null ? ""
+        return s.name + " uses larger memory pages" + (HostedCacheFile.of(s) == null && !s.duo() ? ""
                 : " and reads Apple's system files straight from their image") + ", so it starts sooner. Turn it off if " + s.name
                 + " does badly on this phone.";
     }

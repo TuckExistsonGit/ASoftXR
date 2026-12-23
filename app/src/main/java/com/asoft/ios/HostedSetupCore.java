@@ -745,6 +745,9 @@ final class HostedSetupCore {
         if (plan.kernelKit != null && plan.kernelKit.placeFor(rel) != null) {
             return true;
         }
+        if (plan.duo != null && HostedDuoPlan.made().contains("image/" + rel)) {
+            return true;
+        }
         return rel.equals("manifest.json") || rel.equals("data.seed") || rel.equals("kernel.kc") || rel.equals("kernel.kc.hashes")
                 || rel.equals(HostedAddon.ADDON) || rel.equals(HostedAddon.LIST)
                 || rel.startsWith("overlay/");

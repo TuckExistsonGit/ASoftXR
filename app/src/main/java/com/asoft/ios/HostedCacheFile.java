@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * The cache file (the engine's asoft-cache-file=2): the host maps the clean pages of Apple's shared cache straight from the
  * set's image, instead of the guest copying them into its own RAM. It needs a table, made on a PC for the bytes of one image, a
  * kernel with the patches that read it and an engine that knows the two settings. iOS 27, iOS 16 and watchOS have a table each
- * (Table); macOS has none, its cache files are stored compressed. This class holds what runtime.json pins ("cache_table" and the
+ * (Table); the iPhone Duo's is a file of its set (HostedDuo.cacheFile); macOS has none, its cache files are stored compressed. This class holds what runtime.json pins ("cache_table" and the
  * others' entries), decides whether a start takes it, and gives the settings. Any doubt leaves it out with one log line and the
  * start goes on: it only saves time and memory. The engine checks the table against the image again by itself.
  *
@@ -275,6 +275,13 @@ final class HostedCacheFile {
     /** @sys's --set values for this start: the two settings, or none with a line in @note saying why (macOS: none, no line). Not on the UI thread. */
     static List<String> startSets(Context c, HostedSystem sys, boolean on, String kitWords, List<String> devArgs, Consumer<String> note) {
         List<String> none = new ArrayList<>();
+        if (sys.duo()) {
+            // the Duo's table is a file of its set (Set up puts it beside the kernel), not an asset of this build
+            String[] no = {null};
+            List<String> s = HostedDuo.cacheFile(HostedRun.image(HostedRun.root(c, sys)), on, kitWords, HostedRun.runtimeJson(c), devArgs, no);
+            note.accept("cache file: " + (s == null ? "not used: " + no[0] : s.isEmpty() ? "the dev-args lines set it" : String.join(" ", s)));
+            return s == null ? none : s;
+        }
         final Table t = of(sys);
         if (t == null) {
             return none;

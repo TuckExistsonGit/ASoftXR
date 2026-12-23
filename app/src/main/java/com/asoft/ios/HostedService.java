@@ -843,7 +843,7 @@ public class HostedService extends Service {
                 note("boot words: " + words);
                 // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
                 // kit's and the add-on beside it is the pinned one
-                String kitWords = sys.duo() ? HostedDuo.KERNEL_WORDS : fastMemoryWords(sys, root, sets, debuggableBuild);
+                String kitWords = ((sys.duo() ? HostedDuo.KERNEL_WORDS + " " : "") + fastMemoryWords(sys, root, sets, debuggableBuild)).trim();
                 if (sys.full()) {
                     // the idle GPU pool of iOS's backboardd from a 4 GiB guest (HostedRun.bbPoolWords); a dev-args word or a word
                     // above is the user's and wins. They ride with the kit's words (the same boot-args-add, the same name=value check)
