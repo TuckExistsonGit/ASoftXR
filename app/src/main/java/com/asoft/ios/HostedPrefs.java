@@ -248,7 +248,9 @@ final class HostedPrefs {
     static boolean renderFast(Context c, HostedSystem s) {
         android.content.SharedPreferences own = p(c, s);
         if (s.duo()) {
-            return false;           // its frames are its panels' own; and nothing of it is read from iOS 27's file
+            // its own file alone, nothing from iOS 27's. Fast: both panels at two thirds (932 x 1356 and 1338 x 1902 at @2x), which
+            // the engine does for 24C69 only (xh_render_fast_foldable); an older one says so and draws them in full
+            return own.getBoolean(KEY_RENDER_FAST, true);
         }
         if (!s.ios27()) {
             Object first = PrefsCarry.inherit(own.getAll(), KEY_RENDER_FAST, p(c, HostedSystem.IOS27).getAll(), KEY_RENDER_FAST, Boolean.TRUE);
