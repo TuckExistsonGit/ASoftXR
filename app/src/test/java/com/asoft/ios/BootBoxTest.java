@@ -154,6 +154,33 @@ public class BootBoxTest {
     }
 
     @Test
+    public void theDuosBookFitsAnUprightAndAWidePanelWithItsTextsClear() {
+        int[] box = {-1311, -1120, 1316, 907}, pages = {-934, 203, 934, 838};
+        BootSet set = BootSet.duo(HostedSystem.IOS27);
+        assertEquals("iPhone Duo", set.title);
+        assertEquals("boot/boot-duo.pack", set.pack);
+        assertEquals("Starting iPhone Duo", set.caption(0));
+        assertEquals("The home screen (SpringBoard) is starting", set.caption(9));
+        assertTrue(set.layout(1440, 3120, false, 1f, null, false).ring2);
+        // the cover's phone, the inner displays of two foldables (both ways round), a wide phone, a small one
+        for (int[] panel : new int[][] {{1440, 3120}, {1398, 2034}, {1812, 2176}, {2176, 1812}, {2853, 2007}, {3120, 1440}, {720, 1280}}) {
+            int w = panel[0], h = panel[1];
+            String at = w + "x" + h;
+            BootLayout l = BootLayout.duo(w, h, false, 1f, box, pages);
+            float r = l.anchorR / 1000f;
+            float left = l.anchorX + box[0] * r, top = l.anchorY + box[1] * r, right = l.anchorX + box[2] * r, bottom = l.anchorY + box[3] * r;
+            assertTrue(at, left >= 0 && right <= w && top >= 0 && bottom <= h);
+            assertTrue(at, l.hole[0] > left && l.hole[2] < right && l.hole[1] > top && l.hole[3] < bottom);
+            if (w > h) {
+                assertTrue(at, right <= l.textX - l.foldWidth / 2f + 1f);
+            } else {
+                assertTrue(at, l.ring2Y - l.ring2R > bottom);
+                assertTrue(at, l.lineStart + 2 * 23f * l.unit + 22f * l.unit < h);
+            }
+        }
+    }
+
+    @Test
     public void everySystemHasItsOwnWords() {
         assertEquals("iOS 27", BootSet.of(HostedSystem.IOS27).title);
         assertEquals("Starting iOS 27", BootSet.of(HostedSystem.IOS27).caption(0));

@@ -160,7 +160,7 @@ public class HostedGuestSetupTest {
     @Test
     public void everySystemsPlanIsFoundByItsFileNameAndIsForThatSystem() throws IOException {
         // (watchOS's id is hostedwatch but its file is hosted-watch.json: hasPlan once looked for hostedwatch.json)
-        String[] want = {"setup/hosted27.json", "setup/hostedmac.json", "setup/hosted-watch.json", "setup/hosted16.json", "setup/hosted7.json"};
+        String[] want = {"setup/hosted27.json", "setup/hostedmac.json", "setup/hosted-watch.json", "setup/hosted16.json", "setup/hosted7.json", "setup/hosted-duo.json"};
         for (int i = 0; i < HostedSystem.ALL.length; i++) {
             HostedSystem s = HostedSystem.ALL[i];
             assertEquals(want[i], PhoneSetupHosted.planAsset(s));

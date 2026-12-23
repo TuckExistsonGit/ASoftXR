@@ -62,9 +62,31 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return screen.frameHeight();
     }
 
-    /** A small copy of the frame as it is now (HostedScreen.snapshot), or null. Any thread. */
+    /** A small copy of the picture as it is seen now, @width x @height (HostedScreen.snapshot), or null. Any thread. */
     int[] snapshot(int width, int height) {
-        return screen.snapshot(width, height);
+        int turn = screen.turn(), w = DuoTurn.shownW(turn, width, height), h = DuoTurn.shownH(turn, width, height);
+        return DuoTurn.pixels(turn, screen.snapshot(w, h), w, h);
+    }
+
+    /** The Duo's link (HostedInputLink.listen): told of the lit panel, and it turns the inner one's frames. Before the view is shown. */
+    void duo(HostedInputLink.Panels told, HostedScreen.Turner turner) {
+        screen.setTurner(turner);
+        input.listen(told);
+    }
+
+    /** The hinge's angle in hundredths of a degree (DuoLink.fold). */
+    void fold(int centidegrees) {
+        input.fold(centidegrees);
+    }
+
+    /** The picture's connection is open. */
+    boolean connected() {
+        return screen.connected();
+    }
+
+    /** The picture's connection has shown at least one frame. */
+    boolean showsFrame() {
+        return screen.showsFrame();
     }
 
     /** Ends the display thread and the input thread; the view is not used afterwards. */
@@ -113,25 +135,40 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     // ---- touch ----------------------------------------------------------------------------------------------------
 
-    private int mapX(float x) {
+    // The frame's pixel under a view position. The picture may be shown turned (HostedScreen.turn): the position is first a pixel
+    // of what is seen, then the frame's.
+    private int mapX(float x, float y) {
         final int[] at = pictureAt();
-        return HostedTouch.map(x - at[0], pictureWidth(), at[2]);
+        return DuoTurn.frameX(screen.turn(), HostedTouch.map(x - at[0], shownWidth(), at[2]), HostedTouch.map(y - at[1], shownHeight(), at[3]),
+                pictureWidth(), pictureHeight());
     }
 
-    private int mapY(float y) {
+    private int mapY(float x, float y) {
         final int[] at = pictureAt();
-        return HostedTouch.map(y - at[1], pictureHeight(), at[3]);
+        return DuoTurn.frameY(screen.turn(), HostedTouch.map(x - at[0], shownWidth(), at[2]), HostedTouch.map(y - at[1], shownHeight(), at[3]),
+                pictureWidth(), pictureHeight());
     }
 
     // A finger coming down: on the picture's top or bottom edge when it lands within the band of it.
-    private int mapDownY(float y) {
+    private void down(int id, float x, float y) {
         final int[] at = pictureAt();
-        return HostedTouch.mapDown(y - at[1], pictureHeight(), at[3], rimBand);
+        int sx = HostedTouch.map(x - at[0], shownWidth(), at[2]), sy = HostedTouch.mapDown(y - at[1], shownHeight(), at[3], rimBand);
+        touch.down(id, DuoTurn.frameX(screen.turn(), sx, sy, pictureWidth(), pictureHeight()),
+                DuoTurn.frameY(screen.turn(), sx, sy, pictureWidth(), pictureHeight()));
     }
 
-    // Where the picture is in the view: {x, y, width, height}.
-    private int[] pictureAt() {
-        return screen.fitted() ? HostedTouch.fit(pictureWidth(), pictureHeight(), getWidth(), getHeight())
+    /** The picture's size as it is seen: the frame's, turned. */
+    int shownWidth() {
+        return DuoTurn.shownW(screen.turn(), pictureWidth(), pictureHeight());
+    }
+
+    int shownHeight() {
+        return DuoTurn.shownH(screen.turn(), pictureWidth(), pictureHeight());
+    }
+
+    /** Where the picture is in the view: {x, y, width, height}. */
+    int[] pictureAt() {
+        return screen.fitted() ? HostedTouch.fit(shownWidth(), shownHeight(), getWidth(), getHeight())
                 : new int[] {0, 0, getWidth(), getHeight()};
     }
 
@@ -148,7 +185,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     // The mouse as a pointer: its position, buttons and wheel steps (HostedHardware.point).
     private void point(MotionEvent e, int buttons) {
-        hardware.point(mapX(e.getX()), mapY(e.getY()), buttons, e.getActionMasked() == MotionEvent.ACTION_SCROLL
+        hardware.point(mapX(e.getX(), e.getY()), mapY(e.getX(), e.getY()), buttons, e.getActionMasked() == MotionEvent.ACTION_SCROLL
                 ? e.getAxisValue(MotionEvent.AXIS_VSCROLL) : 0);
     }
 
@@ -160,7 +197,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     // A mouse's wheel and right button at the frame position under it (HostedHardware).
     private void wheel(MotionEvent e) {
-        hardware.scroll(mapX(e.getX()), mapY(e.getY()), e.getAxisValue(MotionEvent.AXIS_VSCROLL), pictureWidth(),
+        hardware.scroll(mapX(e.getX(), e.getY()), mapY(e.getX(), e.getY()), e.getAxisValue(MotionEvent.AXIS_VSCROLL), pictureWidth(),
                 pictureHeight());
     }
 
@@ -211,12 +248,39 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
                 return false;
             }
             secondaryDown = true;
-            hardware.rightClick(mapX(e.getX()), mapY(e.getY()), pictureWidth(), pictureHeight());
+            hardware.rightClick(mapX(e.getX(), e.getY()), mapY(e.getX(), e.getY()), pictureWidth(), pictureHeight());
         }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             secondaryDown = false;
         }
         return true;
+    }
+
+    // Fingers given in the frame's own pixels: the Duo's book (DuoCase), where the picture is drawn in perspective.
+
+    /** MotionEvent.ACTION_DOWN, _MOVE or _UP of the finger @id; a move is sent with the next frameEnd. */
+    void frameTouch(int action, int id, int x, int y) {
+        if (touchLocked) {
+            return;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            touch.down(id, x, y);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            touch.move(id, x, y);
+        } else {
+            touch.up(id);
+        }
+    }
+
+    void frameEnd() {
+        if (!touchLocked) {
+            touch.endFrame();
+        }
+    }
+
+    /** Every finger the guest holds is lifted. */
+    void cancelTouches() {
+        touch.cancelAll();
     }
 
     void onLift(Runnable r) {
@@ -253,7 +317,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
                 int idx = e.getActionIndex();
-                touch.down(e.getPointerId(idx), mapX(e.getX(idx)), mapDownY(e.getY(idx)));
+                down(e.getPointerId(idx), e.getX(idx), e.getY(idx));
                 break;
             }
             case MotionEvent.ACTION_MOVE: {
@@ -263,7 +327,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
                     for (int i = 0; i < e.getPointerCount(); i++) {
                         float fx = h < n ? e.getHistoricalX(i, h) : e.getX(i);
                         float fy = h < n ? e.getHistoricalY(i, h) : e.getY(i);
-                        touch.move(e.getPointerId(i), mapX(fx), mapY(fy));
+                        touch.move(e.getPointerId(i), mapX(fx, fy), mapY(fx, fy));
                     }
                     touch.endFrame();
                 }
@@ -314,6 +378,16 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return touchLocked;
     }
 
+    // Points of what is seen as the frame's.
+    private int[][] turned(int[][] p) {
+        for (int[] at : p) {
+            int x = at[0], y = at[1];
+            at[0] = DuoTurn.frameX(screen.turn(), x, y, pictureWidth(), pictureHeight());
+            at[1] = DuoTurn.frameY(screen.turn(), x, y, pictureWidth(), pictureHeight());
+        }
+        return p;
+    }
+
     /** iOS's Home: the swipe up from the bottom edge (HostedGesture), by the first finger slot that is free. */
     void swipeHome() {
         int free = 0;
@@ -321,8 +395,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             free++;
         }
         final int slot = free;
-        final int[][] points = HostedGesture.homeSwipe(screen.frameWidth() > 0 ? screen.frameWidth() : DEFAULT_W,
-                screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H);
+        final int[][] points = turned(HostedGesture.homeSwipe(shownWidth(), shownHeight()));
         for (int i = 0; i < points.length; i++) {
             final int step = i;
             postDelayed(() -> {
@@ -346,8 +419,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             free++;
         }
         final int slot = free;
-        final int[] at = HostedGesture.wakeTap(screen.frameWidth() > 0 ? screen.frameWidth() : DEFAULT_W,
-                screen.frameHeight() > 0 ? screen.frameHeight() : DEFAULT_H);
+        final int[] at = turned(new int[][] {HostedGesture.wakeTap(shownWidth(), shownHeight())})[0];
         touch.down(slot, at[0], at[1]);
         postDelayed(() -> touch.up(slot), HostedGesture.WAKE_TAP_MS);
     }

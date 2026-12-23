@@ -17,14 +17,17 @@ import android.view.View;
  * iOS 27 is an iPhone with the island, iOS 16 the iPhone X its 1125x2436 screen belongs to (iPhone10,3: the wide notch, no
  * Home button),
  * iOS 7 the iPhone 5s (iPhone6,1: a 4-inch 640x1136 screen between wide bezels, the Home button with its metal ring), and
- * watchOS a watch with its crown and band (macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
+ * watchOS a watch with its crown and band, the iPhone Duo its own body, a little open or, after a picture of its inner screen, unfolded
+ * (DuoPainter; macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
  * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings, iOS 7 has a bright
  * one of its own with a thin number); a system that is
  * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View implements ShotDevice {
-    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3, HOME = 4;
+    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3, HOME = 4, DUO = 5;
     private final PhoneBox.Layout home = new PhoneBox.Layout();
+    /** The Duo's width over its height on the stage: room for the back half that looks out, and for the open one. */
+    static final float DUO_ASPECT = 1.02f;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
     private static final int FRONT = 0xff0a0c11;
@@ -111,6 +114,8 @@ final class DeviceView extends View implements ShotDevice {
             mac(c, w, h);
         } else if (kind == HOME) {
             homePhone(c, w, h);
+        } else if (kind == DUO) {
+            duo(c, w, h);
         } else {
             phone(c, w, h);
         }
@@ -186,6 +191,36 @@ final class DeviceView extends View implements ShotDevice {
         s.set(l.screenL, l.screenT, l.screenR, l.screenB);
         screen(c, dp(0.5f));
         Phone5s.home(c, l, finish, false, d, alpha, p);
+    }
+
+    private DuoPainter duo;
+    private final float[] fold = new float[DuoGeometry.SIZE], lit = new float[4];
+
+    /** The Duo as its last picture had it: closed with the cover, or flat with the inner screen. */
+    private void duo(Canvas c, float w, float h) {
+        if (duo == null) {
+            duo = new DuoPainter();
+        }
+        boolean open = usable() && shot.getWidth() > shot.getHeight();
+        int panel = open ? DuoGeometry.INNER : DuoGeometry.COVER;
+        float angle = open ? 180f : 0f;
+        DuoGeometry.at(angle, 0, 0, w, h, fold);
+        DuoGeometry.picture(panel, fold, lit);
+        s.set(lit[0], lit[1], lit[2], lit[3]);
+        int all = present ? -1 : c.saveLayerAlpha(0, 0, w, h, 110);
+        duo.book(c, fold, angle, null, null, -1, null);
+        screen(c, 0f);
+        duo.over(c, panel, fold, lit, angle);
+        if (present && !open) {
+            // the cover's camera, where the panel has it
+            float k = fold[DuoGeometry.S];
+            p.setShader(null);
+            p.setColor(0xff000000);
+            c.drawCircle(s.left + 1254 * k, s.top + 144 * k, 55 * k, p);
+        }
+        if (all >= 0) {
+            c.restoreToCount(all);
+        }
     }
 
     private void watch(Canvas c, float w, float h) {

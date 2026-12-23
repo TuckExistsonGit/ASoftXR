@@ -7,10 +7,10 @@
   const post = async (path, body) => { for (let k = 0; ; k++) { try { return await fetch(path, { method: 'POST', body }); } catch (e) { if (k > 8) throw e; await new Promise(r => setTimeout(r, 300)); } } };
   try {
     const S = V.spec(), jobs = [], counts = [];
-    const add = (a, b, ms) => { const n = Math.max(2, Math.round(ms * FPS / 1000)); counts.push([n, ms]); for (let j = 0; j < n; j++) jobs.push(a + (b - a) * j / n); };
+    const add = (a, b, ms, fps) => { const n = Math.max(2, Math.round(ms * (fps || FPS) / 1000)); counts.push([n, ms]); for (let j = 0; j < n; j++) jobs.push(a + (b - a) * j / n); };
     S.parts.forEach(p => add(p[0], p[1], p[2]));
-    if (S.tail) add(S.tail[0], S.tail[1], S.tail[2]);
-    if (S.loop) add(S.loop[0], S.loop[1], S.loop[2]);                 // the wait's loop: its last picture is its first
+    if (S.tail) add(S.tail[0], S.tail[1], S.tail[2], S.tail[3]);
+    if (S.loop) add(S.loop[0], S.loop[1], S.loop[2], S.loop[3]);                 // the wait's loop: its last picture is its first
     if (S.end) add(S.end[0], S.end[1], S.end[2]);                     // iOS 7: what plays when the guest's first picture came
     const endT = S.end ? S.end[1] : S.loop ? S.loop[1] : S.tail ? S.tail[1] : S.parts[S.parts.length - 1][1]; jobs.push(endT);
     // a variant with a canvas of its own (iOS 7's 2D picture) has drawn it in frame(); the others draw the 3D layer

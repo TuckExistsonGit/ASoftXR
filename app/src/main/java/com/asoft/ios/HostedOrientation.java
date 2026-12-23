@@ -25,6 +25,9 @@ final class HostedOrientation {
 
     /** The orientation to request for @system, given the set's turn in quarter turns (RootedBootFrame.setTurn, 0 to 3). */
     static int forSystem(HostedSystem system, int setTurn) {
+        if (system == HostedSystem.DUO) {
+            return ActivityInfo.SCREEN_ORIENTATION_SENSOR;     // the fold bar's way; a fixed screen asks for its own (DuoMode)
+        }
         if (system != HostedSystem.MACOS) {
             return PORTRAIT;
         }
@@ -47,6 +50,9 @@ final class HostedOrientation {
 
     /** The orientation for @system whose image set is @image (HostedRun.image): reads overlay/userland/xnuhost.conf, then xnuhost.conf. */
     static int forSet(HostedSystem system, File image) {
+        if (system == HostedSystem.DUO) {
+            return forSystem(system, 0);
+        }
         if (system != HostedSystem.MACOS) {
             return PORTRAIT;
         }

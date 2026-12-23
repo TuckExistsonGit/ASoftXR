@@ -39,6 +39,9 @@ final class HostedGuestPanel implements HomeSystem {
     /** watchOS: graphite into teal, the colours of its rings' ground. */
     static final int[] TINT_WATCH = {0xff49d6b8, 0xff2a8f9e, 0xff243b7a};
 
+    /** The Duo: its dunes at dusk. */
+    static final int[] TINT_DUO = {0xff8fa9bd, 0xff9b8a76, 0xff4a3b33};
+
     private final HostedSystem sys;
     private final Activity activity;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -73,7 +76,7 @@ final class HostedGuestPanel implements HomeSystem {
     };
 
     HostedGuestPanel(Activity a, HostedSystem system) {
-        if (!system.own()) {
+        if (!system.guest()) {
             throw new IllegalArgumentException(system.name + " is not a guest of this panel");
         }
         sys = system;
@@ -86,7 +89,7 @@ final class HostedGuestPanel implements HomeSystem {
      * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
      */
     static boolean shown(Context c, HostedSystem s) {
-        return s.own() && HostedDevice.carried(c);
+        return s.guest() && HostedDevice.carried(c);
     }
 
     // -- HomeSystem
@@ -98,12 +101,12 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : sys.ios7() ? Device.IPHONE_HOME : Device.IPHONE_NOTCH;
+        return sys.watch() ? Device.WATCH : sys.duo() ? Device.DUO : sys.ios7() ? Device.IPHONE_HOME : Device.IPHONE_NOTCH;
     }
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : TINT_7;
+        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : sys.duo() ? TINT_DUO : TINT_7;
     }
 
     @Override
@@ -193,13 +196,16 @@ final class HostedGuestPanel implements HomeSystem {
         if (sys.ios7()) {
             rows.add(Row.of("Phone around the screen", HostedPrefs.PHONE_FRAMES[HostedPrefs.phoneFrame(activity)], this::choosePhoneFrame));
         }
+        if (sys.duo()) {
+            DuoRows.add(activity, rows, this::check);
+        }
         if (sys.fastMemory()) {
             rows.add(HostedFastMemory.row(activity, sys, this::check));
         }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::check)));
         if (dataThere && !erasing) {
-            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase " + sys.name + "…", this::askErase));
+            rows.add(Row.danger("Erase " + thing() + "…", this::askErase));
         }
         return rows;
     }
@@ -311,7 +317,7 @@ final class HostedGuestPanel implements HomeSystem {
         String extra = hasGraphics() && metalChosen() && !gateCpu
                 ? activity.getString(kernelWaits ? (sys.watch() ? R.string.watch_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal_kernel)
                         : (sys.watch() ? R.string.watch_graphics_line_metal : R.string.ios16_graphics_line_metal), sys.name)
-                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !sys.ios7() && !metalChosen());
+                : sys.duo() ? "" : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !sys.ios7() && !metalChosen());
         boolean metalUsed = hasGraphics() && metalChosen() && !gateCpu && !kernelWaits;
         HostedGuestFacts.fill(f, sys, f.setWhole, us, metalChosen(), metalUsed, HostedPrefs.metalCacheMade(activity, sys), extra,
                 activity::getString);
@@ -531,15 +537,19 @@ final class HostedGuestPanel implements HomeSystem {
 
     // -- erase
 
+    /** What the Erase words call the system, inside a sentence. */
+    private String thing() {
+        return sys.watch() ? "the watch" : sys.duo() ? "the " + sys.name : sys.name;
+    }
+
     /** Deletes the Data store (HostedData.erase): the next start makes it again from the set's seed; the image set stays. Not while it runs. */
     private void askErase() {
         if (erasing || HostedService.running(sys) || HostedService.guestAlive(activity, sys)) {
             Toast.makeText(activity, "Turn " + sys.name + " off first", Toast.LENGTH_LONG).show();
             return;
         }
-        String thing = sys.watch() ? "The watch" : sys.name;
-        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : sys.name) + "?")
-                .setMessage(thing + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
+        new AlertDialog.Builder(activity).setTitle("Erase " + thing() + "?")
+                .setMessage((sys.watch() ? "The watch" : sys.duo() ? "The " + sys.name : thing()) + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
                         + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
                 .setPositiveButton("Erase", (d, w) -> {
                     erasing = true;

@@ -63,6 +63,9 @@ public class HostedScreenActivity extends Activity {
     private HostedWatchCase watchCase;
     /** The drawn iPhone 5s around the picture and the cover (iOS 7 only; null for the others). */
     private HostedPhoneFrame phoneFrame;
+    /** The iPhone Duo's drawn body, its picture and its fold bar (the Duo only; null for the others), and how it is folded. */
+    private DuoCase duoCase;
+    private DuoMode duoMode;
     private HostedBar bar;
     /** The debug build's page with nothing running (onCreate): it does not close itself. */
     private boolean preview;
@@ -106,6 +109,9 @@ public class HostedScreenActivity extends Activity {
             if (watchCase != null) {
                 watchCase.setFrame(screenView.frameWidth(), screenView.frameHeight());
             }
+            if (duoCase != null) {
+                duoCase.look();
+            }
             keepThumb(false);
             ui.postDelayed(this, POLL_MS);
         }
@@ -136,7 +142,9 @@ public class HostedScreenActivity extends Activity {
         session = HostedRun.session(HostedRun.root(this, HostedService.system()));
         // macOS is landscape, the others stay portrait as the manifest says; the manifest's configChanges (orientation|screenSize)
         // keep this activity, and with it the guest's screen, alive through the turn
-        int want = HostedOrientation.forSet(HostedService.system(), HostedRun.image(HostedRun.root(this, HostedService.system())));
+        duoMode = HostedService.system().duo() ? DuoMode.of(this) : null;
+        int want = duoMode != null ? duoMode.orientation()
+                : HostedOrientation.forSet(HostedService.system(), HostedRun.image(HostedRun.root(this, HostedService.system())));
         if (getRequestedOrientation() != want) {
             setRequestedOrientation(want);
         }
@@ -185,6 +193,8 @@ public class HostedScreenActivity extends Activity {
             phoneFrame.addView(screenView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             phoneFrame.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(phoneFrame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (shown.duo()) {
+            makeDuo();
         } else {
             frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -243,6 +253,9 @@ public class HostedScreenActivity extends Activity {
         if (watchCase != null) {
             watchCase.setPlain(small);
         }
+        if (duoCase != null) {
+            duoCase.setPlain(small);
+        }
         if (small) {
             bar.view().setVisibility(View.GONE);
         }
@@ -264,6 +277,115 @@ public class HostedScreenActivity extends Activity {
         } catch (IOException | RuntimeException e) {
             return false;
         }
+    }
+
+    /** The iPhone Duo: its body around the picture, folded by the fold bar or by the phone's own hinge (DuoMode). */
+    private void makeDuo() {
+        final HostedScreenView v = screenView;
+        File root = HostedRun.root(this, HostedSystem.DUO);
+        final int innerTurn = DuoMode.innerTurn(readSmall(new File(root, "inner-turn")));
+        String foldSock = new File(HostedRun.session(root), "fold.sock").getPath();
+        duoCase = new DuoCase(this, screenView, cover, foldSock, innerTurn, new DuoCase.Guest() {
+            @Override
+            public void fold(int centidegrees) {
+                v.fold(centidegrees);
+            }
+
+            @Override
+            public void bar(boolean upright, float at) {
+                if (bar != null) {
+                    bar.across(upright, Math.round(at));
+                }
+            }
+
+            @Override
+            public void rests(float angle) {
+                DuoMode.keepSent(HostedScreenActivity.this, angle);
+                if (duoMode.way != DuoMode.Way.ONE) {
+                    DuoMode.keepAngle(HostedScreenActivity.this, angle);
+                }
+                Log.i(TAG, "duo: the hinge rests at " + Math.round(angle) + " degrees");
+            }
+
+            @Override
+            public boolean showing(boolean inner) {
+                return v.connected() && v.showsFrame() && (v.shownWidth() > v.shownHeight()) == inner;
+            }
+
+            @Override
+            public int[] pictureAt() {
+                return v.pictureAt();
+            }
+
+            @Override
+            public void touch(int action, int id, int x, int y) {
+                v.frameTouch(action, id, x, y);
+            }
+
+            @Override
+            public void touchFrame() {
+                v.frameEnd();
+            }
+
+            @Override
+            public void touchCancel() {
+                v.cancelTouches();
+            }
+        });
+        // (the case is told on the UI thread)
+        v.duo(p -> ui.post(() -> {
+            if (duoCase != null) {
+                duoCase.lit(p);
+            }
+        }), (w, h) -> DuoMode.turn(w, h, innerTurn));
+        float start = duoMode.startAngle(this);
+        duoCase.begin(duoMode.drawn(), DuoMode.sent(this), start);
+        Log.i(TAG, "duo: " + duoMode.label() + ", the hinge goes from " + Math.round(DuoMode.sent(this)) + " to " + Math.round(start) + " degrees, the inner frame is turned by " + innerTurn);
+        frame.addView(duoCase, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private final android.hardware.SensorEventListener hinge = new android.hardware.SensorEventListener() {
+        @Override
+        public void onSensorChanged(android.hardware.SensorEvent e) {
+            if (duoCase != null) {
+                duoCase.hinge(e.values[0]);
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(android.hardware.Sensor s, int accuracy) {
+        }
+    };
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (duoMode != null) {
+            DuoMode now = DuoMode.of(this);
+            if (now.way != duoMode.way || now.screen != duoMode.screen) {
+                recreate();             // chosen in Details while this screen stood behind
+                return;
+            }
+        }
+        if (duoMode != null && duoMode.way == DuoMode.Way.HINGE && Build.VERSION.SDK_INT >= 30) {
+            android.hardware.SensorManager m = getSystemService(android.hardware.SensorManager.class);
+            m.registerListener(hinge, m.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE), android.hardware.SensorManager.SENSOR_DELAY_GAME);
+        }
+        if (duoCase != null) {
+            duoCase.shown(true);
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (duoCase != null) {
+            DuoMode.keepSent(this, duoCase.angle());
+            duoCase.shown(false);
+        }
+        if (duoMode != null) {
+            getSystemService(android.hardware.SensorManager.class).unregisterListener(hinge);
+        }
+        super.onStop();
     }
 
     // Black, so the panel shows nothing while there is no picture; it takes every touch (none reaches the guest).
@@ -430,8 +552,8 @@ public class HostedScreenActivity extends Activity {
      * once for each size this view takes, and only while iOS shows a picture in the full window.
      */
     private void pollOtherScreen() {
-        if (screenView == null || small || !HostedService.RUNNING.equals(HostedService.state())) {
-            return;
+        if (screenView == null || small || duoCase != null || !HostedService.RUNNING.equals(HostedService.state())) {
+            return;             // (the Duo's panels have their own shapes on every phone)
         }
         int w = screenView.getWidth(), h = screenView.getHeight();
         long key = w * 100000L + h;
@@ -451,7 +573,7 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         boolean want = smallWindowWanted();
-        int[] a = SmallWindow.aspect(screenView.frameWidth(), screenView.frameHeight());
+        int[] a = SmallWindow.aspect(screenView.shownWidth(), screenView.shownHeight());
         if (pipSent && want == pipWant && a[0] == pipNum && a[1] == pipDen) {
             return;
         }
@@ -478,7 +600,7 @@ public class HostedScreenActivity extends Activity {
         }
         try {
             boolean in = enterPictureInPictureMode(
-                    smallWindowParams(true, SmallWindow.aspect(screenView.frameWidth(), screenView.frameHeight())));
+                    smallWindowParams(true, SmallWindow.aspect(screenView.shownWidth(), screenView.shownHeight())));
             Log.i(TAG, "screen: small window asked for on leaving: " + in);
         } catch (RuntimeException e) {
             Log.i(TAG, "screen: no small window: " + e);
@@ -496,6 +618,9 @@ public class HostedScreenActivity extends Activity {
             watchCase.setPlain(inSmallWindow);      // the small window shows the picture alone
         }
         showPhoneFrame();
+        if (duoCase != null) {
+            duoCase.setPlain(inSmallWindow);
+        }
         if (inSmallWindow && keyboard != null) {
             keyboard.hide();
         }
@@ -864,6 +989,9 @@ public class HostedScreenActivity extends Activity {
         if (back != null) {
             back.release();
             back = null;
+        }
+        if (duoCase != null) {
+            duoCase.release();
         }
         if (screenView != null) {
             screenView.release();

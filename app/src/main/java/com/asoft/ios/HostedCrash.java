@@ -34,7 +34,7 @@ final class HostedCrash {
      */
     static int osOf(HostedSystem s) {
         return s == HostedSystem.MACOS ? HostedService.OS + 1 : s == HostedSystem.IOS16 ? HostedService.OS + 2
-                : s == HostedSystem.WATCHOS ? HostedService.OS + 3 : s == HostedSystem.IOS7 ? HostedService.OS + 4 : HostedService.OS;
+                : s == HostedSystem.WATCHOS ? HostedService.OS + 3 : s == HostedSystem.IOS7 ? HostedService.OS + 4 : s == HostedSystem.DUO ? HostedService.OS + 5 : HostedService.OS;
     }
 
     /** What HostedService saw of a run's end. */

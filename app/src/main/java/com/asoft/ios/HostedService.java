@@ -567,10 +567,18 @@ public class HostedService extends Service {
         if (engine != null) {
             return engine;
         }
+        if (system.duo()) {
+            // the Duo's set carries its own kernel, plug-in and settings: nothing of iOS 27's is laid beside them or asked about them
+            String no = HostedDuo.refusal(root, HostedDevice.selftest(this));
+            if (no != null) {
+                return no;
+            }
+            note("duo: the set in " + root.getPath() + " starts as it is");
+        }
         // a CPU without pointer authentication: iOS 27 runs only with the code map made for this set and plug-in, else it would
         // panic in its FIPS self-test: say so here, in words, not by a crash
         HostedSelftest.Result self = HostedDevice.selftest(this);
-        if (self != null && self.runsWithoutPac()) {
+        if (!system.duo() && self != null && self.runsWithoutPac()) {
             String noMap = HostedDepac.mismatchForInstalled(this);
             if (noMap != null) {
                 return HostedDepac.refusal(noMap);
@@ -848,8 +856,8 @@ public class HostedService extends Service {
                 note("boot words: " + words);
                 // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
                 // kit's and the add-on beside it is the pinned one
-                String kitWords = fastMemoryWords(sys, root, sets, debuggableBuild);
-                if (sys.ios27()) {
+                String kitWords = ((sys.duo() ? HostedDuo.KERNEL_WORDS + " " : "") + fastMemoryWords(sys, root, sets, debuggableBuild)).trim();
+                if (sys.full()) {
                     // the idle GPU pool of iOS's backboardd from a 4 GiB guest (HostedRun.bbPoolWords); a dev-args word or a word
                     // above is the user's and wins. They ride with the kit's words (the same boot-args-add, the same name=value check)
                     List<String> have = new java.util.ArrayList<>(debuggableBuild ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
@@ -862,7 +870,7 @@ public class HostedService extends Service {
                     kitWords = (kitWords + " " + bb).trim();
                 }
                 // (macOS: its kernel sets the zone from asoft_tz, HostedRun.macCommand)
-                cmd = sys.ios27() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
+                cmd = sys.full() ? HostedRun.command(HostedRun.engineFile(this).getPath(), HostedRun.image(root),
                         HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords, capWord)
                         : sys == HostedSystem.MACOS ? HostedRun.macCommand(HostedRun.engineFile(this).getPath(),
                         HostedRun.image(root), HostedRun.data(root), HostedRun.session(root), ramMiB, sets, words, kitWords, capWord)
@@ -872,6 +880,10 @@ public class HostedService extends Service {
             if (!sys.own()) {
                 noteDraw(HostedDevice.cpuDraw(sys) || HostedDevice.vulkanDraw(sys) && !vulkanRun ? HostedReportFacts.CPU
                         : vulkanRun ? HostedReportFacts.VULKAN : HostedReportFacts.METAL, root);
+            }
+            if (sys.duo()) {
+                HostedDuo.configure(cmd, root, debuggableBuild ? HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS))
+                        : java.util.Collections.<String>emptyList());
             }
             note(HostedRun.audioNote(HostedRun.engineFile(this), HostedRun.runtimeJson(this), sys));
             if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
@@ -937,7 +949,9 @@ public class HostedService extends Service {
         boolean vulkanStopped = false;
         while (Render.alive(pid)) {
             AppExit.heartbeat(this);           // every 5 s: when the app's process goes, the record says how long before it was last here
-            followIpa(root, ipaLog);
+            if (!sys.duo()) {
+                followIpa(root, ipaLog);
+            }
             if (gpuLog != null && vulkanLost == null) {
                 for (String line : gpuLog.poll()) {
                     String lost = HostedRun.vulkanFailure(line);
@@ -1176,7 +1190,9 @@ public class HostedService extends Service {
         childPid = 0;
         AppExit.end(this, AppExit.HOSTED);
         // the .ipa inbox is no disk of a run any more (a start that failed after its sets were made included)
-        Ipa27.runEnded(Ipa27.dir(HostedRun.root(this)));
+        if (!system.duo()) {
+            Ipa27.runEnded(Ipa27.dir(HostedRun.root(this)));
+        }
         HostedOverlay stopping;
         synchronized (LOCK) {
             runThread = false;

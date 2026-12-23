@@ -60,12 +60,13 @@ final class HostedThumb {
      * Returns at once: the read and the file are a thread's work.
      */
     static void keep(HostedScreenView view, File to, Runnable kept) {
-        final int h = height(view.frameWidth(), view.frameHeight());
+        // a wide picture (the open Duo) is drawn over the card's whole width: it gets twice the pixels
+        final int width = view.shownWidth() > view.shownHeight() ? 2 * WIDTH : WIDTH, h = height(view.shownWidth(), view.shownHeight()) * width / WIDTH;
         if (h <= 0) {
             return;
         }
         new Thread(() -> {
-            int[] pixels = view.snapshot(WIDTH, h);
+            int[] pixels = view.snapshot(width, h);
             if (pixels == null) {
                 return;         // no connection now (iOS is starting, or it ended)
             }
@@ -75,7 +76,7 @@ final class HostedThumb {
                 return;
             }
             File tmp = new File(to.getPath() + ".new");
-            Bitmap b = Bitmap.createBitmap(pixels, WIDTH, h, Bitmap.Config.ARGB_8888);
+            Bitmap b = Bitmap.createBitmap(pixels, width, h, Bitmap.Config.ARGB_8888);
             try (FileOutputStream o = new FileOutputStream(tmp)) {
                 b.compress(Bitmap.CompressFormat.JPEG, 86, o);
             } catch (IOException e) {

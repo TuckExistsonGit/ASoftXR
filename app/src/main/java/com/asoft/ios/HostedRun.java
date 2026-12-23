@@ -210,12 +210,12 @@ final class HostedRun {
 
     /**
      * The boot words "oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128" for @sys with @guestMiB of RAM, "" when none are given:
-     * only iOS 27, only from 4096 MiB (measured as a gain on a 4 GiB guest; below it, or with an unknown size (0 or less), the
+     * only iOS 27 and the Duo, only from 4096 MiB (measured as a gain on a 4 GiB guest; below it, or with an unknown size (0 or less), the
      * defaults stay). A word that is among @present (any argument or word list, e.g. dev-args.txt lines) is the user's choice: it
      * is not given twice and the other one is still added alone.
      */
     static String bbPoolWords(HostedSystem sys, int guestMiB, List<String> present) {
-        if (sys == null || !sys.ios27() || guestMiB < BB_POOL_MIN_MIB) {
+        if (sys == null || !sys.full() || guestMiB < BB_POOL_MIN_MIB) {
             return "";
         }
         StringBuilder out = new StringBuilder();

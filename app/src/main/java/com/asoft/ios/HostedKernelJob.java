@@ -109,8 +109,8 @@ final class HostedKernelJob {
 
     /** The kernel profile of @system's job, under the kernel kit (the watch and iOS 16 jobs run on iOS 27's profile, as their scripts did). */
     static String profile(HostedSetupPlan plan) {
-        return "oneios/kernel/unixnu/profiles/os/" + (plan.system == HostedSystem.MACOS ? "macos-27.2.1-" : "ios-27.0.1-") + build(plan)
-                + "/profile.toml";
+        return "oneios/kernel/unixnu/profiles/os/" + (plan.system == HostedSystem.MACOS ? "macos-27.2.1-" : plan.system.duo() ? "ios-27.3-" : "ios-27.0.1-")
+                + build(plan) + "/profile.toml";
     }
 
     /** The build the prelink works on: the plan's, or for watchOS and iOS 16 (linked against iOS 27.0.1's kernelcache) the kernel kit's. */

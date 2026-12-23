@@ -5,6 +5,7 @@
 // the mapped frame and the locked buffer.
 #define _GNU_SOURCE
 #include "xhd.h"
+#include "hwbuf.h"
 #include <android/hardware_buffer.h>
 #include <android/looper.h>
 #include <android/log.h>
@@ -49,6 +50,7 @@ struct context {
   pthread_mutex_t layer_lock;
   ASurfaceControl *layer;
   uint32_t view_w, view_h;
+  int turn;                                        // quarter turns clockwise the frame is shown at (0: as it is)
   uint64_t frames, lock_ns, copy_ns, pixels;       // totals, read by nStats from another thread (atomics)
 };
 
@@ -171,6 +173,13 @@ JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nClose(JNIEnv *env, jclas
 }
 
 // Posts frames until the socket closes (0) or nStop (1); negative on an error.
+// Quarter turns clockwise as Android's buffer transform.
+static int32_t turn_transform(int turn)
+{
+  return turn == 1 ? ANATIVEWINDOW_TRANSFORM_ROTATE_90 : turn == 2 ? ANATIVEWINDOW_TRANSFORM_ROTATE_180
+       : turn == 3 ? ANATIVEWINDOW_TRANSFORM_ROTATE_270 : ANATIVEWINDOW_TRANSFORM_IDENTITY;
+}
+
 // Pacing as in the reference: ANativeWindow_lock blocks until the next buffer is free, every flush that
 // came meanwhile is one post.
 JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRun(JNIEnv *env, jclass type, jlong handle, jobject surface)
@@ -186,6 +195,10 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRun(JNIEnv *env, jclass 
   // buffer can be had.
   int format = FORMAT_RGBX_8888;
   ANativeWindow_setBuffersGeometry(window, (int32_t)f->width, (int32_t)f->height, format);
+  pthread_mutex_lock(&c->layer_lock);
+  int turn = c->turn;
+  pthread_mutex_unlock(&c->layer_lock);
+  if (turn) ANativeWindow_setBuffersTransform(window, turn_transform(turn));
   struct xhd_rect pending = { 0, 0, f->width, f->height };
   unsigned long frames = 0;
   int result = 0;
@@ -278,15 +291,12 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRun(JNIEnv *env, jclass 
 // stays inside the view's layer, which lies behind the window with a hole punched into it: the cover View above it keeps
 // covering the picture and touch input keeps going to the SurfaceView. The parent itself holds a black frame (HostedScreen.java),
 // which shows in the bars when the frame's aspect is not the view's.
-// Looked up at run time: AHardwareBuffer_getNativeHandle (else the handle is sent through a socket pair and the dma-buf
-// taken from the message), ASurfaceControl_fromJava (Android 14) and ASurfaceTransaction_setBufferWithRelease (Android 16;
+// Looked up at run time: AHardwareBuffer_getNativeHandle (hwbuf.c), ASurfaceControl_fromJava (Android 14) and ASurfaceTransaction_setBufferWithRelease (Android 16;
 // else setBuffer + setOnComplete + the previous release fence).
 #define RING_BUFFERS 4
 #define RING_UNSUPPORTED (-100)            // nRunRing: no ring here; the caller runs the copying loop
 #define RING_ANSWER_MS 3000
 
-typedef struct { int version, numFds, numInts, data[]; } ring_native_handle;
-typedef const ring_native_handle *(*ring_get_handle_fn)(const AHardwareBuffer *);
 typedef ASurfaceControl *(*ring_from_java_fn)(JNIEnv *, jobject);
 typedef void (*ring_release_fn)(void *, int);
 typedef void (*ring_set_release_fn)(ASurfaceTransaction *, ASurfaceControl *, AHardwareBuffer *, int, void *, ring_release_fn);
@@ -554,51 +564,18 @@ static int ring_unsupported(const char *fmt, ...)
   return RING_UNSUPPORTED;
 }
 
-// The dma-buf of an AHardwareBuffer: from its native handle, else out of the message AHardwareBuffer_sendHandleToUnixSocket
-// writes (the descriptors travel as SCM_RIGHTS). *owned: the caller closes the returned descriptor.
-static int ring_dmabuf(AHardwareBuffer *buffer, ring_get_handle_fn get_handle, int *owned)
-{
-  *owned = 0;
-  if (get_handle) {
-    const ring_native_handle *h = get_handle(buffer);
-    return h && h->numFds > 0 ? h->data[0] : -1;
-  }
-  int sv[2];
-  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv)) return -1;
-  int found = -1;
-  if (!AHardwareBuffer_sendHandleToUnixSocket(buffer, sv[0])) {
-    uint8_t data[4096];
-    char control[CMSG_SPACE(sizeof(int) * 16)];
-    struct iovec iov = { data, sizeof data };
-    struct msghdr msg = { .msg_iov = &iov, .msg_iovlen = 1, .msg_control = control, .msg_controllen = sizeof control };
-    if (recvmsg(sv[1], &msg, MSG_DONTWAIT | MSG_CMSG_CLOEXEC) >= 0) {
-      for (struct cmsghdr *cm = CMSG_FIRSTHDR(&msg); cm; cm = CMSG_NXTHDR(&msg, cm)) {
-        if (cm->cmsg_level != SOL_SOCKET || cm->cmsg_type != SCM_RIGHTS) continue;
-        for (size_t i = 0; i < (cm->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++) {
-          int got;
-          memcpy(&got, CMSG_DATA(cm) + i * sizeof(int), sizeof got);
-          if (found < 0) found = got; else close(got);
-        }
-      }
-    }
-  }
-  close(sv[0]);
-  close(sv[1]);
-  *owned = found >= 0;
-  return found;
-}
-
 // With c->layer_lock held and c->layer set: the frame, scaled to the largest size that fits the view and centred.
 static void ring_place(struct context *c)
 {
   if (!c->view_w || !c->view_h) return;
   struct xhd_fit fit;
-  xhd_fit(c->frame.width, c->frame.height, c->view_w, c->view_h, &fit);
+  bool across = c->turn & 1;                       // a quarter turn: the frame's height is what is seen across
+  xhd_fit(across ? c->frame.height : c->frame.width, across ? c->frame.width : c->frame.height, c->view_w, c->view_h, &fit);
   ARect source = { 0, 0, (int32_t)c->frame.width, (int32_t)c->frame.height };
   ARect dest = { (int32_t)fit.x, (int32_t)fit.y, (int32_t)(fit.x + fit.w), (int32_t)(fit.y + fit.h) };
   ASurfaceTransaction *t = ASurfaceTransaction_create();
   if (!t) return;
-  ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, 0);
+  ASurfaceTransaction_setGeometry(t, c->layer, &source, &dest, turn_transform(c->turn));
   ASurfaceTransaction_setVisibility(t, c->layer, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
   ASurfaceTransaction_setBufferTransparency(t, c->layer, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);   // the X byte is not alpha
   ASurfaceTransaction_apply(t);
@@ -614,6 +591,18 @@ JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nSetViewSize(JNIEnv *env,
   pthread_mutex_lock(&c->layer_lock);
   c->view_w = (uint32_t)width;
   c->view_h = (uint32_t)height;
+  if (c->layer) ring_place(c);
+  pthread_mutex_unlock(&c->layer_lock);
+}
+
+// The quarter turns clockwise the frame is shown at; kept for when the layer exists. Before nRun: the copy path reads it once.
+JNIEXPORT void JNICALL Java_com_asoft_ios_HostedScreen_nSetTurn(JNIEnv *env, jclass type, jlong handle, jint turn)
+{
+  (void)env; (void)type;
+  struct context *c = (struct context *)(intptr_t)handle;
+  if (!c) return;
+  pthread_mutex_lock(&c->layer_lock);
+  c->turn = (int)turn & 3;
   if (c->layer) ring_place(c);
   pthread_mutex_unlock(&c->layer_lock);
 }
@@ -773,8 +762,6 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
   struct context *c = (struct context *)(intptr_t)handle;
   if (!c) return -1;
   const struct xhd_frame *f = &c->frame;
-  void *nw = dlopen("libnativewindow.so", RTLD_NOW);
-  ring_get_handle_fn get_handle = nw ? (ring_get_handle_fn)dlsym(nw, "AHardwareBuffer_getNativeHandle") : NULL;
   ring_from_java_fn from_java = (ring_from_java_fn)dlsym(RTLD_DEFAULT, "ASurfaceControl_fromJava");
   ring_set_release_fn set_release = (ring_set_release_fn)dlsym(RTLD_DEFAULT, "ASurfaceTransaction_setBufferWithRelease");
   const char *parent_how = "the view's window";
@@ -806,36 +793,29 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
   // by the composer or, when surfaceflinger composes the layer itself, by its RenderEngine. Not B,G,R,A: Android 16's first
   // release aborts in its GLES RenderEngine on such a buffer (xhd.h, #979).
   for (; made < RING_BUFFERS; made++) {
-    AHardwareBuffer_Desc d = { .width = f->width, .height = f->height, .layers = 1, .format = FORMAT_RGBA_8888,
-                               .usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY |
-                                        AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE };
-    int error = AHardwareBuffer_allocate(&d, &buffers[made]);
-    if (error) { snprintf(why_text, sizeof why_text, "buffer %u of %ux%u not allocated (%d)", made, f->width, f->height, error); why = why_text; break; }
-    AHardwareBuffer_describe(buffers[made], &d);
-    int owned;
-    int dmabuf = ring_dmabuf(buffers[made], get_handle, &owned);
-    off_t size = dmabuf >= 0 ? lseek(dmabuf, 0, SEEK_END) : -1;
-    uint32_t stride = d.stride * 4;
-    if (dmabuf < 0 || size < (off_t)((size_t)stride * d.height) || d.width != f->width || d.height != f->height ||
-        stride < f->width * 4 || stride > f->width * 4 + 65536) {
-      snprintf(why_text, sizeof why_text, "buffer %u has no usable dma-buf (fd %d, %lld bytes, stride %u)", made, dmabuf, (long long)size, stride);
+    struct hwbuf hb;
+    char failed[128];
+    if (hwbuf_alloc(&hb, f->width, f->height, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY |
+                    AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, failed, sizeof failed)) {
+      snprintf(why_text, sizeof why_text, "buffer %u: %s", made, failed);
       why = why_text;
-      if (owned) close(dmabuf);
-      made++;                                          // this one was allocated and is released below
       break;
     }
-    struct xhd_message b = { { 'X', 'H', 'D', 'B' }, made | XHD_BUFFER_RGBX, d.width, d.height, stride };
-    error = xhd_send_fd(c->fd, &b, dmabuf);
+    buffers[made] = hb.buffer;
+    const uint32_t stride = hb.stride;
+    struct xhd_message b = { { 'X', 'H', 'D', 'B' }, made | XHD_BUFFER_RGBX, hb.width, hb.height, stride };
+    int error = xhd_send_fd(c->fd, &b, hb.fd);
     // (every buffer has the first one's layout, or it is not mapped: the picture reads them with one stride)
-    if (!error && (made == 0 || ((size_t)stride * d.height == map_bytes && stride == map_stride))) {
-      void *view = mmap(NULL, (size_t)stride * d.height, PROT_READ, MAP_SHARED, dmabuf, 0);
-      if (view != MAP_FAILED) { maps[made] = view; map_bytes = (size_t)stride * d.height; map_stride = stride; }
+    if (!error && (made == 0 || ((size_t)stride * hb.height == map_bytes && stride == map_stride))) {
+      void *view = mmap(NULL, (size_t)stride * hb.height, PROT_READ, MAP_SHARED, hb.fd, 0);
+      if (view != MAP_FAILED) { maps[made] = view; map_bytes = (size_t)stride * hb.height; map_stride = stride; }
     }
-    if (owned) close(dmabuf);
+    const off_t size = hb.size;
+    hwbuf_close_fd(&hb);
     if (error) { snprintf(why_text, sizeof why_text, "buffer %u not sent: %s", made, strerror(-error)); why = why_text; made++; break; }
     if (made == 0)
-      LOGI("screen: ring: %ux%u R,G,B,A buffers, stride %u, %lld bytes each, dma-buf from %s", d.width, d.height, d.stride, (long long)size,
-           get_handle ? "the native handle" : "a socket pair");
+      LOGI("screen: ring: %ux%u R,G,B,A buffers, stride %u, %lld bytes each, dma-buf from %s", hb.width, hb.height, stride / 4, (long long)size,
+           hwbuf_source());
   }
   if (!why) {
     struct xhd_message go = { { 'X', 'H', 'D', 'G' }, made, 0, 0, 0 };
@@ -890,6 +870,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     ssize_t n = recv(c->fd, &m, sizeof m, MSG_DONTWAIT);
     if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
     if (n <= 0) { result = 0; break; }
+    if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHD1", 4)) { LOGI("screen: ring: a new hello: connecting again"); result = 0; break; }
     if (n == (ssize_t)sizeof m && !memcmp(m.magic, "XHDW", 4)) { pace_start(layer, gen, m.a, m.b, m.c); continue; }
     if (n != (ssize_t)sizeof m || memcmp(m.magic, "XHDS", 4) || m.a >= made) continue;          // flushes: the memfd's, not shown now
     unsigned index = m.a;

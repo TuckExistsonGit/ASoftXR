@@ -52,6 +52,19 @@ final class HostedSetupWords {
                     {"root", "Open iOS's disk image with your key"},
                     {"image", "Make the image set and the Data seed"},
                     {"kernel", "Make " + s.name + "'s kernel collection"},
+            };
+        }
+        if (s.duo()) {
+            // iOS 27's steps, and "device" before the kernel: the files the iPhone Duo has beside iOS 27's (HostedDuoSetup)
+            return new String[][] {
+                    {"fetch", os + " for the iPhone Duo from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
+                    {"decrypt", "Decrypt the OS and SystemOS images"},
+                    {"hashes", "Chunk hashes of the three images"},
+                    {"verify", "Check every file against Apple's pins"},
+                    {"kit", "OneiOS's helper files, about 37 MB"},
+                    {"seed", "Make the iPhone Duo's Data seed"},
+                    {HostedDuoSetup.MARK, "Make the iPhone Duo's identity and tables"},
+                    {"kernel", "Make the iPhone Duo's kernel collection"},
                     {"manifest", "Write the manifest and check the whole set"},
             };
         }
@@ -83,6 +96,10 @@ final class HostedSetupWords {
         }
         if (s.own() && plan != null) {
             return ownAddGB(s, plan, step);
+        }
+        if (s.duo() && plan != null) {
+            // (the seed job in the native tool had 2.6 GB in its work folder at most, measured on a PC: the copy of /private/var and the seed)
+            return "decrypt".equals(step) ? decryptGB(plan) : "seed".equals(step) ? 2.8 : ownAddGB(s, plan, step);
         }
         switch (step) {
             case "fetch": return plan == null ? 13.75 : Math.ceil(plan.downloadBytes() / 1e7) / 100;
@@ -130,6 +147,20 @@ final class HostedSetupWords {
     }
 
     /**
+     * GB the decrypt adds: every image less the encrypted file it is made of, which is freed behind the decrypt. The files that still
+     * wait are in the fetch's own size, so a need that adds the two up counts them.
+     */
+    static double decryptGB(HostedSetupPlan plan) {
+        long n = 0;
+        for (HostedSetupPlan.Member m : plan.members) {
+            if (m.aea) {
+                n += plan.file(m.to).size - m.bytes;
+            }
+        }
+        return Math.ceil(n / 1e7) / 100;
+    }
+
+    /**
      * Bytes that must be free for the step that is next (the first of @s's table that is not @done): iOS 27's the step's own addGB and the
      * margin; macOS's the sum of that step and every step after it, and the margin. 0 when all are done.
      */
@@ -161,6 +192,26 @@ final class HostedSetupWords {
      */
     static long lessOnDisk(HostedSystem s, HostedSetupPlan plan, long need, long onDisk) {
         return need - Math.min(Math.max(0, onDisk), (long) (addGB(s, plan, "fetch") * 1e9));
+    }
+
+    /**
+     * The iPhone Duo's @need at its fetch or decrypt (@step; any other: as it is) less what is on the disk already. The two steps end
+     * with the decrypted images, and what they have then is what the encrypted files and the images hold on the way (@encrypted and
+     * @images, allocated bytes: a paused download, a decrypt that was stopped half way, images that were put there from a PC).
+     */
+    static long lessMade(HostedSetupPlan plan, long need, String step, long encrypted, long images) {
+        long have = Math.max(0, encrypted) + Math.max(0, images), decrypt = (long) (decryptGB(plan) * 1e9);
+        if ("fetch".equals(step)) {
+            return need - Math.min(have, (long) (addGB(HostedSystem.DUO, plan, "fetch") * 1e9) + decrypt);
+        }
+        if ("decrypt".equals(step)) {
+            long before = 0;
+            for (HostedSetupPlan.Member m : plan.members) {
+                before += m.aea ? m.bytes : 0;
+            }
+            return need - Math.min(Math.max(0, have - before), decrypt);
+        }
+        return need;
     }
 
     /** The words of "not enough room", with the numbers; an own answer (OwnAnswer.NO_ROOM starts it). */
@@ -229,6 +280,15 @@ final class HostedSetupWords {
                     + "collection: the phone makes it with a helper file and a kernelcache of iOS 27.0.1 (23 MB, from Apple too), or, if you "
                     + "prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use it meanwhile.";
         }
+        if (s.duo()) {
+            return "The iPhone Duo" + (plan == null ? "" : ", " + plan.os + " " + plan.version + ",") + " for the hosted mode, from Apple's own servers"
+                    + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". The phone decrypts the OS images "
+                    + "itself, makes their hash lists and checks every file against Apple's pins, then fetches OneiOS's helper files (37 MB) "
+                    + "and makes the Data seed" + (plan == null ? "" : "; the set it makes is about " + Math.round(setBytes(plan) / 1e9) + " GB")
+                    + ". Then it makes the iPhone Duo's identity from Apple's device tree and its kernel collection from Apple's own kernelcache, "
+                    + "with another helper file" + (plan == null || plan.kernelKit == null ? "" : " (" + Math.round(plan.kernelKit.kit.size / 1e6) + " MB)")
+                    + ". Experimental: tried on the Galaxy S25 Ultra so far. Keep the phone on its charger; you can use it meanwhile.";
+        }
         long set = 0;
         if (plan != null) {
             for (HostedSetupPlan.FileSpec f : plan.files) {
@@ -243,6 +303,16 @@ final class HostedSetupWords {
                 + ". The last piece is the kernel collection: the phone makes it from Apple's own kernelcache with a helper file, or, "
                 + "if you prefer, choose a kernel built on a PC when the setup asks. Experimental. Keep the phone on its charger; you can use "
                 + "it meanwhile.";
+    }
+
+    /** The bytes of the plan's images and its seed. */
+    private static long setBytes(HostedSetupPlan plan) {
+        HostedSetupPlan.Expect seed = plan.seed.expectFor(plan.seed.roottweakArgs);
+        long n = seed == null ? 0 : seed.seedBytes;
+        for (HostedSetupPlan.FileSpec f : plan.files) {
+            n += f.size;
+        }
+        return n;
     }
 
     /** The section's idle info line. */
@@ -266,6 +336,10 @@ final class HostedSetupWords {
         if (s.ios27()) {
             return HostedStoreSeed.setupNote(storeBytes);
         }
+        if (s.duo()) {
+            return "The iPhone Duo's data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "")
+                    + " is still on this phone. Set up makes the set again and the data is used as it is.";
+        }
         if (s.own()) {
             return "The " + s.name + " data" + (storeBytes > 0 ? " (" + HostedData.size(storeBytes) + ")" : "")
                     + " is still on this phone. Set up makes the set again and the data is used as it is.";
@@ -281,7 +355,7 @@ final class HostedSetupWords {
             return HostedStoreSeed.removeText(size, storeThere, storeBytes);
         }
         String data = storeBytes > 0 ? " (" + HostedData.size(storeBytes) + " of data)" : "";
-        if (s.own()) {
+        if (s.own() || s.duo()) {
             return "The image set (" + size + ") is deleted from this phone." + (storeThere ? " The " + s.name + " data" + data + " stays." : "")
                     + " Set up makes the set again from Apple's servers.";
         }

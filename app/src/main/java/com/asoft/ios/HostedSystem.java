@@ -65,8 +65,19 @@ final class HostedSystem {
      */
     static final HostedSystem IOS7 = new HostedSystem("hosted7", "iOS 7", "iOS", "iPhone", "many", "hosted7", 3072);
 
+    /**
+     * The iPhone Duo (iPhone19,4, iOS 27.3 24C69): a system of its own beside iOS 27, with its own set, store, preferences and
+     * logs in files/hostedduo; nothing of it is read from or written to files/hosted27. 4 GiB as its first runs on the S25 had
+     * (2026-12-23), rootless only. It starts the way iOS 27 does (full()), with its own kernel and GPU plug-in from its set and the
+     * settings of its cfg/duo.conf (HostedDuo). Set up makes its set from Apple's files (setup/hosted-duo.json); a whole set put in
+     * files/hostedduo from a PC is used as it is.
+     */
+    static final HostedSystem DUO = new HostedSystem("hostedduo", "iPhone Duo", "iOS", "iPhone", "about 250", "hostedduo", 4096);
+
     /** Every system the hosted mode starts and sets up, in the home page's order. */
-    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, IOS7};
+    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, IOS7, DUO};
+    /** Every system the hosted mode starts. */
+    static final HostedSystem[] EVERY = ALL;
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
     static HostedSystem of(String id) {
@@ -96,10 +107,10 @@ final class HostedSystem {
 
     /**
      * The file of its setup plan under assets/setup (and in the repository's setup/): hosted27.json, hostedmac.json, hosted-watch.json,
-     * hosted16.json (the id is the folder under files/; the watch's plan file has a dash as the task named it).
+     * hosted16.json, hosted-duo.json (the id is the folder under files/; the watch's and the Duo's plan files have a dash).
      */
     String planFile() {
-        return (watch() ? "hosted-watch" : id) + ".json";
+        return (watch() ? "hosted-watch" : duo() ? "hosted-duo" : id) + ".json";
     }
 
     boolean watch() {
@@ -140,6 +151,20 @@ final class HostedSystem {
     /** iOS takes gestures from the screen's edges (an iPhone without a Home button). */
     boolean edgeGestures() {
         return ios27() || ios16();
+    }
+
+    boolean duo() {
+        return this == DUO;
+    }
+
+    /** The start of iOS 27's kind: its boot words, Wi-Fi, keyboard, GPU pool and frame rate (HostedRun.command): iOS 27 and the Duo. */
+    boolean full() {
+        return ios27() || duo();
+    }
+
+    /** It has a card of its own that asks no "with root or without": the lean systems and the Duo (HostedGuestPanel). */
+    boolean guest() {
+        return own() || duo();
     }
 
     /**

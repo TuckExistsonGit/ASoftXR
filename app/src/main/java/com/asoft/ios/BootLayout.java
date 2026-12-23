@@ -172,6 +172,27 @@ final class BootLayout {
         return l;
     }
 
+    /**
+     * iPhone Duo: the notebook's composition for the open book. A foldable's inner panel held upright is nearly square: there the
+     * picture is made as small as it must be for the small ring and the texts to stand under it.
+     */
+    static BootLayout duo(int width, int height, boolean small, float change, int[] box, int[] holeBox) {
+        int[] b = box;
+        if (box != null && width <= height) {
+            // what stands under the picture (the gaps, the title, three lines and the seconds, 180 units) and 12 over it
+            float room = height - 192f * RootedBootFrame.unit(width, height);
+            float radius = Math.max(1f, room / ((box[3] - box[1]) / 1000f + 2f * 0.387f));
+            int half = (int) Math.ceil(1000f * 0.47f * width / radius);
+            b = new int[] {Math.min(box[0], -half), box[1], Math.max(box[2], half), box[3]};
+        }
+        BootLayout l = mac(width, height, small, change, b, holeBox, false);
+        if (box != null && width > height) {
+            // the second robot reaches out to the right further than the notebook does: the lines fold before its hand
+            l.foldWidth = Math.min(l.foldWidth, 2f * (l.textX - l.anchorX - box[2] / 1000f * l.anchorR));
+        }
+        return l;
+    }
+
     /** The ring's stroke in pixels (iOS 27's: 4 units, never under 2). */
     float stroke() {
         return Math.max(2f, (4f - 2f * white) * unit);

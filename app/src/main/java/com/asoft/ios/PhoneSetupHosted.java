@@ -230,6 +230,12 @@ final class PhoneSetupHosted {
         } catch (IOException e) {
             AppLog.note(c, "setup-hosted: cancel leaves the image's own files as they are (" + e.getMessage() + ")");
         }
+        if (system.duo()) {
+            for (File f : HostedDuoPlan.made(root)) {
+                out.add(f);
+                out.add(new File(f.getPath() + ".part"));
+            }
+        }
         return out;
     }
 
@@ -282,6 +288,12 @@ final class PhoneSetupHosted {
             HostedSetupCore.madeKernelFile(root).delete();
             if (system.mac()) {
                 HostedMacAccount.remove(root);
+            }
+            if (system.duo()) {
+                // (cfg/ holds files beside the set; one the setup does not make stays)
+                for (File f : HostedDuoPlan.made(root)) {
+                    f.delete();
+                }
             }
         }
         setUnfinished(system, null);
@@ -413,8 +425,8 @@ final class PhoneSetupHosted {
     static UpdateState updateState(Context c, HostedSystem system) {
         settle(c, system);
         HostedSetupPlan plan = planOnce(c, system);
-        if (system.ios7()) {
-            // iOS 7's set has no update yet (its plan pins no manifest to compare with)
+        if (system.ios7() || system.duo()) {
+            // no update of their sets yet: nothing of them is compared or replaced
             return new UpdateState(null, plan, null, false);
         }
         if (!installed(c, system) && system.ios27()) {
@@ -664,7 +676,7 @@ final class PhoneSetupHosted {
         return plan(c, HostedSystem.IOS27);
     }
 
-    /** The plan of @system: assets/setup/<its id>.json (hosted27.json, hostedmac.json), which must be for that system. */
+    /** The plan of @system (assets/setup/<HostedSystem.planFile>), which must be for that system. */
     static HostedSetupPlan plan(Context c, HostedSystem system) throws IOException {
         String name = planAsset(system);
         HostedSetupPlan plan;
@@ -716,7 +728,22 @@ final class PhoneSetupHosted {
     static long needBytes(Context c, HostedSystem system) {
         HostedSetupPlan plan = planOnce(c, system);
         long need = HostedSetupWords.needBytes(system, plan, step -> done(c, system, step));
-        return done(c, system, "fetch") ? need : HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root(c, system)));
+        return lessOnDisk(c, system, plan, need, done(c, system, "fetch") ? done(c, system, "decrypt") ? "" : "decrypt" : "fetch");
+    }
+
+    /** @need, asked before @step, less what the steps up to the decrypted images have on the disk (HostedSetupWords.lessOnDisk, lessMade). */
+    private static long lessOnDisk(Context c, HostedSystem system, HostedSetupPlan plan, long need, String step) {
+        File root = root(c, system);
+        if (!system.duo() || plan == null) {
+            return "fetch".equals(step) ? HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root)) : need;
+        }
+        long images = 0;
+        for (HostedSetupPlan.Member m : plan.members) {
+            if (m.aea) {
+                images += FileTrees.allocated(new File(HostedSetupCore.image(root), m.to));
+            }
+        }
+        return HostedSetupWords.lessMade(plan, need, step, fetchedBytes(root), images);
     }
 
     /** The blocks the download's files hold (they are sparse until every chunk is in). */
@@ -919,6 +946,10 @@ final class PhoneSetupHosted {
             if (no != null) {
                 throw new IOException(no);
             }
+            no = done(c, system, "seed") ? null : seedRefusal(root, plan);
+            if (no != null) {
+                throw new IOException(no);
+            }
             if (!done(c, system, "fetch")) {
                 HostedKit.preflight(env(c, plan, cpus, p, cancelled, current, step -> { }, true));
             }
@@ -956,9 +987,7 @@ final class PhoneSetupHosted {
                     throw new IOException("stopped");
                 }
                 long need = HostedSetupWords.needFrom(system, plan, i), free = c.getFilesDir().getUsableSpace();
-                if ("fetch".equals(s[0])) {
-                    need = HostedSetupWords.lessOnDisk(system, plan, need, fetchedBytes(root(c, system)));
-                }
+                need = lessOnDisk(c, system, plan, need, s[0]);
                 if (free < need) {
                     throw new IOException(OwnAnswer.noRoom(free, need));
                 }
@@ -986,6 +1015,15 @@ final class PhoneSetupHosted {
         }
         AppLog.note(c, String.format(Locale.ROOT, "setup-hosted: peak use %.1f GB (%.1f GB free at the start, %.1f at the lowest)",
                 (startFree - lowestFree) / 1e9, startFree / 1e9, lowestFree / 1e9));
+    }
+
+    /**
+     * Why the seed this setup makes would not be put in place over the iPhone Duo's data that is on the phone (HostedSeedJob.resultRefusal),
+     * asked before anything is fetched: the seed is the same on every phone, so the plan's pin answers it. Null: go on.
+     */
+    static String seedRefusal(File root, HostedSetupPlan plan) {
+        HostedSetupPlan.Expect made = plan.system.duo() ? plan.seed.expectFor(plan.seed.roottweakArgs) : null;
+        return made == null ? null : HostedSeedJob.resultRefusal(root, plan, made.seedSha256);
     }
 
     /** A whole image set is in @root's image folder. */
@@ -1030,6 +1068,10 @@ final class PhoneSetupHosted {
         if (whole(root, system) && !done(c, system, "kernel")) {
             return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP,
                     HostedSetupStart.runRefusal(system, true, false, null));
+        }
+        String no = done(c, system, "seed") ? null : seedRefusal(root, plan);
+        if (no != null) {
+            return new HostedSetupStart.Outcome(HostedSetupStart.Kind.STOP, no);
         }
         boolean fetched = done(c, system, "fetch");
         boolean accountNeeded = accountNeeded(system, done(c, system, "seed"));
@@ -1113,6 +1155,7 @@ final class PhoneSetupHosted {
             case "verify": HostedSetupCore.verify(env); break;
             case "kit": HostedKit.run(env); break;
             case "seed": HostedSeedJob.run(c, env, cpus); break;
+            case HostedDuoSetup.MARK: HostedDuoSetup.run(env, HostedDuoSetup.reader(c)); break;
             case "kernel": HostedSetupCore.kernel(env); break;
             case "manifest":
                 if (env.plan.system.ios7()) {

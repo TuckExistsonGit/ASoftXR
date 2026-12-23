@@ -163,6 +163,13 @@ final class HostedKit {
                 e.kernelKitStream, p -> p * top / 100, s);
     }
 
+    /** The kernel kit for the iPhone Duo's device step (HostedDuoSetup), which comes before the kernel step and leaves it the folder. */
+    static Spec device(HostedSetupCore.Env e, int top) throws IOException {
+        Spec k = kernel(e, top);
+        return new Spec(HostedSetupCore.step(e.plan, HostedDuoSetup.MARK), k.noun, k.notPublished, k.notPublishedTail, k.kit, k.tar, k.dir, k.tmp, k.url,
+                k.stream, k.pct, k.system);
+    }
+
     private static String mb(long bytes) {
         return String.format(Locale.ROOT, "%.1f", bytes / 1e6);
     }

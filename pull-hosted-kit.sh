@@ -7,6 +7,8 @@
 #                                       kernel kits with 16 KiB pages are until they are uploaded)
 #   bash pull-hosted-kit.sh ios7 [helper kit tar.gz] [kernel kit tar.gz]   iOS 7's (setup/hosted7.json): our files, made by
 #                                       tools/ios7/make-ios7-kit.py --out DIR --plan setup/hosted7.json, and iOS 16's kernel kit
+#   bash pull-hosted-kit.sh duo [helper kit tar] [kernel kit tar]   the iPhone Duo's (setup/hosted-duo.json): iOS 27's helper kit and its own
+#                                       kernel kit, made by tools/duo-setup/mk_duo_kit.py (default folder: /d/asoft-duo/setup/kit), not uploaded
 # The second form is macOS's two kits (setup/hostedmac.json, made by tmp-macos-setup/kits/mk-mac-kits.py): the helper kit is
 # OneiOS's imagetool.py and our setup_seed.py, the kernel kit is the prelink tool and data, the kernel and the files that go into
 # the set beside kernel.kc. The first form is unchanged. A test kit (-TESTONLY in its name) is taken only when the pins name it.
@@ -34,6 +36,10 @@ elif [ "${1:-}" = ios16 ]; then
     shift
     JSON=$HERE/setup/hosted16.json
     DIR=/c/asoft-runs/native-speed/guests16k/kits
+elif [ "${1:-}" = duo ]; then
+    shift
+    JSON=$HERE/setup/hosted-duo.json
+    DIR=/d/asoft-duo/setup/kit
 else
     JSON=$HERE/setup/hosted27.json
     DIR=

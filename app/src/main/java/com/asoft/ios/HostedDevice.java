@@ -42,6 +42,12 @@ final class HostedDevice {
      * they are kept once and each system's verdict (its own words) is made from them.
      */
     private static volatile HostedGate.Facts last;
+    /** The same for iPhone Duo, which has its own dev-gate.txt (see {@link #facts(Context, HostedSystem)}). */
+    private static volatile HostedGate.Facts lastDuo;
+
+    private static HostedGate.Facts last(HostedSystem s) {
+        return s == HostedSystem.DUO ? lastDuo : last;
+    }
     private static HostedSelftest.Result memo;
     private static String memoKey = "";
     private static long memoAt;
@@ -103,7 +109,7 @@ final class HostedDevice {
             return noEngine(s);
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            HostedGate.Facts f = last;
+            HostedGate.Facts f = last(s);
             return f == null ? "Checking this phone…" : HostedGate.decide(f, s).problem();
         }
         return check(c, s).problem();
@@ -116,13 +122,13 @@ final class HostedDevice {
 
     /** The same for @s (every system but macOS: HostedGate.MAC_CPU_DRAW). */
     static boolean cpuDraw(HostedSystem s) {
-        HostedGate.Facts f = last;
+        HostedGate.Facts f = last(s);
         return f != null && HostedGate.decide(f, s).cpuDraw;
     }
 
     /** The last check says @s is drawn through the phone's Vulkan driver (HostedGate.Verdict.vulkanDraw); false when there was no check yet. */
     static boolean vulkanDraw(HostedSystem s) {
-        HostedGate.Facts f = last;
+        HostedGate.Facts f = last(s);
         return f != null && HostedGate.decide(f, s).vulkanDraw;
     }
 
@@ -181,7 +187,7 @@ final class HostedDevice {
     }
 
     static String note(HostedSystem s) {
-        HostedGate.Facts f = last;
+        HostedGate.Facts f = last(s);
         return f == null ? null : HostedGate.decide(f, s).note;
     }
 
@@ -197,13 +203,22 @@ final class HostedDevice {
             v.reasons.add(noEngine(s));
             return v;
         }
-        HostedGate.Facts f = facts(c);
-        last = f;
+        HostedGate.Facts f = facts(c, s);
+        if (s == HostedSystem.DUO) {
+            lastDuo = f;
+        } else {
+            last = f;
+        }
         return HostedGate.decide(f, s);
     }
 
     /** What the phone shows, for HostedGate. The engine's self-check runs only when the CPU and Android could pass. */
     static HostedGate.Facts facts(Context c) {
+        return facts(c, HostedSystem.IOS27);
+    }
+
+    /** The facts for {@code s}: iPhone Duo has its own dev-gate.txt, the others share iOS 27's. */
+    static HostedGate.Facts facts(Context c, HostedSystem s) {
         HostedGate.Facts f = new HostedGate.Facts();
         f.abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
         f.sdk = Build.VERSION.SDK_INT;
@@ -213,9 +228,10 @@ final class HostedDevice {
         f.totalRamBytes = ramBytes(c);
         f.model = Build.MODEL == null ? "" : Build.MODEL;
         boolean dev = debuggable(c);
-        f.skip = dev ? HostedGate.skipsOf(new File(HostedRun.root(c), HostedGate.DEV_FILE)) : new HashSet<>();
-        f.devCpuDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_CPU_DRAW);
-        f.devVulkanDraw = dev && HostedGate.devNames(new File(HostedRun.root(c), HostedGate.DEV_FILE), HostedGate.DEV_VULKAN_DRAW);
+        File gate = new File(HostedRun.root(c, s == HostedSystem.DUO ? s : HostedSystem.IOS27), HostedGate.DEV_FILE);
+        f.skip = dev ? HostedGate.skipsOf(gate) : new HashSet<>();
+        f.devCpuDraw = dev && HostedGate.devNames(gate, HostedGate.DEV_CPU_DRAW);
+        f.devVulkanDraw = dev && HostedGate.devNames(gate, HostedGate.DEV_VULKAN_DRAW);
         String runtime = HostedRun.runtimeJson(c);
         f.vulkanCarried = HostedRun.vulkanCarried(HostedRun.engineFile(c), runtime);
         f.vulkanMin = HostedRun.vulkanMin(runtime);

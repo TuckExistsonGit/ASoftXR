@@ -30,6 +30,8 @@ final class HostedScreen {
     /** The own-buffers path; RING_UNSUPPORTED: the caller copies instead (nRun). */
     static native int nRunRing(long handle, Surface surface, SurfaceControl surfaceControl);
     static native void nSetViewSize(long handle, int width, int height);
+    /** The quarter turns clockwise the frame is shown at (0: as it is, and never called for it). */
+    static native void nSetTurn(long handle, int turn);
     private static final int RING_UNSUPPORTED = -100;
 
     private final String sockPath;
@@ -43,8 +45,38 @@ final class HostedScreen {
     private int viewWidth, viewHeight;         // the view's size in pixels (0 until the first surfaceChanged); guarded by lock
     private Surface blackOn;                   // the surface whose own layer holds the black frame while the own-buffers path runs, else null; guarded by lock
 
+    /** What turns a frame of this size when it is shown (the Duo's inner panel); null: nothing is ever turned. */
+    interface Turner {
+        int turn(int width, int height);
+    }
+
+    private Turner turner;
+    private volatile int turn;
+
     HostedScreen(String sockPath) {
         this.sockPath = sockPath;
+    }
+
+    /** Before start(). */
+    void setTurner(Turner t) {
+        turner = t;
+    }
+
+    /** The quarter turns clockwise the frame is shown at. */
+    int turn() {
+        return turn;
+    }
+
+    /** A connection is open. */
+    boolean connected() {
+        synchronized (lock) {
+            return handle != 0;
+        }
+    }
+
+    /** The open connection has shown at least one frame. */
+    boolean showsFrame() {
+        return stats()[0] > 0;
     }
 
     /** The frame's size from the hello (1440 x 3120 until there is one). */
@@ -190,6 +222,10 @@ final class HostedScreen {
             if (info != null && info[0] > 0 && info[1] > 0) {
                 frameWidth = info[0];
                 frameHeight = info[1];
+                if (turner != null) {
+                    turn = turner.turn(info[0], info[1]);
+                    nSetTurn(h, turn);
+                }
             }
             int r = RING_UNSUPPORTED;
             if (ringAllowed()) {

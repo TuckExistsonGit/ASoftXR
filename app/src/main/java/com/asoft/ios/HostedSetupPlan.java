@@ -196,6 +196,13 @@ final class HostedSetupPlan {
             "board_id", "profile", "source", "stage", "chunk", "data", "kernel", "tweaks"};
     /** The only value besides "" that the seed job's ROOTTWEAK_ARGS knows (the job script refuses any other). */
     static final String NO_AWAKE = "--no-awake";
+    /** iOS 27.3's: the hook's tables name iOS 27.0.1, and this lets it work on another version. */
+    static final String NO_AWAKE_ANY = NO_AWAKE + " --any-version";
+
+    /** Whether the seed job knows @args for @system: the Duo's (27.3) are the ones with --any-version, iOS 27.0.1's the ones without. */
+    private static boolean knownArgs(Object args, HostedSystem system) {
+        return args instanceof String && (system.duo() ? args.equals(NO_AWAKE_ANY) : args.equals("") || args.equals(NO_AWAKE));
+    }
 
     /** The constants of manifest.json: what is the same in every set of this build; the job and the measured files add the rest. */
     static final class ManifestPins {
@@ -551,11 +558,14 @@ final class HostedSetupPlan {
     final Kit kit;
     /** The kernel job's pins; null when the file has none (needKernelKit() says so). */
     final KernelKit kernelKit;
+    /** The iPhone Duo's own files (the "duo" block, HostedDuoPlan); null for every other system. */
+    final HostedDuoPlan duo;
 
     private HostedSetupPlan(HostedSystem system, String os, String url, long ipswBytes, String id, String version, String build,
             String device, int chunk, List<Member> members, List<FileSpec> files, ManifestPins manifest, Seed seed, Kit kit,
-            KernelKit kernelKit, Image image) {
+            KernelKit kernelKit, Image image, HostedDuoPlan duo) {
         this.image = image;
+        this.duo = duo;
         this.system = system;
         this.os = os;
         this.url = url;
@@ -612,6 +622,13 @@ final class HostedSetupPlan {
             throw bad(fileName(), "it has no \"kernelKit\" block");
         }
         return kernelKit;
+    }
+
+    HostedDuoPlan needDuo() throws IOException {
+        if (duo == null) {
+            throw bad(fileName(), "it has no \"duo\" block");
+        }
+        return duo;
     }
 
     /** The member that goes to @to in the set, or null. */
@@ -985,6 +1002,11 @@ final class HostedSetupPlan {
         Seed seed = top.containsKey("seed") ? seed(top.get("seed"), system) : null;
         Kit kit = top.containsKey("kit") ? kit(top.get("kit"), "kit", "kit file") : null;
         KernelKit kernelKit = top.containsKey("kernelKit") ? kernelKit(top.get("kernelKit"), build, members, system) : null;
+        // (the Duo needs its block: without it the setup would end with a set that cannot start)
+        if (system.duo() != top.containsKey("duo")) {
+            throw bad(system.duo() ? "it has no \"duo\" block" : "it has a \"duo\" block, which only the iPhone Duo's plan has");
+        }
+        HostedDuoPlan duo = system.duo() ? HostedDuoPlan.read(top.get("duo"), build, members, files, kernelKit) : null;
         for (FileSpec f : files) {
             if (f.entry != null) {
                 checkEntry(f);
@@ -1047,7 +1069,7 @@ final class HostedSetupPlan {
             }
         }
         return new HostedSetupPlan(system, os, url, ipswBytes, id, version, build, device, CHUNK, members, files, manifest, seed, kit, kernelKit,
-                image);
+                image, duo);
     }
 
     /** The hook's place in the kit: the file whose SHA-256 is the manifest's tweaks.hook_sha256. */
@@ -1155,7 +1177,7 @@ final class HostedSetupPlan {
         }
         // (macOS's reference set has "kernel": null and "tweaks": null: kernel.kc, no hash list for it, no hook)
         String kernel = null;
-        if (system.ios27() || m.get("kernel") != MiniJson.JNULL) {
+        if (system.full() || m.get("kernel") != MiniJson.JNULL) {
             kernel = text(m, "kernel", what);
             if (!HostedManifest.pathOk(kernel) || !HostedManifest.pathOk(kernel + ".hashes")) {
                 throw bad(what + "'s kernel \"" + kernel + "\" is not a path xnuhost accepts");
@@ -1163,12 +1185,13 @@ final class HostedSetupPlan {
         }
         String hook = null, hookSha = null, commit = null;
         boolean dirty = false;
-        if (system.ios27() || m.get("tweaks") != MiniJson.JNULL) {
+        if (system.full() || m.get("tweaks") != MiniJson.JNULL) {
             Map<?, ?> tweaks = object(m.get("tweaks"), what + "'s tweaks");
             keysAre(tweaks, what + "'s tweaks", "hook", "hook_sha256", "commit", "dirty");
             hook = text(tweaks, "hook", what + "'s tweaks");
             hookSha = hex(tweaks, "hook_sha256", 64, what + "'s tweaks", true);
-            commit = hex(tweaks, "commit", 40, what + "'s tweaks", true);
+            // (the Duo's reference set was made without a commit: its manifest says "")
+            commit = system.duo() && "".equals(tweaks.get("commit")) ? "" : hex(tweaks, "commit", 40, what + "'s tweaks", true);
             if (!(tweaks.get("dirty") instanceof Boolean)) {
                 throw bad(what + "'s tweaks.dirty is not true or false");
             }
@@ -1186,7 +1209,7 @@ final class HostedSetupPlan {
     private static Seed seed(Object o, HostedSystem system) throws IOException {
         String what = "\"seed\"";
         Map<?, ?> m = object(o, what);
-        boolean ios = system.ios27();
+        boolean ios = system.full();
         long epoch = whole(m, "epoch", what), entries = whole(m, "entries", what);
         long scale = 0;
         Object args = "";
@@ -1205,8 +1228,9 @@ final class HostedSetupPlan {
                 throw bad(what + ": scale " + scale + " is not 2 or 3");
             }
             args = m.get("roottweakArgs");
-            if (!(args instanceof String) || !(args.equals("") || args.equals(NO_AWAKE))) {
-                throw bad(what + ": roottweakArgs must be \"\" or \"" + NO_AWAKE + "\" (the only ones the job script knows)");
+            if (!knownArgs(args, system)) {
+                throw bad(what + ": roottweakArgs must be " + (system.duo() ? "\"" + NO_AWAKE_ANY + "\"" : "\"\" or \"" + NO_AWAKE + "\"")
+                        + " (the only ones the job script knows)");
             }
         }
         List<Expect> expect = new ArrayList<>();
@@ -1215,8 +1239,8 @@ final class HostedSetupPlan {
             for (Object o2 : array(m.get("expect"), "\"seed.expect\"")) {
                 Map<?, ?> x = object(o2, "a seed.expect entry");
                 Object xa = x.get("roottweakArgs");
-                if (!(xa instanceof String) || !(xa.equals("") || xa.equals(NO_AWAKE))) {
-                    throw bad("a seed.expect entry has roottweakArgs that is not \"\" or \"" + NO_AWAKE + "\"");
+                if (!knownArgs(xa, system)) {
+                    throw bad("a seed.expect entry has roottweakArgs that is not " + (system.duo() ? "\"" + NO_AWAKE_ANY + "\"" : "\"\" or \"" + NO_AWAKE + "\""));
                 }
                 String w = "seed.expect for \"" + xa + "\"";
                 if (!seen.add((String) xa)) {
@@ -1381,7 +1405,7 @@ final class HostedSetupPlan {
      * like any other file, and the job's own check ("the kit has no ...") names the one that is missing.
      */
     static String[] kernelKitRequired(HostedSystem system, String build) {
-        return system.ios27() || system.own() ? kernelKitRequired(build) : new String[] {"kernel/xnu.macho"};
+        return system.full() || system.own() ? kernelKitRequired(build, system.duo() ? "ios-27.3-" : "ios-27.0.1-") : new String[] {"kernel/xnu.macho"};
     }
 
     /**
@@ -1390,9 +1414,14 @@ final class HostedSetupPlan {
      * carry the helper VM's 13.8 MB program; a kit that still has it is taken as before.
      */
     static String[] kernelKitRequired(String build) {
+        return kernelKitRequired(build, "ios-27.0.1-");
+    }
+
+    /** As above with the name of the kernel profile's folder before the build (HostedKernelJob.profile). */
+    private static String[] kernelKitRequired(String build, String profile) {
         return new String[] {"kernel/xnu.macho", "oneios/kernel/prelink/pairs-" + build + ".json",
                 "oneios/kernel/prelink/stubs-" + build + ".json", "oneios/kernel/prelink/reviewed-" + build + "-v54.json",
-                "oneios/kernel/unixnu/profiles/os/ios-27.0.1-" + build + "/profile.toml", "oneios/external/XnuPrelink/fileset_match.py",
+                "oneios/kernel/unixnu/profiles/os/" + profile + build + "/profile.toml", "oneios/external/XnuPrelink/fileset_match.py",
                 "oneios/external/XnuPrelink/kc_image.py", "oneios/external/XnuPrelink/fileset_shape.py"};
     }
 
@@ -1440,7 +1469,7 @@ final class HostedSetupPlan {
         String decoded = hex(kc, "decodedSha256", 64, what + "'s kernelcache", true);
         Map<?, ?> r = object(m.get("result"), what + "'s result");
         // (macOS's set has no kernel hash list, and its job may leave no audit line: both are pinned when the job makes them)
-        boolean ios = system.ios27() || system.own();
+        boolean ios = system.full() || system.own();
         KitFile kernel = result(r, "kernel"), hashes = ios ? result(r, "hashes") : optionalResult(r, "hashes"),
                 summary = ios ? result(r, "summary") : optionalResult(r, "summary");
         if (kernel.size < HostedKernelImport.MIN_BYTES || kernel.size > HostedKernelImport.MAX_BYTES) {
@@ -1475,8 +1504,8 @@ final class HostedSetupPlan {
         if (m.containsKey("bootWords")) {
             Map<?, ?> bm = object(m.get("bootWords"), what + "'s bootWords");
             String words = text(bm, "words", what + "'s bootWords");
-            if (!words.matches("[a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}( [a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}){0,3}")) {
-                throw bad(what + "'s bootWords.words \"" + words + "\" is not one to four name=value words");
+            if (!words.matches("[a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}( [a-z][a-z0-9_-]*=[A-Za-z0-9]{1,16}){0," + (system.duo() ? 7 : 3) + "}")) {
+                throw bad(what + "'s bootWords.words \"" + words + "\" is not one to " + (system.duo() ? "eight" : "four") + " name=value words");
             }
             // iOS 27's words belong to the kernel and one Metal add-on; another system's to the kernel alone
             if (!system.ios27() && bm.containsKey("gpuAddon")) {

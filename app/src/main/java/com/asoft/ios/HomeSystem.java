@@ -13,7 +13,7 @@ import java.util.List;
 interface HomeSystem {
     /** What its device looks like. */
     /** IPHONE_HOME is the iPhone 5s: a Home button and wide top and bottom bezels. */
-    enum Device { IPHONE, IPHONE_NOTCH, IPHONE_HOME, WATCH, MAC }
+    enum Device { IPHONE, IPHONE_NOTCH, IPHONE_HOME, WATCH, MAC, DUO }
 
     /** One row of the Details sheet: a label, a value at the right, and what a tap does (null: a plain fact). */
     final class Row {
