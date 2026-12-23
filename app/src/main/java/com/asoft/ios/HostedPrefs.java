@@ -483,6 +483,43 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putInt(KEY_PAD_AIR, mode).apply();
     }
 
+    /**
+     * The stick and a mouse drive visionOS's own pointer (a kernel with a pointer device) instead of the app's ring. Off unless
+     * chosen: that pointer can leave the picture, and nothing brings it back.
+     */
+    static boolean visionOwnPointer(Context c) {
+        // never chosen: on where the kernel of the last run takes a hovering contact (it follows the app's pointer then)
+        return p(c, HostedSystem.VISIONOS).getBoolean("pad-own-pointer", visionHoverKernel(c));
+    }
+
+    /** The last visionOS run's kernel takes a hovering contact (its log says so). */
+    static boolean visionHoverKernel(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean("pad-hover-kernel", false);
+    }
+
+    static void setVisionHoverKernel(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean("pad-hover-kernel", on).apply();
+    }
+
+    static void setVisionOwnPointer(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean("pad-own-pointer", on).apply();
+    }
+
+    /** A controller model's buttons and sticks as the user set them (PadMapping.write), null: the defaults. */
+    static String padMap(Context c, String model) {
+        return p(c, HostedSystem.VISIONOS).getString("pad-map:" + model, null);
+    }
+
+    static void setPadMap(Context c, String model, String map) {
+        android.content.SharedPreferences.Editor e = p(c, HostedSystem.VISIONOS).edit();
+        if (map == null) {
+            e.remove("pad-map:" + model);
+        } else {
+            e.putString("pad-map:" + model, map);
+        }
+        e.apply();
+    }
+
     /** True once: the first time a controller is used. */
     static boolean padHintFirstTime(Context c) {
         android.content.SharedPreferences s = p(c, HostedSystem.VISIONOS);

@@ -27,7 +27,7 @@ import java.util.Map;
 
 /**
  * visionOS's controllers on the screen: Android's events and sensors into PadCore, what comes out to the guest
- * (HostedScreenView), the head (HostedHeadSensor) and the drawn pointer (HostedPadView). HostedScreenActivity makes one for
+ * (HostedScreenView), the head (HostedHeadSensor) and, for a kernel without a pointer device, the drawn pointer (HostedPadView). HostedScreenActivity makes one for
  * visionOS only and hands it the events first; nothing of it runs for another system. It runs a frame callback only while a
  * stick is out. UI thread only.
  */
@@ -35,6 +35,10 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private static final String TAG = "hosted";
     /** The id of the Bluetooth LE remote, which Android has no id for. */
     private static final int VR_ID = -2;
+    /** The goggles' button as the guest's pointer's. */
+    private static final int GLASS_ID = -3;
+    private int triggersLogged;
+    private long scrolled;
     /** A captured mouse: so many of its counts are the picture's width at the normal speed. */
     private static final double MOUSE_WIDTH = 1200;
 
@@ -53,6 +57,19 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
 
         /** The view turned (PadTurn): to the sensor, or as a pose of its own where none runs. */
         void look(double yaw, double pitch);
+
+        /** The walked place (PadWalk): the same way. */
+        void walk(double x, double z);
+
+        /** The engine takes a head position. */
+        boolean canWalk();
+
+        /** The way ahead on the floor as the head sensor says it, {x, z}; null without one. */
+        double[] ahead();
+
+        void sideBar();
+
+        void goggles();
     }
 
     private final Activity activity;
@@ -65,19 +82,15 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private final Map<Integer, Gyro> gyros = new HashMap<>();
     private HostedVrRemote remote;
     private float[] lens;
-    private boolean active, goggles, captured, frameWanted, pinching;
+    private boolean active, goggles, captured, frameWanted, pinching, glassDown;
     private long vrAt;
     private float wheelRest;
     /** A captured touchpad's last place (absolute), per device. */
     private final Map<Integer, float[]> touchpads = new HashMap<>();
+    /** The models' mappings as read for this showing of the screen (PadMapping.model). */
+    private final Map<String, PadMapping> maps = new HashMap<>();
 
-    private final Choreographer.FrameCallback frame = now -> {
-        frameWanted = false;
-        if (active) {
-            core.tick(System.nanoTime());
-            run();
-        }
-    };
+    private final Choreographer.FrameCallback frame = now -> frame();
     private final Runnable idle = new Runnable() {
         @Override
         public void run() {
@@ -104,7 +117,9 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     /** The screen is shown in full (true), or left, or the small window: everything held is let go and nothing runs. */
     void setActive(boolean on) {
         if (on) {
-            core.settings(HostedPrefs.padSpeed(activity), HostedPrefs.padSteps(activity), HostedPrefs.padAir(activity));
+            core.settings(HostedPrefs.padSteps(activity), HostedPrefs.padAir(activity));
+            core.canWalk(host.canWalk());
+            maps.clear();
             int w = screen.frameWidth(), h = screen.frameHeight();
             if (w > 0 && h > 0) {
                 core.pointer.aspect = (double) w / h;
@@ -122,9 +137,11 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
             remote = HostedVrRemote.open(activity, this);
             sensors();
             capture();
+            run();
         } else {
             inputs.unregisterInputDeviceListener(this);
             core.releaseAll();
+            screen.hoverAt(0.5, 0.5, false);
             if (remote != null) {
                 remote.close();
                 remote = null;
@@ -143,16 +160,14 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
             core.releaseAll();
             sensors();
         } else {
+            maps.clear();           // the sensitivity page, over this screen, may have changed them
             capture();
         }
     }
 
     void walking(boolean on) {
         core.walking(on);
-    }
-
-    void headTracking(boolean on) {
-        core.headTracking(on);
+        run();          // the walked way goes back over some frames
     }
 
     double yaw() {
@@ -165,6 +180,33 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
 
     void recentred() {
         core.recentred();
+    }
+
+    double walkX() {
+        return core.walk.x;
+    }
+
+    double walkZ() {
+        return core.walk.z;
+    }
+
+    /**
+     * The goggles' button with visionOS's own pointer: its click while a controller was at the pointer, else (false) a tap
+     * in the middle as ever.
+     */
+    boolean guestClick(boolean down) {
+        long now = System.nanoTime();
+        if (down) {
+            core.guest(screen.guestDriven());
+            if (!core.aiming(now)) {
+                return false;
+            }
+        } else if (!glassDown) {
+            return false;
+        }
+        glassDown = down;
+        core.button(GLASS_ID, down, now);
+        return true;
     }
 
     void goggles(boolean on) {
@@ -182,7 +224,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         draw();
     }
 
-    /** Where the goggles' button clicks: at the pointer while a controller has it out, else null (the middle, as ever). */
+    /** Where the goggles' button clicks: at the drawn pointer while a controller has it out, else null (the middle, as ever). */
     double[] aim() {
         return core.shown() ? new double[] {core.pointer.u, core.pointer.v} : null;
     }
@@ -279,11 +321,16 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
                 && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_CENTER))) {
             return false;
         }
+        core.guest(screen.guestDriven());
         if (kind == PadMap.Kind.CONTROLLER) {
-            core.rightStick(e.getDeviceId(), rightStick(d) != PadMap.NO_STICK);
+            core.mapping(e.getDeviceId(), mapping(d));
         }
-        boolean taken = core.key(e.getDeviceId(), code, action == KeyEvent.ACTION_DOWN, e.getRepeatCount(), System.nanoTime());
+        boolean taken = core.key(e.getDeviceId(), code, e.getScanCode(), action == KeyEvent.ACTION_DOWN, e.getRepeatCount(), System.nanoTime());
         if (taken) {
+            if (e.getRepeatCount() == 0) {
+                Log.i(TAG, "pad: key " + code + " scan " + e.getScanCode() + (action == KeyEvent.ACTION_DOWN ? " down" : " up")
+                        + ", device " + e.getDeviceId());
+            }
             used();
             sensors();
             run();
@@ -340,7 +387,11 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private void follow(MotionEvent e) {
         int[] at = screen.pictureRect();
         if (at[2] > 0 && at[3] > 0) {
-            core.mouseAt((e.getX() - at[0]) / at[2], (e.getY() - at[1]) / at[3]);
+            double u = (e.getX() - at[0]) / at[2], v = (e.getY() - at[1]) / at[3];
+            core.mouseAt(u, v);
+            if (e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE && u >= 0 && u <= 1 && v >= 0 && v <= 1 && host.guestAwake()) {
+                screen.hoverAt(u, v, true);
+            }
         }
     }
 
@@ -378,6 +429,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     /** A mouse in the goggles: moved by (@dx, @dy) counts; its left button pinches, its right is Home, its wheel scrolls. */
     private void mouse(MotionEvent e, float dx, float dy) {
         long now = System.nanoTime();
+        core.guest(screen.guestDriven());
         double k = PadPointer.SPEEDS[HostedPrefs.padSpeed(activity)] / PadPointer.SPEEDS[1] / MOUSE_WIDTH;
         core.motion(e.getDeviceId(), dx * k, dy * k * core.pointer.aspect, now);
         switch (e.getActionMasked()) {
@@ -410,22 +462,51 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     }
 
     private void joystick(MotionEvent e, InputDevice d) {
-        float minRz = min(d, MotionEvent.AXIS_RZ);
-        int right = rightStick(d);
-        float rx = right == PadMap.Z_RZ ? e.getAxisValue(MotionEvent.AXIS_Z) : right == PadMap.RX_RY ? e.getAxisValue(MotionEvent.AXIS_RX) : 0;
-        float ry = right == PadMap.Z_RZ ? e.getAxisValue(MotionEvent.AXIS_RZ) : right == PadMap.RX_RY ? e.getAxisValue(MotionEvent.AXIS_RY) : 0;
-        float rzTrigger = right == PadMap.RX_RY && minRz >= 0 ? e.getAxisValue(MotionEvent.AXIS_RZ) : 0;
-        float trigger = PadMap.rightTrigger(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS), rzTrigger);
-        float lx = e.getAxisValue(MotionEvent.AXIS_X), ly = e.getAxisValue(MotionEvent.AXIS_Y),
-                hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-        core.axes(e.getDeviceId(), lx, ly, rx, ry, right != PadMap.NO_STICK, hx, hy, trigger, System.nanoTime());
-        if (Math.hypot(lx, ly) > PadPointer.DEAD || Math.hypot(rx, ry) > PadPointer.DEAD || hx != 0 || hy != 0 || trigger > 0.5f) {
+        float[] values = new float[PadMapping.AXES];
+        axes(e, d, values);
+        float[] triggers = triggers(e, d);
+        int pulled = (triggers[0] > PadCore.TRIGGER_ON ? 1 : 0) | (triggers[1] > PadCore.TRIGGER_ON ? 2 : 0);
+        if (pulled != triggersLogged) {
+            triggersLogged = pulled;
+            Log.i(TAG, "pad: trigger axes " + triggers[0] + " " + triggers[1] + ", device " + e.getDeviceId());
+        }
+        core.guest(screen.guestDriven());
+        core.mapping(e.getDeviceId(), mapping(d));
+        core.axes(e.getDeviceId(), values, triggers[0], triggers[1], System.nanoTime());
+        if (core.needsTick() || triggers[0] > 0.5f || triggers[1] > 0.5f) {
             used();
         }
         run();
     }
 
-    private static int rightStick(InputDevice d) {
+    /** The axes a stick may be on, by MotionEvent's numbers. */
+    static void axes(MotionEvent e, InputDevice d, float[] into) {
+        int right = rightStick(d);
+        for (int a : new int[] {MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, MotionEvent.AXIS_RX,
+                MotionEvent.AXIS_RY, MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y}) {
+            into[a] = e.getAxisValue(a);
+        }
+        // an axis from 0 up is a trigger, not half a stick
+        if (right == PadMap.RX_RY) {
+            if (min(d, MotionEvent.AXIS_Z) >= 0) {
+                into[MotionEvent.AXIS_Z] = 0;
+            }
+            if (min(d, MotionEvent.AXIS_RZ) >= 0) {
+                into[MotionEvent.AXIS_RZ] = 0;
+            }
+        }
+    }
+
+    /** {left, right}, 0 to 1. */
+    static float[] triggers(MotionEvent e, InputDevice d) {
+        boolean zAreTriggers = rightStick(d) == PadMap.RX_RY;
+        float z = zAreTriggers && min(d, MotionEvent.AXIS_Z) >= 0 ? e.getAxisValue(MotionEvent.AXIS_Z) : 0;
+        float rz = zAreTriggers && min(d, MotionEvent.AXIS_RZ) >= 0 ? e.getAxisValue(MotionEvent.AXIS_RZ) : 0;
+        return new float[] {PadMap.trigger(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE), z),
+                PadMap.trigger(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS), rz)};
+    }
+
+    static int rightStick(InputDevice d) {
         return PadMap.rightStick(min(d, MotionEvent.AXIS_Z), min(d, MotionEvent.AXIS_RZ), min(d, MotionEvent.AXIS_RX),
                 min(d, MotionEvent.AXIS_RY));
     }
@@ -433,6 +514,68 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private static float min(InputDevice d, int axis) {
         InputDevice.MotionRange r = d.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK);
         return r == null ? Float.NaN : r.getMin();
+    }
+
+    // ---- what a model's buttons do ----------------------------------------------------------------------------------
+
+    static String model(InputDevice d) {
+        return PadMapping.model(d.getVendorId(), d.getProductId(), d.getName());
+    }
+
+    /** The defaults for what this controller has. */
+    static PadMapping defaults(Context c, InputDevice d) {
+        boolean left = d.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_JOYSTICK) != null
+                && d.getMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_JOYSTICK) != null;
+        PadMapping m = PadMapping.defaults(left, rightStick(d));
+        m.speed = PadPointer.SPEEDS[HostedPrefs.padSpeed(c)];
+        return m;
+    }
+
+    /** The user's mapping of this model, else the defaults. */
+    static PadMapping load(Context c, InputDevice d) {
+        PadMapping m = PadMapping.read(HostedPrefs.padMap(c, model(d)));
+        return m != null ? m : defaults(c, d);
+    }
+
+    private PadMapping mapping(InputDevice d) {
+        String model = model(d);
+        PadMapping m = maps.get(model);
+        if (m == null) {
+            m = load(activity, d);
+            maps.put(model, m);
+        }
+        return m;
+    }
+
+    /** The first controller attached, or null. */
+    static InputDevice first() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (kindOf(d) == PadMap.Kind.CONTROLLER) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    static PadMapping.Has has(InputDevice d) {
+        return input -> d == null || d.hasKeys(input)[0];
+    }
+
+    private String hint() {
+        InputDevice d = first();
+        PadMapping m = d == null ? PadMapping.defaults(true, PadMap.Z_RZ) : mapping(d);
+        return m.hint(has(d), host.canWalk());
+    }
+
+    /** A frame of the display while a stick is out or one is still walking. */
+    private void frame() {
+        frameWanted = false;
+        if (active) {
+            core.guest(screen.guestDriven());
+            core.tick(System.nanoTime());
+            run();
+        }
     }
 
     // ---- after an event -------------------------------------------------------------------------------------------
@@ -451,7 +594,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     /** The first time a controller does something: its buttons, once. */
     private void used() {
         if (HostedPrefs.padHintFirstTime(activity)) {
-            Toast.makeText(activity, HostedPadSettings.HINT, Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, hint(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -543,7 +686,9 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         if (action == PadCore.DOWN && host.guestAsleep()) {
             host.home();
         }
-        if (action != PadCore.DOWN || host.guestAwake()) {
+        if (core.guest()) {
+            screen.guestButton(action != PadCore.UP && host.guestAwake());
+        } else if (action != PadCore.DOWN || host.guestAwake()) {
             screen.pad(action, u, v);
         }
         pinching = action != PadCore.UP;
@@ -556,14 +701,51 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     }
 
     @Override
+    public void move(double du, double dv) {
+        if (host.guestAwake()) {
+            screen.guestMove(du, dv);
+        }
+    }
+
+    @Override
+    public void walk(double x, double z) {
+        host.walk(x, z);
+    }
+
+    @Override
+    public double[] ahead() {
+        return host.ahead();
+    }
+
+    @Override
+    public void sideBar() {
+        host.sideBar();
+    }
+
+    @Override
+    public void goggles() {
+        host.goggles();
+    }
+
+    @Override
     public void recentre() {
         host.recentre();
     }
 
     @Override
-    public void scroll(double u, double v, int notches) {
-        if (host.guestAwake()) {
-            screen.scrollAt(u, v, notches);
+    public void scroll(double u, double v, double across, double up) {
+        if (!host.guestAwake()) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (now - scrolled > 1_000_000_000L) {
+            Log.i(TAG, "pad: scroll by " + (core.guest() ? "wheel" : "finger") + " at " + u + " " + v + ", across " + across + " up " + up);
+        }
+        scrolled = now;
+        if (core.guest()) {
+            screen.guestScroll(across, up);
+        } else {
+            screen.scrollAt(u, v, across, up);
         }
     }
 
@@ -575,6 +757,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     @Override
     public void pointer(double u, double v, boolean shown) {
         view.show(u, v, shown, pinching, screen.pictureRect(), goggles ? lens : null);
+        screen.hoverAt(u, v, shown && !core.guest() && host.guestAwake());
     }
 
     private void draw() {
@@ -594,6 +777,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
             return;
         }
         long now = System.nanoTime();
+        core.guest(screen.guestDriven());
         double dt = vrAt == 0 ? 0 : Math.min(0.1, (now - vrAt) / 1e9);
         vrAt = now;
         core.remote(VR_ID, p, dt, now);

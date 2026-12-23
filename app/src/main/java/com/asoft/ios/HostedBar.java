@@ -66,6 +66,10 @@ final class HostedBar {
         /** visionOS: the picture for phone goggles. */
         default void goggles() {
         }
+
+        /** visionOS: the controller's sensitivity page. */
+        default void sensitivity() {
+        }
     }
 
     private static final String PREFS = "guest";
@@ -86,6 +90,8 @@ final class HostedBar {
     private boolean touchLocked;
     /** visionOS's head button; null where there is none. */
     private ImageButton headButton;
+    /** visionOS's sensitivity button, shown while a controller is there; null elsewhere. */
+    private ImageButton slidersButton;
     /** The running system's name (iOS 27 or macOS) for the buttons' words. */
     private final String name;
     private float downY;
@@ -164,6 +170,9 @@ final class HostedBar {
                 return true;
             });
             items.addView(goggles);
+            slidersButton = button(R.drawable.ic_bar_sliders, "Controller sensitivity", actions::sensitivity);
+            slidersButton.setVisibility(View.GONE);
+            items.addView(slidersButton);
         }
         touchLockButton = button(R.drawable.ic_bar_touch, word(R.string.hosted_bar_touch_desc, "Touch lock: touches do not reach " + name),
                 this::toggleTouchLock);
@@ -390,7 +399,7 @@ final class HostedBar {
                 } else if (android.os.SystemClock.uptimeMillis() - downAt >= ViewConfiguration.getLongPressTimeout()) {
                     toast(activity.getString(R.string.hosted_bar_handle_toast));
                 } else {
-                    open(items.getVisibility() != View.VISIBLE);
+                    toggle();
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
@@ -437,6 +446,19 @@ final class HostedBar {
         lp.topMargin = top(want, h, now);
         bar.setLayoutParams(lp);
         prefs().edit().putFloat(placeKey(), (float) lp.topMargin / h).apply();
+    }
+
+    /** Opens the closed bar, closes the open one (the handle's tap, or a controller's button). */
+    void toggle() {
+        open(items.getVisibility() != View.VISIBLE);
+    }
+
+    /** A controller is there, or none. */
+    void controller(boolean there) {
+        if (slidersButton != null && (slidersButton.getVisibility() == View.VISIBLE) != there) {
+            slidersButton.setVisibility(there ? View.VISIBLE : View.GONE);
+            bar.post(this::place);
+        }
     }
 
     /** The settings changed the closed bar's look while this screen stood. */

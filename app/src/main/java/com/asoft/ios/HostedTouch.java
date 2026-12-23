@@ -16,6 +16,9 @@ final class HostedTouch {
 
     private final Sink sink;
     private final boolean[] down = new boolean[SLOTS];
+    /** A contact that is there and does not touch (visionOS's pointer): down, and not {@link #isDown}. */
+    private final boolean[] hover = new boolean[SLOTS];
+    private static final int HOVERING = -1;
     private final int[] lastX = new int[SLOTS], lastY = new int[SLOTS];
     private int downCount;
     private int trackingCounter;                        // 1..65535
@@ -30,8 +33,13 @@ final class HostedTouch {
         return id >= 0 && id < SLOTS;
     }
 
+    /** A finger touches on this slot. */
     boolean isDown(int id) {
-        return slotOk(id) && down[id];
+        return slotOk(id) && down[id] && !hover[id];
+    }
+
+    boolean isHovering(int id) {
+        return slotOk(id) && down[id] && hover[id];
     }
 
     private void put(int type, int code, int value) {
@@ -59,9 +67,20 @@ final class HostedTouch {
 
     /** A finger down (ACTION_DOWN / ACTION_POINTER_DOWN) at frame pixels (x, y): its own frame. */
     void down(int id, int x, int y) {
-        if (!slotOk(id) || down[id]) {
+        if (!slotOk(id) || isDown(id)) {
             return;
         }
+        if (down[id]) {
+            up(id);             // a hovering contact gives its slot up to the finger
+        }
+        begin(id, x, y);
+        if (downCount++ == 0) {
+            add(HostedInputLink.EV_KEY, HostedInputLink.BTN_TOUCH, 1);
+        }
+        endFrame();
+    }
+
+    private void begin(int id, int x, int y) {
         if (++trackingCounter > 65535) {
             trackingCounter = 1;
         }
@@ -72,8 +91,58 @@ final class HostedTouch {
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_TRACKING_ID, trackingCounter);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_X, x);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_Y, y);
+    }
+
+    private void place(int id, int x, int y) {
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
+        if (x != lastX[id] || y != lastY[id]) {
+            lastX[id] = x;
+            lastY[id] = y;
+            add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_X, x);
+            add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_Y, y);
+        }
+    }
+
+    /** A contact hovers at (x, y): it comes, or it moves; its own frame. Nothing while the slot touches. */
+    void hover(int id, int x, int y) {
+        if (!slotOk(id) || isDown(id)) {
+            return;
+        }
+        if (!down[id]) {
+            begin(id, x, y);
+            hover[id] = true;
+            add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_PRESSURE, HOVERING);
+        } else if (x != lastX[id] || y != lastY[id]) {
+            place(id, x, y);
+        }
+        endFrame();
+    }
+
+    /** The hovering contact touches at (x, y), the same contact. False when none hovers there. */
+    boolean press(int id, int x, int y) {
+        if (!isHovering(id)) {
+            return false;
+        }
+        hover[id] = false;
+        place(id, x, y);
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_PRESSURE, 0);
         if (downCount++ == 0) {
             add(HostedInputLink.EV_KEY, HostedInputLink.BTN_TOUCH, 1);
+        }
+        endFrame();
+        return true;
+    }
+
+    /** A touching contact lifts and stays as a hovering one. */
+    void release(int id) {
+        if (!isDown(id)) {
+            return;
+        }
+        hover[id] = true;
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
+        add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_PRESSURE, HOVERING);
+        if (--downCount == 0) {
+            add(HostedInputLink.EV_KEY, HostedInputLink.BTN_TOUCH, 0);
         }
         endFrame();
     }
@@ -83,7 +152,7 @@ final class HostedTouch {
      * (endFrame) once every finger of the sample (and each batched history sample before it) is in. True when added.
      */
     boolean move(int id, int x, int y) {
-        if (!slotOk(id) || !down[id] || x == lastX[id] && y == lastY[id]) {
+        if (!isDown(id) || x == lastX[id] && y == lastY[id]) {
             return false;
         }
         lastX[id] = x;
@@ -94,15 +163,16 @@ final class HostedTouch {
         return true;
     }
 
-    /** A finger up (ACTION_UP / ACTION_POINTER_UP): its own frame. */
+    /** A finger up (ACTION_UP / ACTION_POINTER_UP), or a hovering contact gone: its own frame. */
     void up(int id) {
         if (!slotOk(id) || !down[id]) {
             return;
         }
-        down[id] = false;
+        boolean touched = !hover[id];
+        down[id] = hover[id] = false;
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_TRACKING_ID, -1);
-        if (--downCount == 0) {
+        if (touched && --downCount == 0) {
             add(HostedInputLink.EV_KEY, HostedInputLink.BTN_TOUCH, 0);
         }
         endFrame();
@@ -114,7 +184,7 @@ final class HostedTouch {
             if (!down[id]) {
                 continue;
             }
-            down[id] = false;
+            down[id] = hover[id] = false;
             add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
             add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_TRACKING_ID, -1);
         }

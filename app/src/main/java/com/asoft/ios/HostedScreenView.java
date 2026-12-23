@@ -186,6 +186,9 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
      */
     void setPointerReady(boolean ready) {
         if (ready != hardware.pointer()) {
+            if (!ready && guestPointer != null) {
+                guestPointer.release();
+            }
             hardware.setPointer(ready);
             setPointerIcon(ready ? PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL) : null);
         }
@@ -193,6 +196,10 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     // The mouse as a pointer: its position, buttons and wheel steps (HostedHardware.point).
     private void point(MotionEvent e, int buttons) {
+        if (guestPointer != null) {
+            relative(e, buttons);
+            return;
+        }
         hardware.point(mapX(e.getX(), e.getY()), mapY(e.getX(), e.getY()), buttons, e.getActionMasked() == MotionEvent.ACTION_SCROLL
                 ? e.getAxisValue(MotionEvent.AXIS_VSCROLL) : 0);
     }
@@ -207,6 +214,79 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private void wheel(MotionEvent e) {
         hardware.scroll(mapX(e.getX(), e.getY()), mapY(e.getX(), e.getY()), e.getAxisValue(MotionEvent.AXIS_VSCROLL), pictureWidth(),
                 pictureHeight());
+    }
+
+    // ---- visionOS's own pointer ------------------------------------------------------------------------------------
+
+    private GuestPointer guestPointer;
+    private boolean flushWanted;
+
+    /** This screen shows visionOS: a mouse and a controller drive its own pointer where its kernel takes one. */
+    void vision() {
+        hardware.vision();
+        guestPointer = new GuestPointer(hardware::point);
+    }
+
+    /** visionOS's kernel takes the pointer device. */
+    boolean guestDriven() {
+        return guestPointer != null && hardware.pointer();
+    }
+
+    /** The guest's pointer moved by (@du, @dv) of the picture; sent at the display's rate. */
+    void guestMove(double du, double dv) {
+        if (guestDriven()) {
+            sized().move(du * pictureWidth(), dv * pictureHeight());
+            flushSoon();
+        }
+    }
+
+    /** The guest's wheel: notches, parts too. */
+    void guestScroll(double across, double up) {
+        if (guestDriven()) {
+            sized().scroll(across, up);
+            flushSoon();
+        }
+    }
+
+    /** The guest's left button. */
+    void guestButton(boolean down) {
+        if (guestPointer != null && (guestDriven() || !down)) {
+            sized().button(down);
+        }
+    }
+
+    private GuestPointer sized() {
+        guestPointer.size(pictureWidth(), pictureHeight());
+        return guestPointer;
+    }
+
+    private void flushSoon() {
+        if (!flushWanted && guestPointer.pending()) {
+            flushWanted = true;
+            postOnAnimation(() -> {
+                flushWanted = false;
+                guestPointer.flush();
+                flushSoon();
+            });
+        }
+    }
+
+    // A mouse on the flat picture as visionOS's own pointer: its motion (which goes on at the screen's edge), its left
+    // button and its wheel. The right button is Home (HostedPad).
+    private void relative(MotionEvent e, int held) {
+        int[] at = pictureAt();
+        double dx = e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), dy = e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+        for (int h = 0; h < e.getHistorySize(); h++) {
+            dx += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, h);
+            dy += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, h);
+        }
+        if (at[2] > 0 && at[3] > 0) {
+            guestMove(dx / at[2], dy / at[3]);
+        }
+        if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+            guestScroll(e.getAxisValue(MotionEvent.AXIS_HSCROLL), e.getAxisValue(MotionEvent.AXIS_VSCROLL));
+        }
+        guestButton((held & 1) != 0);
     }
 
     private int pictureWidth() {
@@ -418,22 +498,68 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     void pad(int action, double u, double v) {
         int x = (int) Math.round(u * (pictureWidth() - 1)), y = (int) Math.round(v * (pictureHeight() - 1));
         if (action == MotionEvent.ACTION_DOWN) {
-            if (!touch.isDown(0)) {
+            hardware.finishScroll();
+            if (!touch.isDown(0) && !touch.press(PAD_SLOT, x, y)) {
                 touch.down(PAD_SLOT, x, y);
             }
         } else if (action == MotionEvent.ACTION_MOVE) {
             if (touch.move(PAD_SLOT, x, y)) {
                 touch.endFrame();
             }
+        } else if (hoverOn && hoverShown) {
+            touch.release(PAD_SLOT);
         } else {
             touch.up(PAD_SLOT);
         }
     }
 
-    /** A controller's scroll: wheel notches at (@u, @v), as the mouse's wheel goes (HostedHardware.scroll). */
-    void scrollAt(double u, double v, int notches) {
-        hardware.scroll((int) Math.round(u * (pictureWidth() - 1)), (int) Math.round(v * (pictureHeight() - 1)), notches,
-                pictureWidth(), pictureHeight());
+    // ---- visionOS's pointer that follows the app's (a kernel with asoft-hid-hover) --------------------------------
+
+    private boolean hoverOn, hoverShown, hoverWanted;
+    private double hoverU, hoverV;
+
+    /** The kernel takes a hovering contact and the setting asks for one. */
+    void setHover(boolean on) {
+        if (on != hoverOn) {
+            hoverOn = on;
+            hoverChanged();
+        }
+    }
+
+    /** The app's pointer is at (@u, @v) of the picture, drawn (@shown) or not: a contact hovers there, or none. */
+    void hoverAt(double u, double v, boolean shown) {
+        hoverU = u;
+        hoverV = v;
+        hoverShown = shown;
+        hoverChanged();
+    }
+
+    // goes at once; comes and moves at the display's rate, the newest place
+    private void hoverChanged() {
+        if (!hoverOn || !hoverShown) {
+            if (touch.isHovering(PAD_SLOT)) {
+                touch.up(PAD_SLOT);
+            }
+        } else if (!hoverWanted) {
+            hoverWanted = true;
+            postOnAnimation(() -> {
+                hoverWanted = false;
+                if (hoverOn && hoverShown) {
+                    touch.hover(PAD_SLOT, (int) Math.round(hoverU * (pictureWidth() - 1)),
+                            (int) Math.round(hoverV * (pictureHeight() - 1)));
+                }
+            });
+        }
+    }
+
+    /**
+     * A controller's scroll by touch at (@u, @v): wheel notches, parts too, @across positive to the right, @up towards the top
+     * (a finger moves the other way across, and down to go up).
+     */
+    void scrollAt(double u, double v, double across, double up) {
+        double notch = pictureHeight() / (double) HostedHardware.IOS_DRAG_PART;
+        hardware.dragScroll((int) Math.round(u * (pictureWidth() - 1)), (int) Math.round(v * (pictureHeight() - 1)), -across * notch,
+                up * notch, pictureWidth(), pictureHeight());
     }
 
     /** Whether the goggles' button or a finger holds the guest's first slot. */
@@ -463,6 +589,9 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     /** Releases the hardware keys the guest still holds. */
     void releaseKeys() {
+        if (guestPointer != null) {
+            guestPointer.release();
+        }
         hardware.releaseKeys();
     }
 
@@ -470,6 +599,7 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     void setTouchLocked(boolean locked) {
         touchLocked = locked;
         if (locked) {
+            hardware.finishScroll();
             touch.cancelAll();
         }
     }

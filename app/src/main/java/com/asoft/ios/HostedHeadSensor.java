@@ -63,8 +63,10 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
     private Runnable whenWalkFails;
     private volatile boolean running, recentre;
     private volatile int rotation;
-    /** A controller's turn of the view (HostedHeadPose.look); any thread. */
-    private volatile double look;
+    /** A controller's turn of the view (HostedHeadPose.look, lookPitch); any thread. */
+    private volatile double look, lookPitch;
+    /** Where a controller walked the head to, {x, z} in metres (PadWalk); any thread. */
+    private volatile double[] walked = {0, 0};
     /** The last pose {w, x, y, z} and when it came (System.nanoTime); null while there is none. */
     private volatile Pose newestPose;
 
@@ -151,6 +153,11 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
     /** The camera's picture while the walking mode runs; null when it is off, or ARCore gave up (and closed the camera). */
     HostedWalkCamera walkCamera() {
         return walkFailed ? null : tracker;
+    }
+
+    /** ARCore gave up in this run of the walking mode. */
+    boolean walkFailed() {
+        return walkFailed;
     }
 
     /** The least height of the GPU picture the Room will ask ARCore for, 0: none is; before {@link #setWalking}. */
@@ -258,23 +265,39 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
      * One still pose after tracking was turned off: straight ahead, or where a controller's turn (@yaw, @pitch: PadTurn) left the
      * view. On the sensor's thread, so no sample comes after it.
      */
-    void sendStill(double yaw, double pitch) {
+    void sendStill(double yaw, double pitch, double wx, double wz) {
         double[] q = PadTurn.quaternion(yaw, pitch);
+        final int px = HostedHeadPose.fixed(wx), pz = HostedHeadPose.fixed(wz);
         final int turn = ++still;
         // Said again twice: on the S25 (2026-12-23) one alone was lost and the room stayed tilted as the phone last was. A newer still pose
         // or a sensor that runs again ends the older one's.
         for (long after : new long[] {0, 150, 500}) {
             handler.postDelayed(() -> {
                 if (turn == still && !running) {
-                    sink.pose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]), HostedHeadPose.fixed(q[3]));
+                    send(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]), HostedHeadPose.fixed(q[3]), px, pz);
                 }
             }, after);
         }
     }
 
     /** The controller's turn of the view, added to every sample from now on; 0 with Walking. */
-    void look(double yaw) {
+    void look(double yaw, double pitch) {
         look = yaw;
+        lookPitch = pitch;
+    }
+
+    /** Where the controller walked the head to, sent with every sample from now on. */
+    void walked(double x, double z) {
+        walked = new double[] {x, z};
+    }
+
+    /** A pose at where the controller walked to (@px, @pz, 1/65536 m); at 0 one without a position, which means 0. */
+    private void send(int w, int x, int y, int z, int px, int pz) {
+        if (px != 0 || pz != 0) {
+            sink.pose(w, x, y, z, px, 0, pz);
+        } else {
+            sink.pose(w, x, y, z);
+        }
     }
 
     /** The view is going: the sensor and the thread end. */
@@ -302,16 +325,18 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
             pose.turn = walk.turn();
         }
         pose.look = placing ? 0 : look;
+        pose.lookPitch = placing ? 0 : lookPitch;
         if (!pose.sample(v[0], v[1], v[2], scalar, rotation)) {
             return;
         }
         newestPose = new Pose(new double[] {pose.w, pose.x, pose.y, pose.z}, System.nanoTime());
         int w = HostedHeadPose.fixed(pose.w), x = HostedHeadPose.fixed(pose.x), y = HostedHeadPose.fixed(pose.y), z = HostedHeadPose.fixed(pose.z);
+        double[] by = walked;       // with Walking on this is on its way back to nothing
         if (placing) {
             walk.at(t, pose.straight());
-            sink.pose(w, x, y, z, HostedHeadPose.fixed(walk.x), HostedHeadPose.fixed(walk.y), HostedHeadPose.fixed(walk.z));
+            sink.pose(w, x, y, z, HostedHeadPose.fixed(walk.x + by[0]), HostedHeadPose.fixed(walk.y), HostedHeadPose.fixed(walk.z + by[1]));
         } else {
-            sink.pose(w, x, y, z);
+            send(w, x, y, z, HostedHeadPose.fixed(by[0]), HostedHeadPose.fixed(by[1]));
         }
     }
 

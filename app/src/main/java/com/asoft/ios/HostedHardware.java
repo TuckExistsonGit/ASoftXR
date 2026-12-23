@@ -39,11 +39,32 @@ final class HostedHardware {
     private boolean pointer;
     private int pointerButtons, pointerX, pointerY;
     private float wheelRest;
+    /** visionOS: a scroll by touch is a drag that cannot be taken for a tap; null for the others. */
+    private ScrollDrag drag;
 
     HostedHardware(HostedTouch touch, Later later, boolean mac) {
         this.touch = touch;
         this.later = later;
         this.mac = mac;
+    }
+
+    /** This guest is visionOS: its wheel, without a pointer device, goes as one long drag (ScrollDrag). */
+    void vision() {
+        drag = new ScrollDrag(touch, later, SLOT_A);
+    }
+
+    /** visionOS without a pointer device: a finger at (x, y) is to travel (dx, dy) frame pixels. */
+    void dragScroll(int x, int y, double dx, double dy, int width, int height) {
+        if (drag != null) {
+            drag.travel(x, y, dx, dy, width, height);
+        }
+    }
+
+    /** A pinch comes, or the touches end: a scroll's finger comes up now, away from where it went down. */
+    void finishScroll() {
+        if (drag != null) {
+            drag.finish();
+        }
     }
 
     /**
@@ -126,6 +147,7 @@ final class HostedHardware {
 
     /** The screen lost the keyboard (another window, the small window, the end): every key and button held is released. */
     void releaseKeys() {
+        finishScroll();
         releaseButtons();
         for (int code = held.nextSetBit(0); code >= 0; code = held.nextSetBit(code + 1)) {
             held.clear(code);
@@ -171,6 +193,10 @@ final class HostedHardware {
      * Parts of a notch add up; notches that come while a gesture runs are taken after it.
      */
     void scroll(int x, int y, float notches, int width, int height) {
+        if (drag != null) {
+            drag.travel(x, y, 0, notches * (height / IOS_DRAG_PART), width, height);
+            return;
+        }
         scrollRest = Math.max(-20f, Math.min(20f, scrollRest + notches));
         scrollX = x;
         scrollY = y;
@@ -244,13 +270,16 @@ final class HostedHardware {
     static final boolean VISION_KEYBOARD_ALWAYS = true;
 
     /**
-     * visionOS's part of {@link #sets}: the keyboard device alone. Its kernel takes xnuhost's pointer device (mouse=1) for
-     * nothing it knows and leaves it, so it is not asked for.
+     * visionOS's part of {@link #sets}: the keyboard device, and the pointer device where the engine has it. A kernel that
+     * takes it (k19 on) lets visionOS's own pointer follow; an older one leaves it alone, and session/mouse does not appear.
      */
-    static List<String> visionSets(boolean engineHasKeyboard, boolean keyboardAttached, boolean always) {
+    static List<String> visionSets(boolean engineHasKeyboard, boolean engineHasMouse, boolean keyboardAttached, boolean always) {
         List<String> sets = new ArrayList<>();
         if (engineHasKeyboard && (always || keyboardAttached)) {
             sets.add("keyboard=1");
+        }
+        if (engineHasMouse) {
+            sets.add("mouse=1");
         }
         return sets;
     }

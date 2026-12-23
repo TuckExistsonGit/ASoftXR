@@ -381,6 +381,22 @@ public class HostedHeadPoseTest {
 
     /** With no turn the pose is the one it was; a turn is added to the heading without a step, and a recentre keeps it. */
     @Test
+    public void aControllersTiltRaisesTheView() {
+        HostedHeadPose plain = new HostedHeadPose(), tilted = new HostedHeadPose();
+        float[] held = held(30, 10, 0, ROT_90);
+        assertTrue(plain.sample(held[0], held[1], held[2], held[3], ROT_90));
+        assertTrue(tilted.sample(held[0], held[1], held[2], held[3], ROT_90));
+        tilted.lookPitch = Math.toRadians(20);
+        assertTrue(tilted.sample(held[0], held[1], held[2], held[3], ROT_90));
+        double[] ahead = PadTurn.quaternion(0, Math.toRadians(20));    // straight ahead was level and north: now 20 up
+        assertArrayEquals(ahead, new double[] {tilted.w, tilted.x, tilted.y, tilted.z}, 1e-6);
+        tilted.look = Math.toRadians(90);
+        assertTrue(tilted.sample(held[0], held[1], held[2], held[3], ROT_90));
+        assertArrayEquals(PadTurn.quaternion(Math.toRadians(90), Math.toRadians(20)),
+                new double[] {tilted.w, tilted.x, tilted.y, tilted.z}, 1e-6);
+    }
+
+    @Test
     public void aControllersTurnIsAddedToTheHeading() {
         HostedHeadPose plain = new HostedHeadPose(), turned = new HostedHeadPose();
         float[] first = held(30, 10, 0, ROT_90), later = held(50, 10, 0, ROT_90);

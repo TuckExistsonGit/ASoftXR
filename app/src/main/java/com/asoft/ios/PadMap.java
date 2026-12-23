@@ -23,7 +23,7 @@ final class PadMap {
     enum Kind {
         /** Not for the guest: the phone's own keys, virtual devices. */
         NONE,
-        /** A gamepad, a joystick, a D-pad, a VR remote with keys: mapped by {@link #action}. */
+        /** A gamepad, a joystick, a D-pad, a VR remote with keys: what its keys do is PadMapping's. */
         CONTROLLER,
         /** An alphabetic keyboard: its keys are the guest keyboard's (HostedHardware). */
         KEYBOARD,
@@ -60,49 +60,6 @@ final class PadMap {
         return (sources & source) == source;
     }
 
-    /** What a controller's key does. PASS: not the controller's business (volume, power, media). SWALLOW: a button with no use. */
-    enum Action {
-        PINCH, HOME, RECENTRE, TILT, AIM, UP, DOWN, LEFT, RIGHT, SWALLOW, PASS
-    }
-
-    static Action action(int keyCode) {
-        switch (keyCode) {
-            case BUTTON_A:
-            case R2:
-            case CENTER:
-            case ENTER:
-            case NUMPAD_ENTER:
-            case BUTTON_1:
-                return Action.PINCH;
-            case BUTTON_B:
-            case BACK:
-            case START:
-            case MODE:
-            case MENU:
-            case BUTTON_2:
-                return Action.HOME;
-            case BUTTON_Y:
-            case THUMBL:
-            case THUMBR:
-                return Action.RECENTRE;
-            case L1:
-                return Action.TILT;
-            case R1:
-                return Action.AIM;
-            case UP:
-                return Action.UP;
-            case DOWN:
-                return Action.DOWN;
-            case LEFT:
-                return Action.LEFT;
-            case RIGHT:
-                return Action.RIGHT;
-            default:
-                // a gamepad button left to Android would come back as a key of Android's own (X as Delete, Select as Menu)
-                return keyCode >= BUTTON_A && keyCode <= MODE || keyCode >= BUTTON_1 && keyCode <= BUTTON_16 ? Action.SWALLOW : Action.PASS;
-        }
-    }
-
     static final int NO_STICK = 0, Z_RZ = 1, RX_RY = 2;
 
     /**
@@ -116,9 +73,9 @@ final class PadMap {
         return minRx < 0 && minRy < 0 ? RX_RY : NO_STICK;
     }
 
-    /** The right trigger from AXIS_RTRIGGER and AXIS_GAS, and RZ where RZ is a trigger (0 for an axis it has not). */
-    static float rightTrigger(float rtrigger, float gas, float rzTrigger) {
-        return Math.max(rtrigger, Math.max(gas, rzTrigger));
+    /** A trigger from the axes it may be on: AXIS_RTRIGGER and GAS (left: LTRIGGER and BRAKE), and RZ or Z where that is a trigger. */
+    static float trigger(float named, float pedal, float zTrigger) {
+        return Math.max(named, Math.max(pedal, zTrigger));
     }
 
     /** Controllers and keyboards of this kind are visionOS's only: every other guest's keys go as they always did. */

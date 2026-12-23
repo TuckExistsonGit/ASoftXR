@@ -110,6 +110,66 @@ public class HostedInputLinkTest {
         assertEquals(116, HostedInputLink.KEY_POWER);
     }
 
+    // -- a contact that hovers (visionOS's pointer)
+
+    private static final int PRESSURE = 0x3a;
+
+    @Test
+    public void aHoveringContactPressesAndReleasesAsOneContact() {
+        assertEquals(PRESSURE, HostedInputLink.ABS_MT_PRESSURE);
+        Frames f = new Frames();
+        HostedTouch t = new HostedTouch(f);
+        t.hover(7, 10, 20);
+        assertTrue(t.isHovering(7));
+        assertTrue("a hovering contact is no finger down", !t.isDown(7));
+        t.hover(7, 11, 20);
+        t.hover(7, 11, 20);                       // nothing moved: nothing sent
+        assertTrue(t.press(7, 11, 20));
+        t.release(7);
+        t.up(7);
+        assertEquals(5, f.frames.size());
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(TRACKING, 1), abs(X, 10), abs(Y, 20), abs(PRESSURE, -1), syn()),
+                f.frames.get(0));
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(X, 11), abs(Y, 20), syn()), f.frames.get(1));
+        // the press: no new tracking id and no jump
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(PRESSURE, 0), new Ev(EV_KEY, BTN_TOUCH, 1), syn()), f.frames.get(2));
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(PRESSURE, -1), new Ev(EV_KEY, BTN_TOUCH, 0), syn()), f.frames.get(3));
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(TRACKING, -1), syn()), f.frames.get(4));
+    }
+
+    @Test
+    public void aFingerTakesAHoveringContactsSlotAndAPressNeedsOne() {
+        Frames f = new Frames();
+        HostedTouch t = new HostedTouch(f);
+        assertTrue(!t.press(7, 1, 1));
+        t.release(7);
+        assertEquals(0, f.frames.size());
+        t.hover(7, 1, 1);
+        t.move(7, 5, 5);                          // a finger's move does not move it
+        t.endFrame();
+        t.down(7, 30, 40);
+        assertTrue(t.isDown(7) && !t.isHovering(7));
+        assertEquals(3, f.frames.size());
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(TRACKING, -1), syn()), f.frames.get(1));
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(TRACKING, 2), abs(X, 30), abs(Y, 40),
+                new Ev(EV_KEY, BTN_TOUCH, 1), syn()), f.frames.get(2));
+        t.hover(7, 9, 9);                         // nothing while it touches
+        assertEquals(3, f.frames.size());
+    }
+
+    @Test
+    public void cancelLiftsAHoveringContactAndItIsNoTouch() {
+        Frames f = new Frames();
+        HostedTouch t = new HostedTouch(f);
+        t.hover(7, 1, 1);
+        f.frames.clear();
+        t.cancelAll();
+        assertEquals(java.util.Arrays.asList(abs(SLOT, 7), abs(TRACKING, -1), syn()), f.frames.get(0));
+        assertTrue(!t.isHovering(7));
+        t.down(0, 2, 2);
+        assertEquals(new Ev(EV_KEY, BTN_TOUCH, 1), f.frames.get(1).get(4));
+    }
+
     // -- the touch frames
 
     @Test

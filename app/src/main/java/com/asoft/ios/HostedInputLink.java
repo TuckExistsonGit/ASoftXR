@@ -29,6 +29,8 @@ final class HostedInputLink implements HostedTouch.Sink {
     static final int ABS_X = 0, ABS_Y = 1, REL_WHEEL = 8, BTN_LEFT = 0x110;
     static final int SYN_REPORT = 0;
     static final int ABS_MT_SLOT = 0x2f, ABS_MT_POSITION_X = 0x35, ABS_MT_POSITION_Y = 0x36, ABS_MT_TRACKING_ID = 0x39;
+    /** Negative: the contact hovers (a visionOS kernel with asoft-hid-hover, OneiOSHover.inc); 0 or more: it touches. */
+    static final int ABS_MT_PRESSURE = 0x3a;
     static final int BTN_TOUCH = 0x14a, KEY_VOLUMEDOWN = 114, KEY_VOLUMEUP = 115;
     // Home: the guest's buttons device has it as Consumer / Menu; iOS wakes its display on it (as a keyboard key)
     static final int KEY_HOMEPAGE = 172;
