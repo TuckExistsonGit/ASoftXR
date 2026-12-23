@@ -453,7 +453,8 @@ final class HostedRun {
     /**
      * The boot arguments iOS 7's start adds to the set's own (its conf's boot-args=), as ios16BootArgsAdd does for iOS 16: the
      * phone's zone (as iOS 7's old data can say it, Zones7), the diagnostic switches of the test set and the density of the iPhone 5s's panel. The engine adds the kernel
-     * switches of build 11D257 itself. @gpu: the words that publish the GPU's service to the guest (the engine's own for iOS 7 keep it off,
+     * switches of build 11D257 itself. iosurface_debug=0x14: the kernel's default (0x10) and its bit 2, lookups of a global surface
+     * by number: iOS 7's window server finds the app pictures of the app switcher so, and iOS 16's kernel refuses it without the bit. @gpu: the words that publish the GPU's service to the guest (the engine's own for iOS 7 keep it off,
      * and stay out where one is named) and the memory a Vulkan device needs in a small daemon, as iOS 16's Metal start has them.
      */
     static List<String> ios7BootArgsAdd(String zoneId, boolean gpu) {
@@ -465,6 +466,7 @@ final class HostedRun {
         a.add("boot-args-add=asoft-exec-log=1");
         a.add("boot-args-add=asoft-exit-log=1");
         a.add("boot-args-add=asoft-display-ppi=326");
+        a.add("boot-args-add=iosurface_debug=0x14");
         if (gpu) {
             for (String word : new String[] {"native-source-storage=1", "vgpu-3d=1", "droidvm-gpu-metal=1", "oneios-gpu-metal=1",
                     "asoft-memlimit=backboardd:900,*:96"}) {
