@@ -376,4 +376,36 @@ public class HostedHeadPoseTest {
         assertEquals(314, HostedBar.heightDp(7));
         assertTrue(HostedBar.heightDp(7) <= 360);
     }
+
+    // -- a controller's turn of the view (PadTurn)
+
+    /** With no turn the pose is the one it was; a turn is added to the heading without a step, and a recentre keeps it. */
+    @Test
+    public void aControllersTurnIsAddedToTheHeading() {
+        HostedHeadPose plain = new HostedHeadPose(), turned = new HostedHeadPose();
+        float[] first = held(30, 10, 0, ROT_90), later = held(50, 10, 0, ROT_90);
+        for (HostedHeadPose p : new HostedHeadPose[] {plain, turned}) {
+            assertTrue(p.sample(first[0], first[1], first[2], first[3], ROT_90));
+        }
+        turned.look = Math.toRadians(0.5);
+        assertTrue(turned.sample(first[0], first[1], first[2], first[3], ROT_90));
+        assertTrue(plain.sample(first[0], first[1], first[2], first[3], ROT_90));
+        // half a degree of turn moves the quaternion by half a degree, no more
+        assertEquals(Math.cos(Math.toRadians(0.25)), Math.abs(plain.w * turned.w + plain.x * turned.x + plain.y * turned.y
+                + plain.z * turned.z), 1e-6);
+        turned.look = Math.toRadians(90);
+        assertTrue(turned.sample(later[0], later[1], later[2], later[3], ROT_90));
+        assertTrue(plain.sample(later[0], later[1], later[2], later[3], ROT_90));
+        // turned = a yaw of 90 degrees on the world's side of the plain pose
+        double c = Math.cos(Math.PI / 4);
+        double[] want = {c * plain.w - c * plain.y, c * plain.x + c * plain.z, c * plain.y + c * plain.w, c * plain.z - c * plain.x};
+        assertArrayEquals(want, new double[] {turned.w, turned.x, turned.y, turned.z}, 1e-9);
+        turned.look = 0;
+        turned.recentre();
+        plain.recentre();
+        assertTrue(turned.sample(later[0], later[1], later[2], later[3], ROT_90));
+        assertTrue(plain.sample(later[0], later[1], later[2], later[3], ROT_90));
+        assertEquals(plain.w, turned.w, 1e-9);
+        assertEquals(plain.y, turned.y, 1e-9);
+    }
 }

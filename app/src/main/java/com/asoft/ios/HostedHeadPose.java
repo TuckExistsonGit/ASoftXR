@@ -40,6 +40,9 @@ final class HostedHeadPose {
     /** Added to the sensor's heading before anything else (radians about the vertical); 0 without the walking mode. */
     double turn;
 
+    /** The view turned by a controller (PadTurn): radians to the left about the vertical, on top of the recentred pose; 0 without. */
+    double look;
+
     private boolean recentre = true, haveHeading, havePose;
     private double headingX, headingZ, yaw0, pitch0;
     private double aw, ax, ay, az;
@@ -103,6 +106,9 @@ final class HostedHeadPose {
         double s = Math.sin(-pitch0 / 2);
         mul(Math.cos(-pitch0 / 2), -headingZ * s, 0, headingX * s, qw, qx, qy, qz);
         mul(Math.cos(-yaw0 / 2), 0, Math.sin(-yaw0 / 2), 0, aw, ax, ay, az);
+        if (look != 0) {
+            mul(Math.cos(look / 2), 0, Math.sin(look / 2), 0, aw, ax, ay, az);
+        }
         double len = Math.sqrt(aw * aw + ax * ax + ay * ay + az * az);
         // q and -q are the same turn: the one nearer the pose before (the first: w not negative)
         double near = havePose ? aw * w + ax * x + ay * y + az * z : aw;

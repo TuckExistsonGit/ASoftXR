@@ -127,6 +127,14 @@ final class HostedLens {
         return new double[] {dx * f / p[2], -dy * f / p[3]};
     }
 
+    /** {@link #pictureAt} backwards: the panel pixel {x, y} at which @eye (0 left, 1 right) is shown the picture's (@u, @v). */
+    static double[] panelAt(float[] p, int eye, double u, double v) {
+        int o = 8 + 6 * eye;
+        double tx = (2 * u - 1) * p[2], ty = (2 * v - 1) * p[3], t = Math.hypot(tx, ty);
+        double k = t > 0 ? panel(t) / t : 0;
+        return new double[] {p[o] + tx * k / p[6], p[o + 1] + ty * k / p[7]};
+    }
+
     /** A touch anywhere is a click at the pointer, the middle of the picture: {x, y} in the frame's pixels. */
     static int[] click(int frameW, int frameH) {
         return new int[] {Math.max(0, frameW / 2), Math.max(0, frameH / 2)};

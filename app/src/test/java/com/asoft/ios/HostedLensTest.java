@@ -444,4 +444,16 @@ public class HostedLensTest {
         assertTrue(c.contains("#define PARAMS " + HostedLens.PARAMS + " "));
         assertTrue(c.contains("p + 8 + 6 * eye"));
     }
+
+    @Test
+    public void thePointerIsDrawnWhereTheLensShowsItsPlace() {
+        float[] p = HostedLens.params(2340, 1080, 400, 400, 1920, 1080, 64, 100);
+        for (int eye = 0; eye < 2; eye++) {
+            for (double[] uv : new double[][] {{0.5, 0.5}, {0.2, 0.7}, {0.9, 0.1}}) {
+                double[] at = HostedLens.panelAt(p, eye, uv[0], uv[1]);
+                double[] back = HostedLens.pictureAt(p, at[0], at[1]);
+                org.junit.Assert.assertArrayEquals(uv, back, 1e-4);
+            }
+        }
+    }
 }
