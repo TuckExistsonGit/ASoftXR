@@ -233,14 +233,14 @@
   ]
  },
  "kernelKit": {
-  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedmac-kernel-kit-26B131-vm16k-sound.tar.gz",
-  "size": 18219026,
-  "sha256": "85b355c8d361dfd14c1261915e0105daabfe8fdda0f293d5986a631f43b95db3",
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedmac-kernel-kit-26B131-vm16k-sound-exectext.tar.gz",
+  "size": 18220280,
+  "sha256": "b572c079a5dac69d85d84cf0467ce6e898c32229a7b8b4d626299fe6ddbae4f0",
   "files": [
    {
     "path": "kernel/xnu.macho",
-    "size": 25296704,
-    "sha256": "9b96a32eedf7ef1f6706f039ba0a6c9ec45fe28ad4e783c75a6b41bbf7d50785"
+    "size": 25296840,
+    "sha256": "ecba65e7d5547c97253b9a9f70dc57f6e0b03f5a09504a232bbc894df04f9cd5"
    },
    {
     "path": "macos/kernel.kc.gpuaddon",
@@ -310,11 +310,11 @@
   "result": {
    "kernel": {
     "size": 100532224,
-    "sha256": "0ac9835c00c37cb9cf70edc3541c994091242fef5e4a705eb1ae91bc62f689b6"
+    "sha256": "2973142d32433582e8b91069fe6ee19ed4bc14b6832997897c24ab78df2618dc"
    },
    "hashes": {
     "size": 3104,
-    "sha256": "e054592f190b713392f7663a3d941867cb476a64f77b8e64cfb3fddc6611417a"
+    "sha256": "0e3e791def1b99a2b9b3d2c9be19918076e40a1a96abeb0203f68fd3cf80282f"
    },
    "summary": {
     "size": 35,
