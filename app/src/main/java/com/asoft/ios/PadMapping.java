@@ -44,7 +44,40 @@ final class PadMapping {
     /** The axes a stick may be on; {@link #AXES} values are enough to hold them. */
     static final int AXES = 48;
     static final int SCAN = 100000;
-    static final double[] DEAD_ZONES = {0.12, 0.18, 0.25, 0.35};
+    /** One setting of Settings > Controller > Sensitivity: from @min to @max in steps of @step. */
+    static final class Scale {
+        final double min, max, step, normal;
+
+        Scale(double min, double max, double step, double normal) {
+            this.min = min;
+            this.max = max;
+            this.step = step;
+            this.normal = normal;
+        }
+
+        /** The last position of its slider; 0 is {@link #min}. */
+        int steps() {
+            return (int) Math.round((max - min) / step);
+        }
+
+        double at(int position) {
+            return clamp(min + Math.max(0, Math.min(steps(), position)) * step);
+        }
+
+        int position(double value) {
+            return (int) Math.round((clamp(value) - min) / step);
+        }
+
+        /** Within the bounds; the normal value for what is no number. */
+        double clamp(double value) {
+            return Double.isNaN(value) ? normal : Math.max(min, Math.min(max, value));
+        }
+    }
+
+    /** Picture widths a second at full deflection; turns of look and scroll times the normal; the dead zone; the curve. */
+    static final Scale SPEED = new Scale(0.2, 1.6, 0.05, PadPointer.SPEEDS[1]), LOOK_SPEED = new Scale(0.25, 2.5, 0.05, 1),
+            SCROLL_SPEED = new Scale(0.25, 3, 0.05, 1), DEAD_ZONE = new Scale(0.05, 0.45, 0.01, PadPointer.DEAD),
+            CURVE = new Scale(0, 1, 0.05, 0.7);
 
     /** A stick: two axes ({@link #axes}), the D-pad ({@link #DPAD}) or nothing ({@link #NO_STICK}). */
     static final class Stick {
@@ -102,9 +135,32 @@ final class PadMapping {
     private final Map<Integer, Action> buttons = new LinkedHashMap<>();
     private final Stick[] sticks = {Stick.NO_STICK, Stick.NO_STICK, Stick.NO_STICK};
     private final boolean[] invertX = new boolean[3], invertY = new boolean[3];
-    double dead = PadPointer.DEAD;
-    /** PadPointer.SPEEDS' index. */
-    int speed = 1;
+    /** The dead zone of the left stick (and the D-pad's own), and of any other stick. */
+    double dead = PadPointer.DEAD, deadRight = PadPointer.DEAD;
+    /** {@link #SPEED}, {@link #LOOK_SPEED}, {@link #SCROLL_SPEED}. */
+    double speed = SPEED.normal, look = 1, scroll = 1;
+    /** How gently a stick starts: 0 even, 1 slow near the middle ({@link #CURVE}). */
+    double curve = CURVE.normal;
+
+    /** The dead zone of @s: the left stick's, or the right one's. */
+    double dead(Stick s) {
+        return s.x == AXIS_X || s.dpad() ? dead : deadRight;
+    }
+
+    /** The share of full speed at a deflection of @m (0 to 1) with a dead zone of @dead: nothing in it, all of it at the rim. */
+    double share(double m, double dead) {
+        double t = Math.max(0, Math.min(1, (m - dead) / (1 - dead)));
+        return (1 - curve) * t + curve * t * t * t;
+    }
+
+    /** The sensitivity back to the defaults; the buttons and the sticks stay. */
+    void resetSensitivity() {
+        dead = deadRight = PadPointer.DEAD;
+        speed = SPEED.normal;
+        look = scroll = 1;
+        curve = CURVE.normal;
+        invert(Work.LOOK, true, false);
+    }
 
     // ---- defaults ------------------------------------------------------------------------------------------------------
 
@@ -231,7 +287,8 @@ final class PadMapping {
     }
 
     String write() {
-        StringBuilder b = new StringBuilder("v1;dead=").append(dead).append(";speed=").append(speed).append(";b=");
+        StringBuilder b = new StringBuilder("v2;dead=").append(dead).append(";deadr=").append(deadRight).append(";speed=").append(speed)
+                .append(";look=").append(look).append(";scroll=").append(scroll).append(";curve=").append(curve).append(";b=");
         for (Map.Entry<Integer, Action> e : buttons.entrySet()) {
             b.append(e.getKey()).append(':').append(e.getValue().name()).append(',');
         }
@@ -245,7 +302,9 @@ final class PadMapping {
 
     /** What {@link #write} kept; null when @text is nothing, broken, or leaves no pinch or no pointer (the defaults then). */
     static PadMapping read(String text) {
-        if (text == null || !text.startsWith("v1;")) {
+        // v1: before the sensitivity page: one dead zone, and the speed as one of PadPointer.SPEEDS
+        boolean old = text != null && text.startsWith("v1;");
+        if (text == null || !old && !text.startsWith("v2;")) {
             return null;
         }
         try {
@@ -255,10 +314,30 @@ final class PadMapping {
                 parts.put(p.substring(0, at), p.substring(at + 1));
             }
             PadMapping m = new PadMapping();
-            m.dead = Double.parseDouble(parts.get("dead"));
-            m.speed = Integer.parseInt(parts.get("speed"));
-            if (!(m.dead >= 0.05 && m.dead <= 0.6) || m.speed < 0 || m.speed >= PadPointer.SPEEDS.length) {
-                return null;
+            if (old) {
+                double dead = Double.parseDouble(parts.get("dead"));
+                int speed = Integer.parseInt(parts.get("speed"));
+                if (!(dead >= 0.05 && dead <= 0.6) || speed < 0 || speed >= PadPointer.SPEEDS.length) {
+                    return null;
+                }
+                m.dead = m.deadRight = DEAD_ZONE.clamp(dead);
+                m.speed = PadPointer.SPEEDS[speed];
+            } else {
+                // a number out of its bounds is brought inside them; what is no number is broken data
+                double[] n = new double[6];
+                String[] keys = {"dead", "deadr", "speed", "look", "scroll", "curve"};
+                for (int i = 0; i < n.length; i++) {
+                    n[i] = Double.parseDouble(parts.get(keys[i]));
+                    if (Double.isNaN(n[i]) || Double.isInfinite(n[i])) {
+                        return null;
+                    }
+                }
+                m.dead = DEAD_ZONE.clamp(n[0]);
+                m.deadRight = DEAD_ZONE.clamp(n[1]);
+                m.speed = SPEED.clamp(n[2]);
+                m.look = LOOK_SPEED.clamp(n[3]);
+                m.scroll = SCROLL_SPEED.clamp(n[4]);
+                m.curve = CURVE.clamp(n[5]);
             }
             for (String p : parts.get("b").split(",")) {
                 if (!p.isEmpty()) {

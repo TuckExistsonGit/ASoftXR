@@ -110,7 +110,7 @@ public class PadMappingTest {
         PadMapping a = full();
         a.assign(PINCH, PadMapping.SCAN + 304);
         a.dead = 0.25;
-        a.speed = 2;
+        a.speed = 0.85;
         a.invert(POINTER, false, true);
         store.put(PadMapping.model(1, 2, "x"), a.write());
         PadMapping back = PadMapping.read(store.get("1:2"));
@@ -133,6 +133,74 @@ public class PadMappingTest {
                 "v1;dead=0.18;speed=1;b=96:PINCH;POINTER=0,1,0,0"}) {
             assertNull(s, PadMapping.read(s));
         }
+    }
+
+    @Test
+    public void theScalesKeepTheirBounds() {
+        for (PadMapping.Scale sc : new PadMapping.Scale[] {PadMapping.SPEED, PadMapping.LOOK_SPEED, PadMapping.SCROLL_SPEED,
+                PadMapping.DEAD_ZONE, PadMapping.CURVE}) {
+            assertEquals(sc.min, sc.at(-3), 1e-9);
+            assertEquals(sc.min, sc.at(0), 1e-9);
+            assertEquals(sc.max, sc.at(sc.steps()), 1e-9);
+            assertEquals(sc.max, sc.at(sc.steps() + 9), 1e-9);
+            assertEquals(sc.normal, sc.at(sc.position(sc.normal)), sc.step / 2 + 1e-9);
+            assertEquals(0, sc.position(-100));
+            assertEquals(sc.steps(), sc.position(100));
+            assertEquals(sc.normal, sc.clamp(Double.NaN), 0);
+        }
+    }
+
+    @Test
+    public void oldStoredValuesAreCarriedOver() {
+        String rest = ";b=96:PINCH;POINTER=0,1,0,0;LOOK=11,14,0,1;WALK=-1,-1,0,0";
+        for (int speed = 0; speed < 3; speed++) {
+            PadMapping m = PadMapping.read("v1;dead=0.25;speed=" + speed + rest);
+            assertEquals(PadPointer.SPEEDS[speed], m.speed, 0);
+            assertEquals(0.25, m.dead, 0);
+            assertEquals(0.25, m.deadRight, 0);
+            assertEquals(1, m.look, 0);
+            assertEquals(1, m.scroll, 0);
+            assertEquals(PadMapping.CURVE.normal, m.curve, 0);
+            assertEquals(m.write(), PadMapping.read(m.write()).write());
+        }
+    }
+
+    @Test
+    public void theSensitivityIsKeptAndBroughtInsideItsBounds() {
+        String rest = ";b=96:PINCH;POINTER=0,1,0,0;LOOK=11,14,0,0;WALK=-1,-1,0,0";
+        PadMapping m = PadMapping.read("v2;dead=0.1;deadr=0.3;speed=1.2;look=2.0;scroll=0.5;curve=0.0" + rest);
+        assertEquals(0.3, m.deadRight, 0);
+        assertEquals(1.2, m.speed, 0);
+        assertEquals(2.0, m.look, 0);
+        assertEquals(0.5, m.scroll, 0);
+        assertEquals(0.5, m.share(0.55, 0.1), 1e-9);            // even: half the way out is half the speed
+        m = PadMapping.read("v2;dead=9;deadr=-1;speed=50;look=0;scroll=1e9;curve=7" + rest);
+        assertEquals(PadMapping.DEAD_ZONE.max, m.dead, 0);
+        assertEquals(PadMapping.DEAD_ZONE.min, m.deadRight, 0);
+        assertEquals(PadMapping.SPEED.max, m.speed, 0);
+        assertEquals(PadMapping.LOOK_SPEED.min, m.look, 0);
+        assertEquals(PadMapping.SCROLL_SPEED.max, m.scroll, 0);
+        assertEquals(PadMapping.CURVE.max, m.curve, 0);
+        for (String s : new String[] {"v2;dead=NaN;deadr=0.2;speed=1;look=1;scroll=1;curve=0.5" + rest,
+                "v2;dead=0.2;deadr=0.2;speed=fast;look=1;scroll=1;curve=0.5" + rest,
+                "v2;dead=0.2;speed=1;look=1;scroll=1;curve=0.5" + rest,
+                "v2;dead=0.2;deadr=0.2;speed=Infinity;look=1;scroll=1;curve=0.5" + rest, "v3;" + rest}) {
+            assertNull(s, PadMapping.read(s));
+        }
+    }
+
+    @Test
+    public void backToDefaultKeepsTheButtons() {
+        PadMapping m = PadMapping.defaults(true, PadMap.Z_RZ);
+        String was = m.write();
+        m.speed = 1.5;
+        m.look = 2;
+        m.scroll = 2;
+        m.curve = 0;
+        m.dead = m.deadRight = 0.4;
+        m.invert(PadMapping.Work.LOOK, true, true);
+        m.resetSensitivity();
+        assertEquals(was, m.write());
     }
 
     @Test

@@ -372,7 +372,17 @@ final class HostedPrefs {
      * chosen: that pointer can leave the picture, and nothing brings it back.
      */
     static boolean visionOwnPointer(Context c) {
-        return p(c, HostedSystem.VISIONOS).getBoolean("pad-own-pointer", false);
+        // never chosen: on where the kernel of the last run takes a hovering contact (it follows the app's pointer then)
+        return p(c, HostedSystem.VISIONOS).getBoolean("pad-own-pointer", visionHoverKernel(c));
+    }
+
+    /** The last visionOS run's kernel takes a hovering contact (its log says so). */
+    static boolean visionHoverKernel(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean("pad-hover-kernel", false);
+    }
+
+    static void setVisionHoverKernel(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean("pad-hover-kernel", on).apply();
     }
 
     static void setVisionOwnPointer(Context c, boolean on) {

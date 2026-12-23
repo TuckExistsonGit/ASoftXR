@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 final class HostedPadSettings {
     static final String NOTE = "Meta Quest Touch controllers pair with a headset only; PS VR2 Sense controllers are not expected to work.";
     static final String REMOTES = "Mouse: move, click to pinch, right click for Home\nR1 (held) on a VR remote: its own trigger and touchpad pinch";
-    static final String[] SPEEDS = {"Slow", "Normal", "Fast"}, AIR = {"Off", "While its button is held", "Always"};
+    static final String[] AIR = {"Off", "While its button is held", "Always"};
 
     private HostedPadSettings() {
     }
@@ -35,12 +35,11 @@ final class HostedPadSettings {
         LinearLayout col = column(a);
         if (d != null) {
             row(a, col, () -> "Buttons\u2026", () -> buttons(a, name, HostedPad.model(d), d));
-            row(a, col, () -> "Pointer speed: " + SPEEDS[HostedPad.load(a, d).speed],
-                    () -> change(a, d, c -> c.speed = (c.speed + 1) % SPEEDS.length));
-            row(a, col, () -> "Dead zone: " + Math.round(HostedPad.load(a, d).dead * 100) + "%",
-                    () -> change(a, d, c -> c.dead = next(c.dead)));
+            row(a, col, () -> "Sensitivity\u2026", () -> HostedSensitivity.show(a, d, 0));
         }
-        row(a, col, () -> "visionOS's own pointer: " + (HostedPrefs.visionOwnPointer(a) ? "On (it can get lost)" : "Off"),
+        row(a, col, () -> HostedPrefs.visionHoverKernel(a)
+                        ? "visionOS's pointer follows the ring: " + (HostedPrefs.visionOwnPointer(a) ? "On" : "Off")
+                        : "visionOS's own pointer: " + (HostedPrefs.visionOwnPointer(a) ? "On (it can get lost)" : "Off"),
                 () -> HostedPrefs.setVisionOwnPointer(a, !HostedPrefs.visionOwnPointer(a)));
         row(a, col, () -> "Turning: " + (HostedPrefs.padSteps(a) ? "30\u00b0 steps" : "Smooth"),
                 () -> HostedPrefs.setPadSteps(a, !HostedPrefs.padSteps(a)));
@@ -49,15 +48,6 @@ final class HostedPadSettings {
         TextView list = Ui.text(a, col, m.list(HostedPad.has(d), walks) + "\n" + REMOTES + "\n\n" + NOTE, 14, Ui.TEXT);
         list.setPadding(0, Ui.dp(a, 8), 0, 0);
         new Ask(a).setTitle(name).setView(scroll(a, col)).setPositiveButton("Done", null).show();
-    }
-
-    private static double next(double dead) {
-        for (double z : PadMapping.DEAD_ZONES) {
-            if (z > dead + 1e-6) {
-                return z;
-            }
-        }
-        return PadMapping.DEAD_ZONES[0];
     }
 
     private interface Change {

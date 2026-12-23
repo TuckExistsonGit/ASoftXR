@@ -141,6 +141,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         } else {
             inputs.unregisterInputDeviceListener(this);
             core.releaseAll();
+            screen.hoverAt(0.5, 0.5, false);
             if (remote != null) {
                 remote.close();
                 remote = null;
@@ -159,6 +160,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
             core.releaseAll();
             sensors();
         } else {
+            maps.clear();           // the sensitivity page, over this screen, may have changed them
             capture();
         }
     }
@@ -385,7 +387,11 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private void follow(MotionEvent e) {
         int[] at = screen.pictureRect();
         if (at[2] > 0 && at[3] > 0) {
-            core.mouseAt((e.getX() - at[0]) / at[2], (e.getY() - at[1]) / at[3]);
+            double u = (e.getX() - at[0]) / at[2], v = (e.getY() - at[1]) / at[3];
+            core.mouseAt(u, v);
+            if (e.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE && u >= 0 && u <= 1 && v >= 0 && v <= 1 && host.guestAwake()) {
+                screen.hoverAt(u, v, true);
+            }
         }
     }
 
@@ -521,7 +527,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         boolean left = d.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_JOYSTICK) != null
                 && d.getMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_JOYSTICK) != null;
         PadMapping m = PadMapping.defaults(left, rightStick(d));
-        m.speed = HostedPrefs.padSpeed(c);
+        m.speed = PadPointer.SPEEDS[HostedPrefs.padSpeed(c)];
         return m;
     }
 
@@ -751,6 +757,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     @Override
     public void pointer(double u, double v, boolean shown) {
         view.show(u, v, shown, pinching, screen.pictureRect(), goggles ? lens : null);
+        screen.hoverAt(u, v, shown && !core.guest() && host.guestAwake());
     }
 
     private void draw() {

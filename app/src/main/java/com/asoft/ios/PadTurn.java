@@ -15,6 +15,13 @@ final class PadTurn {
     static final double FOV = Math.PI / 2, EDGE_STEP = 0.25;
 
     double yaw, pitch;
+    /** The controller's own: the look speed times the normal, the dead zone and the curve (PadMapping). */
+    double speed = 1, dead = PadPointer.DEAD, curve = 0.7;
+
+    private double share(double m) {
+        double t = Math.max(0, Math.min(1, (m - dead) / (1 - dead)));
+        return (1 - curve) * t + curve * t * t * t;
+    }
     boolean steps;
     private boolean armed = true;
     private double pushed;
@@ -34,7 +41,7 @@ final class PadTurn {
             yaw = wrap(yaw - Math.signum(x) * STEP);
             return true;
         }
-        double s = PadPointer.curve(m);
+        double s = share(m) * speed;
         if (s <= 0 || !(dt > 0)) {
             return false;
         }
@@ -62,7 +69,7 @@ final class PadTurn {
 
     /** The stick down (@y positive) for @dt seconds: up on the stick looks up. True when the pitch changed. */
     boolean tilt(double y, double dt) {
-        double s = PadPointer.curve(Math.abs(y));
+        double s = share(Math.abs(y)) * speed;
         if (s <= 0 || !(dt > 0)) {
             return false;
         }

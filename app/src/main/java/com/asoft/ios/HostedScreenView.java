@@ -435,15 +435,56 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         int x = (int) Math.round(u * (pictureWidth() - 1)), y = (int) Math.round(v * (pictureHeight() - 1));
         if (action == MotionEvent.ACTION_DOWN) {
             hardware.finishScroll();
-            if (!touch.isDown(0)) {
+            if (!touch.isDown(0) && !touch.press(PAD_SLOT, x, y)) {
                 touch.down(PAD_SLOT, x, y);
             }
         } else if (action == MotionEvent.ACTION_MOVE) {
             if (touch.move(PAD_SLOT, x, y)) {
                 touch.endFrame();
             }
+        } else if (hoverOn && hoverShown) {
+            touch.release(PAD_SLOT);
         } else {
             touch.up(PAD_SLOT);
+        }
+    }
+
+    // ---- visionOS's pointer that follows the app's (a kernel with asoft-hid-hover) --------------------------------
+
+    private boolean hoverOn, hoverShown, hoverWanted;
+    private double hoverU, hoverV;
+
+    /** The kernel takes a hovering contact and the setting asks for one. */
+    void setHover(boolean on) {
+        if (on != hoverOn) {
+            hoverOn = on;
+            hoverChanged();
+        }
+    }
+
+    /** The app's pointer is at (@u, @v) of the picture, drawn (@shown) or not: a contact hovers there, or none. */
+    void hoverAt(double u, double v, boolean shown) {
+        hoverU = u;
+        hoverV = v;
+        hoverShown = shown;
+        hoverChanged();
+    }
+
+    // goes at once; comes and moves at the display's rate, the newest place
+    private void hoverChanged() {
+        if (!hoverOn || !hoverShown) {
+            if (touch.isHovering(PAD_SLOT)) {
+                touch.up(PAD_SLOT);
+            }
+        } else if (!hoverWanted) {
+            hoverWanted = true;
+            postOnAnimation(() -> {
+                hoverWanted = false;
+                if (hoverOn && hoverShown) {
+                    touch.hover(PAD_SLOT, (int) Math.round(hoverU * (pictureWidth() - 1)),
+                            (int) Math.round(hoverV * (pictureHeight() - 1)));
+                }
+            });
         }
     }
 

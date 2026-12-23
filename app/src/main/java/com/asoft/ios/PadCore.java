@@ -595,7 +595,7 @@ final class PadCore {
                     continue;
                 }
                 double[] v = value(d, w);
-                if (Math.hypot(v[0], v[1]) > d.map.dead) {
+                if (Math.hypot(v[0], v[1]) > d.map.dead(d.map.stick(w))) {
                     return true;
                 }
             }
@@ -614,19 +614,13 @@ final class PadCore {
         for (Device d : devices.values()) {
             double[] v = value(d, w);
             double m = Math.hypot(v[0], v[1]);
-            if (m > d.map.dead && m > Math.hypot(at[0], at[1])) {
+            if (m > d.map.dead(d.map.stick(w)) && m > Math.hypot(at[0], at[1])) {
                 at[0] = v[0];
                 at[1] = v[1];
                 of = d;
             }
         }
         return of;
-    }
-
-    /** The share of full speed at a deflection of @m with a dead zone of @dead (PadPointer's curve). */
-    private static double curve(double m, double dead) {
-        double t = Math.max(0, Math.min(1, (m - dead) / (1 - dead)));
-        return 0.3 * t + 0.7 * t * t * t;
     }
 
     /** Moves what the sticks say from the last time to @now. */
@@ -647,6 +641,7 @@ final class PadCore {
         // what scrolls: the look stick while Scroll is held or ARCore walks; where there is none, the pointer's while held
         double[] s = new double[2];
         Device sd = null;
+        PadMapping.Work scrolls = lookStick ? PadMapping.Work.LOOK : PadMapping.Work.POINTER;
         if (lookStick && (scrollHeld || walking)) {
             s = l;
             sd = ld;
@@ -663,7 +658,7 @@ final class PadCore {
                 p[1] *= ARROW;
             }
             double m = Math.min(1, Math.hypot(p[0], p[1]));
-            double way = curve(m, pd.map.dead) * PadPointer.SPEEDS[pd.map.speed] * (precise ? PRECISE : 1) * step / m;
+            double way = pd.map.share(m, pd.map.dead(pd.map.stick(PadMapping.Work.POINTER))) * pd.map.speed * (precise ? PRECISE : 1) * step / m;
             if (way > 0) {
                 by(pd, p[0] * way, p[1] * way * pointer.aspect);
             } else if (dt == 0) {
@@ -672,8 +667,12 @@ final class PadCore {
         }
 
         if (ld != null && !walking) {
-            boolean changed = turn.stick(Math.abs(l[0]) > ld.map.dead ? l[0] : 0, dt);
-            changed |= turn.tilt(Math.abs(l[1]) > ld.map.dead ? l[1] : 0, dt);
+            double dead = ld.map.dead(ld.map.stick(PadMapping.Work.LOOK));
+            turn.speed = ld.map.look;
+            turn.dead = dead;
+            turn.curve = ld.map.curve;
+            boolean changed = turn.stick(Math.abs(l[0]) > dead ? l[0] : 0, dt);
+            changed |= turn.tilt(Math.abs(l[1]) > dead ? l[1] : 0, dt);
             if (changed) {
                 out.look(turn.yaw, turn.pitch);
             }
@@ -681,7 +680,7 @@ final class PadCore {
             turn.stick(0, dt);              // a step's push is over
         }
 
-        scroll(sd, s, dt);
+        scroll(sd, sd == null ? 0 : sd.map.dead(sd.map.stick(scrolls)), s, dt);
 
         if (walking) {
             if (walk.fade(dt)) {
@@ -694,15 +693,21 @@ final class PadCore {
             }
             // the D-pad walks at full speed; a stick by how far out it is
             double m = Math.hypot(w[0], w[1]);
-            double k = m > 0 ? Math.min(1, curve(m, PadPointer.DEAD) / m + (m >= 0.99 ? 1 : 0)) : 0;
+            double k = m > 0 ? Math.min(1, walkShare(m) / m + (m >= 0.99 ? 1 : 0)) : 0;
             if (walk.step(w[0] * k, -w[1] * k, held(PadMapping.Action.FAST), f[0], f[1], step)) {
                 out.walk(walk.x, walk.z);
             }
         }
     }
 
-    /** The scroll of the stick at @s: one of its two ways at a time, not while pinching. */
-    private void scroll(Device d, double[] s, double dt) {
+    /** A walking stick's share of the walking speed: its own curve, whatever the pointer's settings. */
+    private static double walkShare(double m) {
+        double t = Math.max(0, Math.min(1, (m - PadPointer.DEAD) / (1 - PadPointer.DEAD)));
+        return 0.3 * t + 0.7 * t * t * t;
+    }
+
+    /** The scroll of the stick at @s, with its dead zone @dead: one of its two ways at a time, not while pinching. */
+    private void scroll(Device d, double dead, double[] s, double dt) {
         for (Device o : devices.values()) {
             if (o != d) {
                 o.scrolling = false;
@@ -713,12 +718,12 @@ final class PadCore {
         }
         boolean across = Math.abs(s[0]) > Math.abs(s[1]);
         double v = across ? s[0] : s[1];
-        if (fingerDown || Math.abs(v) <= d.map.dead + (d.scrolling ? 0 : SCROLL_START)) {
-            d.scrolling = d.scrolling && !fingerDown && Math.abs(v) > d.map.dead;
+        if (fingerDown || Math.abs(v) <= dead + (d.scrolling ? 0 : SCROLL_START)) {
+            d.scrolling = d.scrolling && !fingerDown && Math.abs(v) > dead;
             return;
         }
         d.scrolling = true;
-        double n = curve(Math.abs(v), d.map.dead) * SCROLL_PER_S * Math.min(dt, PadPointer.MAX_STEP_S);
+        double n = d.map.share(Math.abs(v), dead) * d.map.scroll * SCROLL_PER_S * Math.min(dt, PadPointer.MAX_STEP_S);
         if (n > 0) {
             show();
             out.scroll(pointer.u, pointer.v, across ? Math.signum(v) * n : 0, across ? 0 : -Math.signum(v) * n);

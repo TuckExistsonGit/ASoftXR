@@ -133,9 +133,14 @@ public class HostedScreenActivity extends Activity {
 
     // session/mouse: the guest drives xnuhost's pointer device (mouse=1), so a mouse goes as a pointer
     private void pollPointer() {
-        screenView.setPointerReady(session != null && new File(session, "mouse").exists()
-                // visionOS's own pointer only where it was asked for (Settings > Controller)
-                && (!HostedService.system().vision() || HostedPrefs.visionOwnPointer(this)));
+        boolean vision = HostedService.system().vision(), hover = vision && HostedService.visionHover();
+        boolean own = vision && HostedPrefs.visionOwnPointer(this);     // Settings > Controller
+        // a kernel that takes a hovering contact: visionOS's pointer follows the app's; else its mouse, where asked for
+        screenView.setPointerReady(session != null && new File(session, "mouse").exists() && (!vision || own && !hover));
+        screenView.setHover(hover && own);
+        if (vision && bar != null) {
+            bar.controller(HostedPad.first() != null);
+        }
     }
 
     @Override
@@ -307,6 +312,12 @@ public class HostedScreenActivity extends Activity {
                 if (goggles != null) {
                     goggles.enter(frame, screenView);
                 }
+            }
+
+            @Override
+            public void sensitivity() {
+                int w = screenView.frameWidth(), h = screenView.frameHeight();
+                HostedSensitivity.show(HostedScreenActivity.this, HostedPad.first(), h > 0 ? (double) w / h : 0);
             }
         }, keyboard != null, head != null);
         frame.addView(bar.view(), bar.layoutParams());

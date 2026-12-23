@@ -155,6 +155,15 @@ public class HostedService extends Service {
         return visionCamera;
     }
 
+    /** What a kernel with asoft-hid-hover prints when a contact can hover. */
+    static final String HOVER_ON = "oneios-hid: hover pointer: on";
+    private static volatile boolean visionHover;
+
+    /** This visionOS run's kernel takes a hovering contact. */
+    static boolean visionHover() {
+        return visionHover;
+    }
+
     /** This visionOS run has a keyboard device (keyboard=1). */
     static boolean visionKeyboard() {
         return visionKeyboard;
@@ -932,6 +941,12 @@ public class HostedService extends Service {
         long nextWatch = t0, outOfRoom = -1;
         // the .ipa installer's lines, as the guest's console writes them into xnuhost.log (Ipa27)
         Ipa27.Follower ipaLog = new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG));
+        // whether this kernel takes a hovering contact (OneiOSHidInput.cpp's line): then visionOS's pointer can follow the app's
+        visionHover = false;
+        Ipa27.Follower hidLog = sys.vision() ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG)) : null;
+        if (hidLog != null) {
+            HostedPrefs.setVisionHoverKernel(this, false);
+        }
         Ipa27.LIVE.reset();
         // drawing through the phone's Vulkan driver: the engine's lines about its GPU process (HostedRun.vulkanFailure), followed
         // like the installer's; a failure stops the run (the guest's GPU reads all ones after it) and is kept, so the next start
@@ -943,6 +958,15 @@ public class HostedService extends Service {
         while (Render.alive(pid)) {
             AppExit.heartbeat(this);           // every 5 s: when the app's process goes, the record says how long before it was last here
             followIpa(root, ipaLog);
+            if (hidLog != null && !visionHover) {
+                for (String line : hidLog.poll()) {
+                    if (line.contains(HOVER_ON)) {
+                        visionHover = true;
+                        HostedPrefs.setVisionHoverKernel(this, true);
+                        note("visionOS: the kernel takes a hovering pointer");
+                    }
+                }
+            }
             if (gpuLog != null && vulkanLost == null) {
                 for (String line : gpuLog.poll()) {
                     String lost = HostedRun.vulkanFailure(line);
