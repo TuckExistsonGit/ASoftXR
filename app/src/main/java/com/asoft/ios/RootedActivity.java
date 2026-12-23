@@ -730,7 +730,7 @@ public class RootedActivity extends Activity {
         StageView stage = new StageView(this);
         List<HomeSystem> one = new ArrayList<>();
         one.add(new StageFace(ck.image != null, sys));
-        stage.build(one, 0);
+        stage.build(one, 0, new int[] {0});
         // what iOS 27 last showed (the home's picture), read once: a small JPEG
         if (lastShot == null && !lastShotRead) {
             lastShotRead = true;

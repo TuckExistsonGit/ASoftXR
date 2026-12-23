@@ -52,7 +52,7 @@ public class HomePreviewActivity extends Activity {
         scroll.addView(box, new FrameLayout.LayoutParams(-1, -2));
         home.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
-        SystemPage page = new SystemPage(this, 220, 340);
+        SystemPage page = new SystemPage(this, 220, 400);
         box.addView(page, new LinearLayout.LayoutParams(-1, 0, 1f));
         home.addView(page.strip(), new LinearLayout.LayoutParams(-1, -2));
 
@@ -73,7 +73,8 @@ public class HomePreviewActivity extends Activity {
         boolean open = getIntent().getBooleanExtra("open", false), none = getIntent().getBooleanExtra("none", false);
         all.add(new Fake("iPhone Duo", HomeSystem.Device.DUO, HostedGuestPanel.TINT_DUO, none ? null : open ? inner : cover, !none,
                 none ? SystemLine.Kind.NOT_THERE : SystemLine.Kind.READY, none ? "from Apple" : "on this phone's own chip", none ? "Set up" : "Start"));
-        int n = Math.max(1, Math.min(6, getIntent().getIntExtra("n", 6)));
+        all.add(new Fake("visionOS", HomeSystem.Device.VISION, null, null, false, SystemLine.Kind.NOT_THERE, "from Apple", "Set up"));
+        int n = Math.max(1, Math.min(7, getIntent().getIntExtra("n", 7)));
         List<HomeSystem> list = new ArrayList<>(all.subList(0, n));
         // the n=1 case keeps the first system; a way to see just the macOS or the watch: --ei only 1
         if (getIntent().hasExtra("only")) {

@@ -1,6 +1,7 @@
 # Using it
 
-- The home screen shows one system at a time (swipe, or tap its small device in the strip at the bottom).
+- The home screen shows one system at a time: swipe sideways, or tap its small device in the strip at the
+  bottom. The iPhone has iOS 27, 16 and 7: swipe up or down on it, or tap the number beside it.
   It opens on whichever is newer: the system that ran last (also after a rooted run, which closes the
   app) or the one you selected last. With neither known it opens on the first.
 - A side bar on the right edge has Home, the side button, a touch lock, screen pinning and Turn off.

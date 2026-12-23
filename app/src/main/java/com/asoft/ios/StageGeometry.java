@@ -20,6 +20,11 @@ final class StageGeometry {
     /** A release faster than this (dp per second) moves on to the next system even when the drag was short. */
     static final float FLING_DP_PER_S = 500f;
 
+    /** The height a device takes of the stage; one with versions leaves more above and below, where the next version shows. */
+    static final float TALL = 0.84f, TALL_VERSIONS = 0.76f;
+    /** The brightness of the version above or below: seen, but behind the one in the middle. */
+    static final float VERSION_ALPHA = 0.7f;
+
     /** One box: left, top, width, height. */
     static final class Box {
         final float x, y, w, h;
@@ -51,9 +56,14 @@ final class StageGeometry {
      * @param w the stage's width px, @param h its height px
      */
     static Box[] boxes(float[] aspect, float w, float h) {
+        return boxes(aspect, new boolean[aspect.length], w, h);
+    }
+
+    /** @param versions which devices have another version above or below them */
+    static Box[] boxes(float[] aspect, boolean[] versions, float w, float h) {
         Box[] out = new Box[aspect.length];
         for (int i = 0; i < aspect.length; i++) {
-            out[i] = fit(aspect[i], w * 0.80f, h * 0.84f, w / 2, h / 2);
+            out[i] = fit(aspect[i], w * 0.80f, h * (versions[i] ? TALL_VERSIONS : TALL), w / 2, h / 2);
         }
         return out;
     }
@@ -66,6 +76,21 @@ final class StageGeometry {
         float p = index - pos;
         float a = Math.min(1f, Math.abs(p));
         return new Pose(p * w, 1f - (1f - SIDE_SCALE) * a, 1f - (1f - SIDE_ALPHA) * a, Math.abs(p) < 1f);
+    }
+
+    /**
+     * How far apart two versions of a device stand (their middles), for a device @boxH high: at rest the next one, drawn smaller,
+     * begins @gap under the one in the middle, so its top shows at the stage's bottom.
+     */
+    static float versionStep(float boxH, float gap) {
+        return boxH * (1f + SIDE_SCALE) / 2f + gap;
+    }
+
+    /** Version @rank when the stage is at version @at: moved up or down by @step a version; the ones next to it stay in sight. */
+    static Pose versionPose(int rank, float at, float step) {
+        float p = rank - at;
+        float a = Math.min(1f, Math.abs(p));
+        return new Pose(p * step, 1f - (1f - SIDE_SCALE) * a, 1f - (1f - VERSION_ALPHA) * a, Math.abs(p) < 1.7f);
     }
 
     /** How much of its glow a device shows at the stage position @pos: full in the middle, none a whole index away. */

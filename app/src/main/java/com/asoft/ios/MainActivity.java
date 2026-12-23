@@ -269,7 +269,8 @@ public class MainActivity extends Activity {
             hostedVision = new HostedGuestPanel(this, HostedSystem.VISIONOS);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
-        homePage.setOnSelected(name -> HomeChoice.keep(this, name));
+        homePage.setOnSelected(name -> HomeChoice.keep(this, name, homePage.selectedHasVersions()));
+        homePage.setRemembered(HomeChoice.version(this));
         box.addView(homePage, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // the app's own quiet line, kept attached (the follow loop runs on it); it is read in the menu
@@ -362,7 +363,7 @@ public class MainActivity extends Activity {
     /**
      * Every system the page lists, in order: iOS 27 (a build that carries its engine), macOS beside it while the build shows it
      * (Brand.MACOS_ON_HOME), then watchOS and iOS 16 (HostedGuestPanel.shown: whenever the build carries the engine, set up or not) and iOS 7 (only with its set on the phone). The stage shows one at a time; the strip at the
-     * bottom has one small device each.
+     * bottom has one small device per kind, and the iPhone's versions are above each other (HomeGroups).
      */
     private List<HomeSystem> systems() {
         List<HomeSystem> l = new ArrayList<>();

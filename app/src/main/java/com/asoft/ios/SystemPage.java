@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * The design's one pattern for a page of systems (DESIGN.md "One pattern for every screen"): the stage with ONE device (the selected
- * system, a swipe changes it), under it that system's name (large, centred), ONE state line, ONE primary button, and at most one
+ * system; a swipe sideways changes the device, one up or down an iPhone's version), under it that system's name (large, centred), ONE state line, ONE primary button, and at most one
  * text link. The home is this with every system the build lists (iOS 27, macOS, watchOS, iOS 16); the strip of small devices at
  * the bottom of the page (SystemStrip, kept by the page's owner outside the scroll) is the other way to choose. It only draws what
  * each HomeSystem says (SystemLine) and passes taps back; "Details" opens the bottom sheet.
@@ -24,6 +24,8 @@ final class SystemPage extends LinearLayout {
     private final TextView line, button, link, details, dot;
     private final LinearLayout linkRow, quickRow;
     private final List<HomeSystem> systems = new ArrayList<>();
+    private HomeGroups groups = new HomeGroups(new ArrayList<>());
+    private String remembered;
     private int selected;
     private boolean refreshQueued;
     private java.util.function.Consumer<String> onSelected;
@@ -43,7 +45,7 @@ final class SystemPage extends LinearLayout {
         stage.setTap(this::tapped);
         stage.setChose(i -> choose(i, false));
         strip = new SystemStrip(a);
-        strip.setPick(i -> choose(i, true));
+        strip.setPick(g -> choose(groups.system(g, stage.version(g)), true));
         addView(stage, new LayoutParams(-1, minStagePx));
         // the selected system's name, large and centred
         title = new TextView(a);
@@ -158,15 +160,40 @@ final class SystemPage extends LinearLayout {
                 selected = i;
             }
         }
+        List<HomeSystem.Device> kinds = new ArrayList<>();
+        for (HomeSystem s : systems) {
+            kinds.add(s.device());
+        }
+        groups = new HomeGroups(kinds);
         for (HomeSystem s : systems) {
             s.setListener(this::queueRefresh);
         }
         if (!stage.builtFor(list)) {
-            stage.build(list, selected);
+            int[] starts = new int[groups.size()];
+            for (int g = 0; g < starts.length; g++) {
+                List<String> names = new ArrayList<>();
+                List<Boolean> there = new ArrayList<>();
+                for (int i : groups.of.get(g)) {
+                    names.add(list.get(i).name());
+                    there.add(list.get(i).present());
+                }
+                starts[g] = HomeGroups.start(names, there, remembered);
+            }
+            stage.build(list, selected, starts);
         } else if (stage.selected() != selected) {
             stage.select(selected, false);
         }
         refresh();
+    }
+
+    /** The version (a system's name) the iPhone shows until the user picks another; before setSystems. */
+    void setRemembered(String name) {
+        remembered = name;
+    }
+
+    /** True when the selected system is one of several versions of its device. */
+    boolean selectedHasVersions() {
+        return current() != null && groups.versions(groups.group(selected)) > 1;
     }
 
     /** @l hears the name of the system the user selected (a tap on the strip or the stage, a swipe), not the one set by setSystems. */
@@ -238,9 +265,11 @@ final class SystemPage extends LinearLayout {
             HomeSystem s = systems.get(i);
             boolean there = s.present();
             stage.setShot(i, s.thumbnail(), there, there);
-            stage.setDescription(i, s.name() + ". " + s.line().text());
+            SystemLine l = s.line();
+            stage.setDescription(i, s.name() + ". " + l.text());
+            stage.setState(i, s.name() + ". " + l.text(), SystemStrip.on(l));
         }
-        strip.set(systems, selected);
+        strip.set(systems, groups, selected, stage::version);
         HomeSystem s = current();
         if (s == null) {
             return;

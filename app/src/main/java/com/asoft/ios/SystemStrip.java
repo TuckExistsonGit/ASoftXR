@@ -11,19 +11,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The strip at the bottom of the home page (DESIGN.md "Home B"): one small drawn device per system (MiniDevice) in the page's
- * order, a hairline above it. It is the selector: a tap selects the system (the stage moves there). The selected one is at full
+ * The strip at the bottom of the home page (DESIGN.md "Home B"): one small drawn device per kind of device (HomeGroups, MiniDevice) in
+ * the page's order, a hairline above it. It is the selector: a tap selects the system (the stage moves there). The selected one is at full
  * brightness with the ring's gradient line under it, the others dimmer, one that is not set up fainter still with a plus; a
  * running one shows its dot. Each is at least 44 dp to touch and says its name and state to a screen reader. With one system
- * there is nothing to choose: the strip is gone. No labels: the big name above the state line says what is selected.
+ * there is nothing to choose: the strip is gone. A device with
+ * several versions is drawn as the one it shows, and has the dot when any of them runs. No labels: the big name above the state line says what is selected.
  */
 final class SystemStrip extends LinearLayout {
     /** Brightness of the line: the selected, the others, one not set up. */
     static final float SELECTED = 1f, OTHER = 0.72f, MISSING = 0.38f;
 
-    /** The page hears which system was tapped. */
+    /** The page hears which device (its group) was tapped. */
     interface Pick {
-        void picked(int index);
+        void picked(int group);
     }
 
     private final List<MiniDevice> minis = new ArrayList<>();
@@ -64,8 +65,18 @@ final class SystemStrip extends LinearLayout {
         return true;
     }
 
-    /** Shows @systems with @selected the chosen one; builds the cells only when the kinds changed. */
-    void set(List<HomeSystem> systems, int selected) {
+    /** The system runs or starts: the dot. */
+    static boolean on(SystemLine l) {
+        return l.kind == SystemLine.Kind.RUNNING || l.kind == SystemLine.Kind.STARTING;
+    }
+
+    /** Shows one device per group of @all with system @chosen's the selected one; @version is the version each group shows. */
+    void set(List<HomeSystem> all, HomeGroups groups, int chosen, java.util.function.IntUnaryOperator version) {
+        List<HomeSystem> systems = new ArrayList<>();
+        int selected = all.isEmpty() ? -1 : groups.group(chosen);
+        for (int g = 0; g < groups.size(); g++) {
+            systems.add(all.get(groups.system(g, version.applyAsInt(g))));
+        }
         setVisibility(systems.size() > 1 ? VISIBLE : GONE);
         if (!builtFor(systems)) {
             build(systems);
@@ -73,9 +84,12 @@ final class SystemStrip extends LinearLayout {
         for (int i = 0; i < systems.size(); i++) {
             HomeSystem s = systems.get(i);
             boolean there = s.present(), sel = i == selected;
-            SystemLine.Kind k = s.line().kind;
+            boolean runs = false;
+            for (int k : groups.of.get(i)) {
+                runs |= on(all.get(k).line());
+            }
             minis.get(i).setLook(sel ? SELECTED : there ? OTHER : MISSING, there);
-            minis.get(i).setOn(k == SystemLine.Kind.RUNNING || k == SystemLine.Kind.STARTING);
+            minis.get(i).setOn(runs);
             bars.get(i).setVisibility(sel ? VISIBLE : INVISIBLE);
             cells.get(i).setSelected(sel);
             cells.get(i).setContentDescription(s.name() + ". " + s.line().text());

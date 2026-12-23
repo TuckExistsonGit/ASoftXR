@@ -15,6 +15,7 @@ final class HomeChoice {
 
     private static final String KEY = "home-selected";
     private static final String KEY_AT = "home-selected-at";
+    private static final String KEY_VERSION = "home-version";
 
     /**
      * The name to select, of @names. @runAt is the time each one's last run ended (0 for none, same order). The saved name, when it
@@ -60,8 +61,18 @@ final class HomeChoice {
         return pick(names, at, p.getString(KEY, null), p.getLong(KEY_AT, 0));
     }
 
-    /** The user selected @name on the home page. */
-    static void keep(Context c, String name) {
-        HostedShared.prefs(c).edit().putString(KEY, name).putLong(KEY_AT, System.currentTimeMillis()).apply();
+    /** The user selected @name on the home page; @version: it is one of several versions of its device, which opens on it again. */
+    static void keep(Context c, String name, boolean version) {
+        android.content.SharedPreferences.Editor e = HostedShared.prefs(c).edit();
+        e.putString(KEY, name).putLong(KEY_AT, System.currentTimeMillis());
+        if (version) {
+            e.putString(KEY_VERSION, name);
+        }
+        e.apply();
+    }
+
+    /** The version the user looked at last, or null. */
+    static String version(Context c) {
+        return HostedShared.prefs(c).getString(KEY_VERSION, null);
     }
 }
