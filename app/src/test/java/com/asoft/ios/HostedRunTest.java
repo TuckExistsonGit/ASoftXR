@@ -167,7 +167,7 @@ public class HostedRunTest {
     public void macOSAt60HzPassesHz60AndNothingElseDoes() {
         assertEquals(Collections.singletonList("hz=60"), HostedRun.frameRateSets(HostedSystem.MACOS, true));
         assertTrue(HostedRun.frameRateSets(HostedSystem.MACOS, false).isEmpty());
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (!HostedPrefs.hasFrameRate(s)) {
                 assertTrue(s.id, HostedRun.frameRateSets(s, true).isEmpty());
             }

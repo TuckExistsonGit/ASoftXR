@@ -73,7 +73,7 @@ final class HostedKit {
 
     /** Whether @message is a 404 of one of the systems' kits (OwnAnswer: no record is kept for it). */
     static boolean isNotPublished(String message) {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (message.contains(notPublished(s)) || message.contains(kernelNotPublished(s))) {
                 return true;
             }

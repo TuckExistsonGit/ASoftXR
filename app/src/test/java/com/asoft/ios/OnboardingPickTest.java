@@ -6,7 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** What the first-run screen says (OnboardingPick) and the words it says it in: a row for each of iOS 27, macOS, iOS 16 and watchOS. */
+/** What the first-run screen says (OnboardingPick) and the words it says it in: a row for each of iOS 27, macOS, iOS 16, watchOS and iOS 7. */
 public class OnboardingPickTest {
     private static OnboardingPick.Facts strong() {
         OnboardingPick.Facts f = new OnboardingPick.Facts();
@@ -41,7 +41,7 @@ public class OnboardingPickTest {
         assertFalse(p.quiet);
         assertEquals("", p.also);
         assertEquals("from Apple \u00b7 about an hour", p.hint);
-        assertEquals(4, p.systems.size());
+        assertEquals(5, p.systems.size());
         assertTrue(p.systems.get(0).yes);
     }
 
@@ -70,7 +70,7 @@ public class OnboardingPickTest {
         assertEquals("", p.guest);
         assertEquals("iOS 27 does not fit this phone", p.title);
         assertEquals("", p.button);
-        assertEquals(4, p.systems.size());
+        assertEquals(5, p.systems.size());
         assertFalse(p.systems.get(0).yes);
         assertFalse(p.any());
         assertTrue(p.others.get(0), p.others.get(0).startsWith("iOS 27: iOS 27 only runs on phones with a Qualcomm Adreno GPU"));
@@ -121,23 +121,25 @@ public class OnboardingPickTest {
         other(f, "macOS", OnboardingPick.MACOS, ok);
         other(f, "iOS 16", TestedPhones.IOS16, ok);
         other(f, "watchOS", TestedPhones.WATCH, ok);
+        other(f, "iOS 7", OnboardingPick.IOS7, ok);
         return f;
     }
 
     @Test
-    public void everyAnswerHasTheFourRowsInOrder() {
+    public void everyAnswerHasTheFiveRowsInOrder() {
         for (boolean ok : new boolean[] {true, false}) {
             OnboardingPick.Pick p = OnboardingPick.decide(all(ok));
-            assertEquals(4, p.systems.size());
+            assertEquals(5, p.systems.size());
             assertEquals("iOS 27", p.systems.get(0).name);
             assertEquals("macOS", p.systems.get(1).name);
             assertEquals("iOS 16", p.systems.get(2).name);
             assertEquals("watchOS", p.systems.get(3).name);
+            assertEquals("iOS 7", p.systems.get(4).name);
         }
     }
 
     @Test
-    public void aPhoneThatPassesGetsFourYesRowsWithTheirSizeAndTime() {
+    public void aPhoneThatPassesGetsAYesRowForEachWithItsSizeAndTime() {
         OnboardingPick.Pick p = OnboardingPick.decide(all(true));
         assertTrue(p.any());
         for (OnboardingPick.Row r : p.systems) {

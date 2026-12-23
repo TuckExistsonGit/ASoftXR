@@ -88,7 +88,11 @@ final class SetupHostedScreen {
         this.a = a;
         this.system = system;
         sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.ios16() ? DeviceView.NOTCH
-                : system.ios27() || system.ios7() ? DeviceView.ISLAND : DeviceView.MAC, system.mac() ? MacHomeSystem.TINT : HostedPanel.TINT);
+                : system.ios7() ? DeviceView.HOME : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC,
+                system.mac() ? MacHomeSystem.TINT : system.ios7() ? HostedGuestPanel.TINT_7 : HostedPanel.TINT);
+        if (system.ios7()) {
+            sec.device.setLabel(ScreenLook.label(system.name));
+        }
         build();
         tick();
     }

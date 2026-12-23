@@ -216,8 +216,7 @@ public class LogsActivity extends Activity {
         sub.setPadding(0, dp(8), 0, dp(6));
         // the choice of system: a plain row, its value on the right, a hairline each side
         Ui.line(this, box, 6, 0);
-        final String[] choices = LogsFilter.choiceLabels(LogsFilter.of(HostedSystem.IOS7).equals(filter)
-                || HostedImage.present(this, HostedSystem.IOS7));
+        final String[] choices = LogsFilter.choiceLabels();
         box.addView(Ui.listRow(this, getString(R.string.logs_system_label), choices[LogsFilter.indexOf(filter)], true,
                 Ui.TEXT, v -> new Ask(this)
                         .setTitle(R.string.logs_system_title)

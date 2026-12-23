@@ -109,6 +109,9 @@ final class StageView extends FrameLayout {
                 case IPHONE_NOTCH:
                     v = new DeviceView(getContext(), DeviceView.NOTCH, s.tint());
                     break;
+                case IPHONE_HOME:
+                    v = new DeviceView(getContext(), DeviceView.HOME, s.tint());
+                    break;
                 default:
                     v = new DeviceView(getContext(), DeviceView.ISLAND, s.tint());
             }

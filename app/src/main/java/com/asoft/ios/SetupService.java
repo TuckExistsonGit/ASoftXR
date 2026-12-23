@@ -64,7 +64,7 @@ public class SetupService extends Service {
      */
     static HostedSystem hostedTarget(String target) {
         // (EVERY: a setup runs for a system the home screen does not list yet too)
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (s.id.equals(target)) {
                 return s;
             }

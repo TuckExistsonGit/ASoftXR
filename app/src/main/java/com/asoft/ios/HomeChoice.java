@@ -43,7 +43,7 @@ final class HomeChoice {
 
     /** The system the page opens on, read from what each system kept (@front is the page's list, in its order). */
     static String forHome(Context c, List<HomeSystem> front) {
-        HostedSystem[] all = HostedSystem.EVERY;
+        HostedSystem[] all = HostedSystem.ALL;
         java.util.ArrayList<String> names = new java.util.ArrayList<>();
         long[] at = new long[front.size()];
         long now = System.currentTimeMillis();

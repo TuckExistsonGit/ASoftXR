@@ -21,7 +21,7 @@ import java.util.List;
  * come in one after another. Hello: the robot waves (HelloRobot), the short sentence and its second line; it gives way to the
  * next page by itself, as a "what's new" page does. Systems: the four devices on their line (StoryArt.family) and "Check this
  * phone". Check: the ring (OnboardingRing, one part per row) with the rows of the phone check as their results come in; the
- * page's line at the top fills with them. Answer: "This phone can run", a row per system (iOS 27, macOS, iOS 16, watchOS: yes,
+ * page's line at the top fills with them. Answer: "This phone can run", a row per system (iOS 27, macOS, iOS 16, watchOS, iOS 7: yes,
  * or no with a reason in a few words; a tap opens the longer reason), under a yes its size, time and note and its own
  * "Get ...", and "Done" ("Close" where nothing runs). The checks, the pick and what the buttons do are the activity's.
  * With the system's animations off nothing moves and nothing goes on by itself.

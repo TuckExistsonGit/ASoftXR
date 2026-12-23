@@ -45,7 +45,7 @@ final class SetupSection {
     private Boolean forced;
     private boolean wasRunning;
 
-    /** @kind is a DeviceView.ISLAND, HOME or WATCH; -1: no device (the block under the systems, the PC). */
+    /** @kind is a DeviceView.ISLAND, NOTCH, HOME, WATCH or MAC; -1: no device (the block under the systems, the PC). */
     SetupSection(Context c, String name, int kind, int[] tint) {
         this.c = c;
         root = new LinearLayout(c);

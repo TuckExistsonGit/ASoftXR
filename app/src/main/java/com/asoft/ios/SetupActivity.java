@@ -48,6 +48,9 @@ public class SetupActivity extends Activity {
         if (system.ios16()) {
             return hashes ? PICK_KERNEL_HASHES_16 : PICK_KERNEL_16;
         }
+        if (system.ios7()) {
+            return hashes ? PICK_KERNEL_HASHES_7 : PICK_KERNEL_7;
+        }
         return system.ios27() ? hashes ? PICK_KERNEL_HASHES : PICK_KERNEL : hashes ? PICK_KERNEL_HASHES_MAC : PICK_KERNEL_MAC;
     }
 
@@ -703,7 +706,7 @@ public class SetupActivity extends Activity {
         if (req >= PICK_KERNEL && req <= PICK_KERNEL_HASHES_16) {
             boolean list = req == PICK_KERNEL_HASHES || req == PICK_KERNEL_HASHES_MAC || req == PICK_KERNEL_HASHES_WATCH || req == PICK_KERNEL_HASHES_16;
             SetupHostedScreen to = req <= PICK_KERNEL_HASHES ? hosted : req <= PICK_KERNEL_HASHES_MAC ? hostedMac
-                    : req <= PICK_KERNEL_HASHES_WATCH ? hostedWatch : hosted16;
+                    : req <= PICK_KERNEL_HASHES_WATCH ? hostedWatch : req <= PICK_KERNEL_HASHES_16 ? hosted16 : hosted7;
             if (to != null && res == RESULT_OK && data != null && data.getData() != null) {
                 to.takePicked(data.getData(), list);
             }

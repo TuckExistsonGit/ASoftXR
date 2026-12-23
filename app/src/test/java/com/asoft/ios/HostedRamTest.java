@@ -23,7 +23,7 @@ public class HostedRamTest {
         assertArrayEquals(new int[] {4096, 6144}, HostedRam.choices(HostedSystem.MACOS));
         assertArrayEquals(new int[] {2048, 3072}, HostedRam.choices(HostedSystem.IOS16));
         assertArrayEquals(new int[] {1024, 2048, 3072}, HostedRam.choices(HostedSystem.WATCHOS));
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             assertTrue(s.name, HostedRam.offers(s, HostedRam.defaultMiB(s)));
         }
         assertEquals(4096, HostedRam.defaultMiB(HostedSystem.IOS27));
@@ -76,7 +76,7 @@ public class HostedRamTest {
         assertTrue(HostedRam.fits(15 * GIB, 6144));
         // a smaller size always fits where a larger one does
         for (long total : PHONES) {
-            for (HostedSystem s : HostedSystem.EVERY) {
+            for (HostedSystem s : HostedSystem.ALL) {
                 int[] ch = HostedRam.choices(s);
                 for (int i = 1; i < ch.length; i++) {
                     if (HostedRam.fits(total, ch[i])) {
@@ -96,7 +96,7 @@ public class HostedRamTest {
     @Test
     public void whenNothingFitsTheSmallestIsUsedWithTheCaution() {
         long small = (long) (3.6 * GIB);
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             assertFalse(s.name, HostedRam.fitsAny(s, small));
             assertEquals(s.name, HostedRam.choices(s)[0], HostedRam.defaultFor(s, small));
         }
@@ -145,7 +145,7 @@ public class HostedRamTest {
         assertTrue(HostedRam.triedOnPhone(HostedSystem.MACOS, 4096));
         assertTrue(HostedRam.triedOnPhone(HostedSystem.IOS16, 3072));
         assertTrue(HostedRam.triedOnPhone(HostedSystem.WATCHOS, 3072));
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             for (int mib : HostedRam.choices(s)) {
                 String l = HostedRam.label(s, mib, HostedRam.defaultMiB(s), 15 * GIB);
                 assertEquals(s.name + " " + mib + ": " + l, !HostedRam.triedOnPhone(s, mib), l.contains("not tried on a phone yet"));

@@ -10,7 +10,7 @@ import android.view.View;
  * A small drawn device for the home's strip of systems (SystemStrip), in the hand of the big ones: a metal frame with a dark
  * screen, filled at two or three grey levels. A phone with the island pill (iOS 27), a notebook with its lid and a solid base
  * wider than it (macOS), a watch with a rounded-square case, filled bands narrower than it and a crown nub (watchOS), a phone
- * with the iPhone X's wide notch (iOS 16). The brightness says the system's place: full when selected, dimmer when not, fainter with a
+ * with the iPhone X's wide notch (iOS 16), a squarer phone with a short screen over a Home button (iOS 7). The brightness says the system's place: full when selected, dimmer when not, fainter with a
  * small plus when it is not set up. A green dot at the top-right corner says it runs or starts.
  */
 final class MiniDevice extends View {
@@ -92,6 +92,17 @@ final class MiniDevice extends View {
             round(l, t, l + cw, t + ch, cw * 0.30f, FRAME);
             float f = 2 * d;
             round(l + f, t + f, l + cw - f, t + ch - f, cw * 0.24f, SCREEN);
+        } else if (kind == HomeSystem.Device.IPHONE_HOME) {
+            float bw = Math.min(dw, dh * 0.53f), l = cx - bw / 2, f = 2 * d, bezel = dh * 0.165f;
+            round(l, y0, l + bw, y1, bw * 0.22f, FRAME);
+            round(l + d, y0 + d, l + bw - d, y1 - d, bw * 0.18f, 0xff07080b);
+            round(l + f, y0 + bezel, l + bw - f, y1 - bezel, 0.5f * d, SCREEN);
+            round(cx - bw * 0.14f, y0 + bezel * 0.46f, cx + bw * 0.14f, y0 + bezel * 0.46f + 1.2f * d, 0.6f * d, FRAME_DARK);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(d);
+            p.setColor(BASE);
+            p.setAlpha(Math.round(255 * bright));
+            c.drawCircle(cx, y1 - bezel / 2 - 0.3f * d, 2 * d, p);
         } else {
             boolean notch = kind == HomeSystem.Device.IPHONE_NOTCH;
             float bw = Math.min(dw, dh * 0.56f), l = cx - bw / 2, f = 2 * d;

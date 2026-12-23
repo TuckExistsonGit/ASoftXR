@@ -74,7 +74,7 @@ final class WhatsNewText {
     static final String FAMILY_HEADING = "One way to run them all";
 
     static String familyLine(boolean emulatorOut) {
-        return "watchOS and iOS 16 now run like iOS 27, on the phone's own chip."
+        return "watchOS and iOS 16 now run like iOS 27, on the phone's own chip, and iOS 7 joins them."
                 + (emulatorOut ? " The emulator is out of the app, so the app is much smaller." : "");
     }
 

@@ -87,7 +87,7 @@ final class HostedRam {
      * builder): @mib when any system offers it, else iOS 27's default.
      */
     static int clampEngine(int mib) {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (offers(s, mib)) {
                 return mib;
             }
@@ -107,7 +107,7 @@ final class HostedRam {
 
     /** The system called @name on the screens ("iOS 27", "macOS", "iOS 16", "watchOS", "iOS 7"); null for any other word. */
     static HostedSystem named(String name) {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (s.name.equals(name)) {
                 return s;
             }

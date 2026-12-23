@@ -13,6 +13,9 @@ final class HostedGuestFacts {
         String get(int id, Object... args);
     }
 
+    /** What iOS 7 is and what it does not do: in its Details, set up or not. */
+    static final String IOS7 = "iOS 7.1.2 as an iPhone 5s. No phone calls and no App Store.";
+
     /**
      * Fills @f's updateLine, updateText, extra and cardNote.
      * @us the set against this build's pins (null: this system has no kernel update to offer, or it was not checked yet)
@@ -34,6 +37,9 @@ final class HostedGuestFacts {
                     us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches, us.inputBytes);
         }
         f.extra = extra == null ? "" : extra;
+        if (sys.ios7()) {
+            f.extra = IOS7 + (f.extra.isEmpty() ? "" : " " + f.extra);
+        }
         int firstStart = HostedFirstStart.text(sys, metalUsed, cacheMade);
         if (firstStart != 0) {
             String note = w.get(firstStart);

@@ -118,7 +118,7 @@ final class HostedSetupText {
         if (error == null) {
             return false;
         }
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (error.contains(HostedKit.kernelNotPublished(s))) {
                 return true;
             }

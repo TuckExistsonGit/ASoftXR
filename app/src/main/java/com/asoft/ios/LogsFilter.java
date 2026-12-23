@@ -41,15 +41,11 @@ final class LogsFilter {
     /** A run whose end the log does not show lasts no longer than this in the cut. */
     static final long OPEN_RUN_MAX_MS = 12 * 3600_000L;
 
-    /**
-     * The choice's labels, "All" first. iOS 7, the last of NAMES, is offered only with @ios7 (its set is on the phone, or it is the
-     * choice already): it has no setup, so without a set nothing of it shows.
-     */
-    static String[] choiceLabels(boolean ios7) {
-        int n = ios7 ? NAMES.length : NAMES.length - 1;
-        String[] l = new String[n + 1];
+    /** The choice's labels, "All" first. */
+    static String[] choiceLabels() {
+        String[] l = new String[NAMES.length + 1];
         l[0] = "All";
-        System.arraycopy(NAMES, 0, l, 1, n);
+        System.arraycopy(NAMES, 0, l, 1, NAMES.length);
         return l;
     }
 
