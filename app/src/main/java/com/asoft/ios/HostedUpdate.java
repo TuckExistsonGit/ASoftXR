@@ -477,15 +477,20 @@ final class HostedUpdate {
         return (an ? "an " : "a ") + s;
     }
 
+    /** What the kernel's parts take to download: its kit, and visionOS's plug-in package, which is a file of its own. */
+    static long kernelDownload(HostedSetupPlan plan) {
+        return plan.kernelKit.kit.size + (plan.gpuAddon() == null ? 0 : plan.gpuAddon().pack.size);
+    }
+
     private static String download(HostedSetupPlan plan, boolean fetches, long inputBytes) {
         boolean kit = fetches && plan != null && plan.kernelKit != null;
         if (inputBytes <= 0) {
-            return kit ? ", with " + aNumber(Math.round(plan.kernelKit.kit.size / 1e6)) + " MB download" : "";
+            return kit ? ", with " + aNumber(Math.round(kernelDownload(plan) / 1e6)) + " MB download" : "";
         }
         if (!kit) {
             return "; it " + inputDownload(inputBytes);
         }
-        return "; it downloads about " + Math.round(plan.kernelKit.kit.size / 1e6) + " MB, and about " + Math.round(inputBytes / 1e6)
+        return "; it downloads about " + Math.round(kernelDownload(plan) / 1e6) + " MB, and about " + Math.round(inputBytes / 1e6)
                 + " MB from Apple";
     }
 

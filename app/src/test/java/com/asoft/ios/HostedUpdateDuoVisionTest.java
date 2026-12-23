@@ -246,7 +246,10 @@ public class HostedUpdateDuoVisionTest {
             files.append(files.length() == 0 ? "" : ",").append("{\"path\":\"").append(x.to).append("\",\"role\":\"").append(x.role).append("\",\"size\":")
                     .append(f.size).append(",\"sha256\":\"").append(f.sha256).append("\"}");
         }
-        String m = "{\"files\":[" + files + "]}", addon = p.kernelKit.kit.file("vision/kernel.kc.gpuaddon").sha256;
+        String addon = p.gpuAddon().pins.sha256;
+        files.append(",{\"path\":\"kernel.kc.gpuaddon\",\"role\":\"gpu-addon\",\"size\":").append(p.gpuAddon().pins.size).append(",\"sha256\":\"")
+                .append(addon).append("\"}");
+        String m = "{\"files\":[" + files + "]}";
         assertNull(HostedCurrency.placedProblem(HostedCurrency.parse(m), p));
         String no = HostedCurrency.placedProblem(HostedCurrency.parse(m.replace(addon, addon.replace(addon.charAt(0), '0'))), p);
         assertTrue(no, no.startsWith("kernel.kc.gpuaddon beside the kernel"));

@@ -78,7 +78,7 @@ final class HostedKit {
                 return true;
             }
         }
-        return false;
+        return message.contains(HostedAddonVision.NOT_PUBLISHED);
     }
 
     static File tar(File root) {
@@ -170,6 +170,17 @@ final class HostedKit {
                 k.stream, k.pct, k.system);
     }
 
+    /**
+     * visionOS's plug-in package (the plan's "gpuAddon"): setup/gpuaddon, the file in import/ under the package's name
+     * (Env.gpuAddonUrl), the build's own copy (Env.gpuAddonStream) or the download. Its lines are the kernel step's.
+     */
+    static Spec gpuAddon(HostedSetupCore.Env e) {
+        HostedSystem s = e.plan.system;
+        return new Spec(HostedSetupCore.step(e.plan, "kernel"), HostedAddonVision.NOUN, HostedAddonVision.NOT_PUBLISHED,
+                HostedAddonVision.NOT_PUBLISHED_TAIL, e.plan.gpuAddon().pack, new File(e.root, "setup/gpuaddon.tar"),
+                new File(e.root, "setup/gpuaddon"), new File(e.root, "setup/gpuaddon.tmp"), e.gpuAddonUrl, e.gpuAddonStream, p -> p, s);
+    }
+
     private static String mb(long bytes) {
         return String.format(Locale.ROOT, "%.1f", bytes / 1e6);
     }
@@ -181,7 +192,7 @@ final class HostedKit {
      * is in import/ (Spec.url), the build carries it (Spec.stream), or the release's address answers (a HEAD). Only a 404 or 410 says no
      * (the kit is not published): any other answer, or none, leaves the fetch to say what is wrong in its own words.
      */
-    private static String missing(HostedSetupCore.Env e, Spec s) throws IOException {
+    static String missing(HostedSetupCore.Env e, Spec s) throws IOException {
         if (problem(s.dir, s.kit, e.cancelled) == null || tarWhole(s.tar, s.kit) || s.stream != null) {
             return null;
         }
@@ -228,6 +239,9 @@ final class HostedKit {
         String why = e.plan.needKit().fetched() ? missing(e, helper(e)) : null;
         if (why == null && e.plan.kernelKit != null && kernelKitNeeded(e)) {
             why = missing(e, kernel(e, 100));
+        }
+        if (why == null) {
+            why = HostedAddonVision.missing(e);
         }
         if (why != null) {
             throw new IOException(why);

@@ -3,7 +3,8 @@
 #   bash pull-hosted-kit.sh [path of hosted27-kit-24A446.tar] [path of hosted27-kernel-kit-24A446.tar]
 #   bash pull-hosted-kit.sh mac [path of hostedmac-kit-26B131.tar] [path of hostedmac-kernel-kit-26B131.tar]
 #   bash pull-hosted-kit.sh vision [ignored] [kernel kit tar]   visionOS's (setup/hosted-vision.json) kernel kit (default folder:
-#                                       tmp-vision-setup/kits/out; its helper kit is the hook's pins alone and is never fetched)
+#                                       tmp-vision-setup/kits/split; its helper kit is the hook's pins alone and is never fetched; its GPU plug-in is
+#                                       another file: pull-gpuaddonvision.sh)
 #   bash pull-hosted-kit.sh watch|ios16 [helper kit tar] [kernel kit tar]   watchOS's (setup/hosted-watch.json) and iOS 16's (setup/hosted16.json)
 #                                       two kits, made by tools/guests-setup/mk_guest_kits.py (default folder: native-speed/guests16k/kits, where all three
 #                                       kernel kits with 16 KiB pages are until they are uploaded)
@@ -37,7 +38,7 @@ elif [ "${1:-}" = ios7 ]; then
 elif [ "${1:-}" = vision ]; then
     shift
     JSON=$HERE/setup/hosted-vision.json
-    DIR=/d/asoft-android/tmp-vision-setup/kits/out
+    DIR=/d/asoft-android/tmp-vision-setup/kits/split
 elif [ "${1:-}" = ios16 ]; then
     shift
     JSON=$HERE/setup/hosted16.json

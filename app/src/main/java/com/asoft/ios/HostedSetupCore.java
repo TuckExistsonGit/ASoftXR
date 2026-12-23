@@ -131,6 +131,13 @@ final class HostedSetupCore {
         volatile SeedJob seedJob;
         /** Makes the iPhone Duo's own files for an update (needs the setup's native tool). Null: this environment cannot. */
         volatile DeviceJob deviceJob;
+        /** visionOS's plug-in package: a local path in place of the plan's url (the file in import/, a test's), or null. */
+        volatile String gpuAddonUrl;
+        /**
+         * visionOS's plug-in package when gpuAddonUrl names none: the copy a debug build carries in its assets
+         * (pull-gpuaddonvision.sh), as a stream. Checked against the pins like a download. Null: the plan's url.
+         */
+        volatile KitStream gpuAddonStream;
         /** Optional: brings @want (members of the IPSW at @url) into setup/ipsw in place of IpswFetch (the tests' fake; null: the network). */
         volatile Downloader downloader;
 
@@ -926,6 +933,7 @@ final class HostedSetupCore {
                 placeFiles(e, image, true, true);
                 ik.delete();
                 il.delete();
+                HostedAddonVision.place(e, image, true);
                 imp.delete();
                 dropKernelJob(e);
                 e.progress.step(kernelStep, 100, "The kernel is in place");
@@ -951,6 +959,8 @@ final class HostedSetupCore {
         placeFiles(e, image, false, true);
         ik.delete();
         il.delete();
+        // (after the kernel's records: a plug-in that cannot be had leaves the step to run again with the kernel in place)
+        HostedAddonVision.place(e, image, true);
         imp.delete();
         dropKernelJob(e);
         e.progress.log("kernel.kc: " + t.size + " bytes, SHA-256 " + t.sha256 + (t.listChecked ? "; the hash list you brought matches" : ""));
@@ -1131,6 +1141,7 @@ final class HostedSetupCore {
         // the files that go with a kernel are made again with it (an update puts them in place with it: HostedUpdate)
         placeFiles(e, image, false, finish);
         if (!finish) {
+            HostedAddonVision.place(e, image, false);
             return;
         }
         // the set's kernel is the phone's own make now, whatever was brought before
@@ -1139,6 +1150,7 @@ final class HostedSetupCore {
             recordMadeKernel(e.root, t.sha256);
         }
         dropKernelJob(e);
+        HostedAddonVision.place(e, image, true);
         e.progress.step(kernelStep, 100, "The kernel is in place");
     }
 
@@ -1233,6 +1245,8 @@ final class HostedSetupCore {
         File image = image(e.root), seedDir = new File(e.root, "setup/seed");
         String manifestStep = step(e.plan, "manifest");
         stopCheck(e);
+        // visionOS: a set without its plug-in, or with another one, is not whole: it is put there again, or the setup stops
+        HostedAddonVision.place(e, image, false);
         e.progress.step(manifestStep, 0, "Reading the seed job's report");
         Map<String, Object> seedInfo = readObject(new File(seedDir, "seed.json")),
                 hookInfo = pins.hooked() ? readObject(new File(seedDir, "hook-info.json")) : null;
@@ -1289,11 +1303,9 @@ final class HostedSetupCore {
      */
     private static List<File> placedFiles(HostedSetupPlan plan, File image, File stage) {
         List<File> out = new ArrayList<>();
-        if (plan.kernelKit != null) {
-            for (HostedSetupPlan.Place p : plan.kernelKit.place) {
-                File s = new File(stage, p.to);
-                out.add(s.isFile() ? s : new File(image, p.to));
-            }
+        for (HostedSetupPlan.Place p : plan.setPlaces()) {
+            File s = new File(stage, p.to);
+            out.add(s.isFile() ? s : new File(image, p.to));
         }
         return out;
     }

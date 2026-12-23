@@ -543,6 +543,12 @@ public class HostedService extends Service {
             // (an update a kill cut short is finished before the set is read)
             PhoneSetupHosted.settle(this, system);
         }
+        // visionOS: a plug-in that went from a finished set opens its setup again; the words say what to do
+        PhoneSetupHosted.reopenIfPlugInLost(this, system);
+        if (system.vision() && HostedAddonVision.lost(HostedRun.image(root), planOf(system))) {
+            return "visionOS's GPU plug-in is not in its set as listed, and visionOS draws with it only. Open the setup and tap "
+                    + "Resume: it gets the plug-in again.";
+        }
         HostedImage.Check image = HostedImage.check(HostedRun.image(root), system);
         if (!image.ok) {
             return image.problem;
@@ -611,6 +617,15 @@ public class HostedService extends Service {
         note("child process limit: " + limitState + " (" + HostedLimitText.readSummary(reading) + ")"
                 + (afterWarning ? ", started from the warning" : ""));
         return HostedLimitText.refusal(limitState, warned, system);
+    }
+
+    /** The plan of @s, or null when it cannot be read. */
+    private HostedSetupPlan planOf(HostedSystem s) {
+        try {
+            return PhoneSetupHosted.plan(this, s);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /**
@@ -768,8 +783,8 @@ public class HostedService extends Service {
                     // visionOS: the lean start of the watch (below: cpus, clusters, baseband, 2D without a plug-in) with what is the watch's
                     // alone left out: no phone time zone (asoft-timezone is patch 0092 of the watch's kernel, and the set's dev-args.txt
                     // carries visionOS's own boot arguments), no display-ready word (the set ran without it), no shader cap word, and no
-                    // add-on of this build: the GPU plug-in is the one in its set (kernel.kc.gpuaddon, listed in its manifest.json), never
-                    // fetched, never replaced (HostedAddonWatch is the watch's). The crown's pointer device and the screen's size are the set's
+                    // add-on laid at a start: the GPU plug-in is the one in its set (kernel.kc.gpuaddon, listed in its manifest.json), put
+                    // there by the setup (HostedAddonVision; HostedAddonWatch is the watch's). The crown's pointer device and the screen's size are the set's
                     // own settings (xnuhost.conf), as the watch's are
                     sets = new java.util.ArrayList<>();
                     // a hardware keyboard types in visionOS (HostedHardware.VISION_KEYBOARD_ALWAYS says at which starts)

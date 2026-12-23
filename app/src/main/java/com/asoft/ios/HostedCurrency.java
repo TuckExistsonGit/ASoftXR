@@ -353,6 +353,12 @@ final class HostedCurrency {
                 return p.to + " beside the kernel is not this version's (" + (have == null ? "none is listed" : told(have)) + ")";
             }
         }
+        // the plug-in has a pin and a download of its own (HostedAddonVision); its list is made from the same pin
+        HostedSetupPlan.GpuAddon g = plan.gpuAddon();
+        HostedManifest.FileFact have = g == null ? null : set.byPath.get(HostedAddon.ADDON);
+        if (g != null && (have == null || have.size != g.pins.size || !g.pins.sha256.equalsIgnoreCase(have.sha256))) {
+            return HostedAddon.ADDON + " beside the kernel is not this version's (" + (have == null ? "none is listed" : told(have)) + ")";
+        }
         return null;
     }
 

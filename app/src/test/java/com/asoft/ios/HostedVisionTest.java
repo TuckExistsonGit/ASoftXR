@@ -98,7 +98,7 @@ public class HostedVisionTest {
 
     @Test
     public void oneVolumeSetLikeTheWatchs() throws IOException {
-        assertArrayEquals(HostedImage.WATCH_REQUIRED_ROLES, HostedImage.requiredRoles(HostedSystem.VISIONOS));
+        assertArrayEquals(HostedImage.VISION_REQUIRED_ROLES, HostedImage.requiredRoles(HostedSystem.VISIONOS));
     }
 
     @Test

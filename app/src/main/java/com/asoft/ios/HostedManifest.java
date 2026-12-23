@@ -217,12 +217,12 @@ final class HostedManifest {
                 fact(out, f, f.path);
             }
         }
-        List<HostedSetupPlan.Place> places = plan.kernelKit == null ? new ArrayList<>() : plan.kernelKit.place;
+        List<HostedSetupPlan.Place> places = plan.setPlaces();
         Set<String> placedNames = new HashSet<>();
         if (facts.placed != null) {
             for (FileFact f : facts.placed) {
                 placedNames.add(f.path);
-                if (plan.kernelKit == null || plan.kernelKit.placeFor(f.path) == null) {
+                if (plan.setPlaceFor(f.path) == null) {
                     add(out, f.path + " is placed but the plan does not place it");
                 }
                 fact(out, f, f.path);
@@ -337,7 +337,7 @@ final class HostedManifest {
             files.add(e);
         }
         for (FileFact f : facts.placed) {
-            HostedSetupPlan.Place p = plan.kernelKit.placeFor(f.path);
+            HostedSetupPlan.Place p = plan.setPlaceFor(f.path);
             Map<String, Object> e = entry(f.path, f.size, f.sha256);
             e.put("role", p.role);
             if (p.format != null) {
