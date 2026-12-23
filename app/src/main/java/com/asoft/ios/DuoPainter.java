@@ -59,6 +59,8 @@ final class DuoPainter {
     /** The broken inner screen's damage (null: whole) and how long ago it broke (ms). */
     DuoCrack crack;
     long crackMs = DuoCrack.DONE_MS;
+    /** How much darker iOS has its screens now, 0 (as bright as the phone) to 1. */
+    float veil;
 
     DuoPainter() {
         coverBody = page(0, HINGE, OUTER);
@@ -289,6 +291,16 @@ final class DuoPainter {
         picture.setShader(shader);
         picture.setAlpha(alpha(shown.alpha));
         c.drawPath(path, picture);
+        veil(c, path);
+    }
+
+    private void veil(Canvas c, Path path) {
+        if (veil > 0f) {
+            shade.setShader(null);
+            shade.setColor(0xff000000);
+            shade.setAlpha(alpha(veil));
+            c.drawPath(path, shade);
+        }
     }
 
     // The bend's shading and the crease on one inner page, in its own pixels (the left one's u runs to the left).
@@ -326,15 +338,14 @@ final class DuoPainter {
     // What is made once for a crack.
     private void make() {
         made = crack;
-        float b = crack.band, t = crack.thick, end = crack.right ? DuoGeometry.INNER_W : 0;
-        tint = new RadialGradient(crack.column, b, DuoGeometry.INNER_W * 0.5f, new int[] {0x6e2a5cff, 0x382050e8, 0x0c2050e8},
+        float b = crack.band, t = Math.max(1f, crack.thick), g = Math.max(1f, t * crack.spread), end = DuoGeometry.INNER_W;
+        tint = new RadialGradient(crack.x, b, DuoGeometry.INNER_W * 0.5f, new int[] {0x6e2a5cff, 0x382050e8, 0x0c2050e8},
                 new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        glow = new LinearGradient(0, b - 3 * t, 0, b + 3 * t, new int[] {0x001e5cff, 0x381e6cff, 0xb02a98ff, 0x381e6cff, 0x001e5cff},
+        glow = new LinearGradient(0, b - g, 0, b + g, new int[] {0x001e5cff, 0x381e6cff, 0xb02a98ff, 0x381e6cff, 0x001e5cff},
                 new float[] {0f, 0.3f, 0.5f, 0.7f, 1f}, Shader.TileMode.CLAMP);
         core = new LinearGradient(0, b - 0.62f * t, 0, b + 0.62f * t,
-                new int[] {0x0040c8ff, 0xff48ccff, 0xffd8fbff, 0xffffffff, 0xffeaffff, 0xff6adcff, 0x0030a0ff},
-                new float[] {0f, 0.14f, 0.34f, 0.46f, 0.60f, 0.84f, 1f}, Shader.TileMode.CLAMP);
-        edge = new LinearGradient(crack.x + (end - crack.x) * 0.5f, 0, end, 0, 0x0000e5ff, 0xa000e5ff, Shader.TileMode.CLAMP);
+                crack.core, crack.kind == DuoCrack.WIDE ? new float[] {0f, 0.05f, 0.3f, 0.5f, 0.7f, 0.95f, 1f} : new float[] {0f, 0.14f, 0.34f, 0.46f, 0.60f, 0.84f, 1f}, Shader.TileMode.CLAMP);
+        edge = new LinearGradient(crack.x + (end - crack.x) * 0.5f, 0, end, 0, 0x0000e5ff, 0xff00e5ff, Shader.TileMode.CLAMP);
         blot.rewind();
         float[] p = crack.blot;
         blot.moveTo(p[0], p[1]);
@@ -366,25 +377,41 @@ final class DuoPainter {
         }
         DuoCrack k = crack;
         float grown = DuoCrack.grown(crackMs), reach = DuoCrack.reach(crackMs), light = DuoCrack.light(crackMs);
-        // the crease above the blot: a hairline
-        bar(c, k.x - 2.5f, 0, k.x, k.y - k.height / 2 * grown, 0x50000000, 1f);
-        bar(c, k.x, 0, k.x + 2, k.y - k.height / 2 * grown, 0x30d8e4ff, 1f);
+        // the crease above the damage: a dark line
+        if (k.above > 0f) {
+            float to = k.y - k.height / 2 * grown + 4;
+            bar(c, k.x - k.above, 0, k.x, to, 0xff020408, k.aboveDark);
+            bar(c, k.x, 0, k.x + 2, to, 0x30d8e4ff, 1f);
+            if (k.kind == DuoCrack.WIDE) {
+                bar(c, k.x + 7, 0, k.x + 12, to, 0xff020408, 0.6f);
+            }
+        }
         if (reach > 0f) {
-            float end = k.right ? DuoGeometry.INNER_W : 0, run = k.x + (end - k.x) * reach, b = k.band, t = k.thick;
-            float tip = k.y + k.height * 0.46f, down = tip + (DuoGeometry.INNER_H - tip) * reach;
-            shaded(c, k.column, b + t / 2, end, DuoGeometry.INNER_H, tint, light * reach);
-            float l = k.column - k.gap / 2, r = k.column + k.gap / 2;
-            bar(c, k.column - 20, tip, k.column + 20, down, 0x20a0ffe0, light);
-            bar(c, l, tip, r, down, 0xd004101c, 1f);
-            bar(c, l - k.first, tip, l, down, 0xf4dcfff0, light);
-            bar(c, r, tip, r + k.second, down, 0xd8b4f4e4, light);
-            shaded(c, k.x, b - 3 * t, run, b + 3 * t, glow, light);
-            shaded(c, k.x, b - 0.62f * t, run, b + 0.62f * t, core, light);
+            float end = DuoGeometry.INNER_W, run = k.x + (end - k.x) * reach, b = k.band, t = k.thick;
+            float down = k.tip + (DuoGeometry.INNER_H - k.tip) * reach;
+            if (k.cast > 0f) {
+                shaded(c, k.x, b + t / 2, end, DuoGeometry.INNER_H, tint, light * reach * k.cast);
+            }
+            bar(c, k.x - 16, k.tip, k.x + 24, down, 0x18a0ffe0, light);
+            for (int i = 0; i < k.columnAt.length; i++) {
+                bar(c, k.x + k.columnAt[i], k.tip, k.x + k.columnAt[i] + k.columnWidth[i], down, k.columnColor[i], light);
+            }
+            if (k.glow > 0f) {
+                shaded(c, k.x, b - k.spread * t, run, b + k.spread * t, glow, light * k.glow);
+            }
+            if (t > 0f) {
+                shaded(c, k.x, b - 0.62f * t, run, b + 0.62f * t, core, light);
+            }
             for (int i = 0; i < k.lineAt.length; i++) {
                 float y = b + k.lineAt[i], half = k.lineWidth[i] / 2;
-                bar(c, k.x, y - half, run, y + half, k.lineColor[i] & 0xffffff | 0xc8000000, light);
+                bar(c, k.x, y - half, run, y + half, k.lineColor[i], light);
             }
-            shaded(c, k.x, b - 0.55f * t, run, b + 0.55f * t, edge, light);
+            if (k.edge > 0f) {
+                shaded(c, k.x, b - 0.55f * t, run, b + 0.55f * t, edge, light * k.edge);
+            }
+        }
+        if (k.width <= 0f) {
+            return;
         }
         c.save();
         c.translate(k.x, k.y);
@@ -421,6 +448,14 @@ final class DuoPainter {
      */
     void over(Canvas c, int panel, float[] s, float[] at, float angle) {
         float k = s[DuoGeometry.S];
+        if (veil > 0f) {
+            c.save();
+            c.translate(at[0], at[1]);
+            c.scale((at[2] - at[0]) / (panel == DuoGeometry.COVER ? DuoGeometry.COVER_W : DuoGeometry.INNER_W),
+                    (at[3] - at[1]) / (panel == DuoGeometry.COVER ? DuoGeometry.COVER_H : DuoGeometry.INNER_H));
+            veil(c, whole[panel]);
+            c.restore();
+        }
         if (panel == DuoGeometry.INNER) {
             float bent = DuoGeometry.bent(angle);
             c.save();

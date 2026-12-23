@@ -110,27 +110,29 @@ public class DuoBreakTest {
     }
 
     @Test
-    public void theSameSeedIsTheSameDamageAndItKeepsItsKind() {
+    public void everyDamageIsAtTheSamePlaceAndOnlyItsLookDiffers() {
         DuoCrack a = new DuoCrack(5), same = new DuoCrack(5);
         assertArrayEquals(a.blot, same.blot, 0f);
         assertArrayEquals(a.lineAt, same.lineAt, 0f);
-        assertEquals(a.right, same.right);
-        boolean left = false, right = false;
-        float ys = 0;
-        for (long seed = 0; seed < 200; seed++) {
+        assertEquals(a.kind, same.kind);
+        int[] seen = new int[DuoCrack.KINDS];
+        for (long seed = 0; seed < 300; seed++) {
             DuoCrack k = new DuoCrack(seed);
-            left |= !k.right;
-            right |= k.right;
-            assertTrue(k.y >= DuoGeometry.INNER_H * 0.45f && k.y <= DuoGeometry.INNER_H * 0.70f);
-            assertEquals(DuoGeometry.INNER_W / 2f, k.x, 11f);
-            assertTrue(k.height > k.width && k.thick < DuoGeometry.INNER_H * 0.045f);
+            seen[k.kind]++;
+            assertTrue(k.band >= DuoGeometry.INNER_H * 0.57f && k.band <= DuoGeometry.INNER_H * 0.61f);
+            assertEquals(k.band, k.y, DuoGeometry.INNER_H * 0.01f);
+            assertEquals(DuoGeometry.INNER_W / 2f, k.x, 5f);
+            assertTrue(k.thick <= DuoGeometry.INNER_H * 0.06f && k.tip >= k.y - 20 && k.tip < DuoGeometry.INNER_H * 0.75f);
+            assertTrue(k.height == 0 && k.width == 0 || k.height > k.width);
             for (int i = 0; i < k.blot.length; i += 2) {
-                assertTrue(Math.abs(k.blot[i] - k.x) < k.width && Math.abs(k.blot[i + 1] - k.y) < k.height * 0.6f);
+                assertTrue(Math.abs(k.blot[i] - k.x) <= k.width && Math.abs(k.blot[i + 1] - k.y) <= k.height * 0.6f);
             }
-            assertTrue(k.right ? k.column > k.x : k.column < k.x);
-            ys += Math.abs(k.y - a.y);
+            assertEquals(k.lineAt.length, k.lineColor.length);
+            assertEquals(k.columnAt.length, k.columnColor.length);
         }
-        assertTrue(left && right && ys > 1000);
+        for (int n : seen) {
+            assertTrue("every kind comes: " + n, n > 20);
+        }
         assertTrue(DuoCrack.grown(0) < 0.2f && DuoCrack.reach(200) == 0f);
         assertEquals(1f, DuoCrack.grown(DuoCrack.DONE_MS), 0f);
         assertEquals(1f, DuoCrack.reach(DuoCrack.DONE_MS), 0f);
@@ -162,5 +164,24 @@ public class DuoBreakTest {
             boolean onDigits = to[0] < cx + 24 * dp && to[0] + w > cx - 24 * dp && to[1] < cy + 40 * dp && to[1] + h > cy;
             assertFalse(view[0] + ": on the bar", onArc || onDigits);
         }
+    }
+
+    @Test
+    public void theHingeGoesToTheEndItIsLetGoNear() {
+        assertEquals(180f, DuoFoldBar.nearly(174f), 0f);
+        assertEquals(0f, DuoFoldBar.nearly(9f), 0f);
+        assertEquals(-1f, DuoFoldBar.nearly(110f), 0f);
+        assertEquals(-1f, DuoFoldBar.nearly(160f), 0f);
+        assertEquals(-1f, DuoFoldBar.nearly(180f), 0f);
+        assertEquals(-1f, DuoFoldBar.nearly(0f), 0f);
+    }
+
+    @Test
+    public void iosBrightnessDarkensTheDuosScreensAndLeavesThemReadable() {
+        assertEquals(0f, DuoCase.veil(-1f), 0f);
+        assertEquals(0f, DuoCase.veil(1f), 0f);
+        assertEquals(0f, DuoCase.veil(0.5f), 0f);
+        assertEquals(0.4f, DuoCase.veil(0.3f), 1e-3);
+        assertEquals(0.7f, DuoCase.veil(0.02f), 1e-3);
     }
 }
