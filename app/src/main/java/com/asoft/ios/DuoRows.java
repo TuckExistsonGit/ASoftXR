@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * The Duo's own rows in its Details: how it is folded, which screen when it is not, the crease and the cracked screen (those two at
- * once) and the frame rate (the others for the next start or opening).
+ * once), the sharper picture and the frame rate (the others for the next start or opening).
  */
 final class DuoRows {
     private DuoRows() {}
@@ -39,6 +39,17 @@ final class DuoRows {
                     .setNegativeButton("Cancel", null)
                     .show();
         }));
+        boolean sharp = !HostedPrefs.renderFast(a, HostedSystem.DUO);
+        rows.add(HomeSystem.Row.of(HostedDisplay.SHARPER, sharp ? "On" : "Off", () -> new Ask(a)
+                .setTitle(HostedDisplay.SHARPER)
+                .setMessage("Both screens at three pixels for each point instead of two. It needs more of the phone's memory and draws slower.")
+                .setPositiveButton(sharp ? "Turn off" : "Turn on", (d, w) -> {
+                    HostedPrefs.setRenderFast(a, HostedSystem.DUO, sharp);
+                    next(a);
+                    changed.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show()));
         boolean hz60 = HostedPrefs.hz60(a, HostedSystem.DUO);
         rows.add(HomeSystem.Row.of(HostedPrefs.FRAME_RATE_TITLE, hz60 ? "60 Hz" : "The panel's", () -> new Ask(a)
                 .setTitle(HostedPrefs.FRAME_RATE_TITLE)
