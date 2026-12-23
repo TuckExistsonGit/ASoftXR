@@ -166,21 +166,21 @@ final class DeviceView extends View implements ShotDevice {
     private DuoPainter duo;
     private final float[] fold = new float[DuoGeometry.SIZE], lit = new float[4];
 
-    /** The Duo as its last picture had it: the cover with the back half just looking out behind it, or the inner screen, nearly flat. */
+    /** The Duo as its last picture had it: closed with the cover, or flat with the inner screen. */
     private void duo(Canvas c, float w, float h) {
         if (duo == null) {
             duo = new DuoPainter();
         }
         boolean open = usable() && shot.getWidth() > shot.getHeight();
         int panel = open ? DuoGeometry.INNER : DuoGeometry.COVER;
-        float angle = open ? 156f : 20f;
-        DuoGeometry.at(panel, angle, 0, 0, w, h, fold);
+        float angle = open ? 180f : 0f;
+        DuoGeometry.at(angle, 0, 0, w, h, fold);
         DuoGeometry.picture(panel, fold, lit);
         s.set(lit[0], lit[1], lit[2], lit[3]);
         int all = present ? -1 : c.saveLayerAlpha(0, 0, w, h, 110);
-        duo.under(c, fold, open ? 1f : 0f, angle);
+        duo.book(c, fold, angle, null, null, -1, null);
         screen(c, 0f);
-        duo.over(c, panel, fold, lit, open ? 1f : 0f, angle);
+        duo.over(c, panel, fold, lit, angle);
         if (present && !open) {
             // the cover's camera, where the panel has it
             float k = fold[DuoGeometry.S];

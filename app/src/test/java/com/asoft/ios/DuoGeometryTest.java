@@ -1,74 +1,123 @@
 package com.asoft.ios;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** DuoGeometry: the drawn Duo stays in its area, its picture keeps the panel's shape, and the way from closed to flat has no jump. */
+/** DuoGeometry: the book stays in its area, closed and flat are exact, the way between has no jump and shows both screens. */
 public class DuoGeometryTest {
     /** Body areas as phones have them: upright, sideways, a nearly square one. */
     private static final float[][] AREAS = {{0, 110, 1440, 2300}, {100, 16, 2500, 1424}, {0, 0, 1080, 1100}};
+    private static final float W = DuoGeometry.PAGE_W, H = DuoGeometry.PAGE_H;
 
-    @Test
-    public void everythingStaysInTheAreaAtEveryAngle() {
-        float[] s = new float[DuoGeometry.SIZE], p = new float[4];
-        for (float[] a : AREAS) {
-            for (int panel = 0; panel < 2; panel++) {
-                for (int angle = 0; angle <= 180; angle++) {
-                    DuoGeometry.at(panel, angle, a[0], a[1], a[2], a[3], s);
-                    DuoGeometry.picture(panel, s, p);
-                    String at = panel + " at " + angle;
-                    assertTrue(at, Math.min(s[DuoGeometry.LX], p[0]) >= a[0] - 0.1f && Math.max(s[DuoGeometry.RX], p[2]) <= a[2] + 0.1f);
-                    assertTrue(at, Math.min(Math.min(s[DuoGeometry.LT], s[DuoGeometry.RT]), s[DuoGeometry.HY]) >= a[1] - 0.1f);
-                    assertTrue(at, Math.max(Math.max(s[DuoGeometry.LB], s[DuoGeometry.RB]), p[3]) <= a[3] + 0.1f);
-                }
-            }
-        }
-    }
-
-    @Test
-    public void thePictureKeepsThePanelsShapeAlsoWhileTheFrameChanges() {
-        float[] a = new float[DuoGeometry.SIZE], b = new float[DuoGeometry.SIZE], s = new float[DuoGeometry.SIZE], p = new float[4];
-        DuoGeometry.at(DuoGeometry.COVER, 85, 0, 110, 1440, 2300, a);
-        DuoGeometry.at(DuoGeometry.INNER, 85, 0, 110, 1440, 2300, b);
-        for (int i = 0; i <= 10; i++) {
-            DuoGeometry.between(a, b, i / 10f, s);
-            DuoGeometry.picture(DuoGeometry.COVER, s, p);
-            assertEquals(1398f / 2034, (p[2] - p[0]) / (p[3] - p[1]), 1e-3);
-            DuoGeometry.picture(DuoGeometry.INNER, s, p);
-            assertEquals(2853f / 2007, (p[2] - p[0]) / (p[3] - p[1]), 1e-3);
-        }
-    }
-
-    @Test
-    public void noStepOfTheAngleIsAJump() {
-        float[] s = new float[DuoGeometry.SIZE], before = new float[DuoGeometry.SIZE];
-        for (float[] a : AREAS) {
-            for (int panel = 0; panel < 2; panel++) {
-                DuoGeometry.at(panel, 0, a[0], a[1], a[2], a[3], before);
-                for (int angle = 1; angle <= 180; angle++) {
-                    DuoGeometry.at(panel, angle, a[0], a[1], a[2], a[3], s);
-                    for (int i = 0; i < s.length; i++) {
-                        if (i != DuoGeometry.S) {
-                            assertTrue(panel + " " + angle + " " + i, Math.abs(s[i] - before[i]) < (a[2] - a[0]) * 0.02f);
-                        }
-                    }
-                    System.arraycopy(s, 0, before, 0, s.length);
-                }
-            }
-        }
-    }
-
-    @Test
-    public void closedIsTheCoverAloneAndFlatIsOneRectangle() {
+    private static float[] at(float angle, float[] a) {
         float[] s = new float[DuoGeometry.SIZE];
-        DuoGeometry.at(DuoGeometry.COVER, 0, 0, 0, 1440, 2200, s);
-        assertEquals(DuoGeometry.SPINE * s[DuoGeometry.S], s[DuoGeometry.HX] - s[DuoGeometry.LX], 0.01);
-        DuoGeometry.at(DuoGeometry.INNER, 180, 0, 0, 1440, 2200, s);
-        assertEquals(s[DuoGeometry.HY], s[DuoGeometry.LT], 0.01);
-        assertEquals(s[DuoGeometry.HY], s[DuoGeometry.RT], 0.01);
-        assertEquals(720, s[DuoGeometry.HX], 0.01);
+        DuoGeometry.at(angle, a[0], a[1], a[2], a[3], s);
+        return s;
+    }
+
+    @Test
+    public void closedIsTheCoverAsBeforeAndFlatIsTheInnerScreenAsBefore() {
+        for (float[] a : AREAS) {
+            float w = a[2] - a[0], h = a[3] - a[1];
+            float k = Math.min(w / (DuoGeometry.SPINE + W), h / H), hx = a[0] + (w - (DuoGeometry.SPINE + W) * k) / 2 + DuoGeometry.SPINE * k;
+            float top = a[1] + (h - H * k) / 2;
+            assertArrayEquals(new float[] {hx, top, k, hx + W * k, top, top + H * k}, at(0, a), 0.01f);
+            k = Math.min(w / (2 * W), h / H);
+            hx = a[0] + w / 2;
+            top = a[1] + (h - H * k) / 2;
+            assertArrayEquals(new float[] {hx, top, k, hx - W * k, top, top + H * k}, at(180, a), 0.01f);
+            float[] p = new float[4];
+            DuoGeometry.picture(DuoGeometry.INNER, at(180, a), p);
+            assertEquals(hx - DuoGeometry.INNER_W / 2f * k, p[0], 0.01f);
+            assertEquals(2853f / 2007, (p[2] - p[0]) / (p[3] - p[1]), 1e-3);
+            DuoGeometry.picture(DuoGeometry.COVER, at(0, a), p);
+            assertEquals(1398f / 2034, (p[2] - p[0]) / (p[3] - p[1]), 1e-3);
+        }
+    }
+
+    @Test
+    public void everyNumberGoesWithoutAJumpOrAKinkAndTheHingeOnlyMovesOver() {
+        for (float[] a : AREAS) {
+            float w = a[2] - a[0];
+            float[] before = at(0, a), step = null;
+            for (int i = 1; i <= 360; i++) {
+                float[] s = at(i / 2f, a), now = new float[DuoGeometry.SIZE];
+                for (int n = 0; n < DuoGeometry.SIZE; n++) {
+                    float scale = n == DuoGeometry.S ? s[DuoGeometry.S] : w;
+                    now[n] = s[n] - before[n];
+                    assertTrue(i / 2f + " number " + n + " moved " + now[n], Math.abs(now[n]) < scale * 0.015f);
+                    if (step != null) {
+                        assertTrue(i / 2f + " number " + n + " kinks " + (now[n] - step[n]), Math.abs(now[n] - step[n]) < scale * 0.001f);
+                    }
+                }
+                assertTrue("hinge at " + i / 2f, s[DuoGeometry.HX] >= before[DuoGeometry.HX] - 1e-3);
+                before = s;
+                step = now;
+            }
+        }
+    }
+
+    @Test
+    public void theLeafStandsEdgeOnAtNinety() {
+        for (float[] a : AREAS) {
+            float[] s = at(90, a);
+            assertEquals(s[DuoGeometry.HX], s[DuoGeometry.FX], 0.5f);
+            assertTrue("its far edge is nearer", s[DuoGeometry.FB] - s[DuoGeometry.FT] > H * s[DuoGeometry.S] * 1.15f);
+            assertTrue(at(89, a)[DuoGeometry.FX] > at(89, a)[DuoGeometry.HX] && at(91, a)[DuoGeometry.FX] < at(91, a)[DuoGeometry.HX]);
+        }
+    }
+
+    @Test
+    public void bothScreensAreSeenTogetherOnTheWayToNinety() {
+        float[] p = new float[2], q = new float[2];
+        for (float[] a : AREAS) {
+            for (int angle : new int[] {30, 45, 60}) {
+                float[] s = at(angle, a);
+                float page = W * s[DuoGeometry.S];
+                DuoGeometry.leaf(s, DuoGeometry.COVER_U, H / 2, p);
+                DuoGeometry.leaf(s, DuoGeometry.COVER_U + DuoGeometry.COVER_W, H / 2, q);
+                assertTrue("cover at " + angle, q[0] - p[0] > page * 0.3f);
+                float inner = s[DuoGeometry.HX] + DuoGeometry.HALF_W * s[DuoGeometry.S] - Math.max(s[DuoGeometry.HX], s[DuoGeometry.FX]);
+                assertTrue("inner at " + angle + ": " + inner / page, inner > page * (angle == 30 ? 0.08f : angle == 45 ? 0.2f : 0.4f));
+            }
+        }
+    }
+
+    @Test
+    public void nothingLeavesTheArea() {
+        for (float[] a : AREAS) {
+            for (int i = 0; i <= 360; i++) {
+                float[] s = at(i / 2f, a);
+                float k = s[DuoGeometry.S];
+                String where = "at " + i / 2f;
+                assertTrue(where, Math.min(s[DuoGeometry.FX], s[DuoGeometry.HX]) >= a[0] - 0.1f);
+                assertTrue(where, Math.max(s[DuoGeometry.HX] + W * k, s[DuoGeometry.FX]) <= a[2] + 0.1f);
+                assertTrue(where, Math.min(s[DuoGeometry.FT], s[DuoGeometry.TOP]) >= a[1] - 0.1f);
+                assertTrue(where, Math.max(s[DuoGeometry.FB], s[DuoGeometry.TOP] + H * k) <= a[3] + 0.1f);
+            }
+        }
+    }
+
+    @Test
+    public void theLeafsPointsAreItsCornersAndComeBack() {
+        float[] p = new float[2], back = new float[2];
+        for (float angle : new float[] {10, 60, 100, 150}) {
+            float[] s = at(angle, AREAS[0]);
+            DuoGeometry.leaf(s, W, 0, p);
+            assertArrayEquals(new float[] {s[DuoGeometry.FX], s[DuoGeometry.FT]}, p, 0.05f);
+            DuoGeometry.leaf(s, W, H, p);
+            assertArrayEquals(new float[] {s[DuoGeometry.FX], s[DuoGeometry.FB]}, p, 0.05f);
+            DuoGeometry.leaf(s, 0, H, p);
+            assertArrayEquals(new float[] {s[DuoGeometry.HX], s[DuoGeometry.TOP] + H * s[DuoGeometry.S]}, p, 0.05f);
+            DuoGeometry.leaf(s, 400, 300, p);
+            assertTrue(DuoGeometry.onLeaf(s, p[0], p[1], back));
+            assertArrayEquals(new float[] {400, 300}, back, 0.1f);
+        }
+        assertFalse(DuoGeometry.onLeaf(at(90, AREAS[0]), 100, 100, back));
     }
 
     @Test

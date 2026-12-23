@@ -1,91 +1,106 @@
 package com.asoft.ios;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
 /**
- * Draws the iPhone Duo's body for a DuoGeometry state: what is under the picture (metal, black front, the back half with its cameras,
- * the hinge's edge) and what is over it (the glass's round corners, the crease). Everything is made once, in the pages' own pixels;
- * a frame only sets matrices, so it makes no garbage.
+ * Draws the iPhone Duo for a DuoGeometry state: the flat right page, the front leaf turned about the hinge in perspective, the
+ * metal and black glass of both, the two panels' live pictures on their glass, the light and the shadow of the leaf, the hinge's
+ * edge and the crease. Everything is drawn in the pages' own pixels; a frame only sets matrices.
  */
 final class DuoPainter {
-    private static final float W = DuoGeometry.PAGE_W, H = DuoGeometry.PAGE_H, SP = DuoGeometry.SPINE;
+    private static final float W = DuoGeometry.PAGE_W, H = DuoGeometry.PAGE_H, SP = DuoGeometry.SPINE, HALF = DuoGeometry.HALF_W;
     /** The metal rim's width, the body's outer corners, and the small ones at the hinge. */
     private static final float RIM = 17f, OUTER = 196f, HINGE = 44f;
+    /** The glass's round corners: the cover's at the hinge and outside, the inner screen's. */
+    private static final float COVER_IN = 58f, COVER_OUT = 158f, INNER_R = 150f;
+    /** The leaf's thickness, seen as it stands edge-on. */
+    private static final float EDGE = 34f;
+
+    /** What a panel shows now: its frame (null: none), the quarter turns it is seen at, and how strongly (0: dark glass). */
+    static final class Picture {
+        Bitmap bitmap;
+        int turn;
+        float alpha;
+        private Bitmap shaded;
+        private BitmapShader shader;
+
+        private BitmapShader shader() {
+            if (shaded != bitmap) {
+                shaded = bitmap;
+                shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            }
+            return shader;
+        }
+    }
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), front = new Paint(Paint.ANTI_ALIAS_FLAG), shade = new Paint(Paint.ANTI_ALIAS_FLAG),
-            stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Matrix m = new Matrix();
-    private final float[] from = {0, 0, W, 0, W, H, 0, H}, to = new float[8];
+            picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Matrix m = new Matrix(), local = new Matrix();
+    private final float[] from = {0, 0, W, 0, W, H, 0, H}, to = new float[8], values = new float[9];
     private final RectF r = new RectF();
-    private final Path coverBody, coverFront, backBody, backFace, leftBody, leftFront, rightBody, rightFront;
-    private final Path[] corners = new Path[2];
-    /** The metal rims alone: drawn again over the picture, whose square corners reach out over them. */
-    private final Path coverRim, leftRim, rightRim;
-    private final Shader rim, rimRight, back, backLight, spine, plateau, lens, glass, creaseDark, leftShade, rightShade;
+    /** The leaf's outer face (the cover's page), and a page of the inner screen with its hinge at u = 0. */
+    private final Path coverBody, coverFront, coverGlass, pageBody, pageFront, halfGlass;
+    private final Path[] corners = new Path[2], whole = new Path[2];
+    /** The metal rims alone: drawn again over the pictures. */
+    private final Path coverRim, pageRim;
+    private final Shader rim, rimRight, spine, dark, creaseDark, leftShade, rightShade, castShadow, hingeShadow;
+    /** The crease's line on the flat inner screen; without it only the bend's own shading is drawn. */
+    boolean crease = true;
 
     DuoPainter() {
         coverBody = page(0, HINGE, OUTER);
         coverFront = page(RIM, HINGE, OUTER);
-        backBody = page(0, OUTER, HINGE);
-        backFace = page(5f, OUTER, HINGE);
-        leftBody = half(0, true);
-        leftFront = half(RIM, true);
-        rightBody = half(0, false);
-        rightFront = half(RIM, false);
+        pageBody = half(0);
+        pageFront = half(RIM);
+        coverGlass = round(DuoGeometry.COVER_U, DuoGeometry.COVER_V, DuoGeometry.COVER_U + DuoGeometry.COVER_W, DuoGeometry.COVER_V + DuoGeometry.COVER_H,
+                COVER_IN, COVER_OUT);
+        // (a pixel over the hinge, so that the two halves leave no line between them)
+        halfGlass = round(-1, DuoGeometry.INNER_V, HALF, DuoGeometry.INNER_V + DuoGeometry.INNER_H, 0, INNER_R);
         coverRim = ring(coverBody, coverFront);
-        leftRim = ring(leftBody, leftFront);
-        rightRim = ring(rightBody, rightFront);
-        corners[DuoGeometry.COVER] = around(DuoGeometry.COVER_W, DuoGeometry.COVER_H, 58f, 158f);
-        corners[DuoGeometry.INNER] = around(DuoGeometry.INNER_W, DuoGeometry.INNER_H, 150f, 150f);
+        pageRim = ring(pageBody, pageFront);
+        corners[DuoGeometry.COVER] = around(DuoGeometry.COVER_W, DuoGeometry.COVER_H, COVER_IN, COVER_OUT);
+        corners[DuoGeometry.INNER] = around(DuoGeometry.INNER_W, DuoGeometry.INNER_H, INNER_R, INNER_R);
+        whole[DuoGeometry.COVER] = round(0, 0, DuoGeometry.COVER_W, DuoGeometry.COVER_H, COVER_IN, COVER_OUT);
+        whole[DuoGeometry.INNER] = round(0, 0, DuoGeometry.INNER_W, DuoGeometry.INNER_H, INNER_R, INNER_R);
         // the same metal as the home page's devices (DeviceView)
         rim = new LinearGradient(0, 0, W, H, new int[] {0xffa2a8b5, 0xff5c626f, 0xff474c58, 0xff8a909d}, new float[] {0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP);
-        // (the right inner page's: the two rims meet at the hinge in one tone)
+        // (the inner pages': the two rims meet at the hinge in one tone)
         rimRight = new LinearGradient(W, 0, 0, H, new int[] {0xffa2a8b5, 0xff5c626f, 0xff474c58, 0xff8a909d}, new float[] {0f, 0.3f, 0.7f, 1f}, Shader.TileMode.CLAMP);
-        back = new LinearGradient(0, 0, W, H, new int[] {0xff7b818e, 0xff5b616d, 0xff3f444f}, new float[] {0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
-        backLight = new LinearGradient(0, 0, W, 0, new int[] {0x30ffffff, 0x00ffffff, 0x00000000, 0x66000000}, new float[] {0f, 0.25f, 0.6f, 1f}, Shader.TileMode.CLAMP);
         spine = new LinearGradient(0, 0, SP, 0, new int[] {0xff30343e, 0xff8d93a0, 0xffb4bac6, 0xff5a606c, 0xff262a33}, new float[] {0f, 0.3f, 0.45f, 0.75f, 1f}, Shader.TileMode.CLAMP);
-        plateau = new LinearGradient(0, 120, 0, 480, new int[] {0xff868c99, 0xff5d636f}, null, Shader.TileMode.CLAMP);
-        lens = new LinearGradient(0, 180, 0, 420, new int[] {0xff2a2e38, 0xff9298a5}, null, Shader.TileMode.CLAMP);
-        glass = new RadialGradient(0, 0, 92, new int[] {0xff28344e, 0xff11151f, 0xff05060a}, new float[] {0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        // a dark screen, faintly lit from the upper left
+        dark = new LinearGradient(0, 0, W, H, new int[] {0xff10131b, 0xff07080c, 0xff040507, 0xff080a10}, new float[] {0f, 0.35f, 0.75f, 1f}, Shader.TileMode.CLAMP);
         creaseDark = new LinearGradient(-170, 0, 170, 0, new int[] {0x00000000, 0x2e000000, 0xb0000000, 0x24ffffff, 0x00ffffff},
                 new float[] {0f, 0.36f, 0.5f, 0.56f, 1f}, Shader.TileMode.CLAMP);
         leftShade = new LinearGradient(-W, 0, 0, 0, new int[] {0x14ffffff, 0x00000000, 0xa0000000}, new float[] {0f, 0.35f, 1f}, Shader.TileMode.CLAMP);
         rightShade = new LinearGradient(W, 0, 0, 0, new int[] {0x00000000, 0x18000000, 0x70000000}, new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        castShadow = new LinearGradient(0, 0, 1, 0, new int[] {0xff000000, 0x60000000, 0x00000000}, new float[] {0f, 0.4f, 1f}, Shader.TileMode.CLAMP);
+        hingeShadow = new LinearGradient(0, 0, 420, 0, new int[] {0xff000000, 0x50000000, 0x00000000}, new float[] {0f, 0.4f, 1f}, Shader.TileMode.CLAMP);
         front.setColor(0xff000000);
-        stroke.setStyle(Paint.Style.STROKE);
     }
 
     /** A page with four round corners, @in inside the body's edge: @l the left ones, @rr the right ones. */
     private static Path page(float in, float l, float rr) {
-        Path q = new Path();
         float a = Math.max(4, l - in), b = Math.max(4, rr - in);
-        q.addRoundRect(new RectF(in, in, W - in, H - in), new float[] {a, a, b, b, b, b, a, a}, Path.Direction.CW);
+        return round(in, in, W - in, H - in, a, b);
+    }
+
+    private static Path round(float x0, float y0, float x1, float y1, float l, float rr) {
+        Path q = new Path();
+        q.addRoundRect(new RectF(x0, y0, x1, y1), new float[] {l, l, rr, rr, rr, rr, l, l}, Path.Direction.CW);
         return q;
     }
 
     /** An inner page: round outside, straight at the hinge, where the two meet. */
-    private static Path half(float in, boolean left) {
-        Path q = new Path();
-        float o = OUTER - in;
-        q.addRoundRect(new RectF(left ? in : -1, in, left ? W + 1 : W - in, H - in), left ? new float[] {o, o, 0, 0, 0, 0, o, o}
-                : new float[] {0, 0, o, o, o, o, 0, 0}, Path.Direction.CW);
-        return q;
-    }
-
-    /** @panel's glass as a path of @w x @h, for a kept copy of its picture. */
-    static Path glass(int panel, float w, float h) {
-        Path q = new Path();
-        float k = w / (panel == DuoGeometry.COVER ? DuoGeometry.COVER_W : DuoGeometry.INNER_W), l = (panel == DuoGeometry.COVER ? 58f : 150f) * k,
-                rr = (panel == DuoGeometry.COVER ? 158f : 150f) * k;
-        q.addRoundRect(new RectF(0, 0, w, h), new float[] {l, l, rr, rr, rr, rr, l, l}, Path.Direction.CW);
-        return q;
+    private static Path half(float in) {
+        return round(-1, in, W - in, H - in, 0, OUTER - in);
     }
 
     private static Path ring(Path outer, Path in) {
@@ -104,184 +119,227 @@ final class DuoPainter {
         return q;
     }
 
-    private boolean place(float hx, float hy, float hb, float ox, float ot, float ob, boolean left) {
-        if (Math.abs(ox - hx) < 1.5f) {
-            return false;
-        }
-        put(0, left ? ox : hx, left ? ot : hy);
-        put(1, left ? hx : ox, left ? hy : ot);
-        put(2, left ? hx : ox, left ? hb : ob);
-        put(3, left ? ox : hx, left ? ob : hb);
-        return m.setPolyToPoly(from, 0, to, 0, 4);
-    }
-
-    private void put(int i, float x, float y) {
-        to[2 * i] = x;
-        to[2 * i + 1] = y;
-    }
-
     private static int alpha(float a) {
         return Math.round(255 * Math.max(0f, Math.min(1f, a)));
     }
 
-    /** The body under the picture. @inside: 0 the cover is lit, 1 the inner screen, between while they change. @angle for the light. */
-    void under(Canvas c, float[] s, float inside, float angle) {
-        float k = s[DuoGeometry.S], hx = s[DuoGeometry.HX], hy = s[DuoGeometry.HY], hb = hy + H * k, edge = hx - SP * k * (1f - inside);
-        // the left half: the back half's metal outside, or the inner page
-        if (place(edge, hy, hb, s[DuoGeometry.LX], s[DuoGeometry.LT], s[DuoGeometry.LB], true)) {
-            c.save();
-            c.concat(m);
-            if (inside < 1f) {
-                back(c, angle, 1f - inside);
-            }
-            if (inside > 0f) {
-                body(c, leftBody, leftFront, rim, inside);
-            }
-            c.restore();
-        }
-        spine(c, s, inside);
-        if (place(hx, hy, hb, s[DuoGeometry.RX], s[DuoGeometry.RT], s[DuoGeometry.RB], false)) {
-            c.save();
-            c.concat(m);
-            if (inside < 1f) {
-                body(c, coverBody, coverFront, rim, 1f);
-            }
-            if (inside > 0f) {
-                body(c, rightBody, rightFront, rimRight, inside);
-            }
-            c.restore();
-        }
-        if (inside > 0f) {
-            // the hinge's two ends in the rim
-            p.setShader(null);
-            p.setColor(0xff262a33);
-            p.setAlpha(alpha(inside));
-            c.drawRect(hx - 9 * k, hy, hx + 9 * k, hy + RIM * k, p);
-            c.drawRect(hx - 9 * k, hb - RIM * k, hx + 9 * k, hb, p);
-        }
+    private static void page(Canvas c, float[] s, boolean left) {
+        c.translate(s[DuoGeometry.HX], s[DuoGeometry.TOP]);
+        c.scale(left ? -s[DuoGeometry.S] : s[DuoGeometry.S], s[DuoGeometry.S]);
     }
 
-    // the hinge's edge
-    private void spine(Canvas c, float[] s, float inside) {
-        if (inside < 1f) {
-            float k = s[DuoGeometry.S];
+    /**
+     * The whole Duo at @angle. @cover and @inner are the panels' pictures (null: dark glass). With @lit (0 or 1) and @at, that
+     * panel's picture is put straight into the rectangle @at instead of onto its page: at rest, where the screen's view takes
+     * over in the same pixels.
+     */
+    void book(Canvas c, float[] s, float angle, Picture cover, Picture inner, int lit, float[] at) {
+        float k = s[DuoGeometry.S], hx = s[DuoGeometry.HX], top = s[DuoGeometry.TOP], fx = s[DuoGeometry.FX];
+        double phi = Math.toRadians(DuoGeometry.turned(angle));
+        float sin = (float) Math.sin(phi), cos = (float) Math.cos(phi), bent = DuoGeometry.bent(angle);
+        boolean outer = fx > hx;
+        // the hinge's edge beside the closed cover
+        float barrel = 1f - DuoGeometry.smooth(angle / 90f);
+        if (barrel > 0f) {
             c.save();
-            c.translate(s[DuoGeometry.HX] - SP * k, s[DuoGeometry.HY]);
+            c.translate(hx - SP * k, top);
             c.scale(k, k);
             p.setShader(spine);
-            p.setAlpha(alpha(1f - inside));
+            p.setAlpha(alpha(barrel));
             r.set(0, 5, SP + 30, H - 5);
             c.drawRoundRect(r, 30, 30, p);
             c.restore();
         }
-    }
-
-    /** While the Duo opens and the new, wide picture's place is still dark: the back half's metal once more, over that dark, as it goes. */
-    void leaving(Canvas c, float[] s, float inside, float angle) {
-        float k = s[DuoGeometry.S], hy = s[DuoGeometry.HY];
-        if (inside < 1f && place(s[DuoGeometry.HX] - SP * k * (1f - inside), hy, hy + H * k, s[DuoGeometry.LX], s[DuoGeometry.LT], s[DuoGeometry.LB], true)) {
+        // the flat right page, once the leaf leaves some of it to be seen
+        if (fx < hx + W * k - 0.75f) {
             c.save();
-            c.concat(m);
-            back(c, angle, 1f - inside);
+            page(c, s, false);
+            fill(c, pageBody, rimRight);
+            c.drawPath(pageFront, front);
+            glass(c, halfGlass, at == null || lit != DuoGeometry.INNER ? inner : null, 1, -HALF, DuoGeometry.INNER_V);
+            light(c, false, bent);
+            c.save();
+            c.clipPath(pageBody);
+            if (outer && sin > 0.01f) {
+                // the leaf's shadow beyond its far edge
+                float edge = (fx - hx) / k, wide = 80 + 300 * sin;
+                c.save();
+                c.translate(edge - 40, 0);
+                c.scale(wide, 1);
+                shade.setShader(castShadow);
+                shade.setAlpha(alpha(0.55f * sin));
+                c.drawRect(0, 0, 1, H, shade);
+                c.restore();
+            }
+            if (sin > 0.01f) {
+                shade.setShader(hingeShadow);
+                shade.setAlpha(alpha(0.4f * sin));
+                c.drawRect(0, 0, 420, H, shade);
+            }
             c.restore();
-            spine(c, s, inside);
+            fill(c, pageRim, rimRight);
+            c.restore();
+        }
+        // the leaf
+        if (Math.abs(fx - hx) > 1.5f) {
+            to[0] = hx;
+            to[1] = top;
+            to[2] = fx;
+            to[3] = s[DuoGeometry.FT];
+            to[4] = fx;
+            to[5] = s[DuoGeometry.FB];
+            to[6] = hx;
+            to[7] = top + H * k;
+            if (m.setPolyToPoly(from, 0, to, 0, 4)) {
+                c.save();
+                c.concat(m);
+                if (outer) {
+                    fill(c, coverBody, rim);
+                    c.drawPath(coverFront, front);
+                    glass(c, coverGlass, at == null || lit != DuoGeometry.COVER ? cover : null, 1, DuoGeometry.COVER_U, DuoGeometry.COVER_V);
+                    fill(c, coverRim, rim);
+                    front.setAlpha(alpha(0.62f * (1f - Math.abs(cos))));
+                    c.drawPath(coverBody, front);
+                } else {
+                    fill(c, pageBody, rimRight);
+                    c.drawPath(pageFront, front);
+                    // (the page's u runs to the left here: the matrix mirrors, and the perspective mirrors it back)
+                    glass(c, halfGlass, at == null || lit != DuoGeometry.INNER ? inner : null, -1, HALF, DuoGeometry.INNER_V);
+                    light(c, true, bent);
+                    fill(c, pageRim, rimRight);
+                    front.setAlpha(alpha(0.62f * (1f - Math.abs(cos))));
+                    c.drawPath(pageBody, front);
+                }
+                front.setAlpha(255);
+                c.restore();
+            }
+        }
+        // the leaf's edge, so that it is there when it stands edge-on
+        float thick = EDGE * k * sin;
+        if (thick > 0.5f) {
+            c.save();
+            c.translate(fx - thick / 2, s[DuoGeometry.FT]);
+            c.scale(thick / SP, (s[DuoGeometry.FB] - s[DuoGeometry.FT]) / H);
+            p.setShader(spine);
+            p.setAlpha(255);
+            // (only where the page's side is straight; edge-on nearly its whole height is seen)
+            float in = OUTER * (0.25f + 0.55f * Math.abs(cos));
+            r.set(0, in, SP, H - in);
+            c.drawRoundRect(r, SP / 2, 60, p);
+            c.restore();
+        }
+        ends(c, s, angle);
+        if (at != null) {
+            Picture one = lit == DuoGeometry.COVER ? cover : inner;
+            c.save();
+            c.translate(at[0], at[1]);
+            float pw = lit == DuoGeometry.COVER ? DuoGeometry.COVER_W : DuoGeometry.INNER_W,
+                    ph = lit == DuoGeometry.COVER ? DuoGeometry.COVER_H : DuoGeometry.INNER_H;
+            c.scale((at[2] - at[0]) / pw, (at[3] - at[1]) / ph);
+            glass(c, whole[lit], one, 1, 0, 0);
+            c.restore();
+            over(c, lit, s, at, angle);
         }
     }
 
-    private void body(Canvas c, Path metal, Path black, Shader tone, float a) {
-        p.setShader(tone);
-        p.setAlpha(alpha(a));
-        c.drawPath(metal, p);
-        front.setAlpha(alpha(a));
-        c.drawPath(black, front);
-    }
-
-    private void back(Canvas c, float angle, float a) {
-        int al = alpha(a);
-        p.setShader(rim);
-        p.setAlpha(al);
-        c.drawPath(backBody, p);
-        p.setShader(back);
-        p.setAlpha(al);
-        c.drawPath(backFace, p);
-        // two cameras on their plateau, near the outer edge
-        p.setShader(plateau);
-        p.setAlpha(al);
-        r.set(110, 120, 830, 480);
-        c.drawRoundRect(r, 180, 180, p);
-        stroke.setColor(0x50ffffff);
-        stroke.setAlpha(al * 0x50 / 255);
-        stroke.setStrokeWidth(5);
-        c.drawRoundRect(r, 180, 180, stroke);
-        for (int i = 0; i < 2; i++) {
-            float x = 290 + i * 360;
-            p.setShader(lens);
-            p.setAlpha(al);
-            c.drawCircle(x, 300, 134, p);
-            c.save();
-            c.translate(x, 300);
-            p.setShader(glass);
-            p.setAlpha(al);
-            c.drawCircle(0, 0, 112, p);
+    /** The hinge's two ends in the rim of the opening Duo. */
+    private void ends(Canvas c, float[] s, float angle) {
+        float a = DuoGeometry.smooth((angle - 90f) / 90f), k = s[DuoGeometry.S], hx = s[DuoGeometry.HX], hy = s[DuoGeometry.TOP];
+        if (a > 0f) {
             p.setShader(null);
-            p.setColor(0xffffffff);
-            p.setAlpha(al * 46 / 255);
-            c.drawCircle(-34, -38, 15, p);
-            c.restore();
+            p.setColor(0xff262a33);
+            p.setAlpha(alpha(a));
+            c.drawRect(hx - 9 * k, hy, hx + 9 * k, hy + RIM * k, p);
+            c.drawRect(hx - 9 * k, hy + (H - RIM) * k, hx + 9 * k, hy + H * k, p);
         }
-        shade.setShader(backLight);
-        shade.setAlpha(al);
-        c.drawPath(backBody, shade);
-        // seen from the side it is in its own shade; it comes into the light as it swings out
-        front.setAlpha(alpha(a * 0.55f * (1f - DuoGeometry.out(angle))));
-        c.drawPath(backBody, front);
     }
 
-    /** What lies over the lit picture (@at: its rectangle): the round corners, and on the inner screen the crease. */
-    void over(Canvas c, int panel, float[] s, float[] at, float inside, float angle) {
+    private void fill(Canvas c, Path path, Shader tone) {
+        p.setShader(tone);
+        p.setAlpha(255);
+        c.drawPath(path, p);
+    }
+
+    // Dark glass, and the panel's picture over it. The seen picture's (X, Y) is at u = sign X + du, v = Y + dv.
+    private void glass(Canvas c, Path path, Picture shown, int sign, float du, float dv) {
+        fill(c, path, dark);
+        if (shown == null || shown.bitmap == null || shown.alpha <= 0f) {
+            return;
+        }
+        int panel = path == coverGlass || path == whole[DuoGeometry.COVER] ? DuoGeometry.COVER : DuoGeometry.INNER;
+        float[] a = DuoTouch.toSeen(panel, shown.turn, shown.bitmap.getWidth(), shown.bitmap.getHeight());
+        values[0] = sign * a[0];
+        values[1] = sign * a[1];
+        values[2] = sign * a[2] + du;
+        values[3] = a[3];
+        values[4] = a[4];
+        values[5] = a[5] + dv;
+        values[6] = values[7] = 0;
+        values[8] = 1;
+        local.setValues(values);
+        BitmapShader shader = shown.shader();
+        shader.setLocalMatrix(local);
+        picture.setShader(shader);
+        picture.setAlpha(alpha(shown.alpha));
+        c.drawPath(path, picture);
+    }
+
+    // The bend's shading and the crease on one inner page, in its own pixels (the left one's u runs to the left).
+    private void light(Canvas c, boolean left, float bent) {
+        c.save();
+        c.clipRect(-1, DuoGeometry.INNER_V, HALF, DuoGeometry.INNER_V + DuoGeometry.INNER_H);
+        if (left) {
+            c.scale(-1, 1);
+        }
+        folded(c, left, bent);
+        c.restore();
+    }
+
+    private void folded(Canvas c, boolean left, float bent) {
+        if (bent > 0.004f) {
+            shade.setShader(left ? leftShade : rightShade);
+            shade.setAlpha(alpha(0.42f * bent));
+            c.drawRect(left ? -W : 0, 0, left ? 0 : W, H, shade);
+        }
+        float line = (crease ? 0.13f : 0f) + 0.5f * bent;
+        if (line > 0.004f) {
+            shade.setShader(creaseDark);
+            shade.setAlpha(alpha(line));
+            c.drawRect(left ? -170 : 0, 0, left ? 0 : 170, H, shade);
+        }
+    }
+
+    /**
+     * What lies over the screen's view at rest (@at: its rectangle; @panel closed or flat): the round corners, the metal rim they
+     * reach out over, and on the inner screen the crease.
+     */
+    void over(Canvas c, int panel, float[] s, float[] at, float angle) {
         float k = s[DuoGeometry.S];
         if (panel == DuoGeometry.INNER) {
             float bent = DuoGeometry.bent(angle);
             c.save();
             c.clipRect(at[0], at[1], at[2], at[3]);
-            c.translate(s[DuoGeometry.HX], s[DuoGeometry.HY]);
+            c.translate(s[DuoGeometry.HX], s[DuoGeometry.TOP]);
             c.scale(k, k);
-            if (bent > 0.004f) {
-                shade.setShader(leftShade);
-                shade.setAlpha(alpha(0.42f * bent * inside));
-                c.drawRect(-W, 0, 0, H, shade);
-                shade.setShader(rightShade);
-                shade.setAlpha(alpha(0.42f * bent * inside));
-                c.drawRect(0, 0, W, H, shade);
-            }
-            shade.setShader(creaseDark);
-            shade.setAlpha(alpha((0.13f + 0.5f * bent) * inside));
-            c.drawRect(-170, 0, 170, H, shade);
+            folded(c, true, bent);
+            folded(c, false, bent);
             c.restore();
         }
         c.save();
         c.translate(at[0], at[1]);
-        c.scale(k, k);
+        c.scale((at[2] - at[0]) / (panel == DuoGeometry.COVER ? DuoGeometry.COVER_W : DuoGeometry.INNER_W),
+                (at[3] - at[1]) / (panel == DuoGeometry.COVER ? DuoGeometry.COVER_H : DuoGeometry.INNER_H));
         front.setAlpha(255);
         c.drawPath(corners[panel], front);
         c.restore();
-        if (panel == DuoGeometry.COVER) {
-            rim(c, s, coverRim, false, 1f - inside);
-        } else {
-            rim(c, s, leftRim, true, inside);
-            rim(c, s, rightRim, false, inside);
-        }
-    }
-
-    private void rim(Canvas c, float[] s, Path ring, boolean left, float a) {
-        float hy = s[DuoGeometry.HY], hb = hy + H * s[DuoGeometry.S];
-        if (a > 0f && (left ? place(s[DuoGeometry.HX], hy, hb, s[DuoGeometry.LX], s[DuoGeometry.LT], s[DuoGeometry.LB], true)
-                : place(s[DuoGeometry.HX], hy, hb, s[DuoGeometry.RX], s[DuoGeometry.RT], s[DuoGeometry.RB], false))) {
+        c.save();
+        page(c, s, false);
+        fill(c, panel == DuoGeometry.COVER ? coverRim : pageRim, panel == DuoGeometry.COVER ? rim : rimRight);
+        c.restore();
+        if (panel == DuoGeometry.INNER) {
             c.save();
-            c.concat(m);
-            p.setShader(ring == rightRim ? rimRight : rim);
-            p.setAlpha(alpha(a));
-            c.drawPath(ring, p);
+            page(c, s, true);
+            fill(c, pageRim, rimRight);
             c.restore();
         }
     }

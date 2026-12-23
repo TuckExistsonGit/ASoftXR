@@ -31,6 +31,7 @@ import android.widget.TextView;
  * [--ez old true: an engine that never names a panel] [--ez one true: the picture alone]. Touches on the picture are logged and shown in its own pixels.
  */
 public class DuoPreviewActivity extends Activity {
+    private static final float SWAP = 85f;
     private DuoCase duo;
     private HostedBar bar;
     private int lit = DuoGeometry.COVER;
@@ -52,19 +53,19 @@ public class DuoPreviewActivity extends Activity {
         final FrameLayout root = new FrameLayout(this);
         TextView cover = new TextView(this);
         cover.setVisibility(View.GONE);
-        lit = !old && start > DuoGeometry.SWAP ? DuoGeometry.INNER : DuoGeometry.COVER;
+        lit = !old && start > SWAP ? DuoGeometry.INNER : DuoGeometry.COVER;
         fake.panel = lit;
-        duo = new DuoCase(this, fake, cover, new DuoCase.Guest() {
+        duo = new DuoCase(this, fake, cover, "", DuoMode.INNER_TURN, new DuoCase.Guest() {
             @Override
             public void fold(int centi) {
-                int want = centi > DuoGeometry.SWAP * 100 ? DuoGeometry.INNER : DuoGeometry.COVER;
+                int want = centi > SWAP * 100 ? DuoGeometry.INNER : DuoGeometry.COVER;
                 if (!old && duo != null && want != lit) {
                     lit = want;
                     ui.postDelayed(() -> say(want), 90);
                     ui.postDelayed(() -> {
                         fake.panel = want;
                         fake.invalidate();
-                        duo.frame(true, want == DuoGeometry.INNER ? 2 : 1, want == DuoGeometry.INNER ? 1 : 2);
+                        duo.look();
                     }, 220);
                 }
                 long now = System.nanoTime();
@@ -79,15 +80,6 @@ public class DuoPreviewActivity extends Activity {
             }
 
             @Override
-            public int[] snapshot(int w, int h) {
-                Bitmap m = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                Fake.paint(new Canvas(m), w, h, w > h);
-                int[] px = new int[w * h];
-                m.getPixels(px, 0, w, 0, 0, w, h);
-                return px;
-            }
-
-            @Override
             public void bar(boolean upright, float at) {
                 bar.across(upright, Math.round(at));
             }
@@ -95,6 +87,29 @@ public class DuoPreviewActivity extends Activity {
             @Override
             public void rests(float a) {
                 Log.i("duopreview", "rests at " + a + ": " + frames + " steps in " + (System.nanoTime() - since) / 1_000_000 + " ms, longest gap " + worst / 1_000_000 + " ms");
+            }
+
+            @Override
+            public boolean showing(boolean inner) {
+                return (fake.panel == DuoGeometry.INNER) == inner;
+            }
+
+            @Override
+            public int[] pictureAt() {
+                return new int[] {0, 0, fake.getWidth(), fake.getHeight()};
+            }
+
+            @Override
+            public void touch(int action, int id, int x, int y) {
+                Log.i("duopreview", "finger " + id + " action " + action + " at frame " + x + "," + y);
+            }
+
+            @Override
+            public void touchFrame() {
+            }
+
+            @Override
+            public void touchCancel() {
             }
         });
         getSharedPreferences("guest", MODE_PRIVATE).edit().putBoolean("bar-open", getIntent().getBooleanExtra("open", false)).apply();

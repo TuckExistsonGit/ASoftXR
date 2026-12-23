@@ -84,6 +84,11 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return screen.connected();
     }
 
+    /** The picture's connection has shown at least one frame. */
+    boolean showsFrame() {
+        return screen.showsFrame();
+    }
+
     /** Ends the display thread and the input thread; the view is not used afterwards. */
     void release() {
         getHolder().removeCallback(this);
@@ -147,14 +152,9 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     // A finger coming down: on the picture's top or bottom edge when it lands within the band of it.
     private void down(int id, float x, float y) {
         final int[] at = pictureAt();
-        int sx = HostedTouch.map(x - at[0], shownWidth(), at[2]), sy = HostedTouch.mapDown(y - at[1], shownHeight(), at[3], rimBand / shrink());
+        int sx = HostedTouch.map(x - at[0], shownWidth(), at[2]), sy = HostedTouch.mapDown(y - at[1], shownHeight(), at[3], rimBand);
         touch.down(id, DuoTurn.frameX(screen.turn(), sx, sy, pictureWidth(), pictureHeight()),
                 DuoTurn.frameY(screen.turn(), sx, sy, pictureWidth(), pictureHeight()));
-    }
-
-    // The view drawn smaller than laid out (DuoCase): a finger's millimetres are more of its own pixels then.
-    private float shrink() {
-        return Math.max(0.05f, Math.abs(getScaleY()));
     }
 
     /** The picture's size as it is seen: the frame's, turned. */
@@ -166,8 +166,8 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         return DuoTurn.shownH(screen.turn(), pictureWidth(), pictureHeight());
     }
 
-    // Where the picture is in the view: {x, y, width, height}.
-    private int[] pictureAt() {
+    /** Where the picture is in the view: {x, y, width, height}. */
+    int[] pictureAt() {
         return screen.fitted() ? HostedTouch.fit(shownWidth(), shownHeight(), getWidth(), getHeight())
                 : new int[] {0, 0, getWidth(), getHeight()};
     }
@@ -254,6 +254,33 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             secondaryDown = false;
         }
         return true;
+    }
+
+    // Fingers given in the frame's own pixels: the Duo's book (DuoCase), where the picture is drawn in perspective.
+
+    /** MotionEvent.ACTION_DOWN, _MOVE or _UP of the finger @id; a move is sent with the next frameEnd. */
+    void frameTouch(int action, int id, int x, int y) {
+        if (touchLocked) {
+            return;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            touch.down(id, x, y);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            touch.move(id, x, y);
+        } else {
+            touch.up(id);
+        }
+    }
+
+    void frameEnd() {
+        if (!touchLocked) {
+            touch.endFrame();
+        }
+    }
+
+    /** Every finger the guest holds is lifted. */
+    void cancelTouches() {
+        touch.cancelAll();
     }
 
     void onLift(Runnable r) {
