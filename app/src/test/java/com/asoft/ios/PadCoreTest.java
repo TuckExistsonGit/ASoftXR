@@ -249,27 +249,27 @@ public class PadCoreTest {
         key(1, PadMap.UP, false);
         // the head sensor's way wins over the turn
         start();
-        seen.ahead = new double[] {1, 0};
+        seen.ahead = new double[] {-1, 0};
         sticks(1, 0, 0, 0, 0, 0, -1);
         run(1000, 60);
-        assertTrue(seen.x > 0.8);
+        assertTrue(seen.x < -0.8);
     }
 
     @Test
     public void walkingStopsSoftlyAndL1IsFaster() {
-        sticks(1, 0, 0, 0, 0, 1, 0);
+        sticks(1, 0, 0, 0, 0, -1, 0);
         run(1000, 60);
-        double slow = seen.x;
+        double slow = -seen.x;
         sticks(1, 0, 0, 0, 0, 0, 0);
         assertTrue("still going", core.needsTick());
         run(1000, 60);
         assertFalse(core.needsTick());
-        assertTrue(seen.x > slow && seen.x < slow + 0.3);
+        assertTrue(-seen.x > slow && -seen.x < slow + 0.3);
         start();
         key(1, PadMap.L1, true);
-        sticks(1, 0, 0, 0, 0, 1, 0);
+        sticks(1, 0, 0, 0, 0, -1, 0);
         run(1000, 60);
-        assertTrue(seen.x > slow * 1.5);
+        assertTrue(-seen.x > slow * 1.5);
     }
 
     @Test
