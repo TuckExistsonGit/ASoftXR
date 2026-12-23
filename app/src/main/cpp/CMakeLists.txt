@@ -13,7 +13,8 @@ target_compile_options(unpack PRIVATE -O3 -Wall -Wno-unused-variable -Wno-unused
 # iOS 27's screen (HostedScreen.java, the hosted XNU mode): xnuhost's display.sock on a Surface, with the ring of
 # own AHardwareBuffers (xhscreen.c). xhd.c / xhd.h are OneiOS's runtime/display/src as they are (SPDX: MIT);
 # xhscreen.c is adapted from the same folder's jni.c. Looks up the newer ASurfaceControl calls at run time.
-add_library(xhscreen SHARED xhscreen.c xhd.c)
+# foldview.c is the Duo's live fold view (HostedFoldView.java, fold.sock); hwbuf.c the buffers both hand to xnuhost.
+add_library(xhscreen SHARED xhscreen.c xhd.c hwbuf.c foldview.c)
 target_compile_options(xhscreen PRIVATE -O2 -Wall -Wextra)
 target_link_libraries(xhscreen android nativewindow log)
 

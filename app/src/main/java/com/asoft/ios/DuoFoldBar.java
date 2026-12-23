@@ -29,6 +29,9 @@ final class DuoFoldBar extends View {
 
         /** The finger is up. */
         void rest();
+
+        /** The finger was held still on the bar. */
+        void menu();
     }
 
     /** What a touch at a place of the bar is (pure; DuoFoldBarTest). */
@@ -52,6 +55,12 @@ final class DuoFoldBar extends View {
                 }
             }
             return -1;
+        }
+
+        /** The hinge's place {cx, cy} and the arc's radius on a bar of @w x @h pixels, @d pixels a dp. */
+        static float[] arc(float w, float h, float d) {
+            float radius = Math.min(w / 2f - 14 * d, Math.min(h - 60 * d, 92 * d));
+            return new float[] {w / 2f, h > w ? h / 2f + radius / 2 : radius + 8 * d + Math.max(0, (h - radius - 60 * d) / 2), radius};
         }
 
         /** Where a tap on the halves themselves goes: open if it is nearer closed, else closed. */
@@ -81,7 +90,20 @@ final class DuoFoldBar extends View {
         }
     }
 
-    private boolean inner, down, dragging;
+    private boolean inner, down, dragging, held1;
+    /** How long the hint is drawn until (uptime ms), 0: no hint. */
+    private long hintUntil;
+    private final Runnable hold = () -> {
+        if (down && !dragging) {
+            // the press was for the menu: what follows of it moves nothing
+            held1 = true;
+            down = false;
+            lastUse = SystemClock.uptimeMillis();
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            invalidate();
+            menu();
+        }
+    };
     private float downX, downY, grab;
     private int held = DuoAngle.stop(at);
     /** Uptime of the last touch or move, and how much of the bar is there (0: the thin line alone). */
@@ -100,6 +122,19 @@ final class DuoFoldBar extends View {
         text.setFontFeatureSettings("tnum");
         setFocusable(false);
         describe();
+    }
+
+    private void menu() {
+        hintUntil = 0;
+        hand.menu();
+    }
+
+    /** Tells once, under the bar, that a long press opens something. */
+    void hint() {
+        hintUntil = SystemClock.uptimeMillis() + 5000;
+        lastUse = SystemClock.uptimeMillis();
+        postInvalidateDelayed(5000);
+        invalidate();
     }
 
     private float dp(float v) {
@@ -139,17 +174,18 @@ final class DuoFoldBar extends View {
         if (now != digitsOf) {
             digitsOf = now;
             digits = DIGITS[now];
-            setContentDescription(SAID[now]);
+            setContentDescription(SAID[now] + ". Long press for screen options");
         }
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
         thick = dp(8);
-        radius = Math.min(w / 2f - dp(14), Math.min(h - dp(60), dp(92)));
+        float[] a = Touch.arc(w, h, d);
+        cx = a[0];
+        cy = a[1];
+        radius = a[2];
         length = radius - dp(14);
-        cx = w / 2f;
-        cy = h > w ? h / 2f + radius / 2 : radius + dp(8) + Math.max(0, (h - radius - dp(60)) / 2);
         arc.set(cx - radius, cy - radius, cx + radius, cy + radius);
         metal = new LinearGradient(0, 0, Math.max(1, length), 0, new int[] {0xff5c626f, 0xffb4bac6, 0xff7d8390}, new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
     }
@@ -199,6 +235,15 @@ final class DuoFoldBar extends View {
         text.setColor(0xffffffff);
         text.setAlpha(Math.round(204 * w));
         c.drawText(digits, cx, cy + thick + dp(24), text);
+        if (now < hintUntil) {
+            float size = text.getTextSize();
+            text.setTextSize(size * 0.85f);
+            text.setAlpha(150);
+            // beside the digits' place, where the repair chip is not: the lower left upright, above the bottom sideways
+            boolean upright = getWidth() > getHeight();
+            c.drawText(DuoMenu.HINT, upright ? text.measureText(DuoMenu.HINT) / 2 + dp(8) : cx, getHeight() - dp(upright ? 8 : 52), text);
+            text.setTextSize(size);
+        }
         if (there != goal) {
             postInvalidateOnAnimation();
         } else if (goal == 1f && !down && !forced) {
@@ -230,7 +275,9 @@ final class DuoFoldBar extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 down = true;
-                dragging = false;
+                dragging = held1 = false;
+                removeCallbacks(hold);
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
                 downX = e.getX();
                 downY = e.getY();
                 grab = at - Touch.angle(dx, dy);
@@ -241,8 +288,12 @@ final class DuoFoldBar extends View {
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (held1) {
+                    return true;
+                }
                 if (!dragging && Math.hypot(e.getX() - downX, e.getY() - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
                     dragging = true;
+                    removeCallbacks(hold);
                     // from here on, so that the slop is no jump
                     grab = at - Touch.angle(dx, dy);
                 }
@@ -258,6 +309,10 @@ final class DuoFoldBar extends View {
                 lastUse = SystemClock.uptimeMillis();
                 return true;
             case MotionEvent.ACTION_UP:
+                removeCallbacks(hold);
+                if (held1) {
+                    return true;
+                }
                 if (!dragging) {
                     int stop = Touch.stop(dx, dy, radius, dp(26));
                     performClick();
@@ -269,6 +324,7 @@ final class DuoFoldBar extends View {
                 }
                 // (falls through)
             case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(hold);
                 down = dragging = false;
                 lastUse = SystemClock.uptimeMillis();
                 hand.rest();
@@ -288,12 +344,17 @@ final class DuoFoldBar extends View {
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
         info.setClassName("android.widget.SeekBar");
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
     }
 
     @Override
     public boolean performAccessibilityAction(int action, Bundle args) {
+        if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) {
+            menu();
+            return true;
+        }
         boolean on = action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, off = action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD;
         if (on || off) {
             hand.sweep(next(at, on));

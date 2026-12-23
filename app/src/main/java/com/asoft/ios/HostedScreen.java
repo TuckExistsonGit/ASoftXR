@@ -74,6 +74,11 @@ final class HostedScreen {
         }
     }
 
+    /** The open connection has shown at least one frame. */
+    boolean showsFrame() {
+        return stats()[0] > 0;
+    }
+
     /** The frame's size from the hello (1440 x 3120 until there is one). */
     int frameWidth() {
         return frameWidth;

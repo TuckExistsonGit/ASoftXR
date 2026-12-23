@@ -108,7 +108,7 @@ public class HostedScreenActivity extends Activity {
                 watchCase.setFrame(screenView.frameWidth(), screenView.frameHeight());
             }
             if (duoCase != null) {
-                duoCase.frame(screenView.connected(), screenView.shownWidth(), screenView.shownHeight());
+                duoCase.look();
             }
             keepThumb(false);
             ui.postDelayed(this, POLL_MS);
@@ -276,15 +276,11 @@ public class HostedScreenActivity extends Activity {
         final HostedScreenView v = screenView;
         File root = HostedRun.root(this, HostedSystem.DUO);
         final int innerTurn = DuoMode.innerTurn(readSmall(new File(root, "inner-turn")));
-        duoCase = new DuoCase(this, screenView, cover, new DuoCase.Guest() {
+        String foldSock = new File(HostedRun.session(root), "fold.sock").getPath();
+        duoCase = new DuoCase(this, screenView, cover, foldSock, innerTurn, new DuoCase.Guest() {
             @Override
             public void fold(int centidegrees) {
                 v.fold(centidegrees);
-            }
-
-            @Override
-            public int[] snapshot(int w, int h) {
-                return v.snapshot(w, h);
             }
 
             @Override
@@ -302,27 +298,42 @@ public class HostedScreenActivity extends Activity {
                 }
                 Log.i(TAG, "duo: the hinge rests at " + Math.round(angle) + " degrees");
             }
+
+            @Override
+            public boolean showing(boolean inner) {
+                return v.connected() && v.showsFrame() && (v.shownWidth() > v.shownHeight()) == inner;
+            }
+
+            @Override
+            public int[] pictureAt() {
+                return v.pictureAt();
+            }
+
+            @Override
+            public void touch(int action, int id, int x, int y) {
+                v.frameTouch(action, id, x, y);
+            }
+
+            @Override
+            public void touchFrame() {
+                v.frameEnd();
+            }
+
+            @Override
+            public void touchCancel() {
+                v.cancelTouches();
+            }
         });
-        // (the case is told on the UI thread, and once more a frame later when the picture has come along)
+        // (the case is told on the UI thread)
         v.duo(p -> ui.post(() -> {
             if (duoCase != null) {
                 duoCase.lit(p);
-                duoLook(8);
             }
         }), (w, h) -> DuoMode.turn(w, h, innerTurn));
         float start = duoMode.startAngle(this);
         duoCase.begin(duoMode.drawn(), DuoMode.sent(this), start);
         Log.i(TAG, "duo: " + duoMode.label() + ", the hinge goes from " + Math.round(DuoMode.sent(this)) + " to " + Math.round(start) + " degrees, the inner frame is turned by " + innerTurn);
         frame.addView(duoCase, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    }
-
-    /** Looks for the new panel's first frame more often than the poll does, while a change of panels waits for it. */
-    private void duoLook(int times) {
-        if (duoCase == null || screenView == null || times <= 0) {
-            return;
-        }
-        duoCase.frame(screenView.connected(), screenView.shownWidth(), screenView.shownHeight());
-        ui.postDelayed(() -> duoLook(times - 1), 60);
     }
 
     private final android.hardware.SensorEventListener hinge = new android.hardware.SensorEventListener() {
@@ -352,12 +363,16 @@ public class HostedScreenActivity extends Activity {
             android.hardware.SensorManager m = getSystemService(android.hardware.SensorManager.class);
             m.registerListener(hinge, m.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE), android.hardware.SensorManager.SENSOR_DELAY_GAME);
         }
+        if (duoCase != null) {
+            duoCase.shown(true);
+        }
     }
 
     @Override
     protected void onStop() {
         if (duoCase != null) {
             DuoMode.keepSent(this, duoCase.angle());
+            duoCase.shown(false);
         }
         if (duoMode != null) {
             getSystemService(android.hardware.SensorManager.class).unregisterListener(hinge);
@@ -926,6 +941,9 @@ public class HostedScreenActivity extends Activity {
         if (back != null) {
             back.release();
             back = null;
+        }
+        if (duoCase != null) {
+            duoCase.release();
         }
         if (screenView != null) {
             screenView.release();
