@@ -73,11 +73,37 @@ final class StageView extends FrameLayout {
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         flingPx = StageGeometry.FLING_DP_PER_S * c.getResources().getDisplayMetrics().density;
         rail = new VersionRail(c);
-        rail.setPick(k -> {
-            if (tap != null && railOf >= 0) {
-                int i = groups.system(railOf, k);
-                if (i != selected) {
-                    tap.tapped(i);
+        rail.setPick(new VersionRail.Pick() {
+            @Override
+            public void picked(int k) {
+                if (tap != null && railOf >= 0) {
+                    int i = groups.system(railOf, k);
+                    if (i != selected) {
+                        tap.tapped(i);
+                    }
+                }
+            }
+
+            @Override
+            public void over(int k) {
+                if (railOf < 0 || groups.system(railOf, k) == selected) {
+                    return;
+                }
+                // a glide the finger overtakes goes on from where it is (stop() would first jump to its end)
+                ValueAnimator m = move;
+                move = null;
+                if (m != null) {
+                    m.cancel();
+                }
+                selected = groups.system(railOf, k);
+                settleOn(selected, true);
+            }
+
+            @Override
+            public void left() {
+                // the page's words follow at the end, as with a swipe: they can change the stage's height, and with it the rail's place
+                if (chose != null) {
+                    chose.chose(selected);
                 }
             }
         });
@@ -212,8 +238,8 @@ final class StageView extends FrameLayout {
 
     /** Moves to device @i. @animate false: at once (a first draw, a rebuilt page); the same one again does nothing. */
     void select(int i, boolean animate) {
-        if (i < 0 || i >= devices.size()) {
-            return;
+        if (i < 0 || i >= devices.size() || rail.sliding()) {
+            return;                                 // a finger on the versions decides, and says so when it leaves
         }
         if (i == selected && pos == groups.group(i) && at[groups.group(i)] == groups.rank(i) && move == null) {
             return;
@@ -336,7 +362,7 @@ final class StageView extends FrameLayout {
                 downX = ev.getX();
                 downY = ev.getY();
                 dragging = false;
-                if (onVersions() && getParent() != null) {
+                if ((onVersions() || onRail()) && getParent() != null) {
                     // a page that scrolls would take every move up or down first; it gets back the ones that are not ours
                     getParent().requestDisallowInterceptTouchEvent(true);
                 }
@@ -352,6 +378,12 @@ final class StageView extends FrameLayout {
     private boolean horizontalStart(MotionEvent ev) {
         float dx = ev.getX() - downX, dy = ev.getY() - downY;
         return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy);
+    }
+
+    /** The finger went down on the list of versions. */
+    private boolean onRail() {
+        return railOf >= 0 && rail.getVisibility() == VISIBLE && downX >= rail.getLeft() && downX < rail.getRight()
+                && downY >= rail.getTop() && downY < rail.getBottom();
     }
 
     /** The finger went down on the device in the middle and that device has more than one version. */
@@ -392,7 +424,7 @@ final class StageView extends FrameLayout {
             upright = false;
             return true;
         }
-        if (versionStart(ev)) {
+        if (!onRail() && versionStart(ev)) {
             upright = true;
             return true;
         }
