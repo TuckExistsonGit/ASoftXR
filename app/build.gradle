@@ -267,6 +267,20 @@ tasks.withType(Test).configureEach {
     inputs.dir('src/test/sh').withPropertyName('rootedShSuite').withPathSensitivity(PathSensitivity.RELATIVE)
     // CreditsTextTest reads the repository's CREDITS.md
     inputs.file('../CREDITS.md').withPropertyName('credits').withPathSensitivity(PathSensitivity.RELATIVE)
+    // Every temporary file and folder of the tests goes under one folder of the build, removed after the run, passed or
+    // failed: they left a hundred thousand items in the user's TEMP (sparse disk images among them).
+    def tmp = layout.buildDirectory.dir("test-tmp/${name}").get().asFile
+    systemProperty 'java.io.tmpdir', tmp.absolutePath
+    doFirst {
+        delete tmp
+        tmp.mkdirs()
+    }
+}
+tasks.withType(Test).all { test ->
+    def clean = tasks.register("clean${test.name.capitalize()}Tmp", Delete) {
+        delete layout.buildDirectory.dir("test-tmp/${test.name}")
+    }
+    test.finalizedBy clean
 }
 
 dependencies {

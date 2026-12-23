@@ -367,6 +367,18 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putInt(KEY_PAD_AIR, mode).apply();
     }
 
+    /**
+     * The stick and a mouse drive visionOS's own pointer (a kernel with a pointer device) instead of the app's ring. Off unless
+     * chosen: that pointer can leave the picture, and nothing brings it back.
+     */
+    static boolean visionOwnPointer(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean("pad-own-pointer", false);
+    }
+
+    static void setVisionOwnPointer(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean("pad-own-pointer", on).apply();
+    }
+
     /** A controller model's buttons and sticks as the user set them (PadMapping.write), null: the defaults. */
     static String padMap(Context c, String model) {
         return p(c, HostedSystem.VISIONOS).getString("pad-map:" + model, null);

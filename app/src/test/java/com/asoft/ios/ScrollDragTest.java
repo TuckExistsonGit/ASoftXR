@@ -101,11 +101,15 @@ public class ScrollDragTest {
     }
 
     @Test
-    public void aShortFlickGoesPastTheSlopAtOnce() {
+    public void aShortFlickGoesDownThenPastTheSlop() {
         drag.travel(960, 540, 0, 70, W, H);
         assertEquals(1, glass.downs);
-        assertEquals("moved in the same moment", 1, glass.moves);
-        for (int i = 0; i < ScrollDrag.LEAST - 1; i++) {
+        assertEquals("down where it starts", 0, glass.moves);
+        for (int i = 0; i < ScrollDrag.HOLD; i++) {
+            tick();
+        }
+        assertEquals("then moved", 1, glass.moves);
+        for (int i = ScrollDrag.HOLD; i < ScrollDrag.LEAST - 1; i++) {
             tick();
             assertEquals("held a while", 0, glass.ups);
         }

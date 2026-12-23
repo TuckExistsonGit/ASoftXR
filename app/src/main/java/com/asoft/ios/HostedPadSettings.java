@@ -40,6 +40,8 @@ final class HostedPadSettings {
             row(a, col, () -> "Dead zone: " + Math.round(HostedPad.load(a, d).dead * 100) + "%",
                     () -> change(a, d, c -> c.dead = next(c.dead)));
         }
+        row(a, col, () -> "visionOS's own pointer: " + (HostedPrefs.visionOwnPointer(a) ? "On (it can get lost)" : "Off"),
+                () -> HostedPrefs.setVisionOwnPointer(a, !HostedPrefs.visionOwnPointer(a)));
         row(a, col, () -> "Turning: " + (HostedPrefs.padSteps(a) ? "30\u00b0 steps" : "Smooth"),
                 () -> HostedPrefs.setPadSteps(a, !HostedPrefs.padSteps(a)));
         row(a, col, () -> "Air pointer: " + AIR[HostedPrefs.padAir(a)],
@@ -72,6 +74,7 @@ final class HostedPadSettings {
     private static void buttons(Activity a, String name, String model, InputDevice d) {
         LinearLayout col = column(a);
         PadMapping.Has has = HostedPad.has(d);
+        row(a, col, () -> "Test a button or stick\u2026", () -> test(a));
         for (PadMapping.Work w : PadMapping.Work.values()) {
             row(a, col, () -> w.label + ": " + HostedPad.load(a, d).stick(w).label(), () -> learn(a, d, null, w, () -> redraw(col)));
         }
@@ -177,6 +180,65 @@ final class HostedPadSettings {
                 dialog.dismiss();
             }
         }, PadLearn.WAIT_MS);
+        dialog.show();
+    }
+
+    /** What a controller sends, live: the key or the axes, from which device, and what it does here. Closed by touch, or
+     * after a quarter of a minute without input. */
+    private static void test(Activity a) {
+        final Handler ui = new Handler(Looper.getMainLooper());
+        final TextView[] line = new TextView[1];
+        final PadSeen seen = new PadSeen();
+        final Dialog dialog = new Dialog(a) {
+            private final Runnable close = this::dismiss;
+
+            private void say() {
+                line[0].setText(seen.text());
+                ui.removeCallbacks(close);
+                ui.postDelayed(close, 15_000);
+            }
+
+            @Override
+            public boolean dispatchKeyEvent(KeyEvent e) {
+                InputDevice from = e.getDevice();
+                if (from == null || HostedPad.kindOf(from) != PadMap.Kind.CONTROLLER || e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP
+                        || e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                    return super.dispatchKeyEvent(e);
+                }
+                if (e.getRepeatCount() == 0) {
+                    PadMapping.Action does = HostedPad.load(a, from).action(e.getKeyCode() == 0
+                            ? PadMapping.SCAN + e.getScanCode() : e.getKeyCode());
+                    seen.key(e.getDeviceId(), KeyEvent.keyCodeToString(e.getKeyCode()), e.getScanCode(),
+                            e.getAction() == KeyEvent.ACTION_DOWN, does);
+                    say();
+                }
+                return true;
+            }
+
+            @Override
+            public boolean dispatchGenericMotionEvent(MotionEvent e) {
+                InputDevice from = e.getDevice();
+                if (!e.isFromSource(InputDevice.SOURCE_JOYSTICK) || from == null) {
+                    return super.dispatchGenericMotionEvent(e);
+                }
+                float[] values = new float[PadMapping.AXES];
+                for (int axis : PadSeen.AXES) {
+                    values[axis] = e.getAxisValue(axis);
+                }
+                seen.axes(e.getDeviceId(), values);
+                say();
+                return true;
+            }
+        };
+        LinearLayout col = column(a);
+        int pad = Ui.dp(a, 20);
+        col.setPadding(pad, pad, pad, pad);
+        col.setBackgroundColor(0xff1c1c1e);
+        Ui.text(a, col, "Press a button or move a stick. Touch Done to leave.", 16, Ui.TEXT);
+        line[0] = Ui.text(a, col, seen.text(), 16, Ui.TEXT);
+        row(a, col, () -> "Done", null).setOnClickListener(v -> dialog.dismiss());
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        dialog.setContentView(col);
         dialog.show();
     }
 

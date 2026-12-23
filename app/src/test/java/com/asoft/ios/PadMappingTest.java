@@ -194,4 +194,18 @@ public class PadMappingTest {
         assertEquals("Key 304", PadMapping.name(PadMapping.SCAN + 304));
         assertEquals("Button 3", PadMapping.name(PadMap.BUTTON_1 + 2));
     }
+
+    @Test
+    public void theTestLineSaysWhatAControllerSends() {
+        PadSeen s = new PadSeen();
+        s.key(31, "KEYCODE_BUTTON_R2", 313, true, PadMapping.Action.SCROLL);
+        float[] v = new float[PadMapping.AXES];
+        v[PadMapping.AXIS_GAS] = 1;
+        v[PadMapping.AXIS_RZ] = -0.5f;
+        v[PadMapping.AXIS_X] = 0.05f;
+        s.axes(32, v);
+        String t = s.text();
+        org.junit.Assert.assertTrue(t, t.startsWith("BUTTON_R2 (scan 313) down, device 31: " + PadMapping.Action.SCROLL.label));
+        org.junit.Assert.assertTrue(t, t.endsWith("RZ -0.5  GAS 1.0, device 32"));
+    }
 }

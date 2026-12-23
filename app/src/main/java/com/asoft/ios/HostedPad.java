@@ -37,6 +37,8 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private static final int VR_ID = -2;
     /** The goggles' button as the guest's pointer's. */
     private static final int GLASS_ID = -3;
+    private int triggersLogged;
+    private long scrolled;
     /** A captured mouse: so many of its counts are the picture's width at the normal speed. */
     private static final double MOUSE_WIDTH = 1200;
 
@@ -323,6 +325,10 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         }
         boolean taken = core.key(e.getDeviceId(), code, e.getScanCode(), action == KeyEvent.ACTION_DOWN, e.getRepeatCount(), System.nanoTime());
         if (taken) {
+            if (e.getRepeatCount() == 0) {
+                Log.i(TAG, "pad: key " + code + " scan " + e.getScanCode() + (action == KeyEvent.ACTION_DOWN ? " down" : " up")
+                        + ", device " + e.getDeviceId());
+            }
             used();
             sensors();
             run();
@@ -453,6 +459,11 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         float[] values = new float[PadMapping.AXES];
         axes(e, d, values);
         float[] triggers = triggers(e, d);
+        int pulled = (triggers[0] > PadCore.TRIGGER_ON ? 1 : 0) | (triggers[1] > PadCore.TRIGGER_ON ? 2 : 0);
+        if (pulled != triggersLogged) {
+            triggersLogged = pulled;
+            Log.i(TAG, "pad: trigger axes " + triggers[0] + " " + triggers[1] + ", device " + e.getDeviceId());
+        }
         core.guest(screen.guestDriven());
         core.mapping(e.getDeviceId(), mapping(d));
         core.axes(e.getDeviceId(), values, triggers[0], triggers[1], System.nanoTime());
@@ -720,6 +731,11 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         if (!host.guestAwake()) {
             return;
         }
+        long now = System.nanoTime();
+        if (now - scrolled > 1_000_000_000L) {
+            Log.i(TAG, "pad: scroll by " + (core.guest() ? "wheel" : "finger") + " at " + u + " " + v + ", across " + across + " up " + up);
+        }
+        scrolled = now;
         if (core.guest()) {
             screen.guestScroll(across, up);
         } else {

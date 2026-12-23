@@ -3,13 +3,16 @@ package com.asoft.ios;
 /**
  * A scroll as a finger's drag, for a visionOS whose kernel takes no pointer. A finger that goes down and comes up again about
  * where it was is a tap, so this finger never does: it goes down only when the travel asked for is past the guest's tap
- * distance, is at the first moved place at once, follows as one long drag while more is asked, and comes up only away from
+ * distance, rests there for {@link #HOLD} ticks so
+ * that the guest sees where it began, follows as one long drag while more is asked, and comes up only away from
  * where it went down. No Android in here (ScrollDragTest). UI thread only.
  */
 final class ScrollDrag {
     static final long TICK_MS = 16;
     /** Ticks without more travel after which the drag ends; the least ticks a finger is down. */
     static final int QUIET = 10, LEAST = 6;
+    /** Ticks the finger rests where it went down before it moves: a down and a move in one moment may reach the guest as one. */
+    static final int HOLD = 3;
 
     private final HostedTouch touch;
     private final HostedHardware.Later later;
@@ -49,7 +52,9 @@ final class ScrollDrag {
             return;             // this drag is on its way up: the travel is the next one's
         }
         if (down) {
-            follow();
+            if (age >= HOLD) {
+                follow();
+            }
         } else if (Math.hypot(pendX, pendY) >= least(h)) {
             start(atX, atY);
         }
@@ -68,7 +73,7 @@ final class ScrollDrag {
         }
         down = true;
         age = 0;
-        follow();
+        touch.endFrame();
     }
 
     private static int room(int at, double way, int size) {
@@ -148,7 +153,9 @@ final class ScrollDrag {
         ticking = false;
         quiet++;
         if (down) {
-            age++;
+            if (++age == HOLD) {
+                follow();
+            }
             if ((ending || quiet >= QUIET) && age >= LEAST && away()) {
                 lift();
                 if (quiet >= QUIET) {

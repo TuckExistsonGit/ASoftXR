@@ -133,7 +133,9 @@ public class HostedScreenActivity extends Activity {
 
     // session/mouse: the guest drives xnuhost's pointer device (mouse=1), so a mouse goes as a pointer
     private void pollPointer() {
-        screenView.setPointerReady(session != null && new File(session, "mouse").exists());
+        screenView.setPointerReady(session != null && new File(session, "mouse").exists()
+                // visionOS's own pointer only where it was asked for (Settings > Controller)
+                && (!HostedService.system().vision() || HostedPrefs.visionOwnPointer(this)));
     }
 
     @Override
