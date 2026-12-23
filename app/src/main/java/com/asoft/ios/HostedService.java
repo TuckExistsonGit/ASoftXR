@@ -863,6 +863,9 @@ public class HostedService extends Service {
                 // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
                 String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
                         android.text.format.DateFormat.is24HourFormat(this));
+                if (sys.duo()) {
+                    words = HostedRun.withZoneLink(words, java.util.TimeZone.getDefault().getID());
+                }
                 note("boot words: " + words);
                 // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
                 // kit's and the add-on beside it is the pinned one

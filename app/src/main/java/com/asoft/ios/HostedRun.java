@@ -127,8 +127,8 @@ final class HostedRun {
         return command(engine, image, data, session, ramMiB, extraSets, null, false);
     }
 
-    /** One guest boot word as localeWords makes it: asoft_tz=, asoft_region= or asoft_clock=, and what each may hold. */
-    private static final Pattern GUEST_WORD = Pattern.compile("asoft_(tz|region|clock)=[A-Za-z0-9_+/-]+");
+    /** One guest boot word as localeWords (and zoneLinkWord) makes it, and what each may hold. */
+    private static final Pattern GUEST_WORD = Pattern.compile("(asoft_(tz|region|clock)|asoft-timezone)=[A-Za-z0-9_+/-]+");
 
     /**
      * The phone's time zone, region and clock as the guest's boot words (the names iOS 16 and 26 get, GuestImage.withLocale):
@@ -140,6 +140,15 @@ final class HostedRun {
         boolean ok = tz != null && tz.length() <= 63 && tz.matches("[A-Za-z0-9_+][A-Za-z0-9_+/-]*") && !tz.contains("..")
                 && !tz.endsWith("/") && !tz.contains("//");
         return GuestImage.withLocale("", ok ? tz : null, region, clock24).trim();
+    }
+
+    /**
+     * @words (localeWords) with the zone as the kernel's own word too, asoft-timezone=ID (kernel patch 0160 links the Data volume's
+     * localtime to it at every boot). For the Duo: nothing in iOS there reads asoft_tz, and its clock showed US Pacific time.
+     */
+    static String withZoneLink(String words, String zoneId) {
+        String set = watchZoneSet(zoneId);
+        return set == null ? words : (words + " " + set.substring("boot-args-add=".length())).trim();
     }
 
     /**

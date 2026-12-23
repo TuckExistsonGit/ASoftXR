@@ -55,6 +55,16 @@ public class HostedRunTest {
     // -- the command line
 
     @Test
+    public void theDuosZoneIsTheKernelsWordToo() {
+        String words = HostedRun.localeWords("Europe/Istanbul", "TR", true);
+        assertEquals(words + " asoft-timezone=Europe/Istanbul", HostedRun.withZoneLink(words, "Europe/Istanbul"));
+        assertEquals(words, HostedRun.withZoneLink(words, "GMT+03:00"));
+        java.io.File f = new java.io.File("x");
+        assertTrue(String.join(" ", HostedRun.command("/e", f, f, f, 4096, null, HostedRun.withZoneLink(words, "Europe/Istanbul")))
+                .contains(" asoft-timezone=Europe/Istanbul"));
+    }
+
+    @Test
     public void localeWordsCarryThePhonesZone() {
         assertEquals("asoft_tz=Europe/Istanbul asoft_region=TR asoft_clock=24", HostedRun.localeWords("Europe/Istanbul", "TR", true));
         assertEquals("asoft_tz=America/Argentina/Buenos_Aires asoft_region=419 asoft_clock=12",
