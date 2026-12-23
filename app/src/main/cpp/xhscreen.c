@@ -278,6 +278,10 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRun(JNIEnv *env, jclass 
       w_frames = w_lock = w_lock_max = w_copy = w_copy_max = w_pixels = 0;
     }
   }
+  // The window's own size again, unturned: the size and the turn stay with the window, and the next black frame under the
+  // own buffers' layer would scale that layer with it (a Duo folded quickly showed its picture at half size in a corner).
+  ANativeWindow_setBuffersGeometry(window, 0, 0, 0);
+  if (turn) ANativeWindow_setBuffersTransform(window, turn_transform(0));
   ANativeWindow_release(window);
   LOGI("screen: %s after %lu frames", result == 0 ? "the socket closed" : result == 1 ? "asked to stop" : "error", frames);
   return result;
@@ -912,7 +916,7 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
   uint32_t map_stride = 0;
   unsigned made = 0;
   int result = RING_UNSUPPORTED;
-  bool taken = false;
+  bool taken = false, gone = false;
   const char *why = NULL;
   char why_text[160];
   // R,G,B,A, written by xnuhost's CPU in that order (XHD_BUFFER_RGBX: it swaps the guest's B and R as it copies) and read
@@ -938,12 +942,13 @@ JNIEXPORT jint JNICALL Java_com_asoft_ios_HostedScreen_nRunRing(JNIEnv *env, jcl
     }
     const off_t size = hb.size;
     hwbuf_close_fd(&hb);
+    if (error == -EPIPE || error == -ECONNRESET) { result = 0; gone = true; made++; break; }      // xnuhost is on to its other panel: connect again
     if (error) { snprintf(why_text, sizeof why_text, "buffer %u not sent: %s", made, strerror(-error)); why = why_text; made++; break; }
     if (made == 0)
       LOGI("screen: ring: %ux%u R,G,B,A buffers, stride %u, %lld bytes each, dma-buf from %s", hb.width, hb.height, stride / 4, (long long)size,
            hwbuf_source());
   }
-  if (!why) {
+  if (!why && !gone) {
     struct xhd_message go = { { 'X', 'H', 'D', 'G' }, made, 0, 0, 0 };
     uint32_t answered = 0;
     int error = xhd_send_fd(c->fd, &go, -1);
