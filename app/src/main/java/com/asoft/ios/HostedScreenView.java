@@ -344,6 +344,44 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         }
     }
 
+    /** The finger of a controller's pinch: its own slot, apart from real fingers (low), the gestures' two (top). */
+    static final int PAD_SLOT = 7;
+
+    /**
+     * A controller's pinch (HostedPad), MotionEvent's action at @u across and @v down of the picture, whatever the touch lock
+     * says. No second finger beside the goggles' button or a finger on the glass: visionOS would read two hands.
+     */
+    void pad(int action, double u, double v) {
+        int x = (int) Math.round(u * (pictureWidth() - 1)), y = (int) Math.round(v * (pictureHeight() - 1));
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!touch.isDown(0)) {
+                touch.down(PAD_SLOT, x, y);
+            }
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (touch.move(PAD_SLOT, x, y)) {
+                touch.endFrame();
+            }
+        } else {
+            touch.up(PAD_SLOT);
+        }
+    }
+
+    /** A controller's scroll: wheel notches at (@u, @v), as the mouse's wheel goes (HostedHardware.scroll). */
+    void scrollAt(double u, double v, int notches) {
+        hardware.scroll((int) Math.round(u * (pictureWidth() - 1)), (int) Math.round(v * (pictureHeight() - 1)), notches,
+                pictureWidth(), pictureHeight());
+    }
+
+    /** Whether the goggles' button or a finger holds the guest's first slot. */
+    boolean fingerDown() {
+        return touch.isDown(0);
+    }
+
+    /** Where the picture is in this view: {x, y, width, height}. */
+    int[] pictureRect() {
+        return pictureAt();
+    }
+
     /** A connection to the guest's display is open. */
     boolean picture() {
         return screen.connected();

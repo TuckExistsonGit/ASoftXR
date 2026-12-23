@@ -63,6 +63,8 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
     private Runnable whenWalkFails;
     private volatile boolean running, recentre;
     private volatile int rotation;
+    /** A controller's turn of the view (HostedHeadPose.look); any thread. */
+    private volatile double look;
     /** The last pose {w, x, y, z} and when it came (System.nanoTime); null while there is none. */
     private volatile Pose newestPose;
 
@@ -249,9 +251,19 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
         recentre = true;
     }
 
-    /** One identity pose, straight ahead: after tracking was turned off. On the sensor's thread, so no sample comes after it. */
-    void sendIdentity() {
-        handler.post(() -> sink.pose(HostedHeadPose.fixed(1), 0, 0, 0));
+    /**
+     * One still pose after tracking was turned off: straight ahead, or where a controller's turn (@yaw, @pitch: PadTurn) left the
+     * view. On the sensor's thread, so no sample comes after it.
+     */
+    void sendStill(double yaw, double pitch) {
+        double[] q = PadTurn.quaternion(yaw, pitch);
+        handler.post(() -> sink.pose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]),
+                HostedHeadPose.fixed(q[3])));
+    }
+
+    /** The controller's turn of the view, added to every sample from now on; 0 with Walking. */
+    void look(double yaw) {
+        look = yaw;
     }
 
     /** The view is going: the sensor and the thread end. */
@@ -278,6 +290,7 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
             walk.sensor(t, v[0], v[1], v[2], scalar);
             pose.turn = walk.turn();
         }
+        pose.look = placing ? 0 : look;
         if (!pose.sample(v[0], v[1], v[2], scalar, rotation)) {
             return;
         }

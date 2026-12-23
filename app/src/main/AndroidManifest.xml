@@ -14,6 +14,11 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- iOS 27's haptics on the phone's vibrator (HostedOverlay: xnuhost's overlay mode writes session/haptic) -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- visionOS with a Samsung Gear VR or Google Daydream controller (HostedVrRemote): asked for only when the user picks "Pair a VR
+         controller"; the scan is never used for location -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- visionOS's walking mode (HostedWalkMode) and its Room setting (VisionCameraMode): asked for when one of the two is chosen, used only
          while visionOS is shown -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -126,7 +131,7 @@
         <activity
             android:name=".HostedScreenActivity"
             android:exported="${testExported}"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:supportsPictureInPicture="true"

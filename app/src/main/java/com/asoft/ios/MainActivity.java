@@ -811,6 +811,10 @@ public class MainActivity extends Activity {
             VisionCameraMode.answered(this, results);
             return;
         }
+        if (code == HostedVrRemote.REQ_BLUETOOTH) {
+            HostedVrRemote.answered(this);
+            return;
+        }
         if (code != 7) {
             return;
         }

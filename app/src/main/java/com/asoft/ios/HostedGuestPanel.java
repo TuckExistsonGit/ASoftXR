@@ -194,6 +194,13 @@ final class HostedGuestPanel implements HomeSystem {
         if (sys.vision()) {
             rows.add(Row.of("Walking", HostedWalkMode.value(activity), () -> HostedWalkMode.tap(activity)));
             rows.add(Row.of("Room", VisionCameraMode.value(activity), () -> VisionCameraMode.tap(activity)));
+            String controller = HostedPad.connected(activity);
+            if (controller != null) {
+                rows.add(Row.of("Controller", controller, () -> HostedPadSettings.show(activity, controller)));
+            }
+            if (HostedVrRemote.supported(activity)) {
+                rows.add(Row.of("Pair a VR controller", "", () -> HostedVrRemote.pair(activity)));
+            }
         }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         if (dataThere && !erasing) {

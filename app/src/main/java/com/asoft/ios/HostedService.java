@@ -155,6 +155,13 @@ public class HostedService extends Service {
         return visionCamera;
     }
 
+    /** This visionOS run has a keyboard device (keyboard=1). */
+    static boolean visionKeyboard() {
+        return visionKeyboard;
+    }
+
+    private static volatile boolean visionKeyboard;
+
     /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     static boolean running() {
         return !IDLE.equals(state);
@@ -727,6 +734,12 @@ public class HostedService extends Service {
                     // fetched, never replaced (HostedAddonWatch is the watch's). The crown's pointer device and the screen's size are the set's
                     // own settings (xnuhost.conf), as the watch's are
                     sets = new java.util.ArrayList<>();
+                    // a hardware keyboard types in visionOS (HostedHardware.VISION_KEYBOARD_ALWAYS says at which starts)
+                    List<String> typing = HostedHardware.visionSets(HostedRun.engineHas(HostedRun.runtimeJson(this), "keyboard"),
+                            HostedPad.keyboardAttached(), HostedHardware.VISION_KEYBOARD_ALWAYS);
+                    sets.addAll(typing);
+                    visionKeyboard = !typing.isEmpty();
+                    note("visionOS: " + (visionKeyboard ? "a keyboard device (keyboard=1)" : "no keyboard attached: no keyboard device"));
                     boolean addonThere = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
                     ios16Cpu = ownCpuDraw || !addonThere;
                     metalRun = !ios16Cpu;

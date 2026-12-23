@@ -236,6 +236,25 @@ final class HostedHardware {
         nextScroll();
     }
 
+    /**
+     * visionOS's keyboard device: true: every start has one, so a keyboard plugged in later types too; false: only a start
+     * with a keyboard already attached. Whether visionOS hides its on-screen keyboard while the device is there is not known
+     * yet (notes/VISIONOS-CONTROLLERS).
+     */
+    static final boolean VISION_KEYBOARD_ALWAYS = false;
+
+    /**
+     * visionOS's part of {@link #sets}: the keyboard device alone. Its kernel takes xnuhost's pointer device (mouse=1) for
+     * nothing it knows and leaves it, so it is not asked for.
+     */
+    static List<String> visionSets(boolean engineHasKeyboard, boolean keyboardAttached, boolean always) {
+        List<String> sets = new ArrayList<>();
+        if (engineHasKeyboard && (always || keyboardAttached)) {
+            sets.add("keyboard=1");
+        }
+        return sets;
+    }
+
     boolean busy() {
         return gesture;
     }

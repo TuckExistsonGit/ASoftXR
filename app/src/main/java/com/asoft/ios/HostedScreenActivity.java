@@ -15,6 +15,7 @@ import android.util.Log;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -71,6 +72,10 @@ public class HostedScreenActivity extends Activity {
     private HostedHeadSensor head;
     /** visionOS in phone goggles; null for every other system. */
     private HostedGoggles goggles;
+    /** visionOS's controllers, mice and VR remotes (HostedPad); null for every other system, whose events go as they always did. */
+    private HostedPad pad;
+    /** The goggles' click went down as a drag's finger at the controller's pointer. */
+    private boolean aimedClick;
     /** Between onResume and onPause. */
     private boolean resumed;
     /** What the phone's camera sees, under visionOS's picture; null unless this run was started for it (HostedService.visionCamera). */
@@ -242,6 +247,9 @@ public class HostedScreenActivity extends Activity {
             }
             goggles = makeGoggles(v);
         }
+        if (PadMap.forSystem(shown)) {
+            pad = makePad(screenView);
+        }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
             @Override
@@ -273,13 +281,16 @@ public class HostedScreenActivity extends Activity {
                 if (head != null) {
                     head.recentre();
                 }
+                if (pad != null) {
+                    pad.recentred();
+                }
             }
 
             @Override
             public void headTracking(boolean on) {
                 updateHead();
                 if (!on && head != null) {
-                    head.sendIdentity();
+                    head.sendStill(pad == null ? 0 : pad.yaw(), pad == null ? 0 : pad.pitch());
                 }
             }
 
@@ -325,6 +336,22 @@ public class HostedScreenActivity extends Activity {
         return new HostedGoggles(this, v, new HostedGoggles.Host() {
             @Override
             public void gogglesClick(boolean down) {
+                if (down) {
+                    if (pad != null && pad.pinching()) {
+                        return;         // the controller's finger is down: a second one would be a second hand
+                    }
+                    double[] at = pad == null ? null : pad.aim();
+                    aimedClick = at != null;
+                    if (at != null) {
+                        v.drag(MotionEvent.ACTION_DOWN, at[0], at[1]);
+                        return;
+                    }
+                }
+                if (!down && aimedClick) {
+                    aimedClick = false;
+                    v.drag(MotionEvent.ACTION_UP, 0.5, 0.5);
+                    return;
+                }
                 v.click(down);
             }
 
@@ -348,12 +375,18 @@ public class HostedScreenActivity extends Activity {
                 if (camera != null) {
                     camera.setLens(params);
                 }
+                if (pad != null) {
+                    pad.lens(params);
+                }
             }
 
             @Override
             public void gogglesRecentre() {
                 if (head != null) {
                     head.recentre();
+                }
+                if (pad != null) {
+                    pad.recentred();
                 }
             }
 
@@ -373,6 +406,47 @@ public class HostedScreenActivity extends Activity {
                 // a head that leans must not turn the picture over: the way the phone lies now stays while it is in the goggles
                 setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : HostedOrientation.forSet(HostedService.system(),
                         HostedRun.image(HostedRun.root(HostedScreenActivity.this, HostedService.system()))));
+                if (pad != null) {
+                    pad.goggles(on);
+                }
+            }
+        });
+    }
+
+    private HostedPad makePad(HostedScreenView v) {
+        return new HostedPad(this, frame, v, new HostedPad.Host() {
+            @Override
+            public void home() {
+                homeAction();
+            }
+
+            @Override
+            public void recentre() {
+                if (head != null) {
+                    head.recentre();
+                }
+            }
+
+            @Override
+            public boolean guestAwake() {
+                return coverState == COVER_NONE;
+            }
+
+            @Override
+            public boolean guestAsleep() {
+                return coverState == COVER_OFF;
+            }
+
+            @Override
+            public void look(double yaw, double pitch) {
+                if (head != null) {
+                    head.look(yaw);
+                }
+                // no sensor moves the head: the controller's turn is the whole pose
+                if (head == null || !HostedPrefs.headTracking(HostedScreenActivity.this)) {
+                    double[] q = PadTurn.quaternion(yaw, pitch);
+                    v.headPose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]), HostedHeadPose.fixed(q[3]));
+                }
             }
         });
     }
@@ -833,6 +907,9 @@ public class HostedScreenActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (pad != null) {
+            pad.focus(hasFocus);
+        }
         if (!hasFocus && screenView != null) {
             screenView.releaseKeys();       // a key let go while another window has the keyboard is never seen here
         }
@@ -857,12 +934,29 @@ public class HostedScreenActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int action = event.getAction();
+        // visionOS: a controller's keys first, so that one that also reports letters is not typed
+        if (pad != null && !small && pad.key(event)) {
+            return true;
+        }
         if (screenView != null && !small && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP)
                 && HostedKeyboards.isKeyboard(event.getDevice())
                 && screenView.hardwareKey(event.getScanCode(), action == KeyEvent.ACTION_DOWN, event.getRepeatCount())) {
+            if (pad != null && action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && !HostedService.visionKeyboard()) {
+                Toast.makeText(this, "To type with this keyboard, turn visionOS off and start it again", Toast.LENGTH_SHORT).show();
+            }
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        return pad != null && !small && pad.motion(event) || super.dispatchGenericMotionEvent(event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return pad != null && !small && pad.touched(event) || super.dispatchTouchEvent(event);
     }
 
     @Override
@@ -949,6 +1043,12 @@ public class HostedScreenActivity extends Activity {
             head.setWalking(HostedWalkMode.on(this));       // changed in the visionOS settings only: this screen was away then
             head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
         }
+        if (pad != null) {
+            boolean walk = HostedWalkMode.on(this);
+            pad.walking(walk);
+            pad.headTracking(head != null && HostedPrefs.headTracking(this));
+            pad.setActive(resumed && !small);
+        }
         updateCamera();
     }
 
@@ -987,6 +1087,9 @@ public class HostedScreenActivity extends Activity {
         if (back != null) {
             back.release();
             back = null;
+        }
+        if (pad != null) {
+            pad.setActive(false);
         }
         if (goggles != null) {
             goggles.leave();
