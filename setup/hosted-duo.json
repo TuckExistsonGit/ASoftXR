@@ -204,11 +204,11 @@
   "epoch": 1790621655,
   "scale": 3,
   "entries": 21210,
-  "roottweakArgs": "--no-awake --any-version",
+  "roottweakArgs": "--no-awake --any-version --keep com.apple.navd",
   "expect": [
    {
-    "roottweakArgs": "--no-awake --any-version",
-    "seedSha256": "e7cc6d84f78f8dc212a941c4ff1f367a9b97b6137add3dcd20a1eeb0c5b94013",
+    "roottweakArgs": "--no-awake --any-version --keep com.apple.navd",
+    "seedSha256": "bc2097f2457911e29ed6c341daf37c120ebdb1f5f28fd50cbcefb00953f3e194",
     "seedBytes": 1359370240,
     "overlay": [
      {
@@ -218,8 +218,8 @@
      },
      {
       "path": "overlay/userland/boot-contract.json",
-      "size": 13260,
-      "sha256": "ef956c4d9b57815c4d66d672d042f305eead9ab8d9582b53c62728717ce220f4"
+      "size": 13236,
+      "sha256": "63f34ad94f3093aecddf788777f26823003204952a65f10ce829609edc6d0f73"
      },
      {
       "path": "overlay/userland/owner-trust.json",
@@ -229,17 +229,17 @@
      {
       "path": "overlay/userland/report.json",
       "size": 5636,
-      "sha256": "d107a16298679d8661e99d35fe4b65f2fe460b9b2874e6a357f43dd0b34302e0"
+      "sha256": "4d7f2b4a823f406d182404523e65f551af189211a6a9b4c8bde0b500e758cb9f"
      },
      {
       "path": "overlay/userland/report.txt",
       "size": 3153,
-      "sha256": "415ff8882e46aaa2005ed595889ee6304120f6bba10f3c6179e5f1a794c97827"
+      "sha256": "3ad8f1697b6a0babf6bfdc3a5c44cc5d29ce672005f770fb5ab897d5cd831aa1"
      },
      {
       "path": "overlay/userland/tweaks.manifest.json",
       "size": 15433,
-      "sha256": "78fbd37abc3b75380579d4d3a48520421471753348bf065db25c2621cf83781d"
+      "sha256": "dc5370414f1956a0016f4feecfa845fe7adad888b6b970c242cce316ddf6c981"
      },
      {
       "path": "overlay/userland/xnuhost.conf",

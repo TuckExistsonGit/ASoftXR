@@ -58,7 +58,9 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
     /** Display frames the screen's view must have shown the lit panel for before this view stops drawing over it. */
     private static final int HANDOVER = 4;
     /** Frames are not wanted this long after the hinge came to rest closed or flat (ms). */
-    private static final long REST_MS = 600;
+    private static final long REST_MS = 1600;
+    /** The live book stays this long after the hinge came to rest: iOS may still draw the lit panel black in between (ms). */
+    private static final long SETTLE_MS = 1000;
     /** A hinge that starts to move waits this long at most for the panels' newest pictures (ms). */
     private static final long HOLD_MS = 120;
 
@@ -241,6 +243,12 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
         } else {
             first = DuoAngle.clamp(degrees);
         }
+    }
+
+    /** iOS's display went off: no picture of before comes back with it. */
+    void asleep() {
+        fold.forget();
+        run();
     }
 
     /** The small window: the picture alone. */
@@ -461,7 +469,8 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
             movedAt = now;
             guest.rests(angle.at());
         }
-        boolean ready = body() && atRest() && guest.showing(panel == DuoGeometry.INNER);
+        boolean ready = body() && atRest() && guest.showing(panel == DuoGeometry.INNER)
+                && !(fold.connected() && (fold.holding(panel) || movedAt != 0 && now - movedAt < SETTLE_MS));
         shown = ready ? Math.min(HANDOVER, shown + 1) : 0;
         if (fold.pending()) {
             fold.tick();

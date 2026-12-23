@@ -430,6 +430,9 @@ public class HostedScreenActivity extends Activity {
         }
         int before = coverState;
         coverState = want;
+        if (want == COVER_OFF && duoCase != null) {
+            duoCase.asleep();
+        }
         coverSince = SystemClock.uptimeMillis();
         showCover();
         showBoot(before);
