@@ -3,8 +3,8 @@
   "mode": "hosted XNU, rootless (iOS 27); the engine is OneiOS's xnuhost, started in its overlay mode",
   "engine": {
     "file": "libxnuhost.so",
-    "size": 13691680,
-    "sha256": "45fe055ef63580f9981d1c508c9c15cb96980a28f59d9f8e262a2f4b3e779059",
+    "size": 13692448,
+    "sha256": "a8272c7b580a2f5853726c50183dc92dc3fea9ae1e3445da6a73d010b51e86ab",
     "session_abi": 1,
     "settings": ["depac", "depac-map", "asoft-pacing", "asoft-vsync-lock", "gpu", "asoft-gpu", "asoft-gpu-lib", "asoft-cache-file", "asoft-cache-file-table"],
     "keyboard": true,
