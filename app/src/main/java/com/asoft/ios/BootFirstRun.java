@@ -9,7 +9,8 @@ import java.util.List;
  * <p>The kernel looks for the database at every boot and says when there is none (patch 0060, "lsd builds the database"): iOS 27,
  * iPhone Duo, watchOS and iOS 16. A start that was cut leaves lsd's temporary file ("...-v2(c7d04aa2~).csstore") and the next one
  * makes the database again, so a boot that names lsd's files and no finished database counts as well. macOS has no such line; its new Data store is a first start too, and nothing is held for it. The
- * end is read from the kernel's CPU line, every 10 s with the busiest processes: lsd was in it and is no longer.
+ * end is read from the kernel's CPU line, every 10 s with the busiest processes: lsd was in it and is no longer. A foldable guest
+ * keeps the logo on the open panel for about another minute, until iOS switches the other panel off: that is its end.
  * The console can lose lines, so a picture that moves (Apple's logo takes about ten frames in all) is an end too.
  * Pure: BootFirstRunTest runs it on a PC JVM. One thread writes, any reads.
  */
@@ -28,11 +29,13 @@ final class BootFirstRun {
     /** The display driver names the frames 1 to 5, 9, 17, 33, 65 and so on. */
     private static final String SWAP = "oneios-display: swap ";
     private static final int MOVING = 33;
+    /** The engine's lines of a guest with two panels; the second one comes when iOS has settled on the panel it uses. */
+    private static final String FOLD = "xnuhost I fold: ", SETTLED = "fold: iOS switched the ", OFF = " panel off";
 
     private volatile boolean first, builds, seen, ended;
     private volatile int reports;
     /** The writer's own: lsd's files were named; a finished database was among them. */
-    private boolean files, whole;
+    private boolean files, whole, fold;
 
     /** Reads new log lines, oldest first. */
     void follow(List<String> lines) {
@@ -41,7 +44,7 @@ final class BootFirstRun {
                 continue;
             }
             if (line.contains(NEW_BOOT)) {
-                first = builds = seen = ended = files = whole = false;
+                first = builds = seen = ended = files = whole = fold = false;
             } else if (line.contains(NO_DATABASE)) {
                 first = builds = true;
             } else if (line.contains(FILES)) {
@@ -53,13 +56,16 @@ final class BootFirstRun {
                 }
             } else if (line.contains(NEW_STORE)) {
                 first = true;
+            } else if (line.contains(FOLD)) {
+                fold = true;
+                ended |= seen && line.contains(SETTLED) && line.contains(OFF);
             } else if (line.contains(SWAP)) {
                 ended |= frames(line) >= MOVING;
             } else if (builds && !ended && line.contains(CPU)) {
                 if (line.contains(LSD)) {
                     seen = true;
                     reports++;
-                } else if (seen) {
+                } else if (seen && !fold) {
                     ended = true;
                 }
             }
@@ -104,7 +110,6 @@ final class BootFirstRun {
         if (!first || stage < 6) {
             return stageCaption;
         }
-        return "First start: setting up the apps. This takes a few minutes, once; later starts are much faster."
-                + (held ? " Tap to look." : "");
+        return "First start: this takes a few minutes. Later starts are much faster." + (held ? " Tap to look." : "");
     }
 }

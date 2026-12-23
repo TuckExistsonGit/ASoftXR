@@ -63,6 +63,19 @@ public class BootFirstRunTest {
     }
 
     @Test
+    public void aFoldableIsDoneWhenIosHasSettledOnOnePanel() {
+        BootFirstRun r = new BootFirstRun();
+        read(r, "[856102.871] xnuhost I fold: first frame on the cover panel", BUILDS,
+                "[856136.579] xnuhost I fold: iOS switched the cover panel on", BUSY, QUIET);
+        assertTrue("lsd is done and the logo is still on the open panel", r.holds(60_000));
+        assertFalse("not longer than a silent log", r.holds(BootFirstRun.SILENT_MS));
+        read(r, "[856295.776] xnuhost I fold: iOS still has the cover on at 180 degrees, the angle sent again (32)");
+        assertTrue(r.holds(0));
+        read(r, "[856328.548] xnuhost I fold: iOS switched the cover panel off");
+        assertFalse(r.holds(0));
+    }
+
+    @Test
     public void aMovingPictureEndsItWithoutTheCpuLine() {
         BootFirstRun r = new BootFirstRun();
         read(r, BUILDS, BUSY, "[314798.459] guest     oneios-display: swap 9 accepted (reason 0)",

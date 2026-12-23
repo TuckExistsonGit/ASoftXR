@@ -145,6 +145,10 @@ final class BootLayout {
      * picture is made as small as it must be for the small ring and the texts to stand under it.
      */
     static BootLayout duo(int width, int height, boolean small, float change, int[] box, int[] holeBox) {
+        if (!small && height > width) {
+            // upright the screen's own buttons stand under the picture: all of it a little higher, so that the words end over them
+            height = Math.round(height * 0.92f);
+        }
         int[] b = box;
         if (box != null && width <= height) {
             // what stands under the picture (the gaps, the title, three lines and the seconds, 180 units) and 12 over it
