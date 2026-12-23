@@ -64,6 +64,10 @@ public class HostedScreenActivity extends Activity {
     /** The iPhone Duo's drawn body, its picture and its fold bar (the Duo only; null for the others), and how it is folded. */
     private DuoCase duoCase;
     private DuoMode duoMode;
+    /** The phone's cameras for iOS (a run whose engine has the camera socket; null until the screen is in front of one). */
+    private HostedCamera camera;
+    private boolean started;
+    private static final int REQ_CAMERA = 27;
     private HostedBar bar;
     /** The debug build's page with nothing running (onCreate): it does not close itself. */
     private boolean preview;
@@ -104,6 +108,7 @@ public class HostedScreenActivity extends Activity {
             pollSmallWindow();
             pollOtherScreen();
             pollGuest();
+            pollCamera();
             pollPointer();
             if (watchCase != null) {
                 watchCase.setFrame(screenView.frameWidth(), screenView.frameHeight());
@@ -256,7 +261,41 @@ public class HostedScreenActivity extends Activity {
         pollCover();
         pollSmallWindow();
         ui.post(poll);
+        String check = preview ? getIntent().getStringExtra("camera") : null;
+        if (check != null) {
+            // the debug build's page: the Android side of the camera alone, its frames counted for five seconds (HostedCamera.check)
+            camera = new HostedCamera(getApplicationContext(), getWindowManager().getDefaultDisplay(), null, this::askCamera);
+            camera.check("back".equals(check) ? HostedCameraWire.WIDE : HostedCameraWire.FRONT, 5);
+        }
         Log.i(TAG, "screen: showing " + session.getPath());
+    }
+
+    /**
+     * iOS's camera is the phone's only while this screen is in front: not from the small window, not behind another app, and not once
+     * the run goes down.
+     */
+    private void pollCamera() {
+        boolean on = started && !small && !preview && HostedService.hasCamera() && !going();
+        if (on && camera == null) {
+            camera = new HostedCamera(getApplicationContext(), getWindowManager().getDefaultDisplay(), new File(session, "camera.sock").getPath(),
+                    this::askCamera);
+        }
+        if (camera != null && !preview) {
+            camera.front(on);
+        }
+    }
+
+    // from the camera's thread, when iOS first opens a camera
+    private void askCamera() {
+        ui.post(() -> requestPermissions(new String[] {android.Manifest.permission.CAMERA}, REQ_CAMERA));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code == REQ_CAMERA && camera != null) {
+            camera.answered(results.length == 0 ? null : (Boolean) (results[0] == PackageManager.PERMISSION_GRANTED));
+        }
     }
 
     private boolean engineTakesKeys() {
@@ -353,6 +392,7 @@ public class HostedScreenActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
         if (duoMode != null) {
             DuoMode now = DuoMode.of(this);
             if (now.way != duoMode.way || now.screen != duoMode.screen) {
@@ -371,6 +411,12 @@ public class HostedScreenActivity extends Activity {
 
     @Override
     protected void onStop() {
+        started = false;
+        if (preview && camera != null) {
+            camera.release();
+            camera = null;
+        }
+        pollCamera();
         if (duoCase != null) {
             DuoMode.keepSent(this, duoCase.angle());
             duoCase.shown(false);
@@ -592,6 +638,9 @@ public class HostedScreenActivity extends Activity {
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
+        if (camera != null && camera.asking()) {
+            return;             // Android's question about the camera is over the screen: nobody left it
+        }
         if (Build.VERSION.SDK_INT >= 31 || screenView == null || !smallWindowWanted() || isInPictureInPictureMode()) {
             return;
         }
@@ -611,6 +660,7 @@ public class HostedScreenActivity extends Activity {
         if (screenView == null) {
             return;
         }
+        pollCamera();
         if (watchCase != null) {
             watchCase.setPlain(inSmallWindow);      // the small window shows the picture alone
         }
@@ -955,6 +1005,10 @@ public class HostedScreenActivity extends Activity {
     @Override
     protected void onDestroy() {
         ui.removeCallbacks(poll);
+        if (camera != null) {
+            camera.release();
+            camera = null;
+        }
         if (boot != null) {
             boot.release();
             boot = null;

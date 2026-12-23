@@ -14,6 +14,12 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- iOS 27's haptics on the phone's vibrator (HostedOverlay: xnuhost's overlay mode writes session/haptic) -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- iOS's camera (HostedCamera): asked for when an iOS app first opens it, never at the app's start -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <queries>
         <!-- the root managers' apps (RootDetect): whether root is on the phone, found without asking for it -->
