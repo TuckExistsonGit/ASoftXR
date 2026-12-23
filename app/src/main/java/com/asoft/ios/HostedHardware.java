@@ -238,10 +238,10 @@ final class HostedHardware {
 
     /**
      * visionOS's keyboard device: true: every start has one, so a keyboard plugged in later types too; false: only a start
-     * with a keyboard already attached. Whether visionOS hides its on-screen keyboard while the device is there is not known
-     * yet (notes/VISIONOS-CONTROLLERS).
+     * with a keyboard already attached. true, because visionOS still shows its on-screen keyboard while the device is there
+     * (seen on the S25, 2026-12-23).
      */
-    static final boolean VISION_KEYBOARD_ALWAYS = false;
+    static final boolean VISION_KEYBOARD_ALWAYS = true;
 
     /**
      * visionOS's part of {@link #sets}: the keyboard device alone. Its kernel takes xnuhost's pointer device (mouse=1) for

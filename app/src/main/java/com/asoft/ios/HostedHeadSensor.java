@@ -246,6 +246,9 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
     /** Whose poses count: a tracker that is closing may still have some in the queue. The sensor thread's. */
     private Walked latest;
 
+    /** Counts sendStill's poses. */
+    private volatile int still;
+
     /** The next sample is straight ahead, and here is the position 0. */
     void recentre() {
         recentre = true;
@@ -257,8 +260,16 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
      */
     void sendStill(double yaw, double pitch) {
         double[] q = PadTurn.quaternion(yaw, pitch);
-        handler.post(() -> sink.pose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]),
-                HostedHeadPose.fixed(q[3])));
+        final int turn = ++still;
+        // Said again twice: on the S25 (2026-12-23) one alone was lost and the room stayed tilted as the phone last was. A newer still pose
+        // or a sensor that runs again ends the older one's.
+        for (long after : new long[] {0, 150, 500}) {
+            handler.postDelayed(() -> {
+                if (turn == still && !running) {
+                    sink.pose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]), HostedHeadPose.fixed(q[3]));
+                }
+            }, after);
+        }
     }
 
     /** The controller's turn of the view, added to every sample from now on; 0 with Walking. */
