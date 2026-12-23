@@ -129,4 +129,12 @@ final class HostedWalkMode {
         HostedPrefs.setWalking(a, true);
         Toast.makeText(a, "Walking on", Toast.LENGTH_SHORT).show();
     }
+
+    /**
+     * ARCore moves the head now: the setting, head tracking (the camera runs only with it) and no failure. Only then does a
+     * controller leave walking and turning to it; with the setting alone its D-pad and right stick did nothing they should.
+     */
+    static boolean moves(boolean setting, boolean headTracking, boolean failed) {
+        return setting && headTracking && !failed;
+    }
 }

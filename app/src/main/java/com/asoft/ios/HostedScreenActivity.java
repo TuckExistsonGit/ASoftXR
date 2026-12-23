@@ -256,7 +256,10 @@ public class HostedScreenActivity extends Activity {
             head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v.headSink());
             if (head != null) {
                 head.setWalkPicture(camera != null ? VisionWalkCamera.MIN_TEXTURE : 0);
-                head.onWalkFails(this::updateCamera);
+                head.onWalkFails(() -> {
+                    updateCamera();
+                    padWalking();
+                });
             }
             goggles = makeGoggles(v);
         }
@@ -1126,11 +1129,17 @@ public class HostedScreenActivity extends Activity {
             head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
         }
         if (pad != null) {
-            boolean walk = HostedWalkMode.on(this);
-            pad.walking(walk);
+            padWalking();
             pad.setActive(resumed && !small);
         }
         updateCamera();
+    }
+
+    /** Whether the controller leaves walking and turning to ARCore. */
+    private void padWalking() {
+        if (pad != null) {
+            pad.walking(HostedWalkMode.moves(HostedWalkMode.on(this), sensorMovesHead(), head != null && head.walkFailed()));
+        }
     }
 
     /** The camera behind visionOS: ARCore's while Walking runs, else the phone's own; closed while the screen is away. */

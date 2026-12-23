@@ -21,6 +21,7 @@ final class HostedPadField extends View {
         line.setColor(Ui.LINE);
         words.setColor(Ui.DIM);
         words.setTextSize(12 * density);
+        words.setTextAlign(Paint.Align.CENTER);
         setBackgroundColor(0xff111113);
     }
 
@@ -44,10 +45,11 @@ final class HostedPadField extends View {
             fill.setColor(targets.hit(i) ? 0xff30d158 : 0xff48484a);
             c.drawCircle((float) (PadTargets.AT[i][0] * w), (float) (PadTargets.AT[i][1] * h), (float) (PadTargets.RADIUS * w), fill);
         }
-        String said = "Hit " + targets.count() + " of " + PadTargets.AT.length;
+        // in the middle at the top: the dots are at the corners and at the centre
+        c.drawText("Hit " + targets.count() + " of " + PadTargets.AT.length, w / 2, 16 * density, words);
         if (yaw != 0 || pitch != 0) {
-            said += "    Look " + Math.round(Math.toDegrees(yaw)) + "\u00b0 left, " + Math.round(Math.toDegrees(pitch)) + "\u00b0 up";
+            c.drawText("Look " + Math.round(Math.toDegrees(yaw)) + "\u00b0 left, " + Math.round(Math.toDegrees(pitch)) + "\u00b0 up",
+                    w / 2, 32 * density, words);
         }
-        c.drawText(said, 8 * density, h - 8 * density, words);
     }
 }

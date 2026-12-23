@@ -88,17 +88,31 @@ final class HostedSensitivity implements PadCore.Out {
                 return motion(e) || super.dispatchGenericMotionEvent(e);
             }
         };
+        // lying: the field and the sticks on the left, the sliders on the right with the whole height to scroll in
+        android.util.DisplayMetrics screen = a.getResources().getDisplayMetrics();
+        boolean wide = screen.widthPixels > screen.heightPixels;
+        int pad = Ui.dp(a, 16);
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        root.setPadding(pad, pad, pad, pad);
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            // clear of the clock, the camera hole and the navigation bar
+            android.view.DisplayCutout hole = in.getDisplayCutout();
+            v.setPadding(pad + Math.max(in.getSystemWindowInsetLeft(), hole == null ? 0 : hole.getSafeInsetLeft()),
+                    pad + Math.max(in.getSystemWindowInsetTop(), hole == null ? 0 : hole.getSafeInsetTop()),
+                    pad + Math.max(in.getSystemWindowInsetRight(), hole == null ? 0 : hole.getSafeInsetRight()),
+                    pad + Math.max(in.getSystemWindowInsetBottom(), hole == null ? 0 : hole.getSafeInsetBottom()));
+            return in;
+        });
         LinearLayout page = new LinearLayout(a);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(Ui.BG);
-        int pad = Ui.dp(a, 16);
-        page.setPadding(pad, pad, pad, pad);
         Ui.text(a, page, "Sensitivity: " + device.getName(), 18, Ui.TEXT);
         Ui.text(a, page, "Move the sticks, pinch the dots. D-pad: choose and change, B: back.", 13, Ui.DIM);
 
         // the field has the guest picture's shape: the ring goes over it as fast as over visionOS
-        int w = a.getResources().getDisplayMetrics().widthPixels - 2 * pad;
-        int h = (int) Math.min(w / aspect, a.getResources().getDisplayMetrics().heightPixels * 0.3);
+        int w = wide ? (int) (screen.widthPixels * 0.42) - 2 * pad : screen.widthPixels - 2 * pad;
+        int h = (int) Math.min(w / aspect, screen.heightPixels * (wide ? 0.42 : 0.3));
         FrameLayout box = new FrameLayout(a);
         field = new HostedPadField(a, targets);
         ring = new HostedPadView(a);
@@ -127,9 +141,18 @@ final class HostedSensitivity implements PadCore.Out {
         tap(col, () -> "Done", null);
         ScrollView scroll = new ScrollView(a);
         scroll.addView(col);
-        page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        int match = ViewGroup.LayoutParams.MATCH_PARENT;
+        if (wide) {
+            root.addView(page, new LinearLayout.LayoutParams(0, match, 0.46f));
+            LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(0, match, 0.54f);
+            side.leftMargin = Ui.dp(a, 24);
+            root.addView(scroll, side);
+        } else {
+            root.addView(page, new LinearLayout.LayoutParams(match, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(scroll, new LinearLayout.LayoutParams(match, 0, 1));
+        }
 
-        dialog.setContentView(page);
+        dialog.setContentView(root);
         dialog.setOnDismissListener(d -> {
             core.releaseAll();
             Choreographer.getInstance().removeFrameCallback(frame);

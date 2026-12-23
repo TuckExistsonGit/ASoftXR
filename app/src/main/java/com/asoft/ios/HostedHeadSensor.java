@@ -155,6 +155,11 @@ final class HostedHeadSensor implements SensorEventListener, DisplayManager.Disp
         return walkFailed ? null : tracker;
     }
 
+    /** ARCore gave up in this run of the walking mode. */
+    boolean walkFailed() {
+        return walkFailed;
+    }
+
     /** The least height of the GPU picture the Room will ask ARCore for, 0: none is; before {@link #setWalking}. */
     void setWalkPicture(int minTextureHeight) {
         walkPicture = minTextureHeight;
