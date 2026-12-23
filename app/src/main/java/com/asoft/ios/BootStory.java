@@ -15,7 +15,9 @@ package com.asoft.ios;
  * part 9 changes the picture for good) brings its wait with it: part 10 ends as it began and plays again every
  * {@link #WAIT_EVERY_MS} after part 9. With root part 9 is the "away" (the robot goes and the tree stays), which belongs to
  * the boot's end: it waits for the ring to say so ({@link #atEnd}), the robot asleep with its letters until then, and a
- * boot that ends before the picture is whole plays the parts left without their rests. A ring that falls is a new boot:
+ * boot that ends before the picture is whole plays the parts left without their rests. A pack with a twelfth part (iOS 7)
+ * has a wait that plays without a break, ending on its own first picture, and brings the opening: part 11, which
+ * {@link #open} plays from the moment the guest drew. A ring that falls is a new boot:
  * the story starts again, and a part 9 that had begun is not played twice. A frozen story (a failed start) stays where it is.
  */
 final class BootStory {
@@ -32,6 +34,8 @@ final class BootStory {
     static final long LOOP_EVERY_MS = 6000;
     /** The same for a pack with a part 10, the wait's own loop (it has its rests in it). */
     static final long WAIT_EVERY_MS = 1500;
+    /** The picture that showed fades into the opening's first one in this time. */
+    static final long OPEN_CROSS_MS = 150;
     /** The playhead past which a sleeping robot's "z" letters show (the rooted story). */
     static final double SLEEP_FROM = 0.5;
 
@@ -39,7 +43,10 @@ final class BootStory {
     private static final float FALL = 0.02f;
 
     private final BootPlay play;
-    private final BootClip tail, wait;
+    private final BootClip tail, wait, opening;
+    private final long openMs;
+    /** The frame that showed when the opening began; -1 before. */
+    private int openFrom = -1;
     private final long holdMs, tailMs, waitMs, everyMs;
     private final boolean ahead, loop;
     private final long[] partAt = new long[BUILD_PARTS];
@@ -55,7 +62,7 @@ final class BootStory {
     private boolean frozenNow;
 
     /**
-     * {@code pack}: ten parts (or eleven, the last one the wait's loop) and a last frame; throws IllegalArgumentException for any other (the screen then keeps its
+     * {@code pack}: ten parts (or eleven, the last one the wait's loop, or twelve, the last one the opening) and a last frame; throws IllegalArgumentException for any other (the screen then keeps its
      * logo or goes without a picture). {@code ahead}: the rooted story, whose part 9 waits for the boot's end.
      */
     BootStory(BootPack pack, long holdMs, boolean ahead) {
@@ -64,7 +71,8 @@ final class BootStory {
 
     /** {@code loop}: part 9 plays again every {@link #LOOP_EVERY_MS} (never with {@code ahead}). */
     BootStory(BootPack pack, long holdMs, boolean ahead, boolean loop) {
-        boolean own = pack.parts() == BUILD_PARTS + 2;
+        boolean opens = pack.parts() == BUILD_PARTS + 3;
+        boolean own = pack.parts() == BUILD_PARTS + 2 || opens;
         if (pack.parts() != BUILD_PARTS + 1 && !own) {
             throw new IllegalArgumentException("not the pack of the story");
         }
@@ -88,9 +96,12 @@ final class BootStory {
         this.loop = (loop || own) && !ahead;
         // what plays again while the boot goes on: the pack's own wait, else part 9
         this.wait = own ? new BootClip(0, pack.firstFrame(lastPart + 1), pack.frameCount(lastPart + 1),
-                pack.durationMs(lastPart + 1), pack.frames() - 1) : tail;
+                pack.durationMs(lastPart + 1), opens ? pack.firstFrame(lastPart + 1) : pack.frames() - 1) : tail;
+        this.opening = opens ? new BootClip(0, pack.firstFrame(lastPart + 2), pack.frameCount(lastPart + 2),
+                pack.durationMs(lastPart + 2), pack.frames() - 1) : null;
+        this.openMs = opens ? Math.max(1, pack.durationMs(lastPart + 2)) : 1;
         this.waitMs = own ? Math.max(1, pack.durationMs(lastPart + 1)) : tailMs;
-        this.everyMs = own ? WAIT_EVERY_MS : LOOP_EVERY_MS;
+        this.everyMs = opens ? 0 : own ? WAIT_EVERY_MS : LOOP_EVERY_MS;
         pickBuild();
     }
 
@@ -186,6 +197,36 @@ final class BootStory {
         choose();
     }
 
+    /** True for a pack that brings its opening (part 11). */
+    boolean hasOpening() {
+        return opening != null;
+    }
+
+    /**
+     * The guest drew its first picture {@code sinceMs} ago: the opening plays, from whatever picture showed (it fades into it).
+     * The story does not go on after this.
+     */
+    void open(long sinceMs) {
+        if (opening == null) {
+            return;
+        }
+        if (openFrom < 0) {
+            openFrom = a;
+        }
+        opening.set(sinceMs / (double) openMs);
+        if (sinceMs < OPEN_CROSS_MS) {
+            a = openFrom;
+            b = opening.frameA();
+            c = opening.frameB();
+            fraction = Math.max(0f, sinceMs / (float) OPEN_CROSS_MS);
+        } else {
+            a = opening.frameA();
+            b = opening.frameB();
+            c = opening.frameAhead();
+            fraction = opening.fraction();
+        }
+    }
+
     /** The story stands where it is {@code ageMs} after the boot's start, no replay (the screen was opened again mid-boot). */
     void snapToAge(long ageMs) {
         storyMs = Math.max(0, ageMs);
@@ -249,6 +290,9 @@ final class BootStory {
 
     /** True while the picture moves fast: the making, the hold, or part 9 (also when it plays again). */
     boolean moving() {
+        if (openFrom >= 0) {
+            return true;
+        }
         if (frozenNow) {
             return false;
         }

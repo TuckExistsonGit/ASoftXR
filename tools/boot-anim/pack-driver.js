@@ -11,14 +11,18 @@
     S.parts.forEach(p => add(p[0], p[1], p[2]));
     if (S.tail) add(S.tail[0], S.tail[1], S.tail[2]);
     if (S.loop) add(S.loop[0], S.loop[1], S.loop[2]);                 // the wait's loop: its last picture is its first
-    const endT = S.loop ? S.loop[1] : S.tail ? S.tail[1] : S.parts[S.parts.length - 1][1]; jobs.push(endT);
-    const render = t => { const ui = V.frame(t) || {}; D.render(); return ui; };
+    if (S.end) add(S.end[0], S.end[1], S.end[2]);                     // iOS 7: what plays when the guest's first picture came
+    const endT = S.end ? S.end[1] : S.loop ? S.loop[1] : S.tail ? S.tail[1] : S.parts[S.parts.length - 1][1]; jobs.push(endT);
+    // a variant with a canvas of its own (iOS 7's 2D picture) has drawn it in frame(); the others draw the 3D layer
+    const source = V.canvas || D.canvas;
+    const render = t => { const ui = V.frame(t) || {}; if (!V.canvas) D.render(); return ui; };
     // the box: every 4th frame and the last, alpha above a small threshold, on a quarter-size copy
     const q = document.createElement('canvas'); q.width = K.W / 4; q.height = K.H / 4; const qg = q.getContext('2d', { willReadFrequently: true });
     let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
-    const sample = ids => { for (const i of ids) { render(jobs[i]); qg.clearRect(0, 0, q.width, q.height); qg.drawImage(D.canvas, 0, 0, q.width, q.height); const d = qg.getImageData(0, 0, q.width, q.height).data;
+    const sample = ids => { for (const i of ids) { render(jobs[i]); qg.clearRect(0, 0, q.width, q.height); qg.drawImage(source, 0, 0, q.width, q.height); const d = qg.getImageData(0, 0, q.width, q.height).data;
       for (let y = 0; y < q.height; y++) for (let x = 0; x < q.width; x++) if (d[(y * q.width + x) * 4 + 3] > 10) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } };
-    const ids = []; for (let i = 0; i < jobs.length; i += 4) ids.push(i); ids.push(jobs.length - 1); sample(ids);
+    const ids = []; if (!S.full) { for (let i = 0; i < jobs.length; i += 4) ids.push(i); ids.push(jobs.length - 1); sample(ids); }
+    else { x0 = 0; y0 = 0; x1 = q.width - 1; y1 = q.height - 1; }     // the picture is the whole frame
     const M = 3, snap = v => Math.round(v / 3) * 3;
     let bx0 = Math.max(0, snap(x0 * 4 - M * 4)), by0 = Math.max(0, snap(y0 * 4 - M * 4)), bx1 = Math.min(K.W, snap((x1 + 1) * 4 + M * 4)), by1 = Math.min(K.H, snap((y1 + 1) * 4 + M * 4));
     bx0 = Math.floor(bx0 / 6) * 6; by0 = Math.floor(by0 / 6) * 6; bx1 = Math.ceil(bx1 / 6) * 6; by1 = Math.ceil(by1 / 6) * 6;     // even output sizes at 2/3
@@ -27,7 +31,7 @@
     const out = document.createElement('canvas'); out.width = ow; out.height = oh; const og = out.getContext('2d'); og.imageSmoothingQuality = 'high';
     const at = [];
     for (let i = 0; i < jobs.length; i++) {
-      const ui = render(jobs[i]); if (V.track) at.push(V.track().slice()); og.clearRect(0, 0, ow, oh); og.drawImage(D.canvas, bx0, by0, cw, ch, 0, 0, ow, oh);
+      const ui = render(jobs[i]); if (V.track) at.push(V.track().slice()); og.clearRect(0, 0, ow, oh); og.drawImage(source, bx0, by0, cw, ch, 0, 0, ow, oh);
       const b = await new Promise(r => out.toBlob(r, 'image/png'));
       await post('/f/' + i + '/' + Math.round(255 * Math.max(0, Math.min(1, V.param ? V.param(ui) : 0))), b);
       // the opening: the display of the last picture (the way back closes onto the display of its first)

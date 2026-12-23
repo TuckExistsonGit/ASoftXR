@@ -45,6 +45,16 @@ final class HostedSetupWords {
             return PhoneSetupHosted.STEPS;
         }
         String os = plan == null ? s.name : plan.os + " " + plan.version;
+        if (s.ios7()) {
+            return new String[][] {
+                    {"fetch", os + " from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
+                    {"kit", "Our graphics engine and patch list"},
+                    {"root", "Open iOS's disk image with your key"},
+                    {"image", "Make the image set and the Data seed"},
+                    {"kernel", "Make " + s.name + "'s kernel collection"},
+                    {"manifest", "Write the manifest and check the whole set"},
+            };
+        }
         // (no "kit" row: these systems' helper kits are not fetched, HostedSetupPlan.Kit.fetched; iOS 27's table above has it)
         return new String[][] {
                 {"fetch", os + " from Apple" + (plan == null ? "" : ", about " + gb(plan.downloadBytes()))},
@@ -67,6 +77,9 @@ final class HostedSetupWords {
     static double addGB(HostedSystem s, HostedSetupPlan plan, String step) {
         if (s.ios27()) {
             return PhoneSetupHosted.addGB(step);
+        }
+        if (s.ios7()) {
+            return HostedIos7.addGB(step);
         }
         if (s.own() && plan != null) {
             return ownAddGB(s, plan, step);
@@ -133,8 +146,8 @@ final class HostedSetupWords {
     /** Bytes needed free when the step with index @i of the table begins (see needBytes). */
     static long needFrom(HostedSystem s, HostedSetupPlan plan, int i) {
         String[][] table = steps(s, plan);
-        double gb = s.ios27() ? addGB(s, plan, table[i][0]) : 0;
-        if (!s.ios27()) {
+        double gb = s.ios27() ? addGB(s, plan, table[i][0]) : s.ios7() ? HostedIos7.peakGB(table[i][0]) : 0;
+        if (!s.ios27() && !s.ios7()) {
             for (int j = i; j < table.length; j++) {
                 gb += addGB(s, plan, table[j][0]);
             }
@@ -192,6 +205,14 @@ final class HostedSetupWords {
                     + "collection: the phone makes it from Apple's own kernelcache with another helper file (40 MB); or, if you prefer, "
                     + "choose a kernel built on a PC when the setup asks. Experimental: tried on the Galaxy S25 Ultra so far. "
                     + "Keep the phone on its charger; you can use it meanwhile.";
+        }
+        if (s.ios7()) {
+            return (plan == null ? s.name : plan.os + " " + plan.version) + " for the hosted mode, from Apple's own servers"
+                    + (plan == null ? "" : ": about " + gb(plan.downloadBytes()) + " to download") + ". Apple's disk image is encrypted "
+                    + "and the app has no key for it: you fill the key in when you tap Set up. The phone opens the image, makes the set "
+                    + "of it with our graphics engine and patch list (about 2 GB), then makes the kernel collection with a helper file "
+                    + "and a kernelcache of iOS 27.0.1 (23 MB, from Apple too). If you have Apple's IPSW file already, choose it here "
+                    + "instead of the download. Experimental. Keep the phone on its charger; you can use it meanwhile.";
         }
         if (s.own()) {
             long own = 0;

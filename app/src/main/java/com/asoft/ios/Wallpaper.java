@@ -9,7 +9,10 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 
-/** The devices' own wallpaper for a screen without a usable picture (ScreenLook): a calm wash in the system's own colours, a faint number. */
+/**
+ * The devices' own wallpaper for a screen without a usable picture (ScreenLook): a calm wash in the system's own colours, a faint
+ * number; iOS 7's iPhone has a bright one with soft lights and a thin number.
+ */
 final class Wallpaper {
     private Wallpaper() {}
 
@@ -47,5 +50,41 @@ final class Wallpaper {
             c.drawText(label, s.centerX(), s.centerY() + s.width() * 0.15f, p);
         }
     }
-}
 
+    /** The bright one's wash, top to bottom, and its soft lights: {x, y (shares of the screen), radius (of its width), colour}. */
+    private static final int[] BRIGHT = {0xff74dcf2, 0xff4f97f0, 0xff6d63df, 0xffc2599f, 0xfff6786f, 0xffffb26b};
+    private static final float[][] LIGHTS = {{0.18f, 0.12f, 0.70f}, {0.92f, 0.34f, 0.55f}, {0.08f, 0.62f, 0.62f}, {0.78f, 0.90f, 0.75f}};
+    private static final int[] LIGHT_COLORS = {0x80d8fbff, 0x66a99bff, 0x70ff8fc4, 0x70ffe0a0};
+
+    /**
+     * iOS 7's: a bright gradient, soft out-of-focus lights and @label (may be null) as a large hair-thin number. All our own: no
+     * picture of Apple's.
+     */
+    static void drawBright(Canvas c, RectF s, String label, Paint p) {
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(new LinearGradient(s.left, s.top, s.left + s.width() * 0.3f, s.bottom, BRIGHT, null, Shader.TileMode.CLAMP));
+        c.drawRect(s, p);
+        for (int i = 0; i < LIGHTS.length; i++) {
+            float x = s.left + s.width() * LIGHTS[i][0], y = s.top + s.height() * LIGHTS[i][1], r = s.width() * LIGHTS[i][2];
+            p.setShader(new RadialGradient(x, y, r, new int[] {LIGHT_COLORS[i], LIGHT_COLORS[i] & 0x00ffffff}, null, Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r, p);
+        }
+        // a few lights in focus enough to show their rim, as behind glass
+        p.setShader(null);
+        float[][] discs = {{0.74f, 0.17f, 0.13f}, {0.24f, 0.36f, 0.07f}, {0.82f, 0.64f, 0.09f}, {0.30f, 0.83f, 0.17f}};
+        for (float[] d : discs) {
+            float x = s.left + s.width() * d[0], y = s.top + s.height() * d[1], r = s.width() * d[2];
+            p.setShader(new RadialGradient(x, y, r, new int[] {0x12ffffff, 0x2effffff, 0x00ffffff}, new float[] {0f, 0.82f, 1f},
+                    Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, r, p);
+        }
+        p.setShader(null);
+        if (label != null) {
+            p.setColor(0xf2ffffff);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+            p.setTextSize(s.width() * 0.78f);
+            c.drawText(label, s.centerX(), s.top + s.height() * 0.50f, p);
+        }
+    }
+}

@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -21,17 +22,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * watchOS 27 (HostedSystem.WATCHOS) or iOS 16 (HostedSystem.IOS16) on the hosted XNU engine, as a system on the home page
+ * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) or iOS 7 (HostedSystem.IOS7) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
  * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
  * 27's does, then opens the screen (HostedScreenActivity). Details has the log of the boot and the erase of the Data store.
+ * iOS 7 has no Graphics and no "Fast memory" row; its line when ready says which chip runs it.
  * It follows the service and the files between resume() and pause() (MainActivity's onResume and onPause).
  */
 final class HostedGuestPanel implements HomeSystem {
     private static final long POLL_MS = 1500;
     /** iOS 16's device tint; the watch has the device's own. */
     static final int[] TINT_16 = {0xff5ad1c8, 0xff2f8fe0, 0xff3a56c9};
+    /** iOS 7: light blue, violet and pink, as bright as the system it stands for. */
+    static final int[] TINT_7 = {0xff6fd3f5, 0xff6a6be0, 0xfff2628f};
     /** watchOS: graphite into teal, the colours of its rings' ground. */
     static final int[] TINT_WATCH = {0xff49d6b8, 0xff2a8f9e, 0xff243b7a};
 
@@ -94,12 +98,12 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : Device.IPHONE_NOTCH;
+        return sys.watch() ? Device.WATCH : sys.ios7() ? Device.IPHONE_HOME : Device.IPHONE_NOTCH;
     }
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : TINT_WATCH;
+        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : TINT_7;
     }
 
     @Override
@@ -186,11 +190,16 @@ final class HostedGuestPanel implements HomeSystem {
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
-        rows.add(HostedFastMemory.row(activity, sys, this::check));
+        if (sys.ios7()) {
+            rows.add(Row.of("Phone around the screen", HostedPrefs.PHONE_FRAMES[HostedPrefs.phoneFrame(activity)], this::choosePhoneFrame));
+        }
+        if (sys.fastMemory()) {
+            rows.add(HostedFastMemory.row(activity, sys, this::check));
+        }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::check)));
         if (dataThere && !erasing) {
-            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase iOS 16…", this::askErase));
+            rows.add(Row.danger(sys.watch() ? "Erase the watch…" : "Erase " + sys.name + "…", this::askErase));
         }
         return rows;
     }
@@ -291,6 +300,8 @@ final class HostedGuestPanel implements HomeSystem {
         File imageDir = HostedRun.image(HostedRun.root(activity, sys));
         f.imageFolder = imageDir.getPath();
         f.crashCause = crash == null ? null : crash.cause;
+        // iOS 7's ready line names the chip, as iOS 27's does
+        f.chipLine = sys.ios7() ? HostedCard.chipLine(Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null, verdict != null && verdict.cpuDraw) : null;
         f.engine = HostedRun.engineFile(activity).isFile();
         f.dataBytes = dataBytes;
         f.freeBytes = freeBytes;
@@ -300,7 +311,7 @@ final class HostedGuestPanel implements HomeSystem {
         String extra = hasGraphics() && metalChosen() && !gateCpu
                 ? activity.getString(kernelWaits ? (sys.watch() ? R.string.watch_graphics_line_metal_kernel : R.string.ios16_graphics_line_metal_kernel)
                         : (sys.watch() ? R.string.watch_graphics_line_metal : R.string.ios16_graphics_line_metal), sys.name)
-                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !metalChosen());
+                : HostedGate.guestDrawLine(sys, new File(imageDir, HostedRun.WATCH_ADDON).isFile(), gateCpu || sys.ios16() || !sys.ios7() && !metalChosen());
         boolean metalUsed = hasGraphics() && metalChosen() && !gateCpu && !kernelWaits;
         HostedGuestFacts.fill(f, sys, f.setWhole, us, metalChosen(), metalUsed, HostedPrefs.metalCacheMade(activity, sys), extra,
                 activity::getString);
@@ -412,7 +423,7 @@ final class HostedGuestPanel implements HomeSystem {
 
     /** The system has the Graphics choice and the kernel update row (iOS 16 and the watch). */
     private boolean hasGraphics() {
-        return sys.ios16() || sys.watch();
+        return sys.metalChoice();
     }
 
     /** The user's graphics choice: true (the default) is the phone's GPU through Metal. */
@@ -501,6 +512,18 @@ final class HostedGuestPanel implements HomeSystem {
                 .setNegativeButton(R.string.ios16_graphics_cancel_button, null).show();
     }
 
+    /** The drawn iPhone 5s around iOS 7's running screen: its finish, or none. */
+    private void choosePhoneFrame() {
+        new AlertDialog.Builder(activity).setTitle("Phone around the screen")
+                .setSingleChoiceItems(HostedPrefs.PHONE_FRAMES, HostedPrefs.phoneFrame(activity), (d, which) -> {
+                    HostedPrefs.setPhoneFrame(activity, which);
+                    d.dismiss();
+                    changed();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     /** Logs, with @system's records and logs only (the Details row "Show logs"). */
     static void showLogs(Activity activity, HostedSystem system) {
         activity.startActivity(new Intent(activity, LogsActivity.class).putExtra(LogsActivity.EXTRA_SYSTEM, LogsFilter.of(system)));
@@ -514,8 +537,8 @@ final class HostedGuestPanel implements HomeSystem {
             Toast.makeText(activity, "Turn " + sys.name + " off first", Toast.LENGTH_LONG).show();
             return;
         }
-        String thing = sys.watch() ? "The watch" : "iOS 16";
-        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : "iOS 16") + "?")
+        String thing = sys.watch() ? "The watch" : sys.name;
+        new AlertDialog.Builder(activity).setTitle("Erase " + (sys.watch() ? "the watch" : sys.name) + "?")
                 .setMessage(thing + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
                         + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
                 .setPositiveButton("Erase", (d, w) -> {

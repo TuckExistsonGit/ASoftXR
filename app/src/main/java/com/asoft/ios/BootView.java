@@ -26,7 +26,8 @@ import java.nio.channels.FileChannel;
 
 /**
  * The boot screen of the rootless iOS 27 (the hosted XNU mode): drawn over HostedScreenView from the app's start of the
- * guest until its first frame, then a round opening grows from the ring's middle and shows iOS, and the view is gone.
+ * guest until its first frame, then a round opening grows from the ring's middle and shows iOS, and the view is gone
+ * (iOS 7: the picture's robot slides a line aside and the whole screen slides out, as to unlock).
  * The mode's other cover (iOS's display is off) is not this: it stays a text.
  *
  * <p>What it shows is {@link BootPainter}'s picture, as on the rooted mode's screen: the ten-part ring, a title, one
@@ -260,7 +261,8 @@ final class BootView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         // Taken while the screen is up; from the moment the round opening shows, iOS gets them
-        return openedAt == 0 || SystemClock.elapsedRealtime() - openedAt < RootedBootMotion.REVEAL_DELAY_MS;
+        return openedAt == 0 || SystemClock.elapsedRealtime() - openedAt < (set.slides ? RootedBootMotion.SLIDE_AT_MS
+                : RootedBootMotion.REVEAL_DELAY_MS);
     }
 
     // ---- the corner ----------------------------------------------------------------------------------------------
@@ -312,7 +314,7 @@ final class BootView extends View {
         float ring = motion.ring(now, stage);
         long shownMs = now - firstDrawAt;
         long drawsForMs = openedAt == 0 ? -1 : now - openedAt;
-        float opening = RootedBootMotion.reveal(drawsForMs);
+        float opening = set.slides ? RootedBootMotion.slide(drawsForMs) : RootedBootMotion.reveal(drawsForMs);
 
         BootPack loaded = pack;
         if (loaded != null && story == null && !storyRefused) {
@@ -333,7 +335,11 @@ final class BootView extends View {
                 story.snapToAge(HostedService.runAgeMs());
                 snapPlay = false;
             }
-            story.tick(now, ring, false);
+            if (drawsForMs >= 0 && story.hasOpening()) {
+                story.open(drawsForMs);
+            } else {
+                story.tick(now, ring, false);
+            }
             fast = story.moving();
             fr.choose(story.frameA(), story.frameB(), story.frameAhead(), now, scene, story.fraction());
         }
@@ -344,7 +350,8 @@ final class BootView extends View {
         m.logoAlpha = RootedBootMotion.popAlpha(shownMs - RootedBootMotion.ARRIVE_MS);
         m.opening = opening;
         float edge = RootedBootMotion.edge(shownMs, drawsForMs);
-        m.edge = edge * (1f - opening);
+        // the light along the edges belongs to the dark ground: on iOS 7's light sky it goes
+        m.edge = edge * (1f - opening) * (set.slides ? 1f - scene.param() : 1f);
         m.arrive = RootedBootMotion.arrive(shownMs);
         m.turn = (now % 9000) * 360f / 9000f;
         int side = Math.min(width, height);
@@ -358,7 +365,7 @@ final class BootView extends View {
             post(finishNow);
             return;
         }
-        fast = fast || motion.moving() || edge > 0f || RootedBootMotion.revealing(drawsForMs)
+        fast = fast || motion.moving() || edge > 0f || RootedBootMotion.revealing(drawsForMs) || set.slides && drawsForMs >= 0
                 || shownMs < RootedBootMotion.ARRIVE_MS + RootedBootMotion.POP_FADE_MS + FAST_MS
                 || shownMs < RootedBootMotion.FADE_IN_MS + FAST_MS;
         long delay = fast ? FAST_MS : story != null && story.creeping() ? CREEP_MS : STILL_MS;

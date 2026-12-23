@@ -15,11 +15,11 @@ public class HostedLastRunTest {
     @Test
     public void everySystemKeepsItsOwn() {
         Set<String> files = new HashSet<>();
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             assertEquals(s.id, s.prefs, HostedPrefs.lastRunFile(s));
             files.add(HostedPrefs.lastRunFile(s));
         }
-        assertEquals(HostedSystem.EVERY.length, files.size());
+        assertEquals(HostedSystem.ALL.length, files.size());
     }
 
     @Test

@@ -61,6 +61,8 @@ public class HostedScreenActivity extends Activity {
     private FrameLayout frame;
     /** The watch's drawn case around the picture and the cover (watchOS only; null for the others). */
     private HostedWatchCase watchCase;
+    /** The drawn iPhone 5s around the picture and the cover (iOS 7 only; null for the others). */
+    private HostedPhoneFrame phoneFrame;
     private HostedBar bar;
     /** The debug build's page with nothing running (onCreate): it does not close itself. */
     private boolean preview;
@@ -140,7 +142,7 @@ public class HostedScreenActivity extends Activity {
         }
         // an iPhone's picture takes its edge gestures from a finger near the edge; a Mac's and a watch's do not
         HostedSystem shown = HostedService.system();
-        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, !shown.mac() && !shown.watch());
+        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, shown.edgeGestures());
         cover = makeCover();
         frame = new FrameLayout(this);
         if (HostedService.system().watch()) {
@@ -178,6 +180,11 @@ public class HostedScreenActivity extends Activity {
             watchCase.addView(screenView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             watchCase.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(watchCase, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (HostedService.system().ios7() || preview && getIntent().getBooleanExtra("ios7", false)) {
+            phoneFrame = new HostedPhoneFrame(this, this::homeButton);
+            phoneFrame.addView(screenView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            phoneFrame.addView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            frame.addView(phoneFrame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -239,6 +246,7 @@ public class HostedScreenActivity extends Activity {
         if (small) {
             bar.view().setVisibility(View.GONE);
         }
+        showPhoneFrame();
         pollCover();
         pollSmallWindow();
         ui.post(poll);
@@ -313,7 +321,7 @@ public class HostedScreenActivity extends Activity {
      * replaces it.
      */
     private void showBoot(int before) {
-        if (coverState == COVER_STARTING) {
+        if (coverState == COVER_STARTING && HostedService.system().bootScreen()) {
             if (boot != null) {
                 dropBoot();
             }
@@ -323,8 +331,13 @@ public class HostedScreenActivity extends Activity {
                 }
             });
             boot.setSmall(small);
-            int at = bar == null ? -1 : frame.indexOfChild(bar.view());
-            frame.addView(boot, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (phoneFrame != null) {
+                // in the phone's screen, the frame around it
+                phoneFrame.addView(boot, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            } else {
+                int at = bar == null ? -1 : frame.indexOfChild(bar.view());
+                frame.addView(boot, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
         } else if (before == COVER_STARTING && boot != null) {
             boot.open();
         }
@@ -335,20 +348,31 @@ public class HostedScreenActivity extends Activity {
         boot = null;
         if (old != null) {
             old.release();
-            frame.removeView(old);
+            ((ViewGroup) old.getParent()).removeView(old);
         }
     }
 
-    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one. */
+    /** The frame's choice as it is now, and the small window's picture alone. */
+    private void showPhoneFrame() {
+        if (phoneFrame != null) {
+            int f = HostedPrefs.phoneFrame(this);
+            phoneFrame.setFinish(f == HostedPrefs.PHONE_FRAME_OFF ? -1 : f);
+            phoneFrame.setPlain(small);
+        }
+    }
+
+    /** The cover as its state and the window's size ask: hidden, or its words in the size that fits. Only iOS's display being off has one, and a start without a boot screen. */
     private void showCover() {
         if (cover == null) {
             return;
         }
-        if (coverState == COVER_OFF) {
+        // a start without a boot screen says that it is starting
+        boolean words = coverState == COVER_OFF || coverState == COVER_STARTING && !HostedService.system().bootScreen();
+        if (words) {
             cover.setTextSize(SmallWindow.textSize(small, 16));
             cover.setText(SmallWindow.coverText(coverState, small, HostedService.system()));
         }
-        cover.setVisibility(coverState == COVER_OFF ? View.VISIBLE : View.GONE);
+        cover.setVisibility(words ? View.VISIBLE : View.GONE);
     }
 
     /** FLAG_KEEP_SCREEN_ON as SmallWindow.keepsDisplayOn says: always on the full screen, in the small window while iOS's display is on. */
@@ -471,6 +495,7 @@ public class HostedScreenActivity extends Activity {
         if (watchCase != null) {
             watchCase.setPlain(inSmallWindow);      // the small window shows the picture alone
         }
+        showPhoneFrame();
         if (inSmallWindow && keyboard != null) {
             keyboard.hide();
         }
@@ -579,20 +604,37 @@ public class HostedScreenActivity extends Activity {
         }
     }
 
-    /** The bar's Home: iOS's display off, it wakes (Home key); starting, nothing; else the swipe up from the bottom edge. */
+    /** The bar's Home (and Android's back on iOS 7): iOS's display off, it wakes (Home key); starting, nothing; else the swipe up from the bottom edge. */
     private void homeAction() {
         if (screenView == null) {
             return;
         }
         if (coverState == COVER_OFF) {
             wakeGuest();
-        } else if (coverState == COVER_NONE && HostedService.system().watch()) {
-            // a watch has no swipe up: its Home is the Digital Crown's press, which the guest takes as the home key
+        } else if (coverState == COVER_NONE && HostedService.system().homeKey()) {
+            // no swipe up: the watch's Home is the Digital Crown's press, iOS 7's the Home button; both are the home key
             pressKey(HostedInputLink.KEY_HOMEPAGE);
-            Log.i(TAG, "screen: bar Home: home key sent (watchOS)");
+            Log.i(TAG, "screen: Home: home key sent (" + HostedService.system().name + ")");
         } else if (coverState == COVER_NONE) {
             screenView.swipeHome();
             Log.i(TAG, "screen: bar Home: swipe up sent");
+        }
+    }
+
+    /**
+     * The drawn phone's Home button, down and up with the finger, the key the bar's Home presses. Not while iOS shows no picture:
+     * then it does what the bar's Home does (wakes a display that is off).
+     */
+    private void homeButton(boolean down) {
+        if (screenView == null) {
+            return;
+        }
+        if (coverState == COVER_NONE) {
+            screenView.sendKey(HostedInputLink.KEY_HOMEPAGE, down);
+        } else if (down) {
+            homeAction();
+        } else {
+            screenView.sendKey(HostedInputLink.KEY_HOMEPAGE, false);     // a press that began on the picture is let go
         }
     }
 
@@ -698,6 +740,7 @@ public class HostedScreenActivity extends Activity {
         }
         if (hasFocus && screenView != null) {
             applySystemBars();
+            showPhoneFrame();        // the settings may have changed it meanwhile
             if (bar != null) {
                 // the pin's state, and the closed bar's look if the settings changed it meanwhile
                 bar.refresh();
@@ -763,9 +806,14 @@ public class HostedScreenActivity extends Activity {
     // Android's back (the side-edge gesture) would finish the activity and leave the guest without a screen: it is
     // dropped (the edges' middle bands go to the guest, HostedScreenView). The way out is Home; the guest ends from
     // the notification's button or the panel's Stop.
+    // iOS 7 has a Home button and takes no edge swipes, so there back is that button.
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        if (screenView != null && HostedService.system().ios7()) {
+            homeAction();
+            return;
+        }
         if (screenView != null) {
             Log.i(TAG, "back ignored while the screen is shown");
             return;

@@ -355,11 +355,15 @@ final class HostedGate {
     }
 
     /**
-     * The Metal add-on line of a guest panel (watchOS, iOS 16): iOS 16 draws on the CPU always; watchOS does when the set has no add-on
+     * The Metal add-on line of a guest panel (watchOS, iOS 16, iOS 7): iOS 16 says it draws on the CPU; iOS 7 has no add-on, its GL draws on
+     * the GPU by itself; watchOS does when the set has no add-on
      * or when @cpuDraw (the add-on stays in the set but the engine gets gpu=2d, so the guest is not offered 3D).
      */
     static String guestDrawLine(HostedSystem s, boolean addonInSet, boolean cpuDraw) {
-        if (s.ios16()) {
+        if (s.ios7() && !cpuDraw) {
+            return s.name + " draws on the phone's GPU.";
+        }
+        if (s.ios16() || s.ios7()) {
             return s.name + " draws on the CPU (2D).";
         }
         if (cpuDraw) {

@@ -391,6 +391,8 @@ final class HostedDisplay {
 
     /** The watch's own frame (352 x 430, Watch7,1's screen): its shape is fixed, whatever the phone's screen is. */
     static final int WATCH_FRAME_W = 352, WATCH_FRAME_H = 430;
+    /** iOS 7's (the iPhone 5s's screen), as fixed as the watch's. */
+    static final int IOS7_FRAME_W = 640, IOS7_FRAME_H = 1136;
 
     /**
      * {@link #otherScreen(int, int, int, int)} as @system judges it. The watch has one shape of its own, a nearly square frame
@@ -400,6 +402,9 @@ final class HostedDisplay {
     static boolean otherScreen(HostedSystem system, int frameW, int frameH, int viewW, int viewH) {
         if (system != null && system.watch()) {
             return frameW > 0 && frameH > 0 && otherScreen(frameW, frameH, WATCH_FRAME_W, WATCH_FRAME_H);
+        }
+        if (system != null && system.ios7()) {
+            return frameW > 0 && frameH > 0 && otherScreen(frameW, frameH, IOS7_FRAME_W, IOS7_FRAME_H);
         }
         return otherScreen(frameW, frameH, viewW, viewH);
     }

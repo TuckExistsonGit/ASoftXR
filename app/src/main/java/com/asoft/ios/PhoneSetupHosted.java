@@ -205,6 +205,10 @@ final class PhoneSetupHosted {
         out.add(work(c, system));
         out.add(HostedSetupCore.inputs(root));
         File image = HostedRun.image(root);
+        if (system.ios7()) {
+            // (the tool's files are not pinned by the plan)
+            out.addAll(HostedIos7.own(root));
+        }
         for (String n : new String[] {"data.seed", HostedImage.MANIFEST}) {
             for (String suffix : new String[] {"", ".progress", ".part"}) {
                 out.add(new File(image, n + suffix));
@@ -247,6 +251,12 @@ final class PhoneSetupHosted {
         }
         if (system.mac()) {
             HostedMacAccount.cancel(root(c, system));
+        }
+        if (system.ios7()) {
+            // the app's copy of a picked IPSW goes too (1.5 GB); what else is in import/ is the user's
+            for (String n : new String[] {HostedIos7.PICKED, HostedIos7.PICKED + ".part"}) {
+                new File(HostedKernelImport.importDir(root(c, system)), n).delete();
+            }
         }
     }
 
@@ -403,6 +413,10 @@ final class PhoneSetupHosted {
     static UpdateState updateState(Context c, HostedSystem system) {
         settle(c, system);
         HostedSetupPlan plan = planOnce(c, system);
+        if (system.ios7()) {
+            // iOS 7's set has no update yet (its plan pins no manifest to compare with)
+            return new UpdateState(null, plan, null, false);
+        }
         if (!installed(c, system) && system.ios27()) {
             return new UpdateState(null, plan, null, false);
         }
@@ -756,7 +770,7 @@ final class PhoneSetupHosted {
      * would go to the network for it. Reads only file names and sizes, no hash: SetupService asks it every second while it waits for Wi-Fi.
      */
     static boolean membersLeft(File root, HostedSetupPlan plan) {
-        for (HostedSetupPlan.Member m : plan.members) {
+        for (HostedSetupPlan.Member m : plan.system.ios7() ? HostedIos7.wanted(root, plan) : plan.members) {
             File place = m.to != null ? new File(HostedSetupCore.image(root), m.to) : new File(HostedSetupCore.inputs(root), m.leaf());
             boolean inPlace;
             if (m.converted()) {
@@ -909,6 +923,10 @@ final class PhoneSetupHosted {
                 HostedKit.preflight(env(c, plan, cpus, p, cancelled, current, step -> { }, true));
             }
         }
+        if (system.ios7() && !done(c, system, "root") && !HostedIos7.rootFs(root).isFile() && !Ios7Key.there(root)) {
+            // (before the download: without the key it would end half way)
+            throw new IOException(Ios7Key.MISSING);
+        }
         work(c, system).mkdirs();
         HostedSetupCore.Env env = env(c, plan, cpus, p, cancelled, current, step -> clearDone(c, system, step));
         startFree = c.getFilesDir().getUsableSpace();
@@ -1052,7 +1070,8 @@ final class PhoneSetupHosted {
     private static HostedSetupCore.Env env(Context c, HostedSetupPlan plan, int cpus, SetupProgress p, BooleanSupplier cancelled,
             IpswFetch[] current, java.util.function.Consumer<String> clearDone, boolean light) throws IOException {
         HostedSetupCore.Env env = new HostedSetupCore.Env(root(c, plan.system), plan, p, cancelled, current, light ? null : keys(c, plan.system, p),
-                Unpack::punchHole, clearDone, plan.url);
+                Unpack::punchHole, clearDone, source(root(c, plan.system), plan));
+        env.tool = (args, dir, l, stop) -> NativeTool.run(NativeTool.path(c), args, dir, l, stop);
         env.hold = () -> holdWhileHot(c, p, cancelled);
         env.kitUrl = localKit(env.root, plan);
         env.kernelKitUrl = localKernelKit(env.root, plan);
@@ -1072,16 +1091,36 @@ final class PhoneSetupHosted {
         return env;
     }
 
+    /** Where the plan's members come from: Apple's address, or for iOS 7 an IPSW of the user's in import/ (HostedIos7.localIpsw). */
+    private static String source(File root, HostedSetupPlan plan) {
+        File local = plan.system.ios7() ? HostedIos7.localIpsw(root, plan) : null;
+        return local != null ? local.getPath() : plan.url;
+    }
+
     private static void step(Context c, HostedSetupCore.Env env, String step, int cpus) throws IOException {
         switch (step) {
-            case "fetch": HostedSetupCore.fetch(env); break;
+            case "fetch":
+                if (env.plan.system.ios7()) {
+                    HostedIos7.fetch(env);
+                } else {
+                    HostedSetupCore.fetch(env);
+                }
+                break;
+            case "root": HostedIos7.root(env); break;
+            case "image": HostedIos7.image(env); break;
             case "decrypt": HostedSetupCore.decrypt(env); break;
             case "hashes": HostedSetupCore.hashes(env); break;
             case "verify": HostedSetupCore.verify(env); break;
             case "kit": HostedKit.run(env); break;
             case "seed": HostedSeedJob.run(c, env, cpus); break;
             case "kernel": HostedSetupCore.kernel(env); break;
-            case "manifest": HostedSetupCore.manifest(env); break;
+            case "manifest":
+                if (env.plan.system.ios7()) {
+                    HostedIos7.manifest(env);
+                } else {
+                    HostedSetupCore.manifest(env);
+                }
+                break;
             default: throw new IOException("no step " + step);
         }
     }

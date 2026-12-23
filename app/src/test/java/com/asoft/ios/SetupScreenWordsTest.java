@@ -27,7 +27,7 @@ public class SetupScreenWordsTest {
         assertTrue(i16[0][1], i16[0][1].startsWith("iOS 16"));
         assertTrue(w[0][1], !w[0][1].contains("iOS 27"));
         assertNotEquals(PhoneSetupHosted.STEPS[0][1], w[0][1]);
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             HostedSetupPlan p = s == HostedSystem.WATCHOS ? watch : s == HostedSystem.IOS16 ? ios16 : null;
             for (String[] st : HostedSetupWords.steps(s, p)) {
                 assertFalse(s.name + " " + st[1], st[1].contains("helper VM"));

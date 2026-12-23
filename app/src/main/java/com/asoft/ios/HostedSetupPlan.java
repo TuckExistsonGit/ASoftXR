@@ -44,7 +44,8 @@ final class HostedSetupPlan {
 
     /** The images a system's set has: a watch has one OS volume and no cryptexes. */
     static String[] imageRoles(HostedSystem system) {
-        return system.watch() ? new String[] {"os"} : IMAGE_ROLES;
+        // (iOS 7's set is not made of members: the native tool makes it from the file system, so no member lands in it)
+        return system.ios7() ? new String[0] : system.watch() ? new String[] {"os"} : IMAGE_ROLES;
     }
 
     /** One member of the IPSW's zip. */
@@ -525,6 +526,25 @@ final class HostedSetupPlan {
     final int chunk;
     final List<Member> members;
     final List<FileSpec> files;
+    /** The constants `asoft-setup ios7-image` is run with: the volume's uuid and the set's id (iOS 7 only, else null). */
+    static final class Image {
+        final String volumeUuid, setId;
+
+        Image(String volumeUuid, String setId) {
+            this.volumeUuid = volumeUuid;
+            this.setId = setId;
+        }
+    }
+
+    final Image image;
+
+    Image needImage() throws IOException {
+        if (image == null) {
+            throw bad(fileName(), "it has no \"image\" block");
+        }
+        return image;
+    }
+
     /** The K2 blocks; null when the file has none (needManifest(), needSeed() and needKit() say so in words). */
     final ManifestPins manifest;
     final Seed seed;
@@ -534,7 +554,8 @@ final class HostedSetupPlan {
 
     private HostedSetupPlan(HostedSystem system, String os, String url, long ipswBytes, String id, String version, String build,
             String device, int chunk, List<Member> members, List<FileSpec> files, ManifestPins manifest, Seed seed, Kit kit,
-            KernelKit kernelKit) {
+            KernelKit kernelKit, Image image) {
+        this.image = image;
         this.system = system;
         this.os = os;
         this.url = url;
@@ -850,7 +871,8 @@ final class HostedSetupPlan {
 
         List<FileSpec> files = new ArrayList<>();
         Set<String> paths = new HashSet<>();
-        for (Object o : array(top.get("files"), "\"files\"")) {
+        // (iOS 7's plan pins no file of the set: its tool writes the manifest)
+        for (Object o : system.ios7() && !top.containsKey("files") ? new ArrayList<Object>() : array(top.get("files"), "\"files\"")) {
             Map<?, ?> f = object(o, "a file");
             String path = path(f, "path", "a file");
             String what = "file " + path;
@@ -1005,7 +1027,27 @@ final class HostedSetupPlan {
                 }
             }
         }
-        return new HostedSetupPlan(system, os, url, ipswBytes, id, version, build, device, CHUNK, members, files, manifest, seed, kit, kernelKit);
+        Image image = null;
+        if (top.containsKey("image")) {
+            Map<?, ?> m = object(top.get("image"), "\"image\"");
+            image = new Image(text(m, "volumeUuid", "\"image\""), text(m, "setId", "\"image\""));
+            if (!uuid(image.volumeUuid)) {
+                throw bad("\"image\".volumeUuid is not a uuid");
+            }
+        }
+        if (system.ios7()) {
+            boolean rootfs = false;
+            for (Member m : members) {
+                rootfs |= HostedIos7.ROOT_ROLE.equals(m.role) && m.input;
+            }
+            if (!rootfs || image == null || kit == null || !kit.fetched() || kernelKit == null || manifest != null || seed != null
+                    || !files.isEmpty()) {
+                throw bad(system.name + "'s plan needs the input member \"" + HostedIos7.ROOT_ROLE + "\", an \"image\" block, a kit "
+                        + "with a url and a kernel kit, and no manifest, seed or files");
+            }
+        }
+        return new HostedSetupPlan(system, os, url, ipswBytes, id, version, build, device, CHUNK, members, files, manifest, seed, kit, kernelKit,
+                image);
     }
 
     /** The hook's place in the kit: the file whose SHA-256 is the manifest's tweaks.hook_sha256. */

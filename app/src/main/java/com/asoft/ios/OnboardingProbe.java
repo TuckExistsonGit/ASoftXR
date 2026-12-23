@@ -188,9 +188,9 @@ final class OnboardingProbe {
         }
     }
 
-    /** The same gate for macOS, iOS 16 and watchOS (its facts are the phone's: the engine's self-test is kept, so this is quick). */
+    /** The same gate for the systems after iOS 27 (its facts are the phone's: the engine's self-test is kept, so this is quick). */
     private void others(OnboardingPick.Facts f) {
-        HostedSystem[] systems = {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS};
+        HostedSystem[] systems = {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS, HostedSystem.IOS7};
         for (int i = 0; i < systems.length; i++) {
             HostedSystem s = systems[i];
             OnboardingPick.Other o = new OnboardingPick.Other(OnboardingPick.SYSTEMS[i + 1][0], OnboardingPick.SYSTEMS[i + 1][1]);

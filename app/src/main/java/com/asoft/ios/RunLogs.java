@@ -73,7 +73,7 @@ final class RunLogs {
         item(out, "last-stderr", "Previous run: QEMU stderr", "The end of the boot before this one",
                 new File(log, "last-qemu-stderr.txt"), LATIN1, false);
         // the engine's own log of each hosted system: this run's, and the two runs before
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             File o = HostedRun.out(HostedRun.root(c, s));
             String id = LogsFilter.of(s);
             item(out, "xnu:" + id, s.name + ": engine log", "xnuhost's log of this run, or of the last one",

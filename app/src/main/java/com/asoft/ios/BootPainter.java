@@ -3,12 +3,14 @@ package com.asoft.ios;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.SweepGradient;
 import android.graphics.Typeface;
 
@@ -16,7 +18,7 @@ import java.util.List;
 
 /**
  * One picture of the boot screen: the ground, the light along the panel's edges, the ten-part ring, the middle picture,
- * the texts and the round opening. Both boot screens draw with it: the rooted mode's (RootedBootScreen, a process of
+ * the texts and the round opening (iOS 7's: the screen slides aside). Both boot screens draw with it: the rooted mode's (RootedBootScreen, a process of
  * its own that has no Context) and the rootless one's (BootView). Nothing here needs a Context or the app's resources.
  *
  * <p>One painter per screen, used from one thread: it keeps its paints, so a picture allocates little. It must be made
@@ -115,6 +117,7 @@ final class BootPainter {
     private final RectF square = new RectF();
     private final RectF holeBox = new RectF();
     private final RectF panelBox = new RectF();
+    private final Paint leading = new Paint();
     private final Matrix matrix = new Matrix();
     private final Path holePath = new Path();
     private final float[][] edgeLayers = {{14f, 0.10f}, {8f, 0.18f}, {3f, 0.9f}};
@@ -201,12 +204,14 @@ final class BootPainter {
         float u = RootedBootFrame.unit(width, height);
         float middle = lay != null ? lay.anchorX : width / 2f;
         float centreY = lay != null ? lay.anchorY : ringCentreShare(m.small) * height;
-        float opening = m.opening;
+        // iOS 7 has no disc: {@code opening} is how far the whole screen has slid out to the right
+        boolean slides = lay != null && lay.slide;
+        float opening = slides ? 0f : m.opening;
         float radius = lay != null ? lay.anchorR
                 : scene != null && !m.small ? sceneRingRadius(width, height) : ringRadius(width, height, m.small);
         float stroke = lay != null ? lay.stroke() : Math.max(2f, 4f * u);
         float far = (float) Math.hypot(Math.max(middle, width - middle), Math.max(centreY, height - centreY));
-        float open = Math.max(opening, m.closing);
+        float open = slides ? 0f : Math.max(opening, m.closing);
         boolean boxHole = lay != null && lay.hole != null;
         float hole = open * (far + stroke);
         if (boxHole) {
@@ -229,6 +234,14 @@ final class BootPainter {
             }
             canvas.save();
             canvas.clipOutPath(holePath);
+        }
+        float slid = slides ? Math.max(0f, Math.min(1f, m.opening)) * (width + 1f) : 0f;
+        if (slid > 0f) {
+            canvas.save();
+            if (m.holeByClip) {
+                canvas.clipOutRect(0f, 0f, slid, height);
+            }
+            canvas.translate(slid, 0f);
         }
         // The whole layer is written, so nothing of the frame before is left where this one is clear. While the
         // screen comes up its ground is not yet black, and what the panel showed before is seen through it.
@@ -263,11 +276,12 @@ final class BootPainter {
         if (staying > 0f) {
             float filled = picture.emptying ? RootedBootStage.TOP - m.ring : m.ring;
             float own = lay != null ? lay.ringAlpha : 1f;
+            float white = lay != null ? lay.white : 0f;
             if (own > 0f) {
-                ring(canvas, middle, centreY, radius, stroke, filled, staying * own);
+                ring(canvas, middle, centreY, radius, stroke, filled, staying * own, white);
             }
             if (lay != null && lay.ring2 && lay.ring2Alpha > 0f) {
-                ring(canvas, lay.ring2X, lay.ring2Y, lay.ring2R, lay.stroke2(), filled, staying * lay.ring2Alpha);
+                ring(canvas, lay.ring2X, lay.ring2Y, lay.ring2R, lay.stroke2(), filled, staying * lay.ring2Alpha, white);
             }
         }
         if (scene != null && sceneShare > 0f && over) {
@@ -287,13 +301,14 @@ final class BootPainter {
             float tu = lay != null ? lay.textUnit : u;
             float k = lay != null ? lay.textK : 1f;
             float textX = lay != null ? lay.textX : middle;
+            float white = lay != null ? lay.white : 0f;
             float titleBase = lay != null ? lay.titleBase : centreY + radius + 56f * u;
             canvas.drawText(picture.title, textX, titleBase, textPaint(titlePaint, faded(0xFFFFFFFF, staying), 22f * tu * k));
 
             float lineStart = lay != null ? lay.lineStart : titleBase + 34f * u;
             float lastBase = lineStart;
             if (!picture.line.isEmpty()) {
-                final Paint p = textPaint(linePaint, faded(picture.warn ? 0xFFFFB454 : 0xFFB8BCC4, staying), 16.5f * tu * k);
+                final Paint p = textPaint(linePaint, faded(picture.warn ? 0xFFFFB454 : mix(0xFFB8BCC4, 0xEBFFFFFF, white), staying), 16.5f * tu * k);
                 List<String> lines = fold(picture.line, lay != null ? lay.foldWidth : width - 48f * u, 3, p);
                 for (int i = 0; i < lines.size(); i++) {
                     lastBase = lineStart + 23f * tu * k * i;
@@ -303,7 +318,7 @@ final class BootPainter {
 
             if (picture.bar > 0 && picture.seconds > 0) {
                 canvas.drawText(picture.seconds + " s", textX, lastBase + 22f * tu * k,
-                        textPaint(secondsPaint, faded(0xFF666B73, staying), 12f * tu * k));
+                        textPaint(secondsPaint, faded(mix(0xFF666B73, 0xAEFFFFFF, white), staying), 12f * tu * k));
             }
 
             if (picture.hint) {
@@ -323,6 +338,20 @@ final class BootPainter {
         // screen shows in it), and on the return's screen it shrinks from the whole panel to nothing.
         if (clipped) {
             canvas.restore();
+        }
+        if (slid > 0f) {
+            canvas.restore();
+            if (!m.holeByClip) {
+                canvas.drawRect(0f, 0f, slid, height, clear);
+            }
+            if (slid < width) {
+                // the field's leading edge: a thin line of light and its glow on what comes into view
+                leading.setShader(new LinearGradient(slid - 14f * u, 0f, slid, 0f, 0x00FFFFFF, 0x59FFFFFF, Shader.TileMode.CLAMP));
+                canvas.drawRect(slid - 14f * u, 0f, slid, height, leading);
+                leading.setShader(null);
+                leading.setColor(0xFFFFFFFF);
+                canvas.drawRect(slid - 0.5f * u, 0f, slid + 0.5f * u, height, leading);
+            }
         }
         if (open > 0f && boxHole) {
             if (!m.holeByClip) {
@@ -350,14 +379,29 @@ final class BootPainter {
         }
     }
 
-    /** The ring: ten parts, each a track with the brand's colours over it as far as {@code filled} (in parts); {@code share} is its opacity. */
-    private void ring(Canvas canvas, float x, float y, float radius, float stroke, float filled, float share) {
+    /** Colour {@code a} towards {@code b} by {@code q} (0 to 1), channel by channel. */
+    static int mix(int a, int b, float q) {
+        float k = Math.max(0f, Math.min(1f, q));
+        int out = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int x = (a >>> shift) & 0xFF, y = (b >>> shift) & 0xFF;
+            out |= Math.round(x + (y - x) * k) << shift;
+        }
+        return out;
+    }
+
+    /** The ring: ten parts, each a track with the brand's colours over it as far as {@code filled} (in parts); {@code share} is its opacity, {@code white} how far it has turned white. */
+    private void ring(Canvas canvas, float x, float y, float radius, float stroke, float filled, float share, float white) {
         circle.set(x - radius, y - radius, x + radius, y + radius);
         track.setStrokeWidth(stroke);
-        track.setColor(faded(0xFF2A2A2A, share));
+        track.setColor(faded(mix(0xFF2A2A2A, 0x42FFFFFF, white), share));
         lit.set(track);
         lit.setColor(0xFFFFFFFF);
         lit.setShader(brandRound(x, y, share));
+        if (white >= 1f) {
+            lit.setShader(null);
+            lit.setColor(faded(0xFFFFFFFF, share));
+        }
         int parts = RootedBootStage.TOP;
         float part = 360f / parts;
         float gap = 3f;
@@ -368,6 +412,15 @@ final class BootPainter {
             float done = Math.max(0f, Math.min(1f, filled - i));
             if (done > 0f) {
                 canvas.drawArc(circle, from, sweep * done, false, lit);
+                if (white > 0f && white < 1f) {
+                    // on the way to white: white over the brand's colours
+                    Shader brand = lit.getShader();
+                    lit.setShader(null);
+                    lit.setColor(faded(0xFFFFFFFF, share * white));
+                    canvas.drawArc(circle, from, sweep * done, false, lit);
+                    lit.setColor(0xFFFFFFFF);
+                    lit.setShader(brand);
+                }
             }
         }
     }

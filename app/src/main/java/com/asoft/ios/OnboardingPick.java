@@ -7,8 +7,8 @@ import java.util.List;
  * Which one system the first-run screen recommends, and in which words. Pure: no Android in here, so a JVM test runs
  * it (OnboardingPickTest); OnboardingProbe reads the phone into {@link Facts}, this class only decides.
  * <p>
- * The app runs its systems on the phone's own chip (the hosted engine). The answer page lists four rows, iOS 27, macOS, iOS 16
- * and watchOS, each a yes or a no with a reason, from the same engine check (HostedGate); {@link #rows} makes them. iOS 27 is
+ * The app runs its systems on the phone's own chip (the hosted engine). The answer page lists five rows, iOS 27, macOS, iOS 16,
+ * watchOS and iOS 7, each a yes or a no with a reason, from the same engine check (HostedGate); {@link #rows} makes them. iOS 27 is
  * also the proposed one (the fields of {@link Pick} below):
  * <ul>
  * <li>iOS 27 when its panel is in this build and the gate (HostedGate) passed, or when the rooted mode fits: root was
@@ -49,7 +49,7 @@ import java.util.List;
         long hostedNeed = -1;
         /** The setup's download in words, "11.4 GB from Apple, about an hour" (HostedSetupWords.downloadLine); "" = not known. */
         String hostedDownload = "";
-        /** macOS, iOS 16 and watchOS, each by its guest key; a system left out counts as not in this build. */
+        /** The systems after iOS 27, each by its guest key; a system left out counts as not in this build. */
         final List<Other> others = new ArrayList<>();
 
         /** Root was seen on this phone (RootDetect.look(context).any()): an su file or a root manager app. Never asked for. */
@@ -84,11 +84,13 @@ import java.util.List;
         }
     }
 
-    /** The guest keys of the rows (TestedPhones.IOS27, IOS16 and WATCH are the app's; macOS has none there). */
+    /** The guest keys of the rows (TestedPhones.IOS27, IOS16 and WATCH are the app's; macOS and iOS 7 have none there). */
     static final String MACOS = "macos";
+    static final String IOS7 = "ios7";
 
-    /** The four systems of the answer page, in its order: name and guest key. */
-    static final String[][] SYSTEMS = {{"iOS 27", TestedPhones.IOS27}, {"macOS", MACOS}, {"iOS 16", TestedPhones.IOS16}, {"watchOS", TestedPhones.WATCH}};
+    /** The systems of the answer page, in its order: name and guest key. */
+    static final String[][] SYSTEMS = {{"iOS 27", TestedPhones.IOS27}, {"macOS", MACOS}, {"iOS 16", TestedPhones.IOS16}, {"watchOS", TestedPhones.WATCH},
+            {"iOS 7", IOS7}};
 
     /** The screen's answer; exactly these fields are read by OnboardingActivity. */
     static final class Pick {
@@ -282,7 +284,7 @@ import java.util.List;
         return out;
     }
 
-    /** macOS, iOS 16 or watchOS: the gate's answer for it, then the room its setup needs. */
+    /** A system after iOS 27: the gate's answer for it, then the room its setup needs. */
     private static Row otherRow(Facts f, String name, String guest) {
         Other o = null;
         for (Other x : f.others) {

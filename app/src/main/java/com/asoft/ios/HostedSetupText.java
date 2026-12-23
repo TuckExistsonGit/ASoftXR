@@ -59,6 +59,9 @@ final class HostedSetupText {
 
     /** The same in @system's words: macOS's OS image is "macOS itself". */
     static String memberName(HostedSystem system, String role, String fallback) {
+        if (system.ios7() && HostedIos7.ROOT_ROLE.equals(role)) {
+            return "Disk image (" + system.name + " itself)";
+        }
         if (!system.ios27() && "os".equals(role)) {
             return "OS image (" + system.name + " itself)";
         }

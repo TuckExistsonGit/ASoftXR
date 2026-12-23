@@ -97,6 +97,41 @@ public class BootBoxTest {
     }
 
     @Test
+    public void theLockLayoutsPictureCoversAnUprightPanel() {
+        // phones from 16:9 to 21:9, the cover display of a fold and its near square inner one, and the small window
+        int[][] panels = {{1080, 1920}, {1080, 2340}, {1440, 3120}, {1080, 2520}, {904, 2316}, {1856, 2160}};
+        for (int[] p : panels) {
+            for (boolean small : new boolean[] {false, true}) {
+                BootLayout l = BootLayout.lock(p[0], p[1], small, 1f);
+                float k = l.anchorR / 450f;
+                String at = p[0] + "x" + p[1] + (small ? " small" : "");
+                assertTrue(at, l.anchorX - 660f * k <= 0.5f && l.anchorX + 660f * k >= p[0] - 0.5f);
+                assertTrue(at, l.anchorY - 990f * k <= 0.5f && l.anchorY + 1650f * k >= p[1] - 0.5f);
+                assertTrue(l.slide);
+                if (!small) {
+                    // the three lines and the seconds stay on the panel
+                    assertTrue(at, l.lineStart + 2 * 23f * l.unit + 22f * l.unit < p[1]);
+                }
+            }
+        }
+        // a usual phone keeps the other stories' ring
+        assertEquals(BootLayout.story(1440, 3120, false, 0f).anchorR, BootLayout.lock(1440, 3120, false, 0f).anchorR, 0f);
+        // the ring is thinner once it is white on the light sky
+        assertTrue(BootLayout.lock(1440, 3120, false, 1f).stroke() < BootLayout.lock(1440, 3120, false, 0f).stroke());
+        assertEquals(0xFF808080, BootPainter.mix(0xFF000000, 0xFFFFFFFF, 0.502f));
+        assertEquals(0xFF2A2A2A, BootPainter.mix(0xFF2A2A2A, 0x42FFFFFF, 0f));
+    }
+
+    @Test
+    public void iOs7sScreenSlidesOutAfterItsRobotHasTheLine() {
+        assertEquals(0f, RootedBootMotion.slide(-1), 0f);
+        assertEquals(0f, RootedBootMotion.slide(RootedBootMotion.SLIDE_AT_MS), 0f);
+        assertEquals(0.5f, RootedBootMotion.slide(RootedBootMotion.SLIDE_AT_MS + RootedBootMotion.SLIDE_MS / 2), 1e-4f);
+        assertEquals(1f, RootedBootMotion.slide(RootedBootMotion.SLIDE_AT_MS + RootedBootMotion.SLIDE_MS), 0f);
+        assertTrue(RootedBootMotion.SLIDE_AT_MS + RootedBootMotion.SLIDE_MS >= RootedBootMotion.LOCK_CLIP_MS);
+    }
+
+    @Test
     public void theNotebookLayoutIsTheDraftsCompositionAndFitsThePanel() {
         int[] box = {-1378, -1040, 1422, 1067};
         BootLayout l = BootLayout.mac(3120, 1440, false, 0f, box, new int[] {-898, -282, 898, 752}, false);
@@ -129,6 +164,15 @@ public class BootBoxTest {
         assertEquals("The display server (backboardd) is up", BootSet.of(HostedSystem.WATCHOS).caption(8));
         assertEquals("iOS 16 runs; its first picture is still to come", BootSet.of(HostedSystem.IOS16).caption(10));
         assertEquals("The lock screen (SpringBoard) is starting", BootSet.of(HostedSystem.IOS16).caption(9));
+        assertEquals("iOS 7", BootSet.of(HostedSystem.IOS7).title);
+        assertEquals("Starting iOS 7", BootSet.of(HostedSystem.IOS7).caption(0));
+        assertEquals("iOS 7's system volume is mounted", BootSet.of(HostedSystem.IOS7).caption(4));
+        assertEquals("The lock screen (SpringBoard) is starting", BootSet.of(HostedSystem.IOS7).caption(9));
+        assertTrue(BootSet.of(HostedSystem.IOS7).slides);
+        assertFalse(BootSet.of(HostedSystem.IOS16).slides);
+        for (HostedSystem s : HostedSystem.ALL) {
+            assertTrue(s.id, s.bootScreen());
+        }
         assertNull(BootSet.of(HostedSystem.IOS27).layout(1080, 2340, false, 0f, null, false));
         assertEquals("The home screen (SpringBoard) is starting", RootedBootStage.caption(9));
     }

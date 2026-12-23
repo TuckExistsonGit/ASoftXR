@@ -139,7 +139,7 @@ public class HostedCacheFileTest {
         }
         // macOS has none: its cache files are stored compressed
         assertNull(HostedCacheFile.of(HostedSystem.MACOS));
-        assertEquals("the systems of this app", 4, HostedSystem.ALL.length);
+        assertEquals("the systems of this app", 5, HostedSystem.ALL.length);
     }
 
     @Test

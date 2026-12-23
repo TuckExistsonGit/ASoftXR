@@ -51,6 +51,9 @@ public class LogsFilterTest {
     public void theChoiceHasAllFirstAndMapsBack() {
         assertEquals("All", LogsFilter.choiceLabels()[0]);
         assertEquals("watchOS", LogsFilter.choiceLabels()[4]);
+        assertEquals(6, LogsFilter.choiceLabels().length);
+        assertEquals("iOS 7", LogsFilter.choiceLabels()[5]);
+        assertEquals("ios7", LogsFilter.idAt(5));
         assertNull(LogsFilter.idAt(0));
         assertEquals("macos", LogsFilter.idAt(2));
         assertEquals(2, LogsFilter.indexOf("macos"));

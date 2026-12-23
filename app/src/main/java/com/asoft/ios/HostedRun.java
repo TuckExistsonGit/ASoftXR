@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -438,7 +439,49 @@ final class HostedRun {
     }
 
     /**
-     * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS and iOS 16: the same start
+     * iOS 7's settings beside its conf: watchSets without the add-on question. Its GL (GLAsoft7 in the set) carries its own GPU driver, so only
+     * a phone whose GPU cannot be used (@cpuDraw) gets gpu=2d, and the same GL then draws on the CPU.
+     */
+    static List<String> ios7Sets(boolean cpuDraw) {
+        List<String> sets = new ArrayList<>(Arrays.asList(WATCH_CPUS, WATCH_CLUSTERS, WATCH_BASEBAND));
+        if (cpuDraw) {
+            sets.add(GPU_2D);
+        }
+        // the network iOS 27 has without root; wifid speaks to the kernel's driver through the set's own library (shim7/a7_wifi.h)
+        sets.add("wifi=user");
+        return sets;
+    }
+
+    /**
+     * The boot arguments iOS 7's start adds to the set's own (its conf's boot-args=), as ios16BootArgsAdd does for iOS 16: the
+     * phone's zone (as iOS 7's old data can say it, Zones7), the diagnostic switches of the test set and the density of the iPhone 5s's panel. The engine adds the kernel
+     * switches of build 11D257 itself. iosurface_debug=0x14: the kernel's default (0x10) and its bit 2, lookups of a global surface
+     * by number: iOS 7's window server finds the app pictures of the app switcher so, and iOS 16's kernel refuses it without the bit. @gpu: the words that publish the GPU's service to the guest (the engine's own for iOS 7 keep it off,
+     * and stay out where one is named) and the memory a Vulkan device needs in a small daemon, as iOS 16's Metal start has them.
+     */
+    static List<String> ios7BootArgsAdd(String zoneId, boolean gpu) {
+        List<String> a = new ArrayList<>();
+        String zone = watchZoneSet(Zones7.of(zoneId));
+        if (zone != null) {
+            a.add(zone);
+        }
+        a.add("boot-args-add=asoft-exec-log=1");
+        a.add("boot-args-add=asoft-exit-log=1");
+        a.add("boot-args-add=asoft-display-ppi=326");
+        a.add("boot-args-add=iosurface_debug=0x14");
+        // configd names en0 through IONetworkStack, which wants an entitlement iOS 7's has not (as iOS 16's; the engine adds it there)
+        a.add("boot-args-add=oneios-grant=configd:com.apple.networking.ionetworkstack.user-client");
+        if (gpu) {
+            for (String word : new String[] {"native-source-storage=1", "vgpu-3d=1", "droidvm-gpu-metal=1", "oneios-gpu-metal=1",
+                    "asoft-memlimit=backboardd:900,*:96"}) {
+                a.add("boot-args-add=" + word);
+            }
+        }
+        return a;
+    }
+
+    /**
+     * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS, iOS 16 and iOS 7: the same start
      * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) without
      * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image) and
      * @extraSets.
@@ -475,7 +518,7 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
-        List<String> sets = new ArrayList<>(watchSets(image, cpuDraw));
+        List<String> sets = new ArrayList<>(s.ios7() ? ios7Sets(cpuDraw) : watchSets(image, cpuDraw));
         if (extraSets != null) {
             sets.addAll(extraSets);
         }

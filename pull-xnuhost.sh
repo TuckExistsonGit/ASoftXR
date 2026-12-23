@@ -2,12 +2,12 @@
 # iOS 27's engine (xnuhost, with and without root) and its audio helper into app/src/oneios/jniLibs, which every build carries:
 #   bash pull-xnuhost.sh [path of libxnuhost.so] [path of liboneiosaudio.so]
 # The default is the build runtime.json describes (the one engine of all four hosted systems, iOS 27, macOS, watchOS and iOS 16, with the
-# phone's-own-Vulkan way of a phone without Adreno: asoft/engine-020-16k 3e792a3 = 1c2ea43 (asoft/engine-020-kva-limit) + the cache file; 1c2ea43 = a3fc7d1 (asoft/engine-020-uskip) + the mapping limit fix; a3fc7d1 = asoft/engine-020-take-1221 a100410 (721b30b + six fixes from reports of other phones) + unmap-skip);
+# phone's-own-Vulkan way of a phone without Adreno: asoft/ios7-engine 2f91405 = f0649ff + the clock for timed + room in iOS 7's boot arguments; f0649ff = 3e792a3 + iOS 7; asoft/engine-020-16k 3e792a3 = 1c2ea43 (asoft/engine-020-kva-limit) + the cache file; 1c2ea43 = a3fc7d1 (asoft/engine-020-uskip) + the mapping limit fix; a3fc7d1 = asoft/engine-020-take-1221 a100410 (721b30b + six fixes from reports of other phones) + unmap-skip);
 # the audio helper is the one built with the RGBA engine (3b265bb1, asoft names in its environment, the ones this engine gives).
 # The SHA-256 of each must be the one app/src/main/assets/hosted/runtime.json records (engine, audio_helper). The files are gitignored: no commit carries them, every APK does (app/build.gradle).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=${1:-/c/asoft-runs/native-speed/rel16k/libxnuhost-16k-rel.so}
+SRC=${1:-/d/ios7/hosted/libxnuhost-ios7-2f91405.so}
 HELPER=${2:-/d/asoft-android/tmp-979/engine-rgba/liboneiosaudio.so}
 OUT=$HERE/app/src/oneios/jniLibs/arm64-v8a
 JSON=$HERE/app/src/main/assets/hosted/runtime.json

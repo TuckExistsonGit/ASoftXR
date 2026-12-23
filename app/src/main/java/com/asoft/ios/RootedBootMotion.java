@@ -23,6 +23,11 @@ final class RootedBootMotion {
     /** The opening begins this long after iOS drew its first picture, and takes {@link #REVEAL_MS}. */
     static final long REVEAL_DELAY_MS = 250;
     static final long REVEAL_MS = 900;
+    /**
+     * iOS 7's way onto the guest (BootLayout#lock): its pack's opening plays ({@link #LOCK_CLIP_MS}) and, from
+     * {@link #SLIDE_AT_MS}, the whole screen slides out to the right for {@link #SLIDE_MS}.
+     */
+    static final long LOCK_CLIP_MS = 1200, SLIDE_AT_MS = 900, SLIDE_MS = 700;
     /** A longer gap between two looks than this counts as this much (a stalled process must not jump the ring). */
     private static final long MAX_STEP_MS = 1000;
     private static final float BACK = 2.7f;
@@ -116,6 +121,12 @@ final class RootedBootMotion {
         }
         float q = Math.min(1f, (float) (drawsForMs - REVEAL_DELAY_MS) / REVEAL_MS);
         // slow at both ends: on the phone a fast start was over in three frames
+        return q * q * (3f - 2f * q);
+    }
+
+    /** How far iOS 7's screen has slid out, 0 to 1, {@code drawsForMs} after the guest drew. */
+    static float slide(long drawsForMs) {
+        float q = Math.max(0f, Math.min(1f, (float) (drawsForMs - SLIDE_AT_MS) / SLIDE_MS));
         return q * q * (3f - 2f * q);
     }
 

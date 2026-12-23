@@ -258,7 +258,7 @@ public class OldQemuInstallTest {
     @Test
     public void theHostedSystemsFoldersAreNeverOldInstalls() throws IOException {
         File files = files();
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             put(files, s.id + "/image/os.img", 20 * MIB);
             put(files, s.id + "/setup/ipsw/x", 20 * MIB);
             put(files, s.id + "/data.img", 20 * MIB);
@@ -267,7 +267,7 @@ public class OldQemuInstallTest {
         assertTrue(OldQemuInstall.findAll(files).isEmpty());
         for (OldQemuInstall.System old : OldQemuInstall.System.values()) {
             for (File p : OldQemuInstall.pathsOf(files, old)) {
-                for (HostedSystem s : HostedSystem.EVERY) {
+                for (HostedSystem s : HostedSystem.ALL) {
                     assertFalse(p.getPath(), p.getName().startsWith(s.id));
                 }
             }
@@ -276,7 +276,7 @@ public class OldQemuInstallTest {
         for (OldQemuInstall.System old : OldQemuInstall.System.values()) {
             assertTrue(OldQemuInstall.delete(files, old).ok());
         }
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             assertTrue(s.id, new File(files, s.id + "/image/os.img").isFile());
         }
     }

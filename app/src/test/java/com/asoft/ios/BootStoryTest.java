@@ -341,6 +341,57 @@ public class BootStoryTest {
     }
 
     @Test
+    public void iOs7sPackWaitsWithoutABreakAndBringsItsOpening() throws IOException {
+        BootPack pack = real("boot-ios7.pack");
+        if (pack == null) {
+            return;
+        }
+        assertEquals(12, pack.parts());
+        // a full screen picture: under the ring, and its wait and its opening each begin on a keyframe of the video
+        assertFalse(pack.overRing());
+        assertTrue(pack.video());
+        int w0 = pack.firstFrame(10), o0 = pack.firstFrame(11);
+        assertEquals(w0, pack.keyAtOrBefore(w0));
+        assertEquals(o0, pack.keyAtOrBefore(o0));
+        assertEquals(RootedBootMotion.LOCK_CLIP_MS, pack.durationMs(11));
+        assertEquals(0f, pack.layout(0), 0f);
+        assertEquals(1f, pack.layout(w0), 0f);
+        BootStory s = new BootStory(pack, 400, false);
+        assertTrue(s.hasOpening());
+        long now = 0;
+        while (!s.finished()) {
+            s.tick(now += 33, 3f, false);
+            assertTrue(now < 40_000);
+        }
+        int rounds = 0, before = w0;
+        for (long end = now + 3 * pack.durationMs(10) + 200; now < end; ) {
+            s.tick(now += 33, 10f, false);
+            int f = BootFrames.frameOf(s.frameA());
+            // the loop's last picture blends into its own first one, never into the opening
+            assertTrue(f >= w0 && f < o0);
+            assertTrue(BootFrames.frameOf(s.frameB()) >= w0 && BootFrames.frameOf(s.frameB()) < o0);
+            assertTrue(BootFrames.frameOf(s.frameAhead()) < o0);
+            rounds += f < before ? 1 : 0;
+            before = f;
+        }
+        assertEquals(3, rounds);
+        // the guest draws: from the picture that showed into the opening, which ends on the pack's last picture
+        int showed = s.frameA();
+        s.open(0);
+        assertEquals(showed, s.frameA());
+        assertEquals(id(o0), s.frameB());
+        assertEquals(0f, s.fraction(), 0f);
+        s.open(BootStory.OPEN_CROSS_MS / 2);
+        assertEquals(showed, s.frameA());
+        assertEquals(0.5f, s.fraction(), 0.01f);
+        s.open(600);
+        assertEquals(o0 + pack.frameCount(11) / 2, BootFrames.frameOf(s.frameA()));
+        assertTrue(s.moving());
+        s.open(10_000);
+        assertEquals(id(pack.frames() - 1), s.frameA());
+    }
+
+    @Test
     public void aNewBootWhilePartNinePlaysEndsItForGood() throws IOException {
         BootPack pack = real("boot-seed.pack");
         if (pack == null) {

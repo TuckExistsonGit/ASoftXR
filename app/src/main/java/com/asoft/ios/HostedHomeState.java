@@ -70,6 +70,8 @@ final class HostedHomeState {
          * An update line and a failed start come before it, the last run's line after it.
          */
         String cardNote;
+        /** Where the system runs, by the chip's name (HostedCard.chipLine), for a ready one's line; null: the last run's line. */
+        String chipLine;
         /**
          * The cause of the crash record that stands for the system (CrashReport.pendingFor), null for none. While the set is ready and
          * no update waits, the state is STOPPED with the cause's short form as its line, as iOS 27's card says it (HostedPanel).
@@ -105,7 +107,8 @@ final class HostedHomeState {
 
     /** The words before a set that is not whole is told where it goes. */
     static String notWhole(HostedSystem s, String problem, String folder) {
-        String where = s.watch() || s.ios16() ? " (Set up on the Setup page makes it from Apple's file on this phone)." : " (made on a PC from the macOS restore image).";
+        String where = s.watch() || s.ios16() || s.ios7() ? " (Set up on the Setup page makes it from Apple's file on this phone)."
+                : " (made on a PC from the macOS restore image).";
         return "The " + s.name + " image set is not whole: " + problem + ". It goes in " + folder + where;
     }
 
@@ -116,9 +119,9 @@ final class HostedHomeState {
     static final String BOOTING_LINE = "The desktop comes when the boot is done.";
     static final String STOPPING_LINE = "Saving macOS's data.";
 
-    /** What the first picture is of: the desktop, the watch's clock face, iOS 16's lock screen. */
+    /** What the first picture is of: the desktop, the watch's clock face, iOS 16's and 7's lock screen. */
     static String firstPicture(HostedSystem s) {
-        return s.watch() ? "the clock face" : s.ios16() ? "the lock screen" : "the desktop";
+        return s.watch() ? "the clock face" : s.ios16() || s.ios7() ? "the lock screen" : "the desktop";
     }
 
     static String bootingLine(HostedSystem s) {
@@ -199,6 +202,8 @@ final class HostedHomeState {
             line = HostedCard.first(firstLines(f.startError, 1));
         } else if (f.cardNote != null && !f.cardNote.isEmpty()) {
             line = HostedCard.first(f.cardNote);
+        } else if (f.chipLine != null) {
+            line = f.chipLine;      // (the last run and the data's size are in Details)
         } else {
             line = f.lastRun.isEmpty() ? data : f.lastRun;
         }
@@ -235,8 +240,9 @@ final class HostedHomeState {
             s.action = Action.NONE;
         } else if (HostedSetupHome.SET_UP.equals(l.button)) {
             s.kind = SystemLine.Kind.NOT_THERE;
-            s.line = HostedCard.GET_HINT;
-            s.full = "";
+            // (how long iOS 7's setup takes is not said: it was not timed on a phone)
+            s.line = f.system.ios7() ? HostedCard.GET_HINT_FROM : HostedCard.GET_HINT;
+            s.full = f.system.ios7() ? HostedGuestFacts.IOS7 : "";
             s.button = "Set up";
             s.action = Action.OPEN_SETUP;
         } else {

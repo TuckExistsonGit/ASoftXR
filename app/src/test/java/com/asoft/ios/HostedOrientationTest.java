@@ -23,7 +23,7 @@ public class HostedOrientationTest {
 
     @Test
     public void everySystemButMacosStaysPortrait() {
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (s == HostedSystem.MACOS) {
                 continue;
             }

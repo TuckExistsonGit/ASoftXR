@@ -25,9 +25,14 @@ final class HostedImage {
     /** watchOS's set has one OS volume (no SystemOS, no AppOS): the roles it must list. */
     static final String[] WATCH_REQUIRED_ROLES = {"os", "kernel", "data-seed"};
 
+    /**
+     * iOS 7's set: one OS volume like the watch's, and the empty Data container its Data store is made from (it has no newfs_apfs).
+     */
+    static final String[] IOS7_REQUIRED_ROLES = {"os", "kernel", "data-seed", "data-container"};
+
     /** The roles @s's manifest must list. */
     static String[] requiredRoles(HostedSystem s) {
-        return s != null && s.watch() ? WATCH_REQUIRED_ROLES : REQUIRED_ROLES;
+        return s != null && s.watch() ? WATCH_REQUIRED_ROLES : s != null && s.ios7() ? IOS7_REQUIRED_ROLES : REQUIRED_ROLES;
     }
 
     /** What the check found. */
@@ -60,12 +65,17 @@ final class HostedImage {
         return new File(hostedRoot, "image");
     }
 
+    /** A set of @s is on the phone (its manifest is there; check() says whether it is whole). */
+    static boolean present(android.content.Context c, HostedSystem s) {
+        return new File(dir(HostedRun.root(c, s)), MANIFEST).isFile();
+    }
+
     /** Checks the set in @dir (files/hosted27/image). */
     static Check check(File dir) {
         return check(dir, REQUIRED_ROLES);
     }
 
-    /** As above for @s's set (watchOS lists no SystemOS and no AppOS). */
+    /** As above for @s's set (watchOS and iOS 7 list no SystemOS and no AppOS). */
     static Check check(File dir, HostedSystem s) {
         return check(dir, requiredRoles(s));
     }

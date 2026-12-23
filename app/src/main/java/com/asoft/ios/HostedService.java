@@ -542,8 +542,8 @@ public class HostedService extends Service {
             return update;
         }
         // this version's GPU plug-in beside the kernel (HostedAddon): after the update check, so that a set which still waits for
-        // its kernel keeps what it has (watchOS and iOS 16 carry their own add-on in the set: HostedRun.WATCH_ADDON; macOS has
-        // none, and ensure() writes into iOS 27's folder whatever system starts)
+        // its kernel keeps what it has (watchOS and iOS 16 carry their own add-on in the set: HostedRun.WATCH_ADDON; macOS and
+        // iOS 7 have none, and ensure() writes into iOS 27's folder whatever system starts)
         if (system.ios27()) {
             try {
                 HostedAddon.ensure(this);
@@ -731,6 +731,17 @@ public class HostedService extends Service {
                         note(warning);
                         ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
                     }
+                } else if (sys.ios7()) {
+                    // iOS 7: the set's conf has the panel and the boot arguments; the start adds the words below; it draws on
+                    // the phone's GPU, or on the CPU where that cannot be used (gpu=2d, HostedRun.ios7Sets)
+                    String zoneId = java.util.TimeZone.getDefault().getID();
+                    sets = new java.util.ArrayList<>(HostedRun.ios7BootArgsAdd(zoneId, !ownCpuDraw));
+                    // the phone's nameservers for wifi=user (HostedNet), as iOS 27
+                    List<String> net = HostedNet.sets(this);
+                    sets.addAll(net);
+                    note(HostedNet.startNote(net));
+                    note("ios7: time zone " + zoneId + (Zones7.of(zoneId).equals(zoneId) ? "" : " as " + Zones7.of(zoneId)) + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)")
+                            + " | " + String.join(" ", HostedRun.ios7Sets(ownCpuDraw)) + " | graphics: " + (ownCpuDraw ? "CPU" : "GPU"));
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot
@@ -757,8 +768,10 @@ public class HostedService extends Service {
                 if (metalRun && !capWord.isEmpty()) {
                     sets.add("boot-args-add=" + capWord);       // joins the other boot-args-add settings below (joinBootArgsAdd)
                 }
-                // the kernel kit's 16 KiB pages and the cache file ("Fast memory")
-                sets.addAll(HostedRun.kitSets(fastMemoryWords(sys, root, sets, debuggableBuild)));
+                // the kernel kit's 16 KiB pages and the cache file ("Fast memory"); none of it for iOS 7 (HostedSystem.fastMemory)
+                if (sys.fastMemory()) {
+                    sets.addAll(HostedRun.kitSets(fastMemoryWords(sys, root, sets, debuggableBuild)));
+                }
                 cmd = HostedRun.command(sys, HostedRun.engineFile(this).getPath(), HostedRun.image(root), HostedRun.data(root),
                         HostedRun.session(root), ramMiB, sets, sys.own() ? ios16Cpu : ownCpuDraw);
                 noteDraw(ios16Cpu, root);
@@ -866,7 +879,7 @@ public class HostedService extends Service {
                 cmd.addAll(HostedPrefs.devArgs(new File(root, HostedPrefs.DEV_ARGS)));
             }
             if (sys.own()) {
-                // the engine keeps the last of a repeated key: the zone, (iOS 16: the switches and the density) and a dev-args
+                // the engine keeps the last of a repeated key: the zone, (iOS 16 and 7: the switches and the density) and a dev-args
                 // boot-args-add are one
                 cmd = HostedRun.joinBootArgsAdd(cmd);
             }
@@ -1315,7 +1328,7 @@ public class HostedService extends Service {
         // every system's own session: the run's system first, then the others (a leftover may be any system's xnuhost)
         final List<File> sessions = new java.util.ArrayList<>();
         sessions.add(HostedRun.session(HostedRun.root(c, system())));
-        for (HostedSystem s : HostedSystem.EVERY) {
+        for (HostedSystem s : HostedSystem.ALL) {
             if (s != system()) {
                 sessions.add(HostedRun.session(HostedRun.root(c, s)));
             }
