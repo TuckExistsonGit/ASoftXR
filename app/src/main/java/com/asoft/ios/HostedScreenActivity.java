@@ -189,12 +189,7 @@ public class HostedScreenActivity extends Activity {
 
                 @Override
                 public boolean crownTurn(int units) {
-                    // visionOS takes no crown from the kernel: with its pointer the drawn wheel scrolls what the pointer is over
-                    if (screenView == null || !screenView.guestDriven()) {
-                        return false;
-                    }
-                    screenView.guestScroll(0, -units / (double) HostedCrown.PER_NOTCH);
-                    return true;
+                    return screenView != null && screenView.crown(units);
                 }
 
                 @Override
