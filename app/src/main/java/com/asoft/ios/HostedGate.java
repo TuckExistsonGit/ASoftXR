@@ -196,6 +196,12 @@ final class HostedGate {
         String vulkan = wantVulkan ? vulkanProblem(f) : null;
         v.vulkanDraw = wantVulkan && vulkan == null;
         v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw);
+        if (s.vision() && v.gpuUnusable) {
+            // visionOS's compositor draws with Metal only: there is no CPU picture to fall back to
+            v.reasons.add("visionOS draws only with an Adreno GPU whose driver takes the engine's memory"
+                    + (noAdreno ? ": " + gpuName(f).toLowerCase(Locale.ROOT).replace("this phone's gpu", "this phone's GPU") + " has no path to it."
+                    : ". " + driver));
+        }
         if (v.ok() && v.vulkanDraw) {
             v.note = vulkanNote(s, f);
         }

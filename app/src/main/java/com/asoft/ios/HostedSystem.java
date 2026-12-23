@@ -59,16 +59,17 @@ final class HostedSystem {
     static final HostedSystem IOS16 = new HostedSystem("hosted16", "iOS 16", "iOS", "iPhone", "many", "hosted16", 3072);
 
     /**
-     * visionOS 27.2 (Apple Vision Pro), the fifth: 6 GiB (its runs use --ram 6G), rootless only, a landscape screen. It has no setup:
-     * its set (kernel, the GPU plug-in kernel.kc.gpuaddon listed in its manifest.json, its dev-args.txt) is put into files/hostedvision
-     * by hand. It runs on the one engine, started the lean way (own()) like the watch, but it never takes the watch's add-on update
-     * (HostedAddonWatch): its plug-in is part of the set.
+     * visionOS 27.2 (24N120, Apple Vision Pro), the fifth: 5 GiB, rootless only, a landscape screen. Set up makes its set on the
+     * phone from Apple's files (the IPSW, and the synthetic rooms out of the visionOS Simulator Runtime); a set put there by hand
+     * from a PC goes on working, and counts as there as long as it is whole. It runs on the one engine, started the lean way
+     * (own()) like the watch, with its own CPUs and boot words (HostedRun.visionSets), and it never takes the watch's add-on
+     * update (HostedAddonWatch): its plug-in is part of the set (the kernel kit places it).
      */
-    static final HostedSystem VISIONOS = new HostedSystem("hostedvision", "visionOS", "visionOS", "Apple Vision Pro", "many", "hostedvision", 6144);
+    static final HostedSystem VISIONOS = new HostedSystem("hostedvision", "visionOS", "visionOS", "Apple Vision Pro", "many", "hostedvision", 5120);
 
     /** The systems that have a setup, a kit or a store seed to talk about (the loops of HostedKit and HostedSetupText). */
-    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16};
-    /** Every system the hosted mode starts: ALL, and watchOS, iOS 16 and visionOS, which are put on the phone from a PC and have no setup. */
+    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, VISIONOS};
+    /** Every system the hosted mode starts: since visionOS has a setup, the same as ALL. */
     static final HostedSystem[] EVERY = {IOS27, MACOS, WATCHOS, IOS16, VISIONOS};
 
     /** The system of @id; null for an unknown word, IOS27 for null (an intent or a stage from before macOS). */
@@ -99,10 +100,10 @@ final class HostedSystem {
 
     /**
      * The file of its setup plan under assets/setup (and in the repository's setup/): hosted27.json, hostedmac.json, hosted-watch.json,
-     * hosted16.json (the id is the folder under files/; the watch's plan file has a dash as the task named it).
+     * hosted16.json, hosted-vision.json (the id is the folder under files/; the watch's and visionOS's plan files have a dash).
      */
     String planFile() {
-        return (watch() ? "hosted-watch" : id) + ".json";
+        return (watch() ? "hosted-watch" : vision() ? "hosted-vision" : id) + ".json";
     }
 
     boolean watch() {

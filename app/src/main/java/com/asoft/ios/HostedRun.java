@@ -317,6 +317,31 @@ final class HostedRun {
     /** The Metal add-on next to the kernel: its presence in the set is what turns the guest's 3D path on (watchSets). */
     static final String WATCH_ADDON = "kernel.kc.gpuaddon";
 
+    /** visionOS's guest: 8 vCPUs, the engine's own count (the watch's 4 had two efficiency ones and the frames came late). */
+    static final String VISION_CPUS = "cpus=8", VISION_CLUSTERS = "clusters=EEPPPPPP";
+    /**
+     * visionOS's guest boot words, what its runs on the S25 used (2026-12-22): no Actuator audio device, the synthetic rooms
+     * (kernel patch 0175), RealityEnvironment's failed opens printed, occlusion culling on the CPU's choice, the plug-in's idle GPU
+     * pool, and 16 KiB VM pages (patch 0182). A dev-args.txt word of the same name replaces one (joinBootArgsAdd).
+     */
+    static final String VISION_WORDS = "oneios-actuator=0 asoft-rooms=1 oneios-sysfail=RealityEnvironment oneios-sysfail-enoent=1 "
+            + "asoft-occl=2 oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128 asoft-vm-16k=1";
+
+    /** visionOS's "key=value" settings: its CPUs and boot words, and gpu=2d as watchSets says (which the gate keeps from happening). */
+    static List<String> visionSets(File image, boolean cpuDraw) {
+        List<String> sets = new ArrayList<>();
+        sets.add(VISION_CPUS);
+        sets.add(VISION_CLUSTERS);
+        sets.add(WATCH_BASEBAND);
+        if (cpuDraw || !new File(image, WATCH_ADDON).isFile()) {
+            sets.add(GPU_2D);
+        }
+        for (String w : VISION_WORDS.split(" ")) {
+            sets.add("boot-args-add=" + w);
+        }
+        return sets;
+    }
+
     /**
      * The "key=value" settings watchOS's start adds, which the set's xnuhost.conf cannot carry (the engine reads clusters, baseband
      * and cpus from the command line only): the PC runs' cpus, clusters and baseband, and gpu=2d while the set has no Metal add-on,
@@ -352,7 +377,9 @@ final class HostedRun {
     static List<String> joinBootArgsAdd(List<String> cmd) {
         final String key = "boot-args-add=";
         int first = -1;
-        StringBuilder joined = new StringBuilder();
+        // by the word's name: a later word of a name takes the place of the earlier one (the kernel reads the first it finds, so
+        // both on the line would leave dev-args.txt's without effect)
+        java.util.Map<String, String> words = new java.util.LinkedHashMap<>();
         int count = 0;
         List<String> out = new ArrayList<>();
         for (int i = 0; i < cmd.size(); i++) {
@@ -360,7 +387,13 @@ final class HostedRun {
                 if (first < 0) {
                     first = out.size();
                 }
-                joined.append(count++ > 0 ? " " : "").append(cmd.get(i + 1).substring(key.length()));
+                count++;
+                for (String w : cmd.get(i + 1).substring(key.length()).split(" ")) {
+                    if (!w.isEmpty()) {
+                        int eq = w.indexOf('=');
+                        words.put(eq < 0 ? w : w.substring(0, eq), w);
+                    }
+                }
                 i++;
                 continue;
             }
@@ -370,7 +403,7 @@ final class HostedRun {
             return cmd;
         }
         out.add(first, "--set");
-        out.add(first + 1, key + joined);
+        out.add(first + 1, key + String.join(" ", words.values()));
         return out;
     }
 
@@ -462,7 +495,7 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
-        List<String> sets = new ArrayList<>(watchSets(image, cpuDraw));
+        List<String> sets = new ArrayList<>(s.vision() ? visionSets(image, cpuDraw) : watchSets(image, cpuDraw));
         if (s.vision()) {
             sets.add(HEADPOSE_LIVE);
         }

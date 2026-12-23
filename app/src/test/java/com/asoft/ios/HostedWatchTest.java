@@ -47,7 +47,7 @@ public class HostedWatchTest {
             assertNotEquals(o.prefs, w.prefs);
             assertFalse(o.watch());
         }
-        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16), Arrays.asList(HostedSystem.ALL));
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.VISIONOS), Arrays.asList(HostedSystem.ALL));
         // visionOS is started like the watch but has no setup: EVERY has it, ALL does not
         assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.VISIONOS),
                 Arrays.asList(HostedSystem.EVERY));

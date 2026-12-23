@@ -105,7 +105,7 @@ final class HostedHomeState {
 
     /** The words before a set that is not whole is told where it goes. */
     static String notWhole(HostedSystem s, String problem, String folder) {
-        String where = s.vision() ? " (put there by hand from a PC: visionOS has no setup)." : s.watch() || s.ios16() ? " (Set up on the Setup page makes it from Apple's file on this phone)." : " (made on a PC from the macOS restore image).";
+        String where = s.own() ? " (Set up on the Setup page makes it from Apple's file on this phone)." : " (made on a PC from the macOS restore image).";
         return "The " + s.name + " image set is not whole: " + problem + ". It goes in " + folder + where;
     }
 

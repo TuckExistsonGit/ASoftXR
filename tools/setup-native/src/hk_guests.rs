@@ -249,6 +249,89 @@ pub fn watchos(root: &dyn OsRoot, a: &GuestArgs) -> R<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------------------------------- visionOS
+
+const VISION_LEFT_OUT: [&str; 3] = [
+    "launchd sandbox stub, staged apps + libxpc lwcr, persona step (QEMU route: edits of the root)",
+    "job disable list (rootx-churn.py), synthetic rooms, FeatureFlags RealityEnvironment/ShowEnvironmentsOnSimulator",
+    "Metal plug-in, guest helpers, MobileGestalt cache, owner trust list",
+];
+
+/// image-hook-visionos (setup/phone/guests/image-hook-visionos is the Python it is compared with).
+pub fn visionos(root: &dyn OsRoot, a: &GuestArgs) -> R<()> {
+    const WHO: &str = "image-hook-visionos";
+    let version = version_plist(root, WHO)?;
+    let build = pstr(&version, "ProductBuildVersion").unwrap_or_default();
+    let want = a.build.clone().filter(|b| !b.is_empty());
+    if build.is_empty() || want.as_ref().map_or(false, |w| *w != build) {
+        return Err(format!("{WHO}: the OS volume is {build}, the profile says {}", want.unwrap_or_default()));
+    }
+    let cache = "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e";
+    if !root.exists(cache)? {
+        return Err(format!("{WHO}: no shared cache at {cache}"));
+    }
+    missing_dirs(&a.data, WHO)?;
+    let mut seed = Seed { data: a.data.clone(), owners: BTreeMap::new() };
+    // usermanagerd aborts when /private/var/keybags, where it writes its persona manifest, is missing
+    let keybags = seed.host("keybags");
+    if !keybags.is_dir() {
+        fs::create_dir(&keybags).map_err(|e| e.to_string())?;
+        fs::set_permissions(&keybags, fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        seed.owners.insert("keybags".into(), (ROOT.0, ROOT.1, 0o755));
+    }
+    let mut prefs: Vec<(String, Vec<String>)> = Vec::new();
+    prefs.push(("com.apple.purplebuddy".into(), seed.merge_pref("com.apple.purplebuddy", vec![("ForceNoBuddy", P::Bool(true))])?));
+    // without the IR cameras UXM cannot make that plug-in's expert and stops
+    let uxm = "com.apple.userexperiencemanagerd";
+    let mut deny = match seed.read_plist(&format!("{PREFS}/{uxm}.plist"))?.as_ref().and_then(|d| d.get("PluginDenyList")) {
+        Some(P::Array(l)) => l.clone(),
+        _ => Vec::new(),
+    };
+    let camera = "RealityCameraUXMPlugin.plugin";
+    if !deny.iter().any(|x| matches!(x, P::Str(n) if n == camera)) {
+        deny.push(P::Str(camera.into()));
+    }
+    prefs.push((uxm.into(), seed.merge_pref(uxm, vec![("PluginDenyList", P::Array(deny))])?));
+    prefs.push((".GlobalPreferences".into(), seed.merge_pref(".GlobalPreferences", vec![("BKNoWatchdogs", P::Bool(true)), ("FBDisableWatchdog", P::Bool(true))])?));
+    prefs.push((
+        "com.apple.migration".into(),
+        seed.merge_pref(
+            "com.apple.migration",
+            vec![
+                ("LastSystemVersion", P::Str(build.clone())),
+                ("DMUserDataDisposition", P::dict(vec![("SyntheticDidUpgrade", P::Bool(false)), ("buildVersion", P::Str(build.clone()))])),
+            ],
+        )?,
+    ));
+    if let Some(o) = &a.owners {
+        seed.write_owners(o)?;
+    }
+    let out = a.overlay.join("userland");
+    fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let scale = a.scale.clone().filter(|x| !x.is_empty()).unwrap_or_else(|| "2".into());
+    if scale != "2" && scale != "3" {
+        return Err(format!("{WHO}: ONEIOS_SCALE '{scale}' is not 2 or 3"));
+    }
+    fs::write(out.join("xnuhost.conf"), format!("# written by image-hook-visionos: the UI scale of this image\nscale={scale}\n")).map_err(|e| e.to_string())?;
+    let report = Value::Dict(vec![
+        ("tool".into(), s("userland/image-hook-visionos")),
+        ("mode".into(), s("first-boot-minimal")),
+        ("build".into(), s(&build)),
+        ("product".into(), opt(pstr(&version, "ProductName"))),
+        ("version".into(), opt(pstr(&version, "ProductVersion"))),
+        ("layout".into(), s("single-volume")),
+        ("shared_cache".into(), s(cache)),
+        ("scale".into(), Value::Int(scale.parse().unwrap())),
+        ("preferences".into(), Value::Dict(prefs.iter().map(|(d, k)| (format!("{PREFS}/{d}.plist"), list_s(k))).collect())),
+        ("left_out".into(), Value::List(VISION_LEFT_OUT.iter().map(|x| s(x)).collect())),
+    ]);
+    write_json(&out.join("visionos-first-boot.json"), &report, true)?;
+    if let Some(i) = &a.info {
+        write_json(i, &report, false)?;
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------------- iOS 16
 
 const IOS16_LEFT_OUT: [&str; 8] = [
@@ -596,4 +679,25 @@ pub fn make_identity(src: &Path, out: &Path) -> R<String> {
         tree.kids.len(),
         tree.kids.iter().map(name_of).collect::<Vec<_>>().join(", ")
     ))
+}
+
+/// visionOS's identity: make-identity.py's tree of the N301 device tree, then the two edits that make it say it is the virtual
+/// headset V201 and not the hardware (the PC's adt-set.py and product-id edit): /target-type "VPHONE600" (the hardware-only
+/// daemons stay out) and /product/product-id, the 20 bytes wakeboardd reads as V201 (no display co-processor wanted).
+pub fn make_identity_vision(src: &Path, out: &Path) -> R<String> {
+    const V201: [u8; 20] = [0x67, 0xfe, 0xcd, 0xa6, 0xc2, 0x16, 0x27, 0x2c, 0xcc, 0xef, 0xab, 0x6a, 0xc0, 0xca, 0x56, 0xd2, 0xdf, 0x04, 0xa7, 0xa1];
+    let line = make_identity(src, out)?;
+    let (mut tree, _) = dt_parse(&fs::read(out).map_err(|e| e.to_string())?, 0, 0)?;
+    let target = tree.props.iter_mut().find(|(k, _, _)| k == "target-type").ok_or("the identity has no target-type")?;
+    target.1 = b"VPHONE600\0".to_vec();
+    let product = tree.kids.iter_mut().find(|k| name_of(k) == "product").ok_or("the identity has no /product")?;
+    let id = product.props.iter_mut().find(|(k, _, _)| k == "product-id").ok_or("/product has no product-id")?;
+    if id.1.len() != V201.len() {
+        return Err(format!("/product/product-id is {} bytes, not {}", id.1.len(), V201.len()));
+    }
+    id.1 = V201.to_vec();
+    let blob = flat(&tree);
+    check(&blob)?;
+    fs::write(out, &blob).map_err(|e| e.to_string())?;
+    Ok(format!("{line}; as the virtual headset V201, {} bytes", blob.len()))
 }
