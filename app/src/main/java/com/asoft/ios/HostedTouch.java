@@ -201,6 +201,14 @@ final class HostedTouch {
         endFrame();
     }
 
+    /** visionOS's Digital Crown turned by @steps (positive: more immersion): one frame. */
+    void crown(int steps) {
+        if (steps != 0) {
+            add(HostedInputLink.EV_KEY, HostedInputLink.KEY_CROWN, steps);
+            endFrame();
+        }
+    }
+
     /**
      * A mouse as a pointer (xnuhost's mouse=1): its position in the frame's pixels, the buttons that changed (@changed,
      * 1 left, 2 right, 4 middle) with their state in @buttons, and the wheel's steps: one frame.

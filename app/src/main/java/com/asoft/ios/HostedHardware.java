@@ -36,7 +36,7 @@ final class HostedHardware {
     private boolean gesture;
     private float scrollRest;
     private int scrollX, scrollY, frameW, frameH;
-    private boolean pointer;
+    private boolean pointer, crownDevice;
     private int pointerButtons, pointerX, pointerY;
     private float wheelRest;
     /** visionOS: a scroll by touch is a drag that cannot be taken for a tap; null for the others. */
@@ -125,11 +125,21 @@ final class HostedHardware {
         touch.pointer(x, y, pointerButtons, changed, wheel);
     }
 
+    /** visionOS's kernel has the crown's own HID device (HostedService.CROWN_ON). */
+    void setCrownDevice(boolean there) {
+        crownDevice = there;
+    }
+
     /**
-     * The Digital Crown turned by @units of the wheel (watchOS: positive moves the list on down), the wheel alone. Only when the
-     * guest drives the pointer device (mouse=1): a set without it takes nothing, and false says so (nothing sent).
+     * The Digital Crown turned by @units of the wheel. Where the kernel has visionOS's crown device: its steps, with or without
+     * a pointer device. Else the wheel alone (watchOS: positive moves the list on down), only when the guest drives the pointer
+     * device (mouse=1): a set without it takes nothing, and false says so (nothing sent).
      */
     boolean crown(int units) {
+        if (crownDevice) {
+            touch.crown(HostedCrown.steps(units));
+            return true;
+        }
         if (!pointer) {
             return false;
         }

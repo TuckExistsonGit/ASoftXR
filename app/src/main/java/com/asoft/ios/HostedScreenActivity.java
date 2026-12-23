@@ -138,6 +138,7 @@ public class HostedScreenActivity extends Activity {
         // a kernel that takes a hovering contact: visionOS's pointer follows the app's; else its mouse, where asked for
         screenView.setPointerReady(session != null && new File(session, "mouse").exists() && (!vision || own && !hover));
         screenView.setHover(hover && own);
+        screenView.setCrownDevice(vision && HostedService.visionCrown());
         if (vision && bar != null) {
             bar.controller(HostedPad.first() != null);
         }

@@ -12,6 +12,11 @@ package com.asoft.ios;
 final class HostedCrown {
     /** Wheel units per notch. */
     static final int PER_NOTCH = 30;
+    /**
+     * visionOS's own crown: its steps in a notch. SurfBoard moves the immersion 0.00375 a step (RealityDialStep), so a notch
+     * is 4.5 % and the whole range 22 notches. One notch also passes its guard against an accidental turn at no immersion.
+     */
+    static final int STEPS_PER_NOTCH = 12;
     /** Finger travel (dp) per notch. */
     static final int NOTCH_DP = 18;
 
@@ -39,6 +44,11 @@ final class HostedCrown {
     /** The wheel units of a number of notches (the sign is kept). */
     static int units(int notches) {
         return notches * PER_NOTCH;
+    }
+
+    /** visionOS's crown steps of @units of the wheel (the sign is kept: positive, the finger moving up, is more immersion). */
+    static int steps(int units) {
+        return units * STEPS_PER_NOTCH / PER_NOTCH;
     }
 
     /** Whether a touch that moved @dy pixels since it went down has left the tap: more than @slop pixels. */

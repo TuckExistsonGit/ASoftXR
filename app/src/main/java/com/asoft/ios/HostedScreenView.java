@@ -375,7 +375,12 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         touch.key(code, press);
     }
 
-    /** The watch's Digital Crown turned by @units of the wheel: false when the guest has no pointer device (nothing sent). */
+    /** visionOS's kernel has the crown's own device: the drawn crown turns it. */
+    void setCrownDevice(boolean there) {
+        hardware.setCrownDevice(there);
+    }
+
+    /** The Digital Crown turned by @units of the wheel: false when the guest takes none (nothing sent). */
     boolean crown(int units) {
         return hardware.crown(units);
     }

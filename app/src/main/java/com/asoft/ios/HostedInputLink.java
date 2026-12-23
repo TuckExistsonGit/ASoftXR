@@ -37,6 +37,8 @@ final class HostedInputLink implements HostedTouch.Sink {
     // the side button: the guest's buttons device has it as Consumer / Power (a Consumer Control collection since the
     // kernel kit of 2026-11-23, so iOS takes it as its lock button: it locks, and wakes a display that is off)
     static final int KEY_POWER = 116;
+    /** visionOS's Digital Crown turned: its value is the signed count of steps (xnuhost's XH_CROWN_CODE), no key state. */
+    static final int KEY_CROWN = 0x2e7;
     /** Events in one message, SYN_REPORT included. */
     static final int MAX_EVENTS = 64;
     private static final int MAX_PENDING = 256;          // a blocked guest must not make the queue grow without bound
