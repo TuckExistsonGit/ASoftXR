@@ -81,8 +81,8 @@
   },
   {
    "path": "kernel.kc",
-   "size": 95731712,
-   "sha256": "99b3b7d559e7ab08f47045fd5c3b0ab57c867b27bf57bc7e09ef74ee05f266fd",
+   "size": 95748096,
+   "sha256": "41d2b0981bfd461a3cd4f7639a779e66078b72a16d1de169a882c32ddb94fb4e",
    "role": "kernel",
    "format": "kernel-collection",
    "read_only": true,
@@ -91,7 +91,7 @@
   {
    "path": "kernel.kc.hashes",
    "size": 2976,
-   "sha256": "d5acfc94e2e6e1def62b1a914b24c277b6266b88db47a4a0553aaa8b50ccba8f",
+   "sha256": "f7bebb29374f5353be28120de1d1f426fbd5f148fc6282e85c0e20b968806ca3",
    "role": "hashes",
    "format": "oneios-hash-list-1"
   },
@@ -170,14 +170,14 @@
   },
   {
    "path": "kernel.kc.gpuaddon",
-   "size": 10178512,
-   "sha256": "bbe3bba7c0b9c645ba481078239a2cb481ec961604806788117a8d9b117c42df",
+   "size": 10232888,
+   "sha256": "0662a5eab4a105f32e7a664bfa098bc8a51fead1e51489ba3add77c30e9e17af",
    "role": "gpu-addon"
   },
   {
    "path": "kernel.kc.gpuaddon.cdhashes",
    "size": 190,
-   "sha256": "1a8e1b1df182e35ce1613f572ad7305189411cc9527b24472cf45561d0309fb0",
+   "sha256": "c807cfdbd113fc98bb6a7fb576204846bd0fb4a7f977fc89953fba09157c8719",
    "role": "gpu-addon-cdhashes"
   }
  ]

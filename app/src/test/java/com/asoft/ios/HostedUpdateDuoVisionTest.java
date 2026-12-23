@@ -251,7 +251,7 @@ public class HostedUpdateDuoVisionTest {
                 .append(addon).append("\"}");
         String m = "{\"files\":[" + files + "]}";
         assertNull(HostedCurrency.placedProblem(HostedCurrency.parse(m), p));
-        String no = HostedCurrency.placedProblem(HostedCurrency.parse(m.replace(addon, addon.replace(addon.charAt(0), '0'))), p);
+        String no = HostedCurrency.placedProblem(HostedCurrency.parse(m.replace(addon, addon.replace(addon.charAt(0), addon.charAt(0) == '0' ? '1' : '0'))), p);
         assertTrue(no, no.startsWith("kernel.kc.gpuaddon beside the kernel"));
         assertNotNull(HostedCurrency.placedProblem(HostedCurrency.parse("{\"files\":[]}"), p));
 
