@@ -113,6 +113,8 @@ def main():
         sys.exit(f'{a.conf} does not fit:\n  ' + '\n  '.join(why))
     if a.addon_cdhashes and not a.addon:
         sys.exit('--addon-cdhashes needs --addon')
+    if a.addon and a.system == 'vision':
+        sys.exit("visionOS's GPU plug-in (GPL, LGPL) is not part of its kernel kit: mk_vision_pair.py makes the two files")
 
     helper = {f'oneios/userland/{s["hook"]}': (a.hook, 0o755)}
     if not lean:

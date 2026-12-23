@@ -278,8 +278,9 @@ def main():
             'layout as hosted-watch.json, with these differences: the seed also holds the six synthetic rooms and one feature flag '
             '(seed.expect is the seed WITH them; "rooms" names the recipe that says which bytes of Apple\'s visionOS Simulator Runtime '
             'they are, rootCa the certificate its asset server is asked through); the kit is the hook alone and is never fetched; '
-            'kernelKit places xnuhost.conf and the Metal plug-in (the set needs it: visionOS draws with Metal only). '
-            'NOTHING IS UPLOADED YET: a debug APK carries the kernel kit (pull-hosted-kit.sh vision).')
+            'kernelKit places xnuhost.conf alone; the Metal plug-in the set needs (visionOS draws with Metal only) is a file of its own, "gpuAddon", '
+            'which mk_vision_pair.py writes together with kernelKit. '
+            'NOTHING IS UPLOADED YET: a debug APK carries both files (pull-hosted-kit.sh vision, pull-gpuaddonvision.sh).')
     if kkit.get('test'):
         about += (" THE KERNEL KIT PINNED HERE IS A TEST KIT (" + kkit['test'] + "; -TESTONLY is in its name and address): run "
                   "gen_guest_pins.py again with the released kit's table before this file goes into a release.")
