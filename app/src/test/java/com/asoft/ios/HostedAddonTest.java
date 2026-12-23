@@ -192,7 +192,7 @@ public class HostedAddonTest {
                 + "28d3ef4f373ea583ff3c21065489e788f55b383e " + HostedAddon.VULKAN_DRIVER + "\n", HostedAddon.listText(p));
         // the driver is listed, with the kernel of setup/hosted27.json's kernel kit (built with its kext) as the one it works with
         assertTrue(HostedAddon.listText(p).contains(" " + HostedAddon.VULKAN_DRIVER + "\n"));
-        assertEquals("e1d67576cec18108457778f923e5261d692a068358c6726593d65f8e36941213", p.vulkanKernel);
+        assertEquals("fac78d7543d4d6d482d3e687216613ca1c6789ff0edba82ba7421148396da14b", p.vulkanKernel);
     }
 
     @Test

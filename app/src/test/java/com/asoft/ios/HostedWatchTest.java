@@ -320,10 +320,10 @@ public class HostedWatchTest {
         // the other systems' entries are their own
         assertFalse(HostedAddon.parse(runtime).sha256.equals(p.sha256));
         assertFalse(HostedAddon16.pins(runtime).sha256.equals(p.sha256));
-        // the kernel kit pins kernel k16 with the 16 KiB pages (1abef289: 78b0da6e, which is 35a68fb6's k15 + 0133, the Digital Crown and IOSurfaceRoot for NanoSettings, + the 10-bit scan-out, + 0182 and 0190), and carries the set's conf as the repository has it
+        // the kernel kit pins kernel k16 with the 16 KiB pages (dda417a5: 1abef289 + 0186; 1abef289: 78b0da6e, which is 35a68fb6's k15 + 0133, the Digital Crown and IOSurfaceRoot for NanoSettings, + the 10-bit scan-out, + 0182 and 0190), and carries the set's conf as the repository has it
         HostedSetupPlan plan = HostedSetupPlan.load(repo("setup/hosted-watch.json"));
         assertTrue(plan.system.watch());
-        assertTrue(plan.kernelKit.kernel.sha256.startsWith("1abef289"));
-        assertTrue(plan.kernelKit.kit.sha256.startsWith("e1d93d0f"));
+        assertTrue(plan.kernelKit.kernel.sha256.startsWith("dda417a5"));
+        assertTrue(plan.kernelKit.kit.sha256.startsWith("a4b2eeb0"));
     }
 }
