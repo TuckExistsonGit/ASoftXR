@@ -52,6 +52,23 @@ public class BootStageTailTest {
     }
 
     @Test
+    public void aFirstStartIsReadOnAfterTheFirstPictureUntilLsdIsDone() throws IOException {
+        BootStageTail t = new BootStageTail(temp());
+        write(log, ABI + KERNEL + "[    3.500] guest     oneios-ls-state: no LaunchServices database or marker in any data container"
+                + " (lsd builds the database)\n" + FIRST, false);
+        assertTrue(t.poll(true));
+        assertEquals(RootedBootStage.TOP, t.stage());
+        assertFalse(t.finished());
+        write(log, "[   84.000] guest     oneios-cpu: 10 s: backboardd[55] 102%, lsd[96] 95%\n", true);
+        t.poll(true);
+        assertFalse(t.finished());
+        write(log, "[  204.000] guest     oneios-cpu: 10 s: SpringBoard[32] 40%\n", true);
+        t.poll(true);
+        assertTrue(t.finished());
+        assertFalse(t.firstRun.holds(0));
+    }
+
+    @Test
     public void nothingIsReadWhileTheLogMayBeTheRunBeforesAndItIsReadFromItsStartAfter() throws IOException {
         BootStageTail t = new BootStageTail(temp());
         // the last run's whole boot is still in the file
