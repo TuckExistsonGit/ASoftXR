@@ -86,6 +86,8 @@ final class HostedFoldView {
         wanted = on;
         if (on) {
             frames.period(SystemClock.uptimeMillis());
+        } else {
+            frames.pause(SystemClock.uptimeMillis());
         }
         synchronized (this) {
             if (handle != 0 && up) {

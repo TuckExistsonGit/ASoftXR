@@ -15,10 +15,10 @@ final class DuoFrames {
     /** A picture comes onto dark glass, or leaves it, in this long (ms). */
     static final float FADE_MS = 200f;
     /**
-     * iOS draws a panel it has just switched on black first, for 0.5 to 3 s on the S25 (2026-12-23). For this long the panel's last
+     * iOS draws a panel it has just switched on black first, for 0.5 to 5 s on the S25 (2026-12-23). For this long the panel's last
      * real picture stays instead (ms).
      */
-    static final long HOLD_MS = 3000;
+    static final long HOLD_MS = 8000;
     private static final long WAITS = -1;
 
     /** A buffer to give back: XHVR's words. */
@@ -77,6 +77,15 @@ final class DuoFrames {
             p.known = p.got = false;
             if (p.stale) {
                 p.staleAt = now;
+            }
+        }
+    }
+
+    /** Frames are no longer wanted (XHVW 0): an older picture that has not gone yet waits for the next fold. */
+    void pause(long now) {
+        for (Panel p : panels) {
+            if (p.stale && !p.expired(now)) {
+                p.staleAt = WAITS;
             }
         }
     }

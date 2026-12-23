@@ -109,7 +109,7 @@ public class DuoFramesTest {
         DuoFrames f = new DuoFrames();
         f.frame(1, 0, 1, 0);
         assertTrue(f.dark(1, 1, 2, 1000));
-        assertTrue("later ones do not count anew", f.dark(1, 2, 3, 3500));
+        assertTrue("later ones do not count anew", f.dark(1, 2, 3, 1000 + DuoFrames.HOLD_MS / 2));
         assertTrue(f.pending());
         long end = 1000 + DuoFrames.HOLD_MS;
         assertTrue(f.holding(1, end));
@@ -119,6 +119,26 @@ public class DuoFramesTest {
         f.tick(end + 300);
         assertEquals(-1, f.index(1));
         assertFalse("then a black frame is the picture", f.dark(1, 1, 4, end + 400));
+    }
+
+    @Test
+    public void aPictureHeldWhenFramesStopWaitsForTheNextFold() {
+        DuoFrames f = new DuoFrames();
+        f.frame(0, 0, 1, 0);
+        // the cover came on, still black, as the Duo came to rest open: frames stop
+        assertTrue(f.dark(0, 1, 2, 1000));
+        f.tick(1001);
+        f.pause(1100);
+        assertFalse(f.pending());
+        f.tick(50_000);
+        assertEquals(0, f.index(0));
+        f.period(60_000);
+        assertEquals(1f, f.alpha(0, 60_000), 1e-3);
+        assertTrue(f.holding(0, 60_000));
+        // one that had its time is not kept
+        f.pause(60_001 + DuoFrames.HOLD_MS);
+        assertFalse(f.holding(0, 60_001 + DuoFrames.HOLD_MS));
+        assertTrue(f.pending());
     }
 
     @Test
