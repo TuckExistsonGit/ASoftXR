@@ -25,7 +25,7 @@ public class WhatsNewTextTest {
     @Test
     public void thePagesAndTheirWords() {
         List<WhatsNewText.Page> p = WhatsNewText.pages(all(), "Name");
-        assertEquals(5, p.size());
+        assertEquals(6, p.size());
         assertEquals("Name 0.2.0", p.get(0).heading);
         assertEquals("A new name, a new look, and more than one system.", p.get(0).line);
         assertEquals("macOS", p.get(1).heading);
@@ -34,7 +34,10 @@ public class WhatsNewTextTest {
         assertEquals("An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.", p.get(2).line);
         assertEquals("iOS 16", p.get(3).heading);
         assertEquals("Now on the phone's own chip too. The emulator is out of the app, so the app is much smaller.", p.get(3).line);
-        assertEquals("On this phone", p.get(4).heading);
+        assertEquals("Three experiments", p.get(4).heading);
+        assertEquals("Tried on one phone so far. Each is on the home screen.", p.get(4).line);
+        assertEquals(3, WhatsNewText.experiments().size());
+        assertEquals("On this phone", p.get(5).heading);
         assertEquals("Now on the phone's own chip too.", WhatsNewText.ios16Line(false));
     }
 
@@ -107,6 +110,9 @@ public class WhatsNewTextTest {
         StringBuilder all = new StringBuilder();
         for (WhatsNewText.Page p : WhatsNewText.pages(f, Brand.NAME)) {
             all.append(p.heading).append(' ').append(p.line).append(' ');
+        }
+        for (WhatsNewText.Note n : WhatsNewText.experiments()) {
+            all.append(n.line).append(' ');
         }
         for (WhatsNewText.Note n : WhatsNewText.notes(f)) {
             all.append(n.line).append(' ');

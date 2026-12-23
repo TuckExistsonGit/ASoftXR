@@ -75,15 +75,17 @@ final class WhatsNewView extends OrchardScreen {
         page = to;
         WhatsNewText.Page p = pages.get(to);
         boolean last = to == pages.size() - 1;
-        roomForWords(last ? WhatsNewLayout.lastPageRoom(notes.size()) : 1f);
+        List<WhatsNewText.Note> rows = last ? notes : p.art == WhatsNewText.Page.Art.EXPERIMENTS ? WhatsNewText.experiments() : null;
+        roomForWords(rows != null ? WhatsNewLayout.lastPageRoom(rows.size()) : 1f);
         stage.open(p.art.apple);
         say(p.heading);
-        if (last) {
-            for (int i = 0; i < notes.size(); i++) {
-                part(note(getContext(), notes.get(i)), i == 0 ? 8 : 0);
-            }
-        } else {
+        if (!p.line.isEmpty()) {
             sentence(p.line, 10);
+        }
+        if (rows != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                part(note(getContext(), rows.get(i)), i == 0 ? 8 : 0);
+            }
         }
         buttons(last ? WhatsNewText.DONE : WhatsNewText.NEXT, "", false);
         skip.setVisibility(last ? INVISIBLE : VISIBLE);

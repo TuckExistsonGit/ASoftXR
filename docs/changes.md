@@ -40,6 +40,10 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
   and so do the volume keys. Two known problems are in [the details](systems.md#watchos-preview).
 - **iOS 16.7.16** (20H392, as an iPhone X) runs as a program of the app like the others, set up on the phone
   from Apple's own file. It draws on the phone's GPU.
+- **Three experiments**, each set up on the phone from Apple's own file and tried on a Galaxy S25 Ultra only:
+  **iOS 7.1.2** (11D257, as an iPhone 5s; Set up asks for the file's key, which the app does not have),
+  the **iPhone Duo** (iOS 27.3, 24C69, with both of its screens and a fold bar) and **visionOS 27.2** (24N120:
+  the phone's motion turns the view; it needs an Adreno GPU).
 - **Smoother iOS 27 on Adreno phones.** The GPU driver iOS 27 brings waits for any of its frames at once
   instead of asking for each in turn (new kernel kit and GPU plug-in: an iOS 27 set from an earlier 0.2.0 build
   or from 0.1.x says **Update needed** once). On the Galaxy S25 Ultra, without root, scrolling the home screen's

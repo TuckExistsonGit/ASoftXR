@@ -29,7 +29,7 @@ final class WhatsNewText {
     static final class Page {
         /** With the apple that opens on it (OrchardStage.SYSTEMS), -1 for the tree. */
         enum Art {
-            HELLO(-1), MAC(1), WATCH(2), IOS16(3), PHONE(-1);
+            HELLO(-1), MAC(1), WATCH(2), IOS16(3), EXPERIMENTS(-1), PHONE(-1);
 
             final int apple;
 
@@ -89,6 +89,18 @@ final class WhatsNewText {
         return "Now on the phone's own chip too." + (emulatorOut ? " The emulator is out of the app, so the app is much smaller." : "");
     }
 
+    static final String EXPERIMENTS_HEADING = "Three experiments";
+    static final String EXPERIMENTS_LINE = "Tried on one phone so far. Each is on the home screen.";
+
+    /** The experiments' page: each system's small device and what it is. */
+    static List<Note> experiments() {
+        List<Note> n = new ArrayList<>();
+        n.add(new Note(HomeSystem.Device.IPHONE_HOME, false, "iOS 7, as an iPhone 5s with its Home button."));
+        n.add(new Note(HomeSystem.Device.DUO, false, "iPhone Duo, with both of its screens and a fold you move by hand."));
+        n.add(new Note(HomeSystem.Device.VISION, false, "visionOS. Turn the phone to look around."));
+        return n;
+    }
+
     static final String PHONE_HEADING = "On this phone";
 
     /** The pages, in order, for @f; the first and the last are always there. */
@@ -101,6 +113,7 @@ final class WhatsNewText {
         if (f.family) {
             p.add(new Page(Page.Art.WATCH, WATCH_HEADING, WATCH_LINE));
             p.add(new Page(Page.Art.IOS16, IOS16_HEADING, ios16Line(EMULATOR_OUT)));
+            p.add(new Page(Page.Art.EXPERIMENTS, EXPERIMENTS_HEADING, EXPERIMENTS_LINE));
         }
         p.add(new Page(Page.Art.PHONE, PHONE_HEADING, ""));
         return p;
