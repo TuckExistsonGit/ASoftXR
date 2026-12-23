@@ -190,6 +190,9 @@ final class HostedGuestPanel implements HomeSystem {
             rows.add(Row.of(activity.getString(R.string.ios16_graphics_label), activity.getString(metalChosen()
                     ? R.string.ios16_graphics_value_metal : R.string.ios16_graphics_value_cpu), this::chooseGraphics));
         }
+        if (sys.ios7()) {
+            rows.add(Row.of("Phone around the screen", HostedPrefs.PHONE_FRAMES[HostedPrefs.phoneFrame(activity)], this::choosePhoneFrame));
+        }
         if (sys.fastMemory()) {
             rows.add(HostedFastMemory.row(activity, sys, this::check));
         }
@@ -507,6 +510,18 @@ final class HostedGuestPanel implements HomeSystem {
                     d.dismiss();
                 })
                 .setNegativeButton(R.string.ios16_graphics_cancel_button, null).show();
+    }
+
+    /** The drawn iPhone 5s around iOS 7's running screen: its finish, or none. */
+    private void choosePhoneFrame() {
+        new AlertDialog.Builder(activity).setTitle("Phone around the screen")
+                .setSingleChoiceItems(HostedPrefs.PHONE_FRAMES, HostedPrefs.phoneFrame(activity), (d, which) -> {
+                    HostedPrefs.setPhoneFrame(activity, which);
+                    d.dismiss();
+                    changed();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /** Logs, with @system's records and logs only (the Details row "Show logs"). */

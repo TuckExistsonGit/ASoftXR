@@ -104,6 +104,13 @@ final class Phone5s {
         float far = Math.min((x2 - x) * 0.95f, y2 - y);
         shader(p, new RadialGradient(x + (x2 - x) * 0.18f, y, Math.max(1f, far), f.faceLit, f.face, Shader.TileMode.CLAMP), alpha);
         c.drawRoundRect(r, rad - in - cut / 2, rad - in - cut / 2, p);
+        // and the room's light across it: a soft slanted band with a sharper far side, as glass gives it back
+        int light = finish == SPACE_GREY ? 0x00ffffff : 0x00000000;
+        float run = x2 - x;
+        shader(p, new LinearGradient(x, y, x + run * 0.86f, y + run * 0.50f,
+                new int[] {light, light, light | 0x0f000000, light | 0x07000000, light, light},
+                new float[] {0f, 0.50f, 0.74f, 0.745f, 0.90f, 1f}, Shader.TileMode.CLAMP), alpha);
+        c.drawRoundRect(r, rad - in - cut / 2, rad - in - cut / 2, p);
         p.setShader(null);
     }
 

@@ -37,6 +37,18 @@ final class PhoneBox {
             }
             return x < screenL || x >= screenR || y < screenT || y >= screenB;
         }
+
+        /**
+         * Whether a touch at (@x, @y) began just off the picture, within @reach of it: the start of a swipe from the screen's edge
+         * (iOS's Control Center, its notifications), which the picture takes at its edge as it does without a frame.
+         */
+        boolean edge(float x, float y, float reach) {
+            if (mode == NONE || home(x, y)) {
+                return false;
+            }
+            boolean on = x >= screenL && x < screenR && y >= screenT && y < screenB;
+            return !on && x >= screenL - reach && x < screenR + reach && y >= screenT - reach && y < screenB + reach;
+        }
     }
 
     private PhoneBox() {
@@ -85,7 +97,7 @@ final class PhoneBox {
         l.corner = Math.min(band * 0.56f, w * 0.13f);
         // the upper band under the phone's own cutout, when there is one and there is still room under it
         float top = cutout > 0 && band - cutout >= 20 * density ? cutout : edge, free = band - top;
-        l.earW = Math.min(w * 0.19f, free * 1.5f);
+        l.earW = Math.min(w * 0.19f, free * (top > edge ? 2.2f : 1.5f));
         l.earH = Math.min(l.earW * 0.16f, free * 0.17f);
         l.earX = w / 2f;
         l.camR = Math.min(w * 0.014f, free * 0.085f);
