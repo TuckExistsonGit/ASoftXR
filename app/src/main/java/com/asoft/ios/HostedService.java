@@ -736,6 +736,10 @@ public class HostedService extends Service {
                     // the phone's GPU, or on the CPU where that cannot be used (gpu=2d, HostedRun.ios7Sets)
                     String zoneId = java.util.TimeZone.getDefault().getID();
                     sets = new java.util.ArrayList<>(HostedRun.ios7BootArgsAdd(zoneId, !ownCpuDraw));
+                    // the phone's nameservers for wifi=user (HostedNet), as iOS 27
+                    List<String> net = HostedNet.sets(this);
+                    sets.addAll(net);
+                    note(HostedNet.startNote(net));
                     note("ios7: time zone " + zoneId + (Zones7.of(zoneId).equals(zoneId) ? "" : " as " + Zones7.of(zoneId)) + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)")
                             + " | " + String.join(" ", HostedRun.ios7Sets(ownCpuDraw)) + " | graphics: " + (ownCpuDraw ? "CPU" : "GPU"));
                 } else {

@@ -106,6 +106,11 @@ AL='new memory is 16 KiB aligned, as iOS 7 knows it'
 P(AT,bytes(al),AL)
 assert c.u(0x18e27a540)==struct.unpack('<I',bl(0x18e27a540,0x18e292044))[0] and c.u(0x18e27b4dc)==struct.unpack('<I',bl(0x18e27b4dc,0x18e279bc0))[0] and c.u(0x18e279be4)==0x928001d0
 P(0x18e27a540,bl(0x18e27a540,AT+ay['_a7_mmap']),AL); P(0x18e27b4dc,bl(0x18e27b4dc,AT+ay['_a7_vm_allocate']),AL)
+# connectx with iOS 7's arguments (sock.s), in the lock set functions' space behind align.o
+sk,sy_=asm('/root/ios7/sock.o'); SK=AT+(len(al)+15&~15); assert SK+len(sk)<=0x18e282374
+o_=sy_['_a7_connectx_err']; assert sk[o_:o_+4]==bytes(4); sk[o_:o_+4]=b_(SK+o_,0x18e27bac4)      # _cerror
+assert [c.u(0x18e27e4c4+4*k) for k in range(3)]==[0xd28037f0,0xd4001001,0x540000c3]
+P(SK,bytes(sk),'connectx: iOS 7\'s arguments'); P(0x18e27e4c4,b_(0x18e27e4c4,SK),'connectx: iOS 7\'s arguments')
 def linked(o):
     """The code of an object file with its calls between its own functions filled in, and where its functions are."""
     d=open(o,'rb').read(); code=bytearray(text_of(d)); n=struct.unpack_from('<I',d,16)[0]; p=32; sy=[]

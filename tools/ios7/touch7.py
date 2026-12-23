@@ -33,7 +33,7 @@ def lines():      # "live": the steps come from D:\\ios7\\hosted\\cmd7.txt, line
             if L[n-1].strip(): yield L[n-1].strip()
         else: time.sleep(.2)
 for st in (lines() if steps[0]=="live" else steps):
-    w=st.split(); a=[int(v) for v in w[1:]]; print("%6.1f"%(time.time()-t0),st,flush=True)
+    w=st.split(); a=[(float if w[0]=="wait" else int)(v) for v in w[1:]]; print("%6.1f"%(time.time()-t0),st,flush=True)
     if w[0]=="wait": time.sleep(a[0])
     if w[0]=="tap": down(*a[:2]); time.sleep(.15); up()
     if w[0]=="swipe":

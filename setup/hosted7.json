@@ -44,13 +44,13 @@
  },
  "kit": {
   "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hosted7-kit-11D257.tar.gz",
-  "size": 4940063,
-  "sha256": "a016f95c008b977331100d7670406d3a26665b82ccd668e52da56c3d3568de34",
+  "size": 4940941,
+  "sha256": "28dfb7398b21c95f26d1db978dbb602c1e66258b2bb8b6e05874841b9f0458a8",
   "files": [
    {
     "path": "patches-11D257.json",
-    "size": 70672,
-    "sha256": "bbe96c7166fa0e449b649d52a2219602863dd09192e01553ae38864204293cfc"
+    "size": 71221,
+    "sha256": "a9cc6839efa08b8ea2a675bf6872ebb497d59ba967ef4986a046cff3366705fe"
    },
    {
     "path": "slots/slot0",
@@ -59,8 +59,8 @@
    },
    {
     "path": "slots/slot8",
-    "size": 76632,
-    "sha256": "a50337bed941b783a1a2d2502883eecb1c51b1550f0cb05c6c3c26a45b1fcd6f"
+    "size": 76904,
+    "sha256": "89ee8565ed62efa3c538319683b7f1ba6e6eb469ba466a282030631ca8635a4d"
    },
    {
     "path": "xnuhost.conf",

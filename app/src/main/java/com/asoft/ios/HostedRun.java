@@ -447,6 +447,8 @@ final class HostedRun {
         if (cpuDraw) {
             sets.add(GPU_2D);
         }
+        // the network iOS 27 has without root; wifid speaks to the kernel's driver through the set's own library (shim7/a7_wifi.h)
+        sets.add("wifi=user");
         return sets;
     }
 
@@ -467,6 +469,8 @@ final class HostedRun {
         a.add("boot-args-add=asoft-exit-log=1");
         a.add("boot-args-add=asoft-display-ppi=326");
         a.add("boot-args-add=iosurface_debug=0x14");
+        // configd names en0 through IONetworkStack, which wants an entitlement iOS 7's has not (as iOS 16's; the engine adds it there)
+        a.add("boot-args-add=oneios-grant=configd:com.apple.networking.ionetworkstack.user-client");
         if (gpu) {
             for (String word : new String[] {"native-source-storage=1", "vgpu-3d=1", "droidvm-gpu-metal=1", "oneios-gpu-metal=1",
                     "asoft-memlimit=backboardd:900,*:96"}) {
