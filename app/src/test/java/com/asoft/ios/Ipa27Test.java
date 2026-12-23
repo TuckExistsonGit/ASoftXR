@@ -643,6 +643,19 @@ public class Ipa27Test {
         Files.write(new File(out, "hashes.txt").toPath(), list.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    /** A follower gives the lines it was made for: the installer's, those with a mark (visionOS's hovering pointer), or all. */
+    @Test
+    public void followerMarks() throws IOException {
+        File log = new File(tmp, "follow.log");
+        String hover = "[1.0] guest     " + HostedService.HOVER_ON + " (default; visionOS)", ipa = "[1.1] guest asoft-ipa: done x";
+        Files.write(log.toPath(), (hover + "\n" + ipa + "\nother\npart").getBytes(StandardCharsets.UTF_8));
+        assertEquals(Arrays.asList(ipa), new Ipa27.Follower(log).poll());
+        assertEquals(Arrays.asList(hover), new Ipa27.Follower(log, HostedService.HOVER_ON).poll());
+        Ipa27.Follower all = new Ipa27.Follower(log, "");
+        assertEquals(Arrays.asList(hover, ipa, "other"), all.poll());
+        assertTrue(all.poll().isEmpty());
+    }
+
     private static IpaSign.Context contextFor(IpaZip z, String prefix, String rel) throws IOException {
         java.lang.reflect.Method m;
         try {

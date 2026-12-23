@@ -943,7 +943,7 @@ public class HostedService extends Service {
         Ipa27.Follower ipaLog = new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG));
         // whether this kernel takes a hovering contact (OneiOSHidInput.cpp's line): then visionOS's pointer can follow the app's
         visionHover = false;
-        Ipa27.Follower hidLog = sys.vision() ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG)) : null;
+        Ipa27.Follower hidLog = sys.vision() ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG), HOVER_ON) : null;
         if (hidLog != null) {
             HostedPrefs.setVisionHoverKernel(this, false);
         }
@@ -951,7 +951,7 @@ public class HostedService extends Service {
         // drawing through the phone's Vulkan driver: the engine's lines about its GPU process (HostedRun.vulkanFailure), followed
         // like the installer's; a failure stops the run (the guest's GPU reads all ones after it) and is kept, so the next start
         // draws on the CPU (HostedDevice.setVulkanFailed)
-        Ipa27.Follower gpuLog = vulkanRun ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG)) : null;
+        Ipa27.Follower gpuLog = vulkanRun ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG), "") : null;
         String vulkanLost = null;
         long vulkanLostAt = 0;
         boolean vulkanStopped = false;
