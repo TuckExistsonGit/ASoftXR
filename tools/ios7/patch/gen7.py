@@ -126,11 +126,10 @@ pc,py=linked('/root/ios7/props.o'); PA=0x1825d7cec+8; assert len(pc)<=3068-8,len
 P(0x1825d7cec,struct.pack('<II',0xd2800000,0xd65f03c0),'no kernel extensions to link'); P(PA,pc,'registry properties: binary to XML')
 assert (c.u(0x1825eca28),c.u(0x1825eca7c))==(0x52800000|0xafb<<5|9,0x7100001f|0xb5f<<10|8<<5) and c.u(0x18259ccd0)==struct.unpack('<I',bl(0x18259ccd0,0x1825ec9e0))[0]
 P(0x1825eca28,struct.pack('<I',0x52800000|2878<<5|9),'registry properties: the binary form'); P(0x1825eca7c,struct.pack('<I',0x7100001f|2978<<10|8<<5),'registry properties: the binary form')
-P(0x18259ccd0,bl(0x18259ccd0,PA+py['_a7_props_probed' if '--probe' in sys.argv else '_a7_props']),'registry properties: binary to XML')
+P(0x18259ccd0,bl(0x18259ccd0,PA+py['_a7_props']),'registry properties: binary to XML')
 if '--probe' in sys.argv:      # diagnosis only (props.c, A7_PROBE)
     assert c.u(0x18167c6e4)==struct.unpack('<I',bl(0x18167c6e4,0x1816e15e0))[0]; P(0x18167c6e4,bl(0x18167c6e4,PA+py['_a7_log']),'probe: CFLog to the console')
     assert c.u(0x1802ce140)==struct.unpack('<I',bl(0x1802ce140,0x1802cebcc))[0] and c.u(0x1802ce210)==struct.unpack('<I',bl(0x1802ce210,0x1802cea34))[0]
-    P(0x1802ce140,bl(0x1802ce140,PA+py['_a7_open']),'probe'); P(0x1802ce210,bl(0x1802ce210,PA+py['_a7_scalar']),'probe')
 # The queue in shared memory by which backboardd gives an application its touches and keys: IOHIDEventQueueCreate rounds its size with vm_page_size (4 KiB here, see PG),
 # IOHIDEventQueueCreateWithVM in the application with a fixed 16 KiB: 0x8000 wanted of an entry of 0x5000, the kernel refuses, the application never hears of an event.
 assert (c.u(0x1825c44a4),c.u(0x1825c44b4),c.u(0x1825c4674))==(0xf9400108,0x8a090108,0x9272c502)
@@ -186,15 +185,62 @@ add('sbin/launchd',lx,[(0x7178,struct.pack('<3I',0x310022ff,0x3a431ae0,0x5400018
 # sandbox_check: may this process do that? The kernel's answer is no for assetsd's own database, although nothing refuses the write itself: it opens it read-only and dies
 # ("has no persistent stores"). iOS 7's profiles are not in the kernel and its programs run without one: nothing is refused.
 P(0x18e31ad50,struct.pack('<II',0x52800000,0xd65f03c0),'sandbox_check: no profile, nothing refused')      # mov w0, #0 ; ret
+# __mac_syscall(policy, 0 or 1, profile): a program puts itself into a compiled sandbox profile (sandbox_init...). iOS 7's compiled form is not today's: the kernel refuses it, and the
+# program gives up (sandboxd aborts, ubd exits; launchd starts them again every 10 s for ever). They run without a profile, as all of iOS 7 here: call 0 answers "done".
+assert [c.u(0x18e291fd8+4*k) for k in range(9)]==[0xd2802fb0,0xd4001001,0x540000c3,0xa9bf7bfd,0x910003fd,0x97ffa4ff,0x910003bf,0xa8c17bfd,0xd65f03c0]
+P(0x18e291fd8,struct.pack('<5I',0xd2802fb0,0x53017c29,0x34000089,0xd4001001,0x54000063)+b_(0x18e291fec,0x18e27b3e8)+struct.pack('<2I',0x52800000,0xd65f03c0),'a sandbox profile, compiled (call 0) or named (call 1, ubd): taken, not applied')
+# mov x16, #381 ; lsr w9, w1, #1 ; cbz w9, 1f ; svc ; b.lo 2f ; b _cerror_nocancel ; 1: mov w0, #0 ; 2: ret
 # lockdownd asks a server to activate the phone. For a development board it does not (MobileGestalt's ShouldHactivate: "Short circuiting activation state to Activated"), and
 # this machine has no more of an identity than one of those. Without it SpringBoard opens Setup whatever the preferences say (brickedDevice).
 ln='usr/libexec/lockdownd'; lx=open('/root/ios7/lockdownd.orig','rb').read(); at=next(i for i in range(0,len(lx),4) if lx[i:i+4]==struct.pack('<I',0x39006e80) and struct.unpack_from('<I',lx,i-4)[0]>>26==0x25)
 assert at==0x285c8 and lx[:4]==b'\xcf\xfa\xed\xfe'
 add(ln,lx,[(at-4,struct.pack('<I',0x52800020))],'a development board is not activated by a server')      # mov w0, #1 ; strb w0, [x20, #0x1b]
+# ReportCrash takes a stack snapshot with call 365, which today's kernel no longer has: SIGSYS ends it, and its own crash is the next one to report. Every place has a way
+# on for "it did not work" (-1).
+rn='System/Library/CoreServices/ReportCrash'; rx=open('/root/ios7/ReportCrash.orig','rb').read(); assert rx[:4]==b'\xcf\xfa\xed\xfe'
+rp=[i for i in range(0,len(rx)-4,4) if rx[i:i+4]==struct.pack('<I',0x52802da0) and struct.unpack_from('<I',rx,i+4)[0]>>26==0x25]; assert rp==[0xaff0,0x11f08,0x14ab4]
+add(rn,rx,[(i+4,struct.pack('<I',0x12800000)) for i in rp],'no stack_snapshot (365) in the kernel')        # movn w0, #0
+# wifid asks its driver for each of 45 things up to six times, half a second apart, while the driver is "busy" (16, 61, -3905). There is no Wi-Fi hardware here, the answer
+# stays the same, and Settings waits seven seconds for wifid at its first screen: a millisecond instead.
+wx=open('/root/ios7/wifid.orig','rb').read(); assert wx[:4]==b'\xcf\xfa\xed\xfe'
+wp=[i for i in range(0,len(wx)-12,4) if wx[i:i+8]==struct.pack('<2I',0x52a000e0,0x72942400) and struct.unpack_from('<I',wx,i+8)[0]==(0x94000000|((0x8ad0c-(i+8))>>2&0x3ffffff))]; assert len(wp)==45,len(wp)
+add('usr/sbin/wifid',wx,[(i,struct.pack('<2I',0x52807d00,0xd503201f)) for i in wp],'no half seconds for a driver that is not there')        # mov w0, #1000 ; nop
+# IOSurface tells QuartzCore, SpringBoardFoundation and WebCore how to align a surface's rows: the kernel's value, 32 bytes. An Adreno reads linear images with rows of 64
+# bytes only, and such a surface could not be used in place (black text and labels): 64 at both places that read the value (a mask).
+assert [c.u(0x18773ffc4),c.u(0x187740088)]==[0xb9401688,0xb94016a9]
+P(0x18773ffc4,struct.pack('<I',0x528007e8),'IOSurface: rows of 64 bytes'); P(0x187740088,struct.pack('<I',0x528007e9),'IOSurface: rows of 64 bytes')      # mov w8/w9, #63
+# QuartzCore wraps an image's own memory (a 32-byte header in front, rows of 32) as an IOSurface to texture from it; an Adreno needs 64 for both. bind_image_impl has the other
+# way for an image, the upload with glTexImage2D: that one. SpringBoardFoundation does the same with the wallpaper's CGImage and draws it into a surface of its own (rows as above)
+# when the wrapping gives nothing.
+assert [c.u(0x1842664d0),c.u(0x1842664d4),c.u(0x189aa3994)]==[0x320003fc,0x7100351f,0xb40000d6] and c.u(0x189aa398c)==struct.unpack('<I',bl(0x189aa398c,0x189aa3714))[0]
+P(0x1842664d0,struct.pack('<I',0x5280001c),'QuartzCore: images are uploaded'); P(0x189aa398c,struct.pack('<I',0xd2800000),'the wallpaper is drawn')      # mov w28, #0 ; mov x0, #0
+# These uploads say how long the image's rows are (a7engine.c, a7x_TexImage2D): bytes per row, Image+0x78, as the border, and as xoffset with a yoffset of -1.
+assert [c.u(x) for x in (0x184266f1c,0x184266ed8,0x184266edc)]==[0x52800006,0x52800003,0x52800004] or [hex(c.u(x)) for x in (0x184266f1c,0x184266ed8,0x184266edc)]==0
+P(0x184266f1c,struct.pack('<I',0xb9407a86),'QuartzCore: rows of an upload'); P(0x184266ed8,struct.pack('<II',0xb9407a83,0x12800004),'QuartzCore: rows of an upload')      # ldr w6, [x20, #0x78] ; ldr w3, [x20, #0x78] ; mov w4, #-1
+# CoreImage renders into the memory of its result by wrapping it as an IOSurface; an Adreno needs its start and its rows on 64 bytes. image_get_cgimage makes that memory
+# itself (mmap): rows of 64 there. image_get_bitmap gets it from outside: anything else than 64 goes the way it has for odd rows, with the picture read back.
+assert [c.u(x) for x in range(0x181b22310,0x181b22320,4)]==[0x91001d28,0x927df108,0x91000d29,0x927ef529]
+P(0x181b22310,struct.pack('<4I',0x9100fd28,0x927ae508,0x9100fd29,0x927ae529),'CoreImage: rows of 64 bytes')      # add x8, x9, #63 ; and x8, x8, #~63 ; the same for x9
+assert c.u(0x181b21fa8)==struct.unpack('<I',bl(0x181b21fa8,0x181b61ab8))[0] and [c.u(0x181b21fb0),c.u(0x181b21fe0)]==[0x92400b08,0xf9401e85] and c.u(0x181b21fac)>>24==0x34
+P(0x181b21fa8,struct.pack('<3I',0xf9401e89,0xaa090308,0x92401508),'CoreImage: only aligned memory is wrapped')      # ldr x9, [x20, #0x38] ; orr x8, x24, x9 ; and x8, x8, #63
+# backupd asks MobileGestalt for eleven facts of the device and throws when one gives an error (the enclosure's colour: this machine has none): the text "_" in its place.
+assert [c.u(0x187bfcb4c),c.u(0x187bfcb50),c.u(0x187bfca24)]==[0x35000128,0xaa1803e0,0x91350063] and c.rd(c.q(0x18feebd40+16),2)==b'_\0'
+P(0x187bfcb70,struct.pack('<2I',0x90000018|((0x18feeb-0x187bfc)&3)<<29|((0x18feeb-0x187bfc)>>2)<<5,0x91350318)+b_(0x187bfcb78,0x187bfcb50),'backupd: a fact the machine does not have is the text _')      # adrp x24 ; add x24, x24, #0xd40 ; b
+# ... and it asks the key store for the key bag of its backups. This key store knows no such call, MobileKeyBag says -1 to that and backupd throws; -8 is "there is none",
+# which is so, and backupd goes on without.
+assert [c.u(0x187c535d8),c.u(0x187c535dc)]==[0x12800008,0xaa0803e0]; P(0x187c535d8,struct.pack('<I',0x128000e8),'MKBKeyBagCopyUUID: no such key bag')      # movn w8, #7
+# SQLite gives a new file the protection class it was asked for (F_SETPROTECTIONCLASS) and does not open it when that fails, but for class D. The Data volume here has no
+# file encryption, so every other class is refused: Mail (class A) ends itself for its "corrupt" database. The answer is not looked at.
+for at in (0x18dea8198,0x18dec15b8,0x18df065a8):
+    w=c.u(at); assert w>>24==0x34 and w&31==0 and 0x321a03e1 in (c.u(at-12),c.u(at-16)), (hex(at),hex(w),hex(c.u(at-12)))
+    P(at,struct.pack('<I',0x14000000|(w>>5&0x7ffff)),'sqlite: a volume without file encryption has no protection classes')      # cbz w0, x -> b x
 if '--launchd-debug' in sys.argv:      # diagnosis only: all launchd says goes to the console (not only what is marked for it), nothing to syslogd
     lf='sbin/launchd'; x=open('/root/ios7/launchd','rb').read(); w=lambda o: struct.unpack_from('<I',x,o)[0]
     assert x[:4]==b'\xcf\xfa\xed\xfe' and w(0x1f820)&0xff00001f==0x5400000a and w(0x1f930)&0xff00001f==0xb4000015
     add(lf,x,[(0x1f820,struct.pack('<I',0xd503201f)),(0x1f930,struct.pack('<I',0x14000000|(w(0x1f930)>>5&0x7ffff)))],'console log')
+if '--probe' in sys.argv:      # Mail's SQLite errors in SQLite's words
+    assert c.u(0x187b3c28c)==0x340001e0 and c.u(0x187b3c294)==struct.unpack('<I',bl(0x187b3c294,0x187b8dba0))[0]
+    P(0x187b3c28c,struct.pack('<I',0xd503201f),'probe'); P(0x187b3c294,bl(0x187b3c294,PA+py['_a7_sqlerr']),'probe: Mail SQLite error')
 if '--probe' in sys.argv:      # backboardd's own log of every kind (BackBoardLogging)
     bx=open('/root/ios7/backboardd.orig','rb').read(); assert bx[:4]==b'\xcf\xfa\xed\xfe' and struct.unpack_from('<I',bx,0xd70c)[0]==0x910003fd
     add('usr/libexec/backboardd',bx,[(0xd708,struct.pack('<II',0x52800020,0xd65f03c0))],'probe: all of its log')
@@ -208,5 +254,7 @@ ent={'usr/libexec/backboardd':'<key>com.apple.hid.system.user-access-service</ke
 # 42 programs name a sandbox profile of iOS 7's (apsd, mobileassetd, CommCenter, Maps, Camera, Calendar ...). Those cannot be loaded; the kernel takes the newer
 # system's profile of that name, which refuses what iOS 7's libraries need: dyld our library's signature (CommCenter), libxpc its exception port (apsd and
 # mobileassetd trap at every start). They run unsandboxed.
-without={'*':['seatbelt-profiles']}
+# container-required (Mail, Safari, Calculator, Weather and eight helpers) does the same: the kernel puts them in the newer system's application container, where Mail may not
+# make its own database under /var/mobile/Library/Mail (it ends itself for that).
+without={'*':['seatbelt-profiles','com.apple.private.security.container-required']}
 json.dump({'build':'11D257','device':'iPhone6,1','files':table,'entitlements':ent,'without':without},open(out,'w'),indent=0)
