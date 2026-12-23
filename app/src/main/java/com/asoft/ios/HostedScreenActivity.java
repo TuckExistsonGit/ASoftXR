@@ -422,8 +422,8 @@ public class HostedScreenActivity extends Activity {
         }
         int before = coverState;
         coverState = want;
-        if (want == COVER_OFF && duoCase != null) {
-            duoCase.asleep();
+        if (duoCase != null) {
+            duoCase.asleep(want == COVER_OFF);
         }
         coverSince = SystemClock.uptimeMillis();
         showCover();
@@ -500,6 +500,11 @@ public class HostedScreenActivity extends Activity {
     private void pollBrightness() {
         float want = SmallWindow.brightness(small,
                 HostedOverlay.windowBrightness(readSmall(new File(session, HostedOverlay.BRIGHTNESS)), coverState == COVER_OFF));
+        if (duoCase != null) {
+            // the Duo is drawn as a thing on this screen: its screens go dark, not the whole window with the bars
+            duoCase.dim(duoCase.dims() ? want : -1f);
+            want = duoCase.dims() ? -1f : want;
+        }
         if (want == brightness) {
             return;
         }

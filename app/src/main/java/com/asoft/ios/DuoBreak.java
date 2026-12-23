@@ -20,6 +20,7 @@ final class DuoBreak {
     private boolean open, halfway, opening;
     private DuoCrack crack;
     private long brokeAt, run;
+    private int last = -1;
 
     /** The crack, null while the screen is whole. */
     DuoCrack crack() {
@@ -45,6 +46,10 @@ final class DuoBreak {
             }
             if (crack == null && folds.size() >= FOLDS) {
                 crack = new DuoCrack(seed);
+                if (crack.kind == last) {
+                    crack = new DuoCrack(seed, (last + 1) % DuoCrack.KINDS);      // never twice the same in a row
+                }
+                last = crack.kind;
                 brokeAt = now;
                 folds.clear();
                 breaks = true;

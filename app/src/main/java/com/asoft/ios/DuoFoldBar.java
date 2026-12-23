@@ -325,9 +325,13 @@ final class DuoFoldBar extends View {
                 // (falls through)
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(hold);
+                boolean dragged = dragging;
                 down = dragging = false;
                 lastUse = SystemClock.uptimeMillis();
                 hand.rest();
+                if (dragged && nearly(at) >= 0) {
+                    hand.sweep(nearly(at));
+                }
                 invalidate();
                 return true;
             default:
@@ -361,6 +365,14 @@ final class DuoFoldBar extends View {
             return true;
         }
         return super.performAccessibilityAction(action, args);
+    }
+
+    /** Let go this near closed or flat (degrees) the hinge goes all the way, as a real one does. */
+    static final float NEAR_END = 15f;
+
+    /** The end the hinge goes to by itself from @at, -1: it stays. */
+    static float nearly(float at) {
+        return at > 0 && at <= NEAR_END ? DuoAngle.CLOSED : at < DuoAngle.OPEN && at >= DuoAngle.OPEN - NEAR_END ? DuoAngle.OPEN : -1;
     }
 
     /** The stop after (or before) @at. */

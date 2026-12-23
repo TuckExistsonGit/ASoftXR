@@ -88,7 +88,9 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
     private int panel = DuoGeometry.COVER, frameW = DuoGeometry.COVER_W, frameH = DuoGeometry.COVER_H;
     private int shown;
     private long movedAt = -REST_MS, askedAt;
-    private boolean wanting;
+    private boolean wanting, asleep;
+    private float veilTo;
+    private android.animation.ValueAnimator veiling;
     private final int[][] size = {{DuoGeometry.COVER_W, DuoGeometry.COVER_H}, {DuoGeometry.INNER_H, DuoGeometry.INNER_W}};
 
     /** @foldSock: session/fold.sock. @innerTurn: the inner panel's quarter turns (DuoMode.innerTurn). */
@@ -246,9 +248,47 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
     }
 
     /** iOS's display went off: no picture of before comes back with it. */
-    void asleep() {
-        fold.forget();
+    void asleep(boolean off) {
+        if (off == asleep) {
+            return;
+        }
+        asleep = off;
+        if (off) {
+            fold.forget();
+            guest.touchCancel();
+            fingers.clear();
+        }
+        invalidate();
         run();
+    }
+
+    /** This view shows iOS's brightness on the Duo's own screens (dim); else the whole window has it. */
+    boolean dims() {
+        return body();
+    }
+
+    /** iOS's brightness, 0 to 1 (below 0: the phone's own): its screens get darker, the Duo's body and the bars do not. */
+    void dim(float level) {
+        float want = veil(level);
+        if (want == veilTo) {
+            return;
+        }
+        veilTo = want;
+        if (veiling != null) {
+            veiling.cancel();
+        }
+        veiling = android.animation.ValueAnimator.ofFloat(painter.veil, want);
+        veiling.setDuration(250);
+        veiling.addUpdateListener(a -> {
+            painter.veil = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        veiling.start();
+    }
+
+    /** How dark for iOS's @level: from the middle of its slider up the phone's own brightness is all there is, and it stays readable. */
+    static float veil(float level) {
+        return level < 0f || level >= 0.5f ? 0f : 1f - Math.max(0.3f, level / 0.5f);
     }
 
     /** The small window: the picture alone. */
@@ -518,11 +558,25 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
         }
         boolean still = atRest();
         painter.book(c, state, angle.at(), pictures[DuoGeometry.COVER], pictures[DuoGeometry.INNER], still ? panel : -1, still ? litAt() : null);
+        if (asleep && !moved && !still && cover instanceof TextView) {
+            // in between the cover's view does not fit the picture: its words on the flat page
+            TextView v = (TextView) cover;
+            black.setColor(v.getCurrentTextColor());
+            black.setTextSize(v.getTextSize());
+            black.setTextAlign(Paint.Align.CENTER);
+            black.setAntiAlias(true);
+            String[] lines = v.getText().toString().split("\n+");
+            float x = state[DuoGeometry.HX] + DuoGeometry.PAGE_W * state[DuoGeometry.S] / 2, high = v.getTextSize() * 1.8f;
+            float y = state[DuoGeometry.TOP] + DuoGeometry.PAGE_H * state[DuoGeometry.S] / 2 - (lines.length - 1) * high / 2;
+            for (int i = 0; i < lines.length; i++) {
+                c.drawText(lines[i], x, y + i * high, black);
+            }
+        }
     }
 
     // The damage as it is now, for whatever is drawn next.
     private void damaged() {
-        painter.crack = breaking.crack();
+        painter.crack = asleep ? null : breaking.crack();      // a panel without power shows no lines
         painter.crackMs = painter.crack == null ? 0 : SystemClock.uptimeMillis() - breaking.brokeAt();
     }
 
@@ -627,6 +681,10 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, Sh
     // While the hinge moves nothing goes to the guest from the picture.
     private void finger(int action, int id, float x, float y) {
         boolean down = action == MotionEvent.ACTION_DOWN;
+        if (asleep && down && !moved) {
+            cover.performClick();                 // iOS's display is off: a tap wakes it, as on the cover itself
+            return;
+        }
         if (moved || !down && !fingers.contains(id)) {
             return;
         }
