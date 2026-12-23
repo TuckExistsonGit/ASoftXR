@@ -197,10 +197,12 @@ final class HostedSetupPlan {
     static final String NO_AWAKE = "--no-awake";
     /** iOS 27.3's: the hook's tables name iOS 27.0.1, and this lets it work on another version. */
     static final String NO_AWAKE_ANY = NO_AWAKE + " --any-version";
+    /** The Duo's: navd stays on, which its Maps widget on the inner screen asks for without a pause. */
+    static final String DUO_ARGS = NO_AWAKE_ANY + " --keep com.apple.navd";
 
-    /** Whether the seed job knows @args for @system: the Duo's (27.3) are the ones with --any-version, iOS 27.0.1's the ones without. */
+    /** Whether the seed job knows @args for @system: the Duo's (27.3) are DUO_ARGS, iOS 27.0.1's the ones without --any-version. */
     private static boolean knownArgs(Object args, HostedSystem system) {
-        return args instanceof String && (system.duo() ? args.equals(NO_AWAKE_ANY) : args.equals("") || args.equals(NO_AWAKE));
+        return args instanceof String && (system.duo() ? args.equals(DUO_ARGS) : args.equals("") || args.equals(NO_AWAKE));
     }
 
     /** The constants of manifest.json: what is the same in every set of this build; the job and the measured files add the rest. */
@@ -1187,7 +1189,7 @@ final class HostedSetupPlan {
             }
             args = m.get("roottweakArgs");
             if (!knownArgs(args, system)) {
-                throw bad(what + ": roottweakArgs must be " + (system.duo() ? "\"" + NO_AWAKE_ANY + "\"" : "\"\" or \"" + NO_AWAKE + "\"")
+                throw bad(what + ": roottweakArgs must be " + (system.duo() ? "\"" + DUO_ARGS + "\"" : "\"\" or \"" + NO_AWAKE + "\"")
                         + " (the only ones the job script knows)");
             }
         }
@@ -1198,7 +1200,7 @@ final class HostedSetupPlan {
                 Map<?, ?> x = object(o2, "a seed.expect entry");
                 Object xa = x.get("roottweakArgs");
                 if (!knownArgs(xa, system)) {
-                    throw bad("a seed.expect entry has roottweakArgs that is not " + (system.duo() ? "\"" + NO_AWAKE_ANY + "\"" : "\"\" or \"" + NO_AWAKE + "\""));
+                    throw bad("a seed.expect entry has roottweakArgs that is not " + (system.duo() ? "\"" + DUO_ARGS + "\"" : "\"\" or \"" + NO_AWAKE + "\""));
                 }
                 String w = "seed.expect for \"" + xa + "\"";
                 if (!seen.add((String) xa)) {
