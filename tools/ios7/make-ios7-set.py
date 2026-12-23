@@ -34,6 +34,8 @@ def main(image, kernel, out):
         try: os.link(src, dst)
         except OSError: shutil.copyfile(src, dst)
         if (os.path.getsize(dst), sha(dst)) != (e['size'], e['sha256']): sys.exit(f'{e["path"]} is not what its manifest says')
+    if 'setup' in m:            # what an update of the set needs (Ios7Update.java); the manifest names it outside its list of files
+        shutil.copyfile(os.path.join(image, m['setup']['undo']), os.path.join(out, m['setup']['undo']))
     shutil.copyfile(kernel, os.path.join(out, 'kernel.kc'))
     hash_list(os.path.join(out, 'kernel.kc'), os.path.join(out, 'kernel.kc.hashes'))
     if sha(os.path.join(out, 'kernel.kc.hashes')) != pin['hashes']['sha256']: sys.exit("the kernel's hash list is not the pinned one")

@@ -75,6 +75,9 @@ final class HostedUpdate {
 
         /** The setup steps the update runs, by their ids in PhoneSetupHosted.STEPS, in order; empty when nothing is needed. */
         List<String> steps() {
+            if (system.ios7()) {
+                return Ios7Update.steps(this);
+            }
             List<String> s = new ArrayList<>();
             if (seed) {
                 if (system == null || system.ios27() || system.duo()) {
@@ -236,13 +239,16 @@ final class HostedUpdate {
                 // (the set is another one than @a was decided for)
                 throw new IOException("An update that was cut short was finished first. Tap Update again if it is still offered.");
             }
-            HostedSetupPlan.ManifestPins pins = e.plan.needManifest();
+            boolean ios7 = a.system.ios7();
+            HostedSetupPlan.ManifestPins pins = ios7 ? null : e.plan.needManifest();
             boolean began = false;
             try {
                 if (!si.mkdirs() && !si.isDirectory()) {
                     throw new IOException("cannot make " + si.getPath());
                 }
-                if (a.seed) {
+                if (a.seed && ios7) {
+                    Ios7Update.make(e, si);
+                } else if (a.seed) {
                     if (e.seedJob == null) {
                         throw new IOException("This build cannot make " + a.system.name + "'s Data seed here");
                     }
@@ -281,7 +287,11 @@ final class HostedUpdate {
                     }
                     HostedSetupCore.kernelFromKit(e, si, false);
                 }
-                HostedSetupCore.updateManifest(e, si, sk);
+                if (ios7) {
+                    Ios7Update.manifest(e, si);
+                } else {
+                    HostedSetupCore.updateManifest(e, si, sk);
+                }
                 String text = new String(Files.readAllBytes(new File(si, HostedImage.MANIFEST).toPath()), StandardCharsets.UTF_8);
                 HostedImage.Check c = checkStaged(a.system, image, si, text);
                 if (!c.ok) {
@@ -289,7 +299,7 @@ final class HostedUpdate {
                 }
                 // the last moment a stop is taken, and the last look at the Data store
                 HostedSetupCore.stopCheck(e);
-                if (a.seed && storeThere.getAsBoolean()) {
+                if (a.seed && !ios7 && storeThere.getAsBoolean()) {
                     throw heldError(a.system);
                 }
                 e.progress.step(HostedSetupCore.step(e.plan, "manifest"), 98, "Putting the new files in place");
@@ -311,6 +321,9 @@ final class HostedUpdate {
             finish(root);
             if (a.kernel) {
                 HostedSetupCore.dropKernelJob(e);
+            }
+            if (ios7) {
+                Ios7Update.done(root);
             }
             HostedImage.Check now = HostedImage.check(image, a.system);
             if (!now.ok) {
@@ -363,11 +376,13 @@ final class HostedUpdate {
                 move(f, new File(keep, f.getName()));
             }
         }
-        File overlay = new File(si, "overlay");
-        if (overlay.isDirectory()) {
-            File to = new File(image, "overlay");
-            HostedSetupCore.deleteTree(to);
-            Files.move(overlay.toPath(), to.toPath());
+        for (String n : new String[] {"overlay", "trust"}) { // (trust: iOS 7's, made with its os.img)
+            File dir = new File(si, n);
+            if (dir.isDirectory()) {
+                File to = new File(image, n);
+                HostedSetupCore.deleteTree(to);
+                Files.move(dir.toPath(), to.toPath());
+            }
         }
         // the iPhone Duo's files beside the image (HostedDuoSetup)
         File[] cfg = new File(stage(root), HostedDuo.CFG).listFiles();
@@ -522,6 +537,9 @@ final class HostedUpdate {
 
     /** As above; @inputBytes: Apple's kernelcache would be downloaded too. */
     static String panelText(Action a, HostedSetupPlan plan, String unfinished, boolean fetches, long inputBytes) {
+        if (a.system.ios7()) {
+            return Ios7Update.panelText(a, plan, unfinished, fetches, inputBytes);
+        }
         StringBuilder b = new StringBuilder();
         String name = a.system.name, device = a.system.device;
         if (a.kernel && a.seed) {
@@ -559,6 +577,9 @@ final class HostedUpdate {
 
     /** As above; @inputBytes as panelText's. */
     static String cardLine(Action a, HostedSetupPlan plan, boolean fetches, long inputBytes) {
+        if (a.system.ios7()) {
+            return Ios7Update.cardLine(a, plan, fetches, inputBytes);
+        }
         if (a.seed) {
             return "A few minutes" + (a.kernel || inputBytes > 0 ? download(plan, fetches, inputBytes) : "") + ". There is no " + a.system.device + " data yet.";
         }

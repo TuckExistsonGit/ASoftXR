@@ -272,10 +272,10 @@ public class HostedUpdateDuoVisionTest {
     }
 
     @Test
-    public void theCardOffersTheUpdateOnAllButIosSeven() {
-        for (HostedSystem s : new HostedSystem[] {HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.DUO, HostedSystem.VISIONOS}) {
+    public void everySystemOfTheSharedCardOffersItsUpdate() {
+        for (HostedSystem s : new HostedSystem[] {HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.IOS7, HostedSystem.DUO, HostedSystem.VISIONOS}) {
             assertTrue(s.name, s.cardUpdates());
         }
-        assertFalse(HostedSystem.IOS7.cardUpdates());
+        assertFalse(HostedSystem.IOS27.cardUpdates());
     }
 }

@@ -63,7 +63,7 @@ final class HostedGuestPanel implements HomeSystem {
     private boolean dataThere;
     /** The build has no setup plan for the system, and a setup of it was begun here and not finished (HostedSetupHome's facts). */
     private boolean noPlan, setupStarted;
-    /** iOS 16's set against this build's pins (PhoneSetupHosted.updateState); null for the watch and before the first check. */
+    /** The set against this build's pins (PhoneSetupHosted.updateState); null for a system without an update and before the first check. */
     private PhoneSetupHosted.UpdateState update;
     private static final HostedData.Sizer SIZER = FileTrees::allocated;
     private final Runnable poll = new Runnable() {
@@ -444,7 +444,7 @@ final class HostedGuestPanel implements HomeSystem {
         }, "guest-limit").start();
     }
 
-    /** The system has the Graphics choice and the kernel update row (iOS 16 and the watch). */
+    /** The system has the Graphics choice (iOS 16 and the watch). */
     private boolean hasGraphics() {
         return sys.metalChoice();
     }

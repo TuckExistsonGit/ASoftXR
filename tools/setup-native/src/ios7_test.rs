@@ -421,6 +421,7 @@ fn the_set_of_a_synthetic_volume_reads_back() {
         out: dir.join("set"),
         volume_uuid: "0F0E0D0C-0B0A-4908-8706-050403020100".into(),
         set_id: "test".into(),
+        kit_sha256: Some("a".repeat(64)),
         rules: None,
         cdhashes: Some(dir.join("cdhashes.txt")),
     };
@@ -484,5 +485,59 @@ fn the_set_of_a_synthetic_volume_reads_back() {
     assert!(manifest.contains("\"uuid\": \"0F0E0D0C-0B0A-4908-8706-050403020100\"") && manifest.contains("\"entries\": 6"));
     assert!(manifest.contains("\"role\": \"data-container\"") && !dir.join("set/data.container.new").exists());
     oneios_image::apfs::apfs_info(os.to_str().unwrap()).map_err(|e| e.to_string()).unwrap();
+
+    // another kit: the cache's patch gone, dyld's another one, one for the fat program (thin in the set by now), other entitlements,
+    // another slot file. The update of the set is the set made fresh with it, file for file, and the set it read is untouched.
+    std::fs::create_dir_all(dir.join("slots2")).unwrap();
+    std::fs::write(dir.join("slots2/slot0"), macho(0x3000, 9)).unwrap();
+    std::fs::write(
+        dir.join("patches2.json"),
+        r#"{"files": {"usr/lib/dyld": {"runs": [[8193, "0303", "bbcc", "two bytes"]]}, "usr/lib/one": {"runs": [[8191, "04", "ee", "thin"]]},
+            "usr/lib/big.bin": {"runs": [[7, "0101", "0909", "not a program"]]}}, "entitlements": {"usr/lib/two": "<key>k</key><true/>"}}"#,
+    )
+    .unwrap();
+    let names = ["os.img", "os.img.hashes", "os.img.undo", "data.container", "trust/static.trustcache", "overlay/userland/xnuhost.conf", "manifest.json"];
+    let all = |d: &str| names.map(|n| std::fs::read(dir.join(d).join(n)).unwrap());
+    let before = all("set");
+    let again = |set: &str, kit: &str, out: &str| {
+        ios7::update(&ios7::UpdateArgs {
+            set: dir.join(set),
+            patches: dir.join(format!("patches{kit}.json")),
+            slots: dir.join(format!("slots{kit}")),
+            out: dir.join(out),
+            volume_uuid: args.volume_uuid.clone(),
+            set_id: "test".into(),
+            kit_sha256: Some(if kit.is_empty() { "a" } else { "b" }.repeat(64)),
+            rules: None,
+        })
+    };
+    let fresh = Args {
+        patches: dir.join("patches2.json"),
+        slots: dir.join("slots2"),
+        out: dir.join("fresh"),
+        kit_sha256: Some("b".repeat(64)),
+        root: args.root.clone(),
+        volume_uuid: args.volume_uuid.clone(),
+        set_id: "test".into(),
+        rules: None,
+        cdhashes: None,
+    };
+    ios7::run(&fresh).unwrap();
+    again("set", "2", "new").unwrap();
+    assert!(!dir.join("new/data.seed").exists());
+    let same = |a: &str, b: &str| all(a).iter().zip(all(b)).zip(names).filter(|((x, y), _)| *x != y).map(|(_, n)| n).collect::<Vec<_>>();
+    assert_eq!(same("new", "fresh"), [""; 0]);
+    assert_eq!(all("set"), before);
+    assert_ne!(all("set")[0], all("new")[0]);
+    // and back again: nothing is lost by an update
+    std::fs::copy(dir.join("set/data.seed"), dir.join("new/data.seed")).unwrap();
+    again("new", "", "back").unwrap();
+    assert_eq!(same("back", "set"), [""; 0]);
+    // an os.img that is not the undo file's
+    let mut bad = std::fs::read(dir.join("new/os.img")).unwrap();
+    bad[62 * 4096] ^= 1;
+    std::fs::write(dir.join("new/os.img"), bad).unwrap();
+    assert!(again("new", "", "none").unwrap_err().contains("not the one"));
+    assert!(!dir.join("none").exists());
     std::fs::remove_dir_all(dir).unwrap();
 }

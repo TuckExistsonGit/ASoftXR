@@ -69,6 +69,25 @@ public class HostedGuestFactsTest {
     }
 
     @Test
+    public void iosSevensUpdateIsOnItsCardAndASetThatCannotBeUpdatedSaysSoAndStarts() {
+        HostedSystem s = HostedSystem.IOS7;
+        Result r = new Result(new Part(State.CURRENT, "the kernel"), new Part(State.NOT_KNOWN, "the kit"));
+        HostedHomeState.Facts f = base(s);
+        HostedGuestFacts.fill(f, s, true, new PhoneSetupHosted.UpdateState(new HostedUpdate.Action(false, true, false, r, s), null, null, false),
+                false, false, false, "draws", WORDS);
+        HostedHomeState.State st = HostedHomeState.decide(f);
+        assertEquals(HostedHomeState.Action.UPDATE, st.action);
+        assertEquals("A few minutes.", st.line);
+        assertTrue(st.full, st.full.contains("apps and data stay"));
+        f = base(s);
+        HostedGuestFacts.fill(f, s, true, new PhoneSetupHosted.UpdateState(new HostedUpdate.Action(false, false, true, r, s), null, null, false),
+                false, false, false, "draws", WORDS);
+        st = HostedHomeState.decide(f);
+        assertTrue(st.ready);
+        assertTrue(st.full, st.full.contains("It is not known which version of the app made this set"));
+    }
+
+    @Test
     public void theFirstStartNoteIsOnTheCardOnceNoUpdateWaits() {
         HostedHomeState.Facts f = base(HostedSystem.IOS16);
         HostedGuestFacts.fill(f, HostedSystem.IOS16, true, current(HostedSystem.IOS16), true, true, false, "draws", WORDS);
