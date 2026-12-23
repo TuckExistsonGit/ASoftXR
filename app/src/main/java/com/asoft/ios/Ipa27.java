@@ -1066,14 +1066,22 @@ final class Ipa27 {
         return new Event(p[0], p[1], p.length > 2 ? p[2] : "");
     }
 
-    /** Follows a log file from its start (xnuhost.log is new at each start): its new whole lines at each poll. */
+    /** Follows a log file from its start (xnuhost.log is new at each start): its new whole lines with @mark in them at each poll. */
     static final class Follower {
         private final File log;
+        private final String mark;
         private long at;
         private final StringBuilder part = new StringBuilder();
 
+        /** The installer's lines. */
         Follower(File log) {
+            this(log, "asoft-ipa: ");
+        }
+
+        /** The lines with @mark in them; "" = every line. */
+        Follower(File log, String mark) {
             this.log = log;
+            this.mark = mark;
         }
 
         List<String> poll() {
@@ -1096,7 +1104,7 @@ final class Ipa27 {
                 while ((nl = part.indexOf("\n")) >= 0) {
                     String line = part.substring(0, nl);
                     part.delete(0, nl + 1);
-                    if (line.contains("asoft-ipa: ")) {
+                    if (line.contains(mark)) {
                         out.add(line);
                     }
                 }

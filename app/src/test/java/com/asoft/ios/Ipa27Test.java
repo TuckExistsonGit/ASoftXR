@@ -643,6 +643,35 @@ public class Ipa27Test {
         Files.write(new File(out, "hashes.txt").toPath(), list.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    /** The run's GPU follower must see the engine's lines, which the installer's follower leaves out. */
+    @Test
+    public void aFollowerGivesTheLinesOfItsMarkAndEveryLineWithNone() throws IOException {
+        File log = File.createTempFile("follower", ".log");
+        try {
+            String ipa = "[ 9.0] asoft-ipa: waiting", ipa2 = "[ 9.1] asoft-ipa: @ x done", gone = "[    30.100] xnuhost I gpu-host: gone (pid 4242, signal 11)";
+            Files.write(log.toPath(), (ipa + "\n" + gone + "\n" + ipa2 + "\n" + "half").getBytes(StandardCharsets.UTF_8));
+            assertEquals(Arrays.asList(ipa, ipa2), new Ipa27.Follower(log).poll());
+            Ipa27.Follower all = new Ipa27.Follower(log, "");
+            List<String> lines = all.poll();
+            assertEquals(Arrays.asList(ipa, gone, ipa2), lines);
+            assertEquals("the GPU process ended (signal 11)", HostedRun.vulkanFailure(lines.get(1)));
+            // a line is given once, and a half line when its end is there
+            assertTrue(all.poll().isEmpty());
+            Files.write(log.toPath(), " line\n".getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+            assertEquals(Arrays.asList("half line"), all.poll());
+        } finally {
+            log.delete();
+        }
+    }
+
+    /** The service follows the engine's GPU lines with no mark: with the installer's, a failure during the run was never seen. */
+    @Test
+    public void theServiceFollowsTheGpuLinesWithoutTheInstallersMark() throws IOException {
+        File f = new File("src/main/java/com/asoft/ios/HostedService.java");
+        String src = new String(Files.readAllBytes((f.exists() ? f : new File("app/" + f.getPath())).toPath()), StandardCharsets.UTF_8);
+        assertTrue(src.contains("gpuLog = vulkanRun ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG), \"\") : null;"));
+    }
+
     private static IpaSign.Context contextFor(IpaZip z, String prefix, String rel) throws IOException {
         java.lang.reflect.Method m;
         try {
