@@ -44,7 +44,7 @@ public class BootFirstRunTest {
             read(r, BUILDS, QUIET);
             assertTrue("lsd has not begun: the quiet line before it ends nothing", r.holds(0));
             read(r, busy);
-            assertTrue(r.holds(BootFirstRun.UNSEEN_MS));
+            assertTrue(r.holds(BootFirstRun.SILENT_MS - 1));
             read(r, QUIET);
             assertFalse(r.holds(0));
             assertTrue(r.first());
@@ -73,14 +73,17 @@ public class BootFirstRunTest {
     }
 
     @Test
-    public void theHoldHasLimits() {
+    public void itHoldsAsLongAsLsdIsReportedAndOnlySilenceEndsItByTime() {
         BootFirstRun r = new BootFirstRun();
         read(r, BUILDS);
-        assertTrue(r.holds(BootFirstRun.UNSEEN_MS - 1));
-        assertFalse(r.holds(BootFirstRun.UNSEEN_MS));
-        read(r, BUSY);
-        assertTrue(r.holds(BootFirstRun.HOLD_MAX_MS - 1));
-        assertFalse(r.holds(BootFirstRun.HOLD_MAX_MS));
+        for (int i = 1; i <= 100; i++) {        // a slow phone: over a quarter of an hour of reports
+            read(r, BUSY);
+            assertEquals(i, r.reports());
+            assertTrue(r.holds(10_000));
+        }
+        assertFalse(r.holds(BootFirstRun.SILENT_MS));
+        read(r, QUIET);
+        assertFalse(r.holds(0));
     }
 
     @Test

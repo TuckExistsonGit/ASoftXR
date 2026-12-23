@@ -14,10 +14,8 @@ import java.util.List;
  * Pure: BootFirstRunTest runs it on a PC JVM. One thread writes, any reads.
  */
 final class BootFirstRun {
-    /** After the first picture: this long without lsd in any CPU line, and nothing is waited for. */
-    static final long UNSEEN_MS = 90_000;
-    /** After the first picture the boot screen never stays longer than this, whatever the log says. */
-    static final long HOLD_MAX_MS = 360_000;
+    /** No CPU line has named lsd for this long: the log tells nothing any more, and nothing is waited for. */
+    static final long SILENT_MS = 90_000;
 
     private static final String NEW_BOOT = "xnuhost: session ABI ";
     private static final String NO_DATABASE = "(lsd builds the database)";
@@ -32,6 +30,7 @@ final class BootFirstRun {
     private static final int MOVING = 33;
 
     private volatile boolean first, builds, seen, ended;
+    private volatile int reports;
     /** The writer's own: lsd's files were named; a finished database was among them. */
     private boolean files, whole;
 
@@ -59,6 +58,7 @@ final class BootFirstRun {
             } else if (builds && !ended && line.contains(CPU)) {
                 if (line.contains(LSD)) {
                     seen = true;
+                    reports++;
                 } else if (seen) {
                     ended = true;
                 }
@@ -86,9 +86,17 @@ final class BootFirstRun {
         return builds && !ended;
     }
 
-    /** Whether the boot screen stays although the first picture came @sinceMs ago. */
-    boolean holds(long sinceMs) {
-        return building() && sinceMs < (seen ? HOLD_MAX_MS : UNSEEN_MS);
+    /** How many CPU lines named lsd so far: a caller that sees it grow knows that lsd works now. */
+    int reports() {
+        return reports;
+    }
+
+    /**
+     * Whether the boot screen stays over the first picture: as long as lsd works, however long that takes. @silentMs: the time since
+     * the last CPU line with lsd in it, or since the first picture when that is later (a log that went silent holds nobody).
+     */
+    boolean holds(long silentMs) {
+        return building() && silentMs < SILENT_MS;
     }
 
     /** The boot screen's line: the stage's own, or the first start's from launchd on (stage 6), when the long part begins. */

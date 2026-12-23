@@ -179,6 +179,11 @@ public class HostedService extends Service {
         return errorOf == s ? e : null;
     }
 
+    /** When the run on its way or going began (elapsedRealtime), as a name for it; 0 when none does. */
+    static long runBeganAt() {
+        return beganAt;
+    }
+
     /** How long this run has been going, in ms; 0 before any. */
     static long runAgeMs() {
         long at = beganAt;

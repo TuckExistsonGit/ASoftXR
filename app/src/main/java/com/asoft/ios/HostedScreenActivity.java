@@ -70,6 +70,7 @@ public class HostedScreenActivity extends Activity {
     /** The on-screen keyboard (macOS with an engine that has the keyboard device); null: none. */
     private HostedKeyboard keyboard;
     private int coverState = COVER_NONE;
+    private boolean bootLooked;
     private File session;
     /** In the small window (picture-in-picture) now. */
     private boolean small;
@@ -417,6 +418,14 @@ public class HostedScreenActivity extends Activity {
         }
         boolean off = "0".equals(readSmall(new File(session, "display-power")));
         int want = !ready ? COVER_STARTING : off ? COVER_OFF : COVER_NONE;
+        if (!bootLooked) {
+            bootLooked = true;
+            if (want == COVER_NONE && going() && boot == null && BootView.leftUnopened()) {
+                // the screen was left during the boot and iOS has drawn since: a first start may still be making its app database
+                makeBoot();
+                boot.open();
+            }
+        }
         if (want == coverState) {
             return;
         }
@@ -442,17 +451,21 @@ public class HostedScreenActivity extends Activity {
             if (boot != null) {
                 dropBoot();
             }
-            boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this, HostedService.system())), HostedRun.LOG), HostedService.system(), v -> {
-                if (boot == v) {
-                    boot = null;
-                }
-            });
-            boot.setSmall(small);
-            int at = bar == null ? -1 : frame.indexOfChild(bar.view());
-            frame.addView(boot, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            makeBoot();
         } else if (before == COVER_STARTING && boot != null) {
             boot.open();
         }
+    }
+
+    private void makeBoot() {
+        boot = new BootView(this, new File(HostedRun.out(HostedRun.root(this, HostedService.system())), HostedRun.LOG), HostedService.system(), v -> {
+            if (boot == v) {
+                boot = null;
+            }
+        });
+        boot.setSmall(small);
+        int at = bar == null ? -1 : frame.indexOfChild(bar.view());
+        frame.addView(boot, at, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private void dropBoot() {

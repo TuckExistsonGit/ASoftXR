@@ -90,6 +90,13 @@ final class BootView extends View {
     /** When iOS drew its first frame; the opening begins then, or later on a first start. */
     private long frameAt;
     private String pictureLine;
+    /** The run whose boot screen left the window before it opened (its age's zero, HostedService.runBeganAt); 0 for none. */
+    private static long leftRun;
+    /** This long after the first frame without a look at the log, and the screen opens. */
+    private static final long UNREAD_MS = 3000;
+    /** When the log last showed lsd at work, and the count it was seen by (the tail's thread writes). */
+    private volatile long busyAt;
+    private int busyReports;
     private boolean small;
     private float cornerRadius = -1f;
     private int cornerSide;
@@ -126,9 +133,9 @@ final class BootView extends View {
             return;
         }
         frameAt = SystemClock.elapsedRealtime();
-        boolean holds = tail.firstRun.holds(0);
+        boolean holds = !tailRead || tail.firstRun.holds(0);
         Log.i(TAG, "boot: iOS drew its first frame " + (HostedService.runAgeMs() / 1000) + " s after the start"
-                + (holds ? "; a first start: held until its app database is made" : ""));
+                + (holds ? "; held while iOS makes its app database (a first start)" : ""));
         if (!holds) {
             reveal("the first frame");
         }
@@ -140,11 +147,17 @@ final class BootView extends View {
         return frameAt != 0 && openedAt == 0;
     }
 
+    /** Whether this run's boot screen went with its window before it opened: a screen opened again looks whether it is still needed. */
+    static boolean leftUnopened() {
+        return leftRun != 0 && leftRun == HostedService.runBeganAt();
+    }
+
     private void reveal(String why) {
         if (openedAt != 0 || finished) {
             return;
         }
         openedAt = SystemClock.elapsedRealtime();
+        leftRun = 0;
         if (bg != null) {
             bg.removeMessages(MSG_TAIL);
         }
@@ -171,6 +184,9 @@ final class BootView extends View {
             return;
         }
         finished = true;
+        if (openedAt == 0) {
+            leftRun = HostedService.runBeganAt();
+        }
         removeCallbacks(redraw);
         removeCallbacks(finishNow);
         stopFrames();
@@ -222,6 +238,7 @@ final class BootView extends View {
     /** Reading the log and drawing begin (again). */
     private void startWork() {
         if (bg != null && openedAt == 0) {
+            tailRead = tail.finished();      // what was read before the view was hidden is old
             bg.removeMessages(MSG_TAIL);
             bg.sendEmptyMessage(MSG_TAIL);
         }
@@ -330,8 +347,8 @@ final class BootView extends View {
             reopened = HostedService.runAgeMs() > REOPENED_MS;
         }
         int stage = tail.stage();
-        if (held() && !tail.firstRun.holds(now - frameAt)) {
-            reveal(tail.firstRun.building() ? "the first start's limit" : "the app database is made");
+        if (held() && (tailRead ? !tail.firstRun.holds(now - Math.max(frameAt, busyAt)) : now - frameAt > UNREAD_MS)) {
+            reveal(tail.firstRun.building() ? "the log is silent" : "no app database is being made");
         }
         if (reopened && !snapped && tailRead) {
             // opened again mid-boot: the ring and the picture stand where the boot is, no replay from zero
@@ -438,6 +455,10 @@ final class BootView extends View {
             return;
         }
         boolean changed = tail.poll(HostedService.logIsThisRuns());
+        if (tail.firstRun.reports() != busyReports) {
+            busyReports = tail.firstRun.reports();
+            busyAt = SystemClock.elapsedRealtime();
+        }
         if (HostedService.logIsThisRuns()) {
             tailRead = true;
         }
