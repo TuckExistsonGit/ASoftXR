@@ -263,6 +263,9 @@ tasks.matching { it.name ==~ /package(Debug|Release)/ }.configureEach { dependsO
 // run time, not from the class path. Both are declared here, or a change of a script alone would leave the tests
 // "up to date" and not run.
 tasks.withType(Test).configureEach {
+    // They also read setup/, ports/, tools/ and the sources from the repository. A list of those would miss the next one, and a changed
+    // pin alone left the tests "up to date" (2026-12-23): they run every time.
+    outputs.upToDateWhen { false }
     inputs.dir('src/main/assets/rooted').withPropertyName('rootedScripts').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir('src/test/sh').withPropertyName('rootedShSuite').withPathSensitivity(PathSensitivity.RELATIVE)
     // CreditsTextTest reads the repository's CREDITS.md
