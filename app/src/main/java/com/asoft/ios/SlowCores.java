@@ -60,6 +60,18 @@ final class SlowCores {
         return c * 10 >= bestCapacity * 6;
     }
 
+    /** True when cores 0 to @n - 1 all have a readable capacity and each is fast; false as soon as one cannot be read. */
+    static boolean allFast(int n, IntUnaryOperator capacityOf) {
+        int best = bestCapacity(capacityOf);
+        for (int i = 0; i < n; i++) {
+            int c = capacityOf.applyAsInt(i);
+            if (c <= 0 || !isFast(c, best)) {
+                return false;
+            }
+        }
+        return n > 0;
+    }
+
     /**
      * True when QEMU may run on slow cores only: at least one core of @allowedList has a readable capacity and none of the
      * readable ones is fast. False when the list or the capacities cannot be read, so that a guess never tells the user

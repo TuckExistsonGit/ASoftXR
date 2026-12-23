@@ -882,6 +882,13 @@ public class HostedService extends Service {
                     note("frame rate: " + (rate.isEmpty() ? "the panel's (chosen in the menu)" : HostedRun.HZ_60 + " (" + sys.name
                             + " draws at most 60 frames a second)"));
                 }
+                // macOS: each guest CPU and the program it runs on one core, where all cores are fast (HostedRun.cpuPinSets)
+                List<String> pin = HostedRun.cpuPinSets(sys, SlowCores::readCapacity);
+                sets.addAll(pin);
+                if (sys == HostedSystem.MACOS) {
+                    note("cpu pin: " + (pin.isEmpty() ? "none (not all of the first " + HostedRun.VCPUS + " cores are fast, or their capacity cannot be read)"
+                            : HostedRun.CPU_PIN));
+                }
                 // the phone's own Vulkan driver (HostedGate, G1): the engine starts the GPU process; its failure is watched below. Only
                 // with the add-on that carries the guest's Metal driver for it beside the kernel (laid above; a release has it once the
                 // download worked): without it this start draws on the CPU, with the warning, never silently

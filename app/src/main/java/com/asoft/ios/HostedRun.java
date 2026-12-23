@@ -707,6 +707,29 @@ final class HostedRun {
         return HostedPrefs.hasFrameRate(s) && hz60 ? java.util.Collections.singletonList(HZ_60) : java.util.Collections.<String>emptyList();
     }
 
+    /**
+     * The engine's cpu-pin (main.c, config.c): 2 = vCPU i and the thread of the guest's program it runs both stay on host CPU i. The
+     * mode without root has no CPU plan (it needs root), so without this the kernel thread and the program's thread sit on two cores,
+     * and every system call and page fault of the guest wakes the other core.
+     */
+    static final String CPU_PIN = "cpu-pin=2";
+
+    /** The guest's CPUs (the engine's default, --cpus is not passed). */
+    static final int VCPUS = 8;
+
+    /**
+     * The --set value that pins macOS's CPUs, in the mode without root. Measured on the S25 Ultra (2026-12-23, one start without, two
+     * with, from the same temperature): a hand-over 81 to 89 us without and 14 to 15 us with it, the first frame after 36 s and 22 to
+     * 23 s, the Dock after 59 s and 28 s; the hottest CPU sensor is at 102 to 105 C for about 40 s of the start.
+     *
+     * Only on a phone whose first eight cores are all fast (SlowCores.allFast): a pinned vCPU cannot leave a slow core, and that is
+     * not measured. Nothing for the other guests: iOS 27 is measured apart, iOS 16 and watchOS not at all.
+     */
+    static List<String> cpuPinSets(HostedSystem s, java.util.function.IntUnaryOperator capacityOf) {
+        return s == HostedSystem.MACOS && SlowCores.allFast(VCPUS, capacityOf) ? java.util.Collections.singletonList(CPU_PIN)
+                : java.util.Collections.<String>emptyList();
+    }
+
     /** The --set values of CPU drawing: gpu=2d only in that mode, and only when the pinned engine lists "gpu" (an older one would refuse the key). */
     static List<String> cpuDrawSets(boolean cpuDraw, String runtimeJson) {
         return cpuDraw && engineKnows(runtimeJson, KEY_GPU) ? java.util.Collections.singletonList(GPU_2D) : java.util.Collections.<String>emptyList();
