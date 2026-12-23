@@ -237,11 +237,7 @@ final class HostedBar {
                 } else if (android.os.SystemClock.uptimeMillis() - downAt >= ViewConfiguration.getLongPressTimeout()) {
                     toast(activity.getString(R.string.hosted_bar_handle_toast));
                 } else {
-                    boolean open = items.getVisibility() != View.VISIBLE;
-                    items.setVisibility(open ? View.VISIBLE : View.GONE);
-                    prefs().edit().putBoolean("bar-open", open).apply();
-                    showToggles();
-                    bar.post(this::place);
+                    toggle();
                 }
                 return true;
             case MotionEvent.ACTION_CANCEL:
@@ -250,6 +246,15 @@ final class HostedBar {
             default:
                 return false;
         }
+    }
+
+    /** Opens the closed bar, closes the open one (the handle's tap, or a controller's button). */
+    void toggle() {
+        boolean open = items.getVisibility() != View.VISIBLE;
+        items.setVisibility(open ? View.VISIBLE : View.GONE);
+        prefs().edit().putBoolean("bar-open", open).apply();
+        showToggles();
+        bar.post(this::place);
     }
 
     /** The bar's top margin for a wanted @top: whole on a parent of height @h. */

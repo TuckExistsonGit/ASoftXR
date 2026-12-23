@@ -43,6 +43,9 @@ final class HostedHeadPose {
     /** The view turned by a controller (PadTurn): radians to the left about the vertical, on top of the recentred pose; 0 without. */
     double look;
 
+    /** The view tilted by a controller: radians up about the heading's right, on top of the recentred pose; 0 without. */
+    double lookPitch;
+
     private boolean recentre = true, haveHeading, havePose;
     private double headingX, headingZ, yaw0, pitch0;
     private double aw, ax, ay, az;
@@ -103,8 +106,9 @@ final class HostedHeadPose {
             pitch0 = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.asin(Math.max(-1, Math.min(1, fy)))));
         }
         // the pitch out, about the axis to the heading's right (-headingZ, 0, headingX), then the heading, about y
-        double s = Math.sin(-pitch0 / 2);
-        mul(Math.cos(-pitch0 / 2), -headingZ * s, 0, headingX * s, qw, qx, qy, qz);
+        double tilt = lookPitch - pitch0;
+        double s = Math.sin(tilt / 2);
+        mul(Math.cos(tilt / 2), -headingZ * s, 0, headingX * s, qw, qx, qy, qz);
         mul(Math.cos(-yaw0 / 2), 0, Math.sin(-yaw0 / 2), 0, aw, ax, ay, az);
         if (look != 0) {
             mul(Math.cos(look / 2), 0, Math.sin(look / 2), 0, aw, ax, ay, az);

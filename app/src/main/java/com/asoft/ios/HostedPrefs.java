@@ -367,6 +367,21 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putInt(KEY_PAD_AIR, mode).apply();
     }
 
+    /** A controller model's buttons and sticks as the user set them (PadMapping.write), null: the defaults. */
+    static String padMap(Context c, String model) {
+        return p(c, HostedSystem.VISIONOS).getString("pad-map:" + model, null);
+    }
+
+    static void setPadMap(Context c, String model, String map) {
+        android.content.SharedPreferences.Editor e = p(c, HostedSystem.VISIONOS).edit();
+        if (map == null) {
+            e.remove("pad-map:" + model);
+        } else {
+            e.putString("pad-map:" + model, map);
+        }
+        e.apply();
+    }
+
     /** True once: the first time a controller is used. */
     static boolean padHintFirstTime(Context c) {
         android.content.SharedPreferences s = p(c, HostedSystem.VISIONOS);

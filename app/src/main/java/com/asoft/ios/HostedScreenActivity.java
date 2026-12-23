@@ -181,7 +181,12 @@ public class HostedScreenActivity extends Activity {
 
                 @Override
                 public boolean crownTurn(int units) {
-                    return screenView != null && screenView.crown(units);
+                    // visionOS takes no crown from the kernel: with its pointer the drawn wheel scrolls what the pointer is over
+                    if (screenView == null || !screenView.guestDriven()) {
+                        return false;
+                    }
+                    screenView.guestScroll(0, -units / (double) HostedCrown.PER_NOTCH);
+                    return true;
                 }
 
                 @Override
@@ -240,6 +245,7 @@ public class HostedScreenActivity extends Activity {
         }
         if (shown.vision()) {
             HostedScreenView v = screenView;
+            v.vision();
             head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v.headSink());
             if (head != null) {
                 head.setWalkPicture(camera != null ? VisionWalkCamera.MIN_TEXTURE : 0);
@@ -290,7 +296,7 @@ public class HostedScreenActivity extends Activity {
             public void headTracking(boolean on) {
                 updateHead();
                 if (!on && head != null) {
-                    head.sendStill(pad == null ? 0 : pad.yaw(), pad == null ? 0 : pad.pitch());
+                    stillPose(screenView);
                 }
             }
 
@@ -336,6 +342,9 @@ public class HostedScreenActivity extends Activity {
         return new HostedGoggles(this, v, new HostedGoggles.Host() {
             @Override
             public void gogglesClick(boolean down) {
+                if (pad != null && pad.guestClick(down)) {
+                    return;
+                }
                 if (down) {
                     if (pad != null && pad.pinching()) {
                         return;         // the controller's finger is down: a second one would be a second hand
@@ -413,6 +422,27 @@ public class HostedScreenActivity extends Activity {
         });
     }
 
+    private boolean sensorMovesHead() {
+        return head != null && HostedPrefs.headTracking(this);
+    }
+
+    /** The head as the controller left it, where no sensor moves it: its turn, and where it walked to. */
+    private void stillPose(HostedScreenView v) {
+        double yaw = pad == null ? 0 : pad.yaw(), pitch = pad == null ? 0 : pad.pitch();
+        double x = pad == null ? 0 : pad.walkX(), z = pad == null ? 0 : pad.walkZ();
+        if (head != null) {
+            head.sendStill(yaw, pitch, x, z);
+            return;
+        }
+        double[] q = PadTurn.quaternion(yaw, pitch);
+        int qw = HostedHeadPose.fixed(q[0]), qx = HostedHeadPose.fixed(q[1]), qy = HostedHeadPose.fixed(q[2]), qz = HostedHeadPose.fixed(q[3]);
+        if (x != 0 || z != 0) {
+            v.headSink().pose(qw, qx, qy, qz, HostedHeadPose.fixed(x), 0, HostedHeadPose.fixed(z));
+        } else {
+            v.headPose(qw, qx, qy, qz);
+        }
+    }
+
     private HostedPad makePad(HostedScreenView v) {
         return new HostedPad(this, frame, v, new HostedPad.Host() {
             @Override
@@ -440,12 +470,51 @@ public class HostedScreenActivity extends Activity {
             @Override
             public void look(double yaw, double pitch) {
                 if (head != null) {
-                    head.look(yaw);
+                    head.look(yaw, pitch);
                 }
-                // no sensor moves the head: the controller's turn is the whole pose
-                if (head == null || !HostedPrefs.headTracking(HostedScreenActivity.this)) {
-                    double[] q = PadTurn.quaternion(yaw, pitch);
-                    v.headPose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]), HostedHeadPose.fixed(q[3]));
+                // no sensor moves the head: the controller's turn and place are the whole pose
+                if (!sensorMovesHead()) {
+                    stillPose(v);
+                }
+            }
+
+            @Override
+            public void walk(double x, double z) {
+                if (head != null) {
+                    head.walked(x, z);
+                }
+                if (!sensorMovesHead()) {
+                    stillPose(v);
+                }
+            }
+
+            @Override
+            public boolean canWalk() {
+                return HostedWalkMode.engineTakesPosition(HostedRun.runtimeJson(HostedScreenActivity.this));
+            }
+
+            @Override
+            public double[] ahead() {
+                double[] q = sensorMovesHead() ? head.pose() : null;
+                return q == null ? null : PadWalk.ahead(q);
+            }
+
+            @Override
+            public void sideBar() {
+                if (bar != null) {
+                    bar.toggle();
+                }
+            }
+
+            @Override
+            public void goggles() {
+                if (goggles == null) {
+                    return;
+                }
+                if (goggles.on()) {
+                    goggles.leave();
+                } else {
+                    goggles.enter(frame, v);
                 }
             }
         });
@@ -963,10 +1032,10 @@ public class HostedScreenActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // the watch has no volume buttons: the phone's turn the Digital Crown a notch, and keep turning while held (key
         // repeats), when the guest has the pointer device that carries the wheel; without it they are the guest's keys as before
-        if ((watchCase != null || visionCrown != null) && screenView != null && !small
+        // (visionOS's drawn crown does not take them: its wheel is the pointer's, and visionOS's volume is on these keys)
+        if (watchCase != null && screenView != null && !small
                 && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
-                && (watchCase != null ? watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))
-                : visionCrown.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP)))) {
+                && watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))) {
             crownKeys |= keyCode == KeyEvent.KEYCODE_VOLUME_UP ? 1 : 2;
             return true;
         }
@@ -1046,7 +1115,6 @@ public class HostedScreenActivity extends Activity {
         if (pad != null) {
             boolean walk = HostedWalkMode.on(this);
             pad.walking(walk);
-            pad.headTracking(head != null && HostedPrefs.headTracking(this));
             pad.setActive(resumed && !small);
         }
         updateCamera();

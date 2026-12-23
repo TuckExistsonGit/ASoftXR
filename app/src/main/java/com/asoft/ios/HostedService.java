@@ -736,9 +736,10 @@ public class HostedService extends Service {
                     sets = new java.util.ArrayList<>();
                     // a hardware keyboard types in visionOS (HostedHardware.VISION_KEYBOARD_ALWAYS says at which starts)
                     List<String> typing = HostedHardware.visionSets(HostedRun.engineHas(HostedRun.runtimeJson(this), "keyboard"),
-                            HostedPad.keyboardAttached(), HostedHardware.VISION_KEYBOARD_ALWAYS);
+                            HostedRun.engineHas(HostedRun.runtimeJson(this), "mouse"), HostedPad.keyboardAttached(),
+                            HostedHardware.VISION_KEYBOARD_ALWAYS);
                     sets.addAll(typing);
-                    visionKeyboard = !typing.isEmpty();
+                    visionKeyboard = typing.contains("keyboard=1");
                     note("visionOS: " + (visionKeyboard ? "a keyboard device (keyboard=1)" : "no keyboard attached: no keyboard device"));
                     boolean addonThere = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
                     ios16Cpu = ownCpuDraw || !addonThere;

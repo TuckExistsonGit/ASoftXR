@@ -1,6 +1,5 @@
 package com.asoft.ios;
 
-import static com.asoft.ios.PadMap.Action.*;
 import static com.asoft.ios.PadMap.Kind.*;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -18,7 +17,7 @@ import java.util.Collections;
 
 import org.junit.Test;
 
-/** Which device is what, what its keys mean, and that none of it is another system's. */
+/** Which device is what, and that none of it is another system's. */
 public class PadMapTest {
     private static PadMap.Kind external(int sources, int type, boolean key, boolean stick) {
         return PadMap.kind(sources, type, false, true, key, stick);
@@ -67,36 +66,15 @@ public class PadMapTest {
     }
 
     @Test
-    public void keys() {
-        for (int k : new int[] {PadMap.BUTTON_A, PadMap.R2, PadMap.CENTER, PadMap.ENTER, PadMap.BUTTON_1}) {
-            assertEquals(PINCH, PadMap.action(k));
-        }
-        for (int k : new int[] {PadMap.BUTTON_B, PadMap.BACK, PadMap.START, PadMap.MENU}) {
-            assertEquals(HOME, PadMap.action(k));
-        }
-        assertEquals(RECENTRE, PadMap.action(PadMap.BUTTON_Y));
-        assertEquals(RECENTRE, PadMap.action(PadMap.THUMBR));
-        assertEquals(AIM, PadMap.action(PadMap.R1));
-        assertEquals(TILT, PadMap.action(PadMap.L1));
-        assertEquals(SWALLOW, PadMap.action(PadMap.BUTTON_X));
-        assertEquals(SWALLOW, PadMap.action(PadMap.SELECT));
-        // the volume keys (a remote's too) go on as the phone's do: visionOS gets them
-        assertEquals(PASS, PadMap.action(KeyEvent.KEYCODE_VOLUME_UP));
-        assertEquals(PASS, PadMap.action(KeyEvent.KEYCODE_VOLUME_DOWN));
-        assertEquals(PASS, PadMap.action(KeyEvent.KEYCODE_POWER));
-        assertEquals(PASS, PadMap.action(KeyEvent.KEYCODE_MEDIA_PLAY));
-    }
-
-    @Test
     public void rightStickAndTriggers() {
         float none = Float.NaN;
         assertEquals(PadMap.Z_RZ, PadMap.rightStick(-1, -1, none, none));
         assertEquals(PadMap.Z_RZ, PadMap.rightStick(-1, -1, 0, 0));           // triggers on RX, RY
         assertEquals(PadMap.RX_RY, PadMap.rightStick(0, 0, -1, -1));          // XInput without a layout: triggers on Z, RZ
         assertEquals(PadMap.NO_STICK, PadMap.rightStick(none, none, none, none));
-        assertEquals(1f, PadMap.rightTrigger(1, 0, 0), 0);
-        assertEquals(0.7f, PadMap.rightTrigger(0, 0.7f, 0), 0);
-        assertEquals(0.9f, PadMap.rightTrigger(0, 0, 0.9f), 0);
+        assertEquals(1f, PadMap.trigger(1, 0, 0), 0);
+        assertEquals(0.7f, PadMap.trigger(0, 0.7f, 0), 0);
+        assertEquals(0.9f, PadMap.trigger(0, 0, 0.9f), 0);
     }
 
     @Test
@@ -123,10 +101,10 @@ public class PadMapTest {
     }
 
     @Test
-    public void visionOsGetsAKeyboardAndNeverTheMouse() {
-        assertEquals(Collections.singletonList("keyboard=1"), HostedHardware.visionSets(true, true, false));
-        assertEquals(Collections.emptyList(), HostedHardware.visionSets(true, false, false));
-        assertEquals(Collections.singletonList("keyboard=1"), HostedHardware.visionSets(true, false, true));
-        assertEquals(Collections.emptyList(), HostedHardware.visionSets(false, true, true));
+    public void visionOsGetsAKeyboardAndThePointerDevice() {
+        assertEquals(Arrays.asList("keyboard=1", "mouse=1"), HostedHardware.visionSets(true, true, true, false));
+        assertEquals(Collections.singletonList("mouse=1"), HostedHardware.visionSets(true, true, false, false));
+        assertEquals(Collections.singletonList("keyboard=1"), HostedHardware.visionSets(true, false, false, true));
+        assertEquals(Collections.emptyList(), HostedHardware.visionSets(false, false, true, true));
     }
 }
