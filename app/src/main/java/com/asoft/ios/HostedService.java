@@ -766,6 +766,9 @@ public class HostedService extends Service {
                             + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
                             : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"
                             : "CPU drawing: the set has no GPU plug-in (kernel.kc.gpuaddon): 2D only, nothing is fetched"));
+                    // the network as iOS 27 has it: the phone's nameservers for xnuhost's wifi=user (HostedRun.command)
+                    sets.addAll(HostedNet.sets(this));
+                    note(HostedNet.startNote(sets));
                     visionCamera = metalRun && VisionCameraMode.on(this);
                     if (visionCamera) {
                         sets.add(HostedRun.CAMERA_ROOM);

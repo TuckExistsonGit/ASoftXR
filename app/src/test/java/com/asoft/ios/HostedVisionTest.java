@@ -109,7 +109,7 @@ public class HostedVisionTest {
         List<String> c = HostedRun.command(HostedSystem.VISIONOS, "/lib/libxnuhost.so", with, DATA, SESSION, HostedSystem.VISIONOS.ramMiB, null);
         List<String> want = new java.util.ArrayList<>(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", with.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "5120M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=8", "--set", "clusters=EEPPPPPP", "--set", "baseband=off"));
+                "--set", "input-socket=1", "--set", "wifi=user", "--set", "cpus=8", "--set", "clusters=EEPPPPPP", "--set", "baseband=off"));
         // no pointer device in visionOS: the word for the kernels that do not have it off by themselves
         assertTrue(HostedRun.VISION_WORDS.contains("asoft-hid-pointer=0"));
         for (String w : HostedRun.VISION_WORDS.split(" ")) {
@@ -124,9 +124,9 @@ public class HostedVisionTest {
         // a set without its plug-in starts on the CPU, 2D, once; the gate's CPU drawing does too
         assertEquals(1, Collections.frequency(HostedRun.command(HostedSystem.VISIONOS, "/e", without, DATA, SESSION, 6144, null), "gpu=2d"));
         assertEquals(1, Collections.frequency(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 6144, null, true), "gpu=2d"));
-        // nothing of the watch's own: no zone, no Metal words, no Wi-Fi
+        // nothing of the watch's own: no zone, no Metal words; and no nameservers where none were given
         for (String x : c) {
-            assertFalse(x, x.contains("timezone") || x.contains("display-ready") || x.startsWith("wifi") || x.contains("display-ppi"));
+            assertFalse(x, x.contains("timezone") || x.contains("display-ready") || x.startsWith("wifi-") || x.contains("display-ppi"));
         }
     }
 
@@ -178,6 +178,24 @@ public class HostedVisionTest {
         // the engine keeps the last of a repeated key or option: dev-args.txt comes last
         assertTrue(joined.lastIndexOf("cpus=4") > joined.indexOf("cpus=8"));
         assertEquals("6G", joined.get(joined.lastIndexOf("--ram") + 1));
+    }
+
+    /** The phone's defaults: a small idle GPU pool and the network as iOS 27's, and a dev-args.txt wins over both. */
+    @Test
+    public void theGpuPoolAndTheNetworkAreDefaultsThatDevArgsReplaces() throws IOException {
+        File set = tmp.newFolder("set3");
+        List<String> c = new java.util.ArrayList<>(HostedRun.command(HostedSystem.VISIONOS, "/e", set, DATA, SESSION, 5120,
+                Collections.singletonList("wifi-dns=9.9.9.9")));
+        assertTrue(c.containsAll(Arrays.asList("wifi=user", "wifi-dns=9.9.9.9", "boot-args-add=oneios-bb-idle-max-mib=96",
+                "boot-args-add=oneios-bb-bo-cache-mb=48")));
+        c.addAll(Arrays.asList("--set", "boot-args-add=oneios-bb-idle-max-mib=200", "--set", "wifi=off", "--set", "wifi-dns=1.1.1.1"));
+        List<String> joined = HostedRun.joinBootArgsAdd(c);
+        String one = joined.get(indexOfWords(joined));
+        assertEquals(1, count(one, "oneios-bb-idle-max-mib="));
+        assertTrue(one, one.contains("oneios-bb-idle-max-mib=200") && one.contains("oneios-bb-bo-cache-mb=48"));
+        // the engine keeps the last of a repeated key
+        assertTrue(joined.lastIndexOf("wifi=off") > joined.indexOf("wifi=user"));
+        assertTrue(joined.lastIndexOf("wifi-dns=1.1.1.1") > joined.indexOf("wifi-dns=9.9.9.9"));
     }
 
     @Test
