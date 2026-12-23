@@ -174,10 +174,12 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     /**
      * This screen shows visionOS: no pointer device, so a mouse's click is a touch and its wheel a short drag (ScrollDrag),
-     * and a controller's pointer is the app's drawing (HostedPad).
+     * and a controller's pointer is the app's drawing (HostedPad). Taps are held (HostedTouch.holdTaps).
      */
     void vision() {
         hardware.vision();
+        // a tap too short for visionOS is held long enough, whoever makes it (finger, controller, goggles, mouse)
+        touch.holdTaps((step, delay) -> postDelayed(step, delay), android.os.SystemClock::uptimeMillis);
     }
 
     private int pictureWidth() {
