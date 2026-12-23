@@ -19,13 +19,17 @@ tried. Only the Galaxy S25 Ultra has run macOS. Everything below was written for
   not tried. Settings > Cellular shows every app's switch greyed and off there, although apps use the
   mobile network.
 - The rooted mode needs a port, a data file that names one phone model's panel, touch, clocks and
-  heat limits ([ports/](../ports/README.md)). The Galaxy S25 Ultra's is the one that was run; the Galaxy
-  S23 Ultra's was run once by its owner (it boots, but is laggy: its port says what was seen); the
-  Galaxy S24 Ultra, S25 and S26 Ultra have ports made from other people's records that nobody has run
-  here; the Nothing Phone (3a) Pro's was read on a phone without root and has not been run in this mode.
-  On any other rooted phone, starting iOS 27 or macOS with root offers an experimental way first:
-  **Check this phone** reads whether the phone can run the mode, and the app then makes the settings up
-  from the phone itself. Nobody has run them on that model. After the session the app asks what worked,
+  heat limits ([ports/](../ports/README.md)). The Galaxy S25 Ultra's was made and tested on that phone
+  here. The ports of the Galaxy S23 Ultra, S24 Ultra, S25 and S26 Ultra have been run by owners of those
+  phones: iOS 27 starts on all four, and what else works differs from phone to phone. The Nothing
+  Phone (3a) Pro's was read on a phone without root and has not been run in this mode.
+- **Other phones.** On a rooted phone without a port, starting iOS 27 or macOS with root offers an
+  experimental way first: **Check this phone** reads whether the phone can run the mode, and the app then
+  makes the settings up from the phone itself. Owners have started iOS 27 this way on many models of
+  Samsung, Xiaomi, OnePlus and other makers. Starting is not the same as working well: some are very
+  slow, calls work on few of them, no report has a working camera, and on some the way back to Android
+  needs a restart. [DEVICES.md](../DEVICES.md) has the list, model by model: look at its Back to Android
+  column before you try. After the session the app asks what worked,
   and one GitHub issue carries your answers and the phone's facts. **Request a port for this phone** on
   the rooted page sends the facts without trying, as an issue too. You read it all first and submit it
   yourself. A phone whose CPU has no pointer authentication (PAC) cannot use the rooted mode.

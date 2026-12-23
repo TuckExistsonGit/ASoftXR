@@ -19,8 +19,8 @@ It is a research preview: it is slow next to a real iPhone or Mac, a setup can t
 
 ## Will it run on my phone?
 
-- **iOS 27 and macOS:** a Snapdragon phone with an Adreno GPU, 64-bit, Android 10 or newer. The app runs the engine's own check of the CPU and the GPU driver before it downloads anything and says what a phone lacks. A phone with less than about 10 GB of memory gets a note: nobody has tried one. Only the Galaxy S25 Ultra (12 GB) has run them so far; on another model the app says so.
-- A normal phone is enough: no root, no unlocked bootloader, no Termux and no PC. Without root, Android's limit on an app's child processes has to be lifted once; the app shows how. (Root is optional and needs a port for your phone model.)
+- **iOS 27 and macOS:** a Snapdragon phone with an Adreno GPU, 64-bit, Android 10 or newer. The app runs the engine's own check of the CPU and the GPU driver before it downloads anything and says what a phone lacks. Owners have run iOS 27 on many phone models, some with 8 GB of memory ([list](DEVICES.md)); most of those reports are from versions before 0.2.0. Only the Galaxy S25 Ultra (12 GB) has run macOS so far.
+- A normal phone is enough: no root, no unlocked bootloader, no Termux and no PC. Without root, Android's limit on an app's child processes has to be lifted once; the app shows how. (Root is optional. A phone model without a port can try it in an experimental way.)
 - A phone with another GPU (Mali, Xclipse, PowerVR): iOS 27 is drawn through the phone's own Vulkan driver, and by the CPU alone when that fails (much slower, no glass effects). Both ways are new and nobody has run them on such a phone yet. macOS is let through with a warning, but its desktop did not come up when it was last tried without the GPU.
 - **watchOS and iOS 16:** the same check as iOS 27. They are smaller: 3 GB of memory for the guest, and about 13 GB (watchOS) or 17 GB (iOS 16) free while they install. Only the Galaxy S25 Ultra has run them.
 - A setup of iOS 27 or macOS needs about 25 GB free while it installs.
@@ -51,7 +51,7 @@ Version 0.2.0 has no QEMU any more, and iOS 26 is gone. Every system now runs as
 - macOS 27.2.1, set up on the phone from Apple's own restore file: it runs with and without root. Touch lands on what is under the finger, there is an on-screen keyboard with the Mac's keys, and a keyboard and a mouse that Android sees work too. In the rooted mode the screen can act as a trackpad. Only the Galaxy S25 Ultra has run it.
 
 **Partly**
-- iOS 27 with root (it takes the whole phone over, and Android's framework stops while it runs): on the Galaxy S25 Ultra the display, touch, 3D graphics, calls, SMS and mobile data work, sound partly. Other phones need a port. [Details](docs/rooted-mode.md).
+- iOS 27 with root (it takes the whole phone over, and Android's framework stops while it runs): on the Galaxy S25 Ultra the display, touch, 3D graphics, calls, SMS and mobile data work, sound partly. Owners have started it on about 30 other models, with a port or with settings the app makes up from the phone; what works there differs a lot ([list](DEVICES.md)). [Details](docs/rooted-mode.md).
 - macOS with root on the Galaxy S25 Ultra: a Bluetooth mouse and keyboard have worked, and so has a monitor on the USB-C port (as a second display or mirrored). Without root a monitor does not become the Mac's display.
 - The App Store in iOS 27 can be browsed without an Apple ID.
 - Speed: both systems are slow next to the real devices.
