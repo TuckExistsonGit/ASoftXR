@@ -150,12 +150,12 @@ public class HostedService extends Service {
 
     // -- what the screens ask
 
-    /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     /** This run's engine takes the phone's cameras from the screen (HostedCamera). */
     static boolean hasCamera() {
         return camera && childPid != 0;
     }
 
+    /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     static boolean running() {
         return !IDLE.equals(state);
     }
