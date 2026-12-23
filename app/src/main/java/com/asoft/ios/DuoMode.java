@@ -127,10 +127,10 @@ final class DuoMode {
     }
 
     /**
-     * The inner frame's turn, clockwise: the device tree's display-rotation is 270. That it means this direction is not seen on a phone
-     * yet; a file "inner-turn" in the Duo's folder with 1 or 3 in it says otherwise.
+     * The inner frame's turn, clockwise: 270 counterclockwise in the device tree's display-rotation, seen upright on
+     * the S25 (2026-12-23); a file "inner-turn" in the Duo's folder with 1 or 3 in it says otherwise.
      */
-    static final int INNER_TURN = 3;
+    static final int INNER_TURN = 1;
 
     static int innerTurn(String file) {
         return file == null ? INNER_TURN : "1".equals(file.trim()) ? 1 : "3".equals(file.trim()) ? 3 : INNER_TURN;

@@ -106,9 +106,10 @@ public class HostedDuoTest {
         assertEquals(3, DuoMode.turn(2007, 2853, 3));
         assertEquals(1, DuoMode.turn(2007, 2853, 1));
         assertEquals("already as it is seen", 0, DuoMode.turn(2853, 2007, 3));
-        assertEquals(3, DuoMode.innerTurn(""));
+        assertEquals(1, DuoMode.innerTurn(""));
         assertEquals(1, DuoMode.innerTurn("1\n"));
-        assertEquals(3, DuoMode.innerTurn("7"));
+        assertEquals(3, DuoMode.innerTurn("3"));
+        assertEquals("anything else: the usual one", 1, DuoMode.innerTurn("7"));
     }
 
     @Test
