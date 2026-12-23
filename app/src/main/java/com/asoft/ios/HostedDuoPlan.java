@@ -50,6 +50,9 @@ final class HostedDuoPlan {
     };
     static final String ADDON_TO = "image/" + HostedAddon.ADDON, IDENTITY_TO = HostedDuo.CFG + "/" + HostedDuo.IDENTITY;
 
+    /** Which pins the device step made its files by (recipe()): what a later build's update compares. */
+    static final String RECORD = HostedDuo.CFG + "/device.made";
+
     final List<Item> files;
     /** What the tables were made for: the OS build, the image's name in the set, its hash list's SHA-256, the cache's uuid, the engine's fixup id. */
     final String madeBuild, madeImage, madeHashes, cacheUuid, fixup;
@@ -90,6 +93,40 @@ final class HostedDuoPlan {
         throw new IllegalStateException(kind);
     }
 
+    /** One SHA-256 over all that the device step's files are made of: another one means that a build makes them differently. */
+    String recipe() throws IOException {
+        StringBuilder b = new StringBuilder("asoft hostedduo device 1\n");
+        for (Item i : files) {
+            b.append(i.to).append(' ').append(i.pin.sha256).append('\n');
+        }
+        for (HostedSetupPlan.KitFile f : new HostedSetupPlan.KitFile[] {identity, addonBase, jobs, jobCachePin, jobsMadePin}) {
+            b.append(f.path).append(' ').append(f.sha256).append('\n');
+        }
+        return HostedSetupCore.digestOf(b.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), "SHA-256");
+    }
+
+    /**
+     * Why the device step's files under @root are not this build's, in words; null when they are. By the step's record; a set from before the
+     * record is told by the files themselves, all but the plug-in's (its packing differs from phone to phone, so nothing pins it).
+     */
+    String problem(File root) throws IOException {
+        File record = new File(root, RECORD);
+        if (record.isFile() && record.length() < 200) {
+            String made = new String(java.nio.file.Files.readAllBytes(record.toPath()), java.nio.charset.StandardCharsets.US_ASCII).trim();
+            return made.equals(recipe()) ? null : "the files beside the kernel were made by another version's list";
+        }
+        for (Item i : files) {
+            if (!is(new File(root, i.to), i.pin)) {
+                return i.to + " is not this version's";
+            }
+        }
+        return is(new File(root, IDENTITY_TO), identity) ? null : IDENTITY_TO + " is not this version's";
+    }
+
+    private static boolean is(File f, HostedSetupPlan.KitFile pin) throws IOException {
+        return f.isFile() && f.length() == pin.size && HostedSetupCore.digest(f, "SHA-256").equals(pin.sha256);
+    }
+
     /** Every file this block makes, as paths under files/hostedduo (a Cancel deletes them, verify knows the ones in image/). */
     static List<String> made() {
         List<String> out = new ArrayList<>();
@@ -98,6 +135,7 @@ final class HostedDuoPlan {
         }
         out.add(IDENTITY_TO);
         out.add(ADDON_TO);
+        out.add(RECORD);
         return out;
     }
 

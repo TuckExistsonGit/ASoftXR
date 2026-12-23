@@ -180,7 +180,7 @@ final class HostedGuestPanel implements HomeSystem {
     public List<Row> detailRows() {
         List<Row> rows = new ArrayList<>();
         PhoneSetupHosted.UpdateState us = update;
-        if (hasGraphics() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
+        if (sys.cardUpdates() && us != null && us.needed() && !HostedService.running(sys) && !SetupService.state.running) {
             rows.add(Row.of(HostedUpdate.menuUpdate(sys), us.inputBytes > 0 ? HostedUpdate.inputDownload(us.inputBytes) : "", this::startUpdate));
             if (!us.waived && us.unfinished != null) {
                 // the way past an update that did not finish or was refused (no network, Apple's kernel too big to fetch): the
@@ -275,7 +275,7 @@ final class HostedGuestPanel implements HomeSystem {
             long free = activity.getFilesDir().getUsableSpace();
             String state = HostedService.state(sys);
             boolean noPlanNow = !PhoneSetupHosted.hasPlan(activity, sys), startedNow = PhoneSetupHosted.started(activity, sys);
-            PhoneSetupHosted.UpdateState us = hasGraphics() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
+            PhoneSetupHosted.UpdateState us = sys.cardUpdates() && !noPlanNow ? PhoneSetupHosted.updateState(activity, sys) : null;
             File thumb = HostedThumb.file(root);
             long thumbTime = thumb.lastModified();
             Bitmap picture = thumbTime == 0 ? null : thumbTime == hadShotTime && hadShot != null ? hadShot : BitmapFactory.decodeFile(thumb.getPath());
@@ -421,7 +421,8 @@ final class HostedGuestPanel implements HomeSystem {
                     check();
                     return;
                 }
-                final Runnable next = () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, sys)), () -> {
+                // (a set made anew over kept data: asked here, where the user can answer; the start itself would only refuse)
+                final Runnable next = () -> HostedSeedAsk.before(activity, sys, () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, sys)), () -> {
                     try {
                         HostedService.start(activity, sys, false);
                         activity.startActivity(new Intent(activity, HostedScreenActivity.class));
@@ -429,7 +430,7 @@ final class HostedGuestPanel implements HomeSystem {
                         Toast.makeText(activity, sys.name + " could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
                     check();
-                }));
+                })));
                 // iOS 16 on the phone's GPU with a kernel older than that needs: it would start on the CPU, so the warning of CPU drawing
                 // (HostedGate.cpuDrawWarning) comes first, with the way out; asked at every start until the kernel is updated
                 String older = kernelWarning();

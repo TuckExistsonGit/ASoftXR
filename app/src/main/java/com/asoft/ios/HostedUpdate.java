@@ -77,12 +77,15 @@ final class HostedUpdate {
         List<String> steps() {
             List<String> s = new ArrayList<>();
             if (seed) {
-                if (system == null || system.ios27()) {
+                if (system == null || system.ios27() || system.duo()) {
                     s.add("kit"); // the others' helper kits are not fetched: no kit step (HostedSetupWords.steps)
                 }
                 s.add("seed");
             }
             if (kernel) {
+                if (system != null && system.duo()) {
+                    s.add(HostedDuoSetup.MARK); // the files made for this kernel: the two are never of two versions
+                }
                 s.add("kernel");
             }
             if (!s.isEmpty()) {
@@ -131,13 +134,23 @@ final class HostedUpdate {
         return m != null && HostedKernelJob.kernelcache(root, plan) == null ? m : null;
     }
 
-    /** The bytes @a would fetch from Apple for its kernel job: the kernelcache when it is missing (whatever its size: the card names it), else 0. */
-    static long inputFetchBytes(File root, HostedSetupPlan plan, Action a) {
-        if (a == null || !a.kernel) {
-            return 0;
+    /** The device tree the iPhone Duo's identity is made from, when inputs/ does not have it at its size; else null. */
+    static HostedSetupPlan.Member missingDeviceTree(File root, HostedSetupPlan plan) {
+        if (plan == null || plan.duo == null) {
+            return null;
         }
-        HostedSetupPlan.Member m = missingKernelcache(root, plan);
-        return m != null ? m.bytes : 0;
+        HostedSetupPlan.Member m = plan.memberByRole(plan.duo.identityFrom);
+        return m != null && new File(HostedSetupCore.inputs(root), m.leaf()).length() != m.bytes ? m : null;
+    }
+
+    /** The bytes @a would fetch from Apple: for its kernel job the kernelcache and the device tree that are missing (whatever their size: the card names it), for visionOS's seed the rooms. */
+    static long inputFetchBytes(File root, HostedSetupPlan plan, Action a) {
+        long n = 0;
+        if (a != null && a.kernel) {
+            HostedSetupPlan.Member m = missingKernelcache(root, plan), t = missingDeviceTree(root, plan);
+            n = (m != null ? m.bytes : 0) + (t != null ? t.bytes : 0);
+        }
+        return n + (a != null && a.seed && plan != null && plan.rooms != null ? plan.rooms.download : 0);
     }
 
     /** "downloads about N MB from Apple", N from the plan's member bytes. */
@@ -254,6 +267,18 @@ final class HostedUpdate {
                         fetchKernelcache(e, gone);
                     }
                     HostedSetupCore.stopCheck(e);
+                    if (a.system.duo()) {
+                        if (e.deviceJob == null) {
+                            throw new IOException("This build cannot make the iPhone Duo's own files here");
+                        }
+                        HostedSetupPlan.Member tree = missingDeviceTree(root, e.plan);
+                        if (tree != null) {
+                            HostedSetupCore.fetch(e, java.util.Collections.singletonList(tree));
+                        }
+                        // (before the kernel, which drops the kit both are made from; into the stage, laid out as files/hostedduo is)
+                        e.deviceJob.make(e, stage(root));
+                        HostedSetupCore.stopCheck(e);
+                    }
                     HostedSetupCore.kernelFromKit(e, si, false);
                 }
                 HostedSetupCore.updateManifest(e, si, sk);
@@ -343,6 +368,17 @@ final class HostedUpdate {
             File to = new File(image, "overlay");
             HostedSetupCore.deleteTree(to);
             Files.move(overlay.toPath(), to.toPath());
+        }
+        // the iPhone Duo's files beside the image (HostedDuoSetup)
+        File[] cfg = new File(stage(root), HostedDuo.CFG).listFiles();
+        if (cfg != null) {
+            Arrays.sort(cfg);
+            new File(root, HostedDuo.CFG).mkdirs();
+            for (File f : cfg) {
+                if (f.isFile() && !f.getName().endsWith(".part")) {
+                    move(f, new File(root, HostedDuo.CFG + "/" + f.getName()));
+                }
+            }
         }
         File[] files = si.listFiles();
         if (files != null) {
@@ -489,7 +525,7 @@ final class HostedUpdate {
                     .append(" data on this phone yet, so nothing is lost.");
         } else if (a.seed) {
             b.append(name).append(" needs an update before it starts: ").append(seedWhy(a))
-                    .append(". A few minutes. There is no ").append(device).append(" data on this phone yet, so nothing is lost.");
+                    .append(". A few minutes").append(inputBytes > 0 ? download(plan, false, inputBytes) : "").append(". There is no ").append(device).append(" data on this phone yet, so nothing is lost.");
         } else {
             b.append(name).append(" needs a short update before it starts: ").append(kernelWhy(a)).append(". About a minute")
                     .append(download(plan, fetches, inputBytes)).append(". Your ").append(device).append("'s apps and data stay as they are.");
@@ -519,7 +555,7 @@ final class HostedUpdate {
     /** As above; @inputBytes as panelText's. */
     static String cardLine(Action a, HostedSetupPlan plan, boolean fetches, long inputBytes) {
         if (a.seed) {
-            return "A few minutes" + (a.kernel ? download(plan, fetches, inputBytes) : "") + ". There is no " + a.system.device + " data yet.";
+            return "A few minutes" + (a.kernel || inputBytes > 0 ? download(plan, fetches, inputBytes) : "") + ". There is no " + a.system.device + " data yet.";
         }
         return "About a minute" + download(plan, fetches, inputBytes) + ". Your " + a.system.device + "'s data stays.";
     }

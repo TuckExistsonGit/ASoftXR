@@ -387,8 +387,8 @@ public class HostedDuoSetupTest {
     @Test
     public void whatTheStepMakesIsKnownToACancel() {
         List<String> names = HostedDuoPlan.made();
-        assertEquals(7, names.size());
-        assertTrue(names.containsAll(Arrays.asList("cfg/duo.conf", "cfg/cache-x1.dpcm", "cfg/cache.x1islands", "cfg/identity.adt",
+        assertEquals(8, names.size());
+        assertTrue(names.containsAll(Arrays.asList("cfg/duo.conf", "cfg/cache-x1.dpcm", "cfg/cache.x1islands", "cfg/identity.adt", "cfg/device.made",
                 "image/kernel.kc.cachetab", "image/kernel.kc.gpuaddon", "image/kernel.kc.gpuaddon.cdhashes")));
     }
 }

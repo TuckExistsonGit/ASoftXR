@@ -154,8 +154,12 @@ final class HostedK2Fixture {
         final byte[] kernelBytes, hashesBytes, summaryBytes;
 
         KernelMade(File dir, int size) throws IOException {
+            this(dir, size, "24A446");
+        }
+
+        KernelMade(File dir, int size, String build) throws IOException {
             dir.mkdirs();
-            kernel = kernel(new File(dir, "kernel.kc"), size, "24A446");
+            kernel = kernel(new File(dir, "kernel.kc"), size, build);
             hashes = new File(dir, "kernel.kc.hashes");
             HostedHashList.write(kernel, hashes, HostedSetupPlan.CHUNK, d -> { }, () -> false);
             summary = new File(dir, "kernel.kc.binds.summary");

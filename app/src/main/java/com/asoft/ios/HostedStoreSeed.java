@@ -272,8 +272,6 @@ final class HostedStoreSeed {
 
     // -- the words ----------------------------------------------------------------------------------------------
 
-    static final String ERASES_TITLE = "iOS 27 would start this iPhone over";
-    static final String UNKNOWN_TITLE = "iOS 27 may start this iPhone over";
     /** The dialog's buttons: the erase is the user's act, and the safe choice is always there. */
     static final String ERASE_AND_START = "Erase and start", LEAVE = "Leave it", START_ANYWAY = "Start", NOT_NOW = "Not now";
 
@@ -281,20 +279,28 @@ final class HostedStoreSeed {
         return storeBytes > 0 ? " (" + HostedData.size(storeBytes) + " of data)" : "";
     }
 
+    static String erasesTitle(HostedSystem s) {
+        return s.name + " would start this " + s.device + " over";
+    }
+
+    static String unknownTitle(HostedSystem s) {
+        return s.name + " may start this " + s.device + " over";
+    }
+
     /** The dialog's text for a store that would be erased. @storeBytes: what it takes on the phone, 0 when not known. */
-    static String erasesText(long storeBytes) {
-        return "This iPhone" + data(storeBytes) + " was started from other files than the ones iOS 27's set has now: the set was made again. "
-                + "iOS 27 compares them at every start, and when they differ it erases the iPhone's data and starts as new: its settings, "
-                + "accounts and everything downloaded inside iOS.\n\n"
-                + "Erase it yourself now and iOS 27 starts as new, or leave things as they are: then nothing starts and the iPhone's data "
-                + "stays on this phone, untouched.";
+    static String erasesText(HostedSystem s, long storeBytes) {
+        return "This " + s.device + data(storeBytes) + " was started from other files than the ones " + s.name + "'s set has now: the set was made again. "
+                + s.name + " compares them at every start, and when they differ it erases the " + s.device + "'s data and starts as new: its settings, "
+                + "accounts and everything downloaded inside " + s.shortName + ".\n\n"
+                + "Erase it yourself now and " + s.name + " starts as new, or leave things as they are: then nothing starts and the " + s.device
+                + "'s data stays on this phone, untouched.";
     }
 
     /** The dialog's text for a store whose files the app cannot tell. */
-    static String unknownText(long storeBytes) {
-        return "The app cannot tell which files this iPhone" + data(storeBytes) + " was started from: it was made before the app kept a "
-                + "note of that, and iOS 27's set was made after it. iOS 27 compares those files at every start, and when they differ it "
-                + "erases the iPhone's data and starts as new.\n\n"
+    static String unknownText(HostedSystem s, long storeBytes) {
+        return "The app cannot tell which files this " + s.device + data(storeBytes) + " was started from: it was made before the app kept a "
+                + "note of that, and " + s.name + "'s set was made after it. " + s.name + " compares those files at every start, and when they differ it "
+                + "erases the " + s.device + "'s data and starts as new.\n\n"
                 + "Start it and take the chance (if the files are the same, nothing is lost), erase it yourself and start as new, or "
                 + "leave things as they are: then nothing starts and the data stays untouched.";
     }

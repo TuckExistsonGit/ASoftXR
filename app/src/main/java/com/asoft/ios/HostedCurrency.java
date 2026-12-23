@@ -60,6 +60,8 @@ final class HostedCurrency {
         final Map<String, Object> seedInfo;
         /** The manifest's tweaks block as it stands (hook, hook_sha256, commit, dirty, info), or null. */
         final Map<String, Object> tweaks;
+        /** Every usable entry of the manifest by its path (what the kernel step placed beside the kernel is compared by it). */
+        final Map<String, HostedManifest.FileFact> byPath = new LinkedHashMap<>();
 
         SetFacts(String problem, HostedManifest.FileFact kernel, HostedManifest.FileFact kernelList, HostedManifest.FileFact seed,
                 List<HostedManifest.FileFact> overlay, Map<String, Object> seedInfo, Map<String, Object> tweaks) {
@@ -174,6 +176,7 @@ final class HostedCurrency {
         Map<String, Object> seedInfo = null;
         Map<String, HostedManifest.FileFact> hashLists = new LinkedHashMap<>();
         List<HostedManifest.FileFact> overlay = new ArrayList<>();
+        Map<String, HostedManifest.FileFact> byPath = new LinkedHashMap<>();
         for (Object o : (List<?>) list) {
             if (!(o instanceof Map)) {
                 continue;
@@ -183,6 +186,7 @@ final class HostedCurrency {
             if (fact == null) {
                 continue;
             }
+            byPath.put(fact.path, fact);
             switch (MiniJson.str(f, "role")) {
                 case "kernel":
                     kernel = fact;
@@ -207,7 +211,9 @@ final class HostedCurrency {
         }
         HostedManifest.FileFact kernelList = kernelListPath == null ? null : hashLists.get(kernelListPath);
         Object tweaks = m.get("tweaks");
-        return new SetFacts(null, kernel, kernelList, seed, overlay, seedInfo, tweaks instanceof Map ? ordered((Map<?, ?>) tweaks) : null);
+        SetFacts set = new SetFacts(null, kernel, kernelList, seed, overlay, seedInfo, tweaks instanceof Map ? ordered((Map<?, ?>) tweaks) : null);
+        set.byPath.putAll(byPath);
+        return set;
     }
 
     // -- the comparison -----------------------------------------------------------------------------------------
@@ -333,6 +339,26 @@ final class HostedCurrency {
      */
     static Result kernelOnly(Result r, String why) {
         return new Result(r.kernel, new Part(State.OWN, why));
+    }
+
+    /**
+     * Which file that the kernel kit places beside the kernel (visionOS's GPU plug-in, its list and its settings) is not this build's in
+     * the set's manifest, in words; null when all are. A plug-in may change while the kernel stays.
+     */
+    static String placedProblem(SetFacts set, HostedSetupPlan plan) {
+        for (HostedSetupPlan.Place p : plan.kernelKit.place) {
+            HostedManifest.FileFact have = set.byPath.get(p.to);
+            HostedSetupPlan.KitFile want = plan.kernelKit.kit.file(p.file);
+            if (have == null || want == null || !same(have, want)) {
+                return p.to + " beside the kernel is not this version's (" + (have == null ? "none is listed" : told(have)) + ")";
+            }
+        }
+        return null;
+    }
+
+    /** @r with a kernel that is this build's made OLD because of the files that go with it (@problem; null: @r as it is). They are made again together. */
+    static Result beside(Result r, String problem) {
+        return problem == null || r.kernel.state != State.CURRENT ? r : new Result(new Part(State.OLD, problem), r.seed);
     }
 
     /** Both parts for a finished set. */

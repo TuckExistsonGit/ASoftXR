@@ -152,6 +152,11 @@ final class HostedSystem {
         return ios16() || watch();
     }
 
+    /** Its card on the home screen (HostedGuestPanel) offers the update of its set. iOS 7's has none. */
+    boolean cardUpdates() {
+        return metalChoice() || duo() || vision();
+    }
+
     /** Its Home is a key (the watch's and the headset's crown, the iPhone 5s's Home button: KEY_HOMEPAGE), not a swipe up. */
     boolean homeKey() {
         return watch() || ios7() || vision();

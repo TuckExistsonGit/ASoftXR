@@ -31,7 +31,7 @@ final class HostedGuestFacts {
             // (the card keeps the first sentence: it says that the kernel is what waits, and where the update is)
             // (after a try that did not finish the card says so: its words and the way past it are in Details)
             f.updateLine = us.unfinished != null ? HostedUpdate.LAST_TRY_LINE
-                    : us.action.seed ? HostedUpdate.cardLine(us.action, us.plan, us.fetches, us.inputBytes)
+                    : us.action.seed || !sys.metalChoice() ? HostedUpdate.cardLine(us.action, us.plan, us.fetches, us.inputBytes)
                     : w.get(metalChosen ? R.string.guest_card_update_kernel_metal : R.string.guest_card_update_kernel);
             f.updateText = HostedUpdate.panelText(us.action, us.plan,
                     us.unfinished == null ? null : HostedHomeState.firstLines(us.unfinished, 2), us.fetches, us.inputBytes);

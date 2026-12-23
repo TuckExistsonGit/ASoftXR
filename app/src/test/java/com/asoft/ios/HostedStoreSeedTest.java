@@ -397,14 +397,17 @@ public class HostedStoreSeedTest {
 
     @Test
     public void theDialogsSayPlainlyThatIosWouldStartTheIphoneOverAndOfferTheChoices() {
-        String e = HostedStoreSeed.erasesText(3_200_000_000L);
+        String e = HostedStoreSeed.erasesText(HostedSystem.IOS27, 3_200_000_000L);
         assertTrue(e, e.contains("3.2 GB of data") && e.contains("erases the iPhone's data and starts as new"));
         assertTrue(e, e.contains("Erase it yourself") && e.contains("leave things as they are") && e.contains("untouched"));
-        assertFalse(HostedStoreSeed.erasesText(0).contains("GB"));
-        String u = HostedStoreSeed.unknownText(0);
+        assertFalse(HostedStoreSeed.erasesText(HostedSystem.IOS27, 0).contains("GB"));
+        String u = HostedStoreSeed.unknownText(HostedSystem.IOS27, 0);
         assertTrue(u, u.contains("cannot tell which files") && u.contains("take the chance") && u.contains("erase it yourself"));
         assertTrue(u, u.contains("leave things as they are"));
-        assertEquals("iOS 27 would start this iPhone over", HostedStoreSeed.ERASES_TITLE);
+        assertEquals("iOS 27 would start this iPhone over", HostedStoreSeed.erasesTitle(HostedSystem.IOS27));
+        String duo = HostedStoreSeed.erasesText(HostedSystem.DUO, 0), v = HostedStoreSeed.erasesText(HostedSystem.VISIONOS, 0);
+        assertTrue(duo, duo.contains("iPhone Duo's set has now") && !duo.contains("iOS 27"));
+        assertTrue(v, v.contains("This Apple Vision Pro was") && !v.contains("iPhone") && !v.contains("iOS 27"));
         assertEquals("Leave it", HostedStoreSeed.LEAVE);
         assertEquals("Erase and start", HostedStoreSeed.ERASE_AND_START);
         // (the safe answers are never the erase)

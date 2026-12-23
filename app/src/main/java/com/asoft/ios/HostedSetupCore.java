@@ -129,6 +129,8 @@ final class HostedSetupCore {
          * finished set. Null: this environment cannot (the setup's own seed step does not go through it).
          */
         volatile SeedJob seedJob;
+        /** Makes the iPhone Duo's own files for an update (needs the setup's native tool). Null: this environment cannot. */
+        volatile DeviceJob deviceJob;
         /** Optional: brings @want (members of the IPSW at @url) into setup/ipsw in place of IpswFetch (the tests' fake; null: the network). */
         volatile Downloader downloader;
 
@@ -160,6 +162,11 @@ final class HostedSetupCore {
      */
     interface SeedJob {
         void make(Env e, File toImage, File toKeep) throws IOException;
+    }
+
+    /** The iPhone Duo's device step for an update (HostedDuoSetup): its files go under @to, laid out as files/hostedduo is. */
+    interface DeviceJob {
+        void make(Env e, File to) throws IOException;
     }
 
     /** Opens the kit tar from somewhere that is not a url or a path (Env.kitStream). */

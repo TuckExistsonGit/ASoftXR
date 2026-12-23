@@ -33,9 +33,16 @@ final class HostedDuoSetup {
     }
 
     static void run(HostedSetupCore.Env e, ImageReader reader) throws IOException {
+        run(e, reader, e.root);
+    }
+
+    /** As above with the files put under @to: files/hostedduo in a setup, an update's stage (HostedUpdate) laid out the same way. */
+    static void run(HostedSetupCore.Env e, ImageReader reader, File to) throws IOException {
         HostedSetupPlan plan = e.plan;
         HostedDuoPlan d = plan.needDuo();
         String step = HostedSetupCore.step(plan, MARK);
+        // (a set whose files are being replaced must not keep the word of the ones before)
+        new File(to, HostedDuoPlan.RECORD).delete();
         File image = HostedSetupCore.image(e.root);
         HostedSetupCore.stopCheck(e);
         e.progress.step(step, 0, "Checking what the iPhone Duo's files are for");
@@ -57,10 +64,11 @@ final class HostedDuoSetup {
         e.progress.step(step, 90, "Putting the files in place");
         for (HostedDuoPlan.Item i : d.files) {
             HostedSetupCore.stopCheck(e);
-            put(Files.readAllBytes(new File(kit, i.pin.path).toPath()), new File(e.root, i.to));
+            put(Files.readAllBytes(new File(kit, i.pin.path).toPath()), new File(to, i.to));
         }
-        put(identity, new File(e.root, HostedDuoPlan.IDENTITY_TO));
-        put(addon, new File(e.root, HostedDuoPlan.ADDON_TO));
+        put(identity, new File(to, HostedDuoPlan.IDENTITY_TO));
+        put(addon, new File(to, HostedDuoPlan.ADDON_TO));
+        put((d.recipe() + "\n").getBytes(StandardCharsets.US_ASCII), new File(to, HostedDuoPlan.RECORD));
         e.progress.log("the iPhone Duo's own files: " + HostedDuoPlan.made().size() + " in " + e.root.getName() + "/cfg and " + image.getName());
         e.progress.step(step, 100, "The iPhone Duo's own files are made");
     }

@@ -425,8 +425,8 @@ final class PhoneSetupHosted {
     static UpdateState updateState(Context c, HostedSystem system) {
         settle(c, system);
         HostedSetupPlan plan = planOnce(c, system);
-        if (system.ios7() || system.duo() || system.vision()) {
-            // no update of their sets yet: nothing of them is compared or replaced
+        if (system.ios7()) {
+            // no update of its set yet: nothing of it is compared or replaced
             return new UpdateState(null, plan, null, false);
         }
         if (!installed(c, system) && system.ios27()) {
@@ -441,7 +441,7 @@ final class PhoneSetupHosted {
                 return new UpdateState(null, plan, null, false);
             }
         } else if (!system.ios27()) {
-            // macOS's set may have come whole from a PC, whatever its step markers say: only a set whose kernel is the one this phone
+            // macOS's set, the iPhone Duo's and visionOS's may have come whole from a PC, whatever the step markers say: only a set whose kernel is the one this phone
             // made (kernel.made) is compared and updated
             if (plan == null || !HostedSetupHome.madeHere(HostedSetupCore.madeKernel(root), set)) {
                 return new UpdateState(null, plan, null, false);
@@ -450,6 +450,15 @@ final class PhoneSetupHosted {
         String madeRecipe = HostedSeedJob.madeRecipe(HostedSeedJob.keep(root));
         HostedCurrency.Result found = HostedCurrency.check(set, plan, HostedSetupCore.ownKernel(root),
                 system.ios27() || system.ios16() || system.watch() ? null : HostedSetupCore.madeKernel(root), madeRecipe, recipeNow(c, plan));
+        if (system.duo() || system.vision()) {
+            String beside;
+            try {
+                beside = system.duo() ? plan.needDuo().problem(root) : HostedCurrency.placedProblem(set, plan);
+            } catch (IOException e) {
+                beside = "the files beside the kernel could not be read: " + e.getMessage();
+            }
+            found = HostedCurrency.beside(found, beside);
+        }
         if ((system.ios16() || system.watch()) && madeRecipe == null) {
             // a set from a PC: its seed has no record to compare with, and the user's Data store is made from it; only the kernel is updated
             found = HostedCurrency.kernelOnly(found, "not compared: no record that this phone made the seed");
@@ -654,6 +663,7 @@ final class PhoneSetupHosted {
             // (no step marker is cleared: a step that finds a file gone says so and the update stops, the set as it was)
             HostedSetupCore.Env env = env(c, plan, cpus, p, cancelled, current, step -> { });
             env.seedJob = (e, toImage, toKeep) -> HostedSeedJob.run(c, e, cpus, toImage, toKeep);
+            env.deviceJob = (e, to) -> HostedDuoSetup.run(e, HostedDuoSetup.reader(c), to);
             long t0 = System.currentTimeMillis();
             p.step(HostedSetupCore.step(plan, a.steps().get(0)), 0, "Updating " + system.name);
             HostedUpdate.run(env, a, () -> HostedData.exists(HostedRun.data(root)));
