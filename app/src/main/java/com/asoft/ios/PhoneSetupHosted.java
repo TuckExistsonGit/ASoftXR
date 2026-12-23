@@ -229,6 +229,27 @@ final class PhoneSetupHosted {
         return out;
     }
 
+    /**
+     * visionOS: a finished set that lost its GPU plug-in (HostedAddonVision.lost) is not finished: the manifest step's marker goes,
+     * so that the panel offers Resume, which gets the plug-in again. Hashes the plug-in: not on the UI thread.
+     */
+    static void reopenIfPlugInLost(Context c, HostedSystem system) {
+        if (!system.vision() || SetupService.busy() || !installed(c, system)) {
+            return;
+        }
+        HostedSetupPlan plan = planOnce(c, system);
+        if (HostedAddonVision.lost(HostedRun.image(root(c, system)), plan)) {
+            clearDone(c, system, "manifest");
+            AppLog.note(c, "setup-hosted: visionOS's GPU plug-in is not in its set as listed: Resume gets it again");
+        }
+    }
+
+    /** A finished visionOS set whose setup was opened again (reopenIfPlugInLost): the manifest is there, its step is not done. */
+    private static boolean reopened(Context c, HostedSystem system) {
+        return system.vision() && done(c, system, "kernel") && !done(c, system, "manifest")
+                && new File(HostedRun.image(root(c, system)), HostedImage.MANIFEST).isFile();
+    }
+
     /** Cancel: what the setup fetched and made so far goes, the work folder with it. A finished set stays. */
     static void cancel(Context c) {
         cancel(c, HostedSystem.IOS27);
@@ -239,7 +260,7 @@ final class PhoneSetupHosted {
      * account that was written for the setup goes with it unless a seed was placed or a Data store is there (HostedMacAccount.cancel).
      */
     static void cancel(Context c, HostedSystem system) {
-        if (installed(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system)), system).ok) {
+        if (installed(c, system) || reopened(c, system) || !system.ios27() && HostedImage.check(HostedRun.image(root(c, system)), system).ok) {
             return;
         }
         for (File f : own(c, system)) {
@@ -267,6 +288,7 @@ final class PhoneSetupHosted {
         FileTrees.deleteTree(HostedSetupCore.inputs(root));
         FileTrees.deleteTree(HostedRun.image(root));
         FileTrees.deleteTree(HostedKernelImport.importDir(root));
+        FileTrees.deleteTree(HostedAddonVision.licences(root));
         HostedSetupCore.ownKernelFile(root).delete();
         if (!system.ios27()) {
             HostedSetupCore.madeKernelFile(root).delete();
@@ -749,6 +771,9 @@ final class PhoneSetupHosted {
             if (kitFetched(plan) && !done(c, system, "kit") && localKit(root, plan) == null && kitAsset(c, plan) == null) {
                 return true;
             }
+            if (!done(c, system, "kernel") && HostedAddonVision.downloadLeft(root, plan) && gpuAddonAsset(c, plan) == null) {
+                return true;
+            }
             return !done(c, system, "kernel") && kernelDownloadLeft(root, plan) && kernelKitAsset(c, plan) == null;
         } catch (IOException e) {
             return true;
@@ -851,6 +876,11 @@ final class PhoneSetupHosted {
     /** The kernel kit's tar when this build carries it, as kitAsset: hosted/<the release's file name>. Null when it has none. */
     static String kernelKitAsset(Context c, HostedSetupPlan plan) {
         return plan.kernelKit == null ? null : assetNamed(c, plan.kernelKit.kit.url);
+    }
+
+    /** visionOS's plug-in package when this build carries it, as kitAsset; null when it has none or the plan has no plug-in. */
+    static String gpuAddonAsset(Context c, HostedSetupPlan plan) {
+        return plan.gpuAddon() == null ? null : assetNamed(c, plan.gpuAddon().pack.url);
     }
 
     /** hosted/<the last part of @url> when the build's assets have it, else null. */
@@ -1072,6 +1102,13 @@ final class PhoneSetupHosted {
         String kernelAsset = kernelKitAsset(c, plan);
         if (kernelAsset != null) {
             env.kernelKitStream = () -> c.getAssets().open(kernelAsset);
+        }
+        if (plan.gpuAddon() != null) {
+            env.gpuAddonUrl = HostedAddonVision.localPackage(env.root, plan);
+            String addonAsset = gpuAddonAsset(c, plan);
+            if (addonAsset != null) {
+                env.gpuAddonStream = () -> c.getAssets().open(addonAsset);
+            }
         }
         return env;
     }

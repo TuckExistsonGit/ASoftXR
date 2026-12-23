@@ -1,0 +1,184 @@
+{
+ "format": 1,
+ "name": "oneios-image",
+ "id": "visionos-27.2-24N120-RealityDevice14-1-phone",
+ "os": "visionOS",
+ "version": "27.2",
+ "build": "24N120",
+ "device": "RealityDevice14,1",
+ "board": "n301ap",
+ "arch": "arm64e",
+ "chip_id": 33042,
+ "board_id": 66,
+ "profile": {
+  "name": "visionos-27.2-24N120-RealityDevice14,1",
+  "file": "visionos-27.2-RealityDevice14,1.toml",
+  "sha256": "c1324753021787e9027c3869f8eb6be498a7571efbaa380905d14ecf069057a2"
+ },
+ "source": {
+  "ipsw_url": "https://updates.cdn-apple.com/2026FallFCS/47477bd7-2863-41db-97fa-7a371356228f/Apple_Vision_Pro_27.2_24N120_Restore.ipsw",
+  "ipsw_size": 13021367807,
+  "ipsw_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+ },
+ "stage": "/data/local/tmp/oneios/image",
+ "chunk": 1048576,
+ "data": {
+  "seed": "data.seed",
+  "volume_uuid": "9B1F4C2E-6A70-4D1B-8E55-3C0A7F2D9E14",
+  "volume_name": "Data",
+  "case_sensitive": true,
+  "store_gib": 8
+ },
+ "kernel": "kernel.kc",
+ "tweaks": {
+  "hook": "userland/image-hook-visionos",
+  "hook_sha256": "e372c258dac6c86d1e691a8a3e614d704b65e25f75efa1989ed87644ca71a38f",
+  "commit": "bd25840eaed2f6bb1457faa65f83ded74036dc06",
+  "dirty": true,
+  "info": {
+   "tool": "userland/image-hook-visionos",
+   "mode": "first-boot-minimal",
+   "build": "24N120",
+   "product": "xrOS",
+   "version": "27.2",
+   "layout": "single-volume",
+   "shared_cache": "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
+   "scale": 2,
+   "preferences": {
+    "mobile/Library/Preferences/com.apple.purplebuddy.plist": [
+     "ForceNoBuddy"
+    ],
+    "mobile/Library/Preferences/com.apple.userexperiencemanagerd.plist": [
+     "PluginDenyList"
+    ],
+    "mobile/Library/Preferences/.GlobalPreferences.plist": [
+     "BKNoWatchdogs",
+     "FBDisableWatchdog"
+    ],
+    "mobile/Library/Preferences/com.apple.migration.plist": [
+     "DMUserDataDisposition",
+     "LastSystemVersion"
+    ]
+   },
+   "left_out": [
+    "launchd sandbox stub, staged apps + libxpc lwcr, persona step (QEMU route: edits of the root)",
+    "job disable list (rootx-churn.py), synthetic rooms, FeatureFlags RealityEnvironment/ShowEnvironmentsOnSimulator",
+    "Metal plug-in, guest helpers, MobileGestalt cache, owner trust list"
+   ]
+  }
+ },
+ "files": [
+  {
+   "path": "data.seed",
+   "size": 991159296,
+   "sha256": "3ea47c125a3b7a22501499c98001181ec9cdcbc8364d728dd9ad2a272ae035c0",
+   "role": "data-seed",
+   "format": "tar",
+   "root": "/private/var",
+   "entries": 10721,
+   "added": 4,
+   "changed": 1
+  },
+  {
+   "path": "kernel.kc",
+   "size": 95731712,
+   "sha256": "99b3b7d559e7ab08f47045fd5c3b0ab57c867b27bf57bc7e09ef74ee05f266fd",
+   "role": "kernel",
+   "format": "kernel-collection",
+   "read_only": true,
+   "hashes": "kernel.kc.hashes"
+  },
+  {
+   "path": "kernel.kc.hashes",
+   "size": 2976,
+   "sha256": "d5acfc94e2e6e1def62b1a914b24c277b6266b88db47a4a0553aaa8b50ccba8f",
+   "role": "hashes",
+   "format": "oneios-hash-list-1"
+  },
+  {
+   "path": "os.img",
+   "size": 17827889152,
+   "sha256": "7a78764b5b76e3d37c7a2bb567e8877cf1a211c1dcaf32a3cd581bad51befa0e",
+   "role": "os",
+   "source": {
+    "component": "OS",
+    "member": "141-17569-165.dmg.aea",
+    "decrypted": true
+   },
+   "format": "apfs-raw",
+   "read_only": true,
+   "hashes": "os.img.hashes",
+   "apfs": {
+    "container_offset": 0,
+    "block_size": 4096,
+    "block_count": 4352512,
+    "container_uuid": "A1FCBCCE-8A95-45A4-9A8C-B60C3A523261",
+    "volumes": [
+     {
+      "name": "EclipseB24N120.N301OS",
+      "uuid": "316DABD3-86C0-4D8A-9942-F778EECCB25C",
+      "role": "system",
+      "case_sensitive": true,
+      "sealed": false
+     }
+    ]
+   }
+  },
+  {
+   "path": "os.img.hashes",
+   "size": 544096,
+   "sha256": "bad5304a7eb357ac96774feb78a81ea9fbe709e394906828d9298200ed89515f",
+   "role": "hashes",
+   "format": "oneios-hash-list-1"
+  },
+  {
+   "path": "overlay/userland/visionos-first-boot.json",
+   "size": 1044,
+   "sha256": "5c325564a3b2ae6306c80f6b5ad24df0c89b9abb45cd93652480c50a27583ad7",
+   "role": "overlay"
+  },
+  {
+   "path": "overlay/userland/xnuhost.conf",
+   "size": 69,
+   "sha256": "012f6fe61f372ba5f4c59a69d43d97d7f3a869f7314ffaeb6c5c327fb791378d",
+   "role": "overlay"
+  },
+  {
+   "path": "trust/static.trustcache",
+   "size": 75577,
+   "sha256": "078c451bba4b38c47f6fbade1527049bee5c0ed692b3ead495f00de2b701fd45",
+   "role": "trust-static",
+   "source": {
+    "component": "StaticTrustCache",
+    "member": "Firmware/141-17569-165.dmg.aea.trustcache",
+    "decrypted": false
+   },
+   "format": "img4-payload"
+  },
+  {
+   "path": "identity.adt",
+   "size": 3804,
+   "sha256": "3d4d16756c99ec9818943c48a356ddfe5421bcee842c3e4dea9d47293abf5707",
+   "role": "identity",
+   "format": "adt"
+  },
+  {
+   "path": "xnuhost.conf",
+   "size": 1196,
+   "sha256": "fa419ba0e6ac531980e16596a900193663e29bb651f8389b02ea2a5d8a8891b8",
+   "role": "conf"
+  },
+  {
+   "path": "kernel.kc.gpuaddon",
+   "size": 10178512,
+   "sha256": "bbe3bba7c0b9c645ba481078239a2cb481ec961604806788117a8d9b117c42df",
+   "role": "gpu-addon"
+  },
+  {
+   "path": "kernel.kc.gpuaddon.cdhashes",
+   "size": 190,
+   "sha256": "1a8e1b1df182e35ce1613f572ad7305189411cc9527b24472cf45561d0309fb0",
+   "role": "gpu-addon-cdhashes"
+  }
+ ]
+}

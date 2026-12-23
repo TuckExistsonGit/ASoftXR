@@ -1,6 +1,6 @@
 {
  "format": 1,
- "about": "visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode: what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the PC's reference set (its manifest.json and files), the PC's profile, the IPSW's own zip directory and the two kits' tables; nothing here is typed by hand. Same layout as hosted-watch.json, with these differences: the seed also holds the six synthetic rooms and one feature flag (seed.expect is the seed WITH them; \"rooms\" names the recipe that says which bytes of Apple's visionOS Simulator Runtime they are, rootCa the certificate its asset server is asked through); the kit is the hook alone and is never fetched; kernelKit places xnuhost.conf and the Metal plug-in (the set needs it: visionOS draws with Metal only). NOTHING IS UPLOADED YET: a debug APK carries the kernel kit (pull-hosted-kit.sh vision). THE KERNEL KIT PINNED HERE IS A TEST KIT (vision k17 + kit 59; -TESTONLY is in its name and address): run gen_guest_pins.py again with the released kit's table before this file goes into a release.",
+ "about": "visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode: what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the PC's reference set (its manifest.json and files), the PC's profile, the IPSW's own zip directory and the two kits' tables; nothing here is typed by hand. Same layout as hosted-watch.json, with these differences: the seed also holds the six synthetic rooms and one feature flag (seed.expect is the seed WITH them; \"rooms\" names the recipe that says which bytes of Apple's visionOS Simulator Runtime they are, rootCa the certificate its asset server is asked through); the kit is the hook alone and is never fetched; kernelKit places xnuhost.conf alone; the Metal plug-in the set needs (visionOS draws with Metal only) is a file of its own, \"gpuAddon\", which mk_vision_pair.py writes together with kernelKit. NOTHING IS UPLOADED YET: a debug APK carries both files (pull-hosted-kit.sh vision, pull-gpuaddonvision.sh). THE KERNEL KIT PINNED HERE IS A TEST KIT (k17+kit59; -TESTONLY is in its name and address): run mk_vision_pair.py again without --test before this file goes into a release.",
  "id": "visionos-27.2-24N120-RealityDevice14-1-phone",
  "title": "visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode",
  "system": "hostedvision",
@@ -163,8 +163,8 @@
  },
  "kernelKit": {
   "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedvision-kernel-kit-24N120-TESTONLY.tar.gz",
-  "size": 18339996,
-  "sha256": "c71c70dfd844152e21d5d10b9404eff8d017a1f33ed931515eace4ea43766876",
+  "size": 8246874,
+  "sha256": "46f627632d8e974ceaa004143c29873b15d8e2b19239a7a75bc7917ad87cbeef",
   "files": [
    {
     "path": "kernel/xnu.macho",
@@ -227,16 +227,6 @@
     "sha256": "47393217bd4cee084f88498f18669a7da23944295b56ab83f2e33153a3996c67"
    },
    {
-    "path": "vision/kernel.kc.gpuaddon",
-    "size": 10178512,
-    "sha256": "bbe3bba7c0b9c645ba481078239a2cb481ec961604806788117a8d9b117c42df"
-   },
-   {
-    "path": "vision/kernel.kc.gpuaddon.cdhashes",
-    "size": 190,
-    "sha256": "1a8e1b1df182e35ce1613f572ad7305189411cc9527b24472cf45561d0309fb0"
-   },
-   {
     "path": "vision/xnuhost.conf",
     "size": 1196,
     "sha256": "fa419ba0e6ac531980e16596a900193663e29bb651f8389b02ea2a5d8a8891b8"
@@ -266,18 +256,66 @@
     "file": "vision/xnuhost.conf",
     "to": "xnuhost.conf",
     "role": "conf"
-   },
-   {
-    "file": "vision/kernel.kc.gpuaddon",
-    "to": "kernel.kc.gpuaddon",
-    "role": "gpu-addon"
-   },
-   {
-    "file": "vision/kernel.kc.gpuaddon.cdhashes",
-    "to": "kernel.kc.gpuaddon.cdhashes",
-    "role": "gpu-addon-cdhashes"
    }
   ]
+ },
+ "rooms": {
+  "recipe": "vision-rooms.json",
+  "size": 29356,
+  "sha256": "7e09d274ad0819f1859c31148a6918fc042142cb8768ff4ef1284271d05812cd",
+  "download": 193986560,
+  "bytes": 265764799,
+  "rootCa": "apple-root-ca.pem",
+  "rootCaSha256": "f476b5c8ebe6468094981fb6a986e3d930fd020f6f379248000395a1a854c125"
+ },
+ "gpuAddon": {
+  "about": "visionOS's GPU plug-in (the Metal add-on), laid beside the kernel as kernel.kc.gpuaddon with its CDHash list (HostedAddonVision). Downloaded apart from the kernel kit (it holds GPL-2.0+ / LGPL-3.0+ code) as \"package\", a .tar.gz of the plug-in file and its notices and licence texts; watchOS's and iOS 16's are bare files. No release APK carries it. REQUIRED: visionOS has no CPU drawing. \"kernel\" is the kernel collection it was tested with (kernelKit.result.kernel); the two change together (mk_vision_pair.py). A debug build carries the package as an asset (pull-gpuaddonvision.sh). NOTHING IS UPLOADED YET: the url answers 404 until the owner publishes the file.",
+  "file": "kernel.kc.gpuaddon",
+  "size": 10178512,
+  "sha256": "bbe3bba7c0b9c645ba481078239a2cb481ec961604806788117a8d9b117c42df",
+  "kernel": "99b3b7d559e7ab08f47045fd5c3b0ab57c867b27bf57bc7e09ef74ee05f266fd",
+  "cdhashes": [
+   {
+    "cdhash": "c62c9b0525aa2bb98f7ea81b217b16672caefdb5",
+    "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"
+   },
+   {
+    "cdhash": "3fc34fe90a872700591c417f5c711e7db5963b38",
+    "name": "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib"
+   }
+  ],
+  "package": {
+   "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedvision-gpu-addon-24N120-TESTONLY.tar.gz",
+   "size": 10141882,
+   "sha256": "2a4d9cadfcfc8509274fcb0a5efe56256193087b0231ff9953ba88c6a74d5a87",
+   "files": [
+    {
+     "path": "LICENSE-GPL-2.0",
+     "size": 17984,
+     "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
+    },
+    {
+     "path": "LICENSE-GPL-3.0",
+     "size": 35149,
+     "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+     "path": "LICENSE-LGPL-3.0",
+     "size": 7652,
+     "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+    },
+    {
+     "path": "NOTICES-visionos-metal.txt",
+     "size": 109887,
+     "sha256": "f0265a602c1d108d6a612c1241fd7f5b740fdd5babd487a0975b7a5581dbca6d"
+    },
+    {
+     "path": "kernel.kc.gpuaddon",
+     "size": 10178512,
+     "sha256": "bbe3bba7c0b9c645ba481078239a2cb481ec961604806788117a8d9b117c42df"
+    }
+   ]
+  }
  },
  "files": [
   {
@@ -341,14 +379,5 @@
     "format": "adt"
    }
   }
- ],
- "rooms": {
-  "recipe": "vision-rooms.json",
-  "size": 29356,
-  "sha256": "7e09d274ad0819f1859c31148a6918fc042142cb8768ff4ef1284271d05812cd",
-  "download": 193986560,
-  "bytes": 265764799,
-  "rootCa": "apple-root-ca.pem",
-  "rootCaSha256": "f476b5c8ebe6468094981fb6a986e3d930fd020f6f379248000395a1a854c125"
- }
+ ]
 }

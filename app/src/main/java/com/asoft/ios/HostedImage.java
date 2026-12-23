@@ -26,8 +26,14 @@ final class HostedImage {
     static final String[] WATCH_REQUIRED_ROLES = {"os", "kernel", "data-seed"};
 
     /** The roles @s's manifest must list. */
+    /** visionOS draws with its plug-in only (no CPU drawing): a set without it is not whole. */
+    static final String[] VISION_REQUIRED_ROLES = {"os", "kernel", "data-seed", "gpu-addon", "gpu-addon-cdhashes"};
+
     static String[] requiredRoles(HostedSystem s) {
-        return s != null && (s.watch() || s.vision()) ? WATCH_REQUIRED_ROLES : REQUIRED_ROLES;
+        if (s != null && s.vision()) {
+            return VISION_REQUIRED_ROLES;
+        }
+        return s != null && s.watch() ? WATCH_REQUIRED_ROLES : REQUIRED_ROLES;
     }
 
     /** What the check found. */

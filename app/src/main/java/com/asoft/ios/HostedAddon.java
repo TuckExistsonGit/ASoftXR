@@ -359,7 +359,7 @@ final class HostedAddon {
         }
         if (n != p.size || !got.equals(p.sha256)) {
             throw new IOException("the add-on is not the pinned one: its SHA-256 is " + got.substring(0, 8) + " (" + n
-                    + " bytes), runtime.json records " + p.sha256.substring(0, 8) + " (" + p.size + " bytes)");
+                    + " bytes), this version records " + p.sha256.substring(0, 8) + " (" + p.size + " bytes)");
         }
     }
 

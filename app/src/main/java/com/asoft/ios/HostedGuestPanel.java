@@ -250,6 +250,7 @@ final class HostedGuestPanel implements HomeSystem {
         final long hadShotTime = shotTime;
         final CrashReport.Record hadCrash = crash;
         new Thread(() -> {
+            PhoneSetupHosted.reopenIfPlugInLost(activity, sys);
             CrashReport.Record rec = CrashReport.pendingCached(activity, HostedCrash.osOf(sys), hadCrash);
             HostedImage.Check img = HostedImage.check(HostedRun.image(root), sys);
             HostedGate.Verdict gate = HostedDevice.check(activity, sys);

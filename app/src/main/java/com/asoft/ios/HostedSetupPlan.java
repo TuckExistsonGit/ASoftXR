@@ -529,6 +529,95 @@ final class HostedSetupPlan {
     final ManifestPins manifest;
     final Seed seed;
     final Kit kit;
+    /**
+     * visionOS's "gpuAddon": its Metal plug-in, downloaded apart from the kernel kit (GPL and LGPL code), which the set needs
+     * (visionOS has no CPU drawing). "package" is the download: a .tar.gz of the plug-in file and the licence texts that go with
+     * it (watchOS's and iOS 16's plug-ins are bare files, with no room for texts). The pair is pinned in one place: "kernel" is the SHA-256 of the kernel collection the
+     * plug-in was tested with and must be kernelKit.result's, so an update that changes one has to change the other (parse refuses
+     * the plan otherwise). Null for every other system (watchOS's and iOS 16's plug-ins are optional and pinned by runtime.json).
+     */
+    static final class GpuAddon {
+        /** The download: its url, size and SHA-256, and every file in it (the plug-in and the licence texts). */
+        final Kit pack;
+        /** The plug-in file's size and SHA-256 and the CDHash list written beside it (kernel.kc.gpuaddon.cdhashes). */
+        final HostedAddon.Pins pins;
+        final String kernel;
+
+        GpuAddon(Kit pack, HostedAddon.Pins pins, String kernel) {
+            this.pack = pack;
+            this.pins = pins;
+            this.kernel = kernel;
+        }
+    }
+
+    /** The texts a plug-in package must hold beside the plug-in. */
+    static final String NOTICES = "NOTICES-visionos-metal.txt";
+    static final String[] PLUGIN_TEXTS = {NOTICES, "LICENSE-GPL-2.0", "LICENSE-GPL-3.0", "LICENSE-LGPL-3.0"};
+
+    /** Set by parse for visionOS. */
+    private GpuAddon gpuAddon;
+
+    GpuAddon gpuAddon() {
+        return gpuAddon;
+    }
+
+    /**
+     * The files that go into the set beside kernel.kc, which the manifest lists: the kernel kit's (KernelKit.place) and, for a plan
+     * with a plug-in of its own (gpuAddon), the plug-in and its CDHash list (HostedAddonVision puts them there; no kit file).
+     */
+    List<Place> setPlaces() {
+        List<Place> out = new ArrayList<>();
+        if (kernelKit != null) {
+            out.addAll(kernelKit.place);
+        }
+        if (gpuAddon != null) {
+            out.add(new Place(null, HostedAddon.ADDON, "gpu-addon", null));
+            out.add(new Place(null, HostedAddon.LIST, "gpu-addon-cdhashes", null));
+        }
+        return out;
+    }
+
+    /** The one of {@link #setPlaces()} that makes @to, or null. */
+    Place setPlaceFor(String to) {
+        for (Place p : setPlaces()) {
+            if (p.to.equals(to)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** The plan's "gpuAddon" (visionOS): the entry as HostedAddon reads one, with its address and the kernel it belongs to. */
+    private static GpuAddon gpuAddonPin(String json, Map<?, ?> top, KernelKit kk) throws IOException {
+        String what = "\"gpuAddon\"";
+        Map<?, ?> m = object(top.get("gpuAddon"), what);
+        HostedAddon.Pins pins = HostedAddon.parse(json, "gpuAddon");
+        if (pins == null || pins.problem != null) {
+            throw bad(pins == null ? what + " is missing" : pins.problem);
+        }
+        Kit pack = kit(m.get("package"), "gpuAddon.package", "plug-in package file");
+        KitFile inside = pack.file(HostedAddon.ADDON);
+        if (inside == null || inside.size != pins.size || !inside.sha256.equals(pins.sha256)) {
+            throw bad(what + "'s package does not hold the " + HostedAddon.ADDON + " that the entry pins");
+        }
+        for (String t : PLUGIN_TEXTS) {
+            if (pack.file(t) == null) {
+                throw bad(what + "'s package lacks " + t + " (the plug-in is not given out without its licence texts)");
+            }
+        }
+        String kernel = hex(m, "kernel", 64, what, true);
+        if (kk == null || !kk.kernel.sha256.equals(kernel)) {
+            throw bad(what + " belongs to the kernel " + kernel.substring(0, 8) + ", kernelKit makes "
+                    + (kk == null ? "none" : kk.kernel.sha256.substring(0, 8)) + ": the plug-in and the kernel are pinned together");
+        }
+        for (Place p : kk.place) {
+            if (p.to.equals(HostedAddon.ADDON) || p.to.equals(HostedAddon.LIST)) {
+                throw bad("\"kernelKit.place\" has " + p.to + ", which \"gpuAddon\" brings");
+            }
+        }
+        return new GpuAddon(pack, pins, kernel);
+    }
+
     /** The kernel job's pins; null when the file has none (needKernelKit() says so). */
     final KernelKit kernelKit;
     /** visionOS's synthetic rooms (the plan's "rooms" block, HostedRooms); null for every other system. */
@@ -789,7 +878,11 @@ final class HostedSetupPlan {
             os = "iOS";
         }
         try {
-            return read(top, system, os);
+            HostedSetupPlan p = read(top, system, os);
+            if (system.vision()) {
+                p.gpuAddon = gpuAddonPin(json, top, p.kernelKit);
+            }
+            return p;
         } catch (IOException e) {
             // (the helpers below say "hosted27.json:"; the file of another system is called after it)
             String own = "hosted27.json: ";

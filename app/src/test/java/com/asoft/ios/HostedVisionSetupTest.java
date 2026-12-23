@@ -52,8 +52,8 @@ public class HostedVisionSetupTest {
         assertEquals(10633, p.seed.entries);
         assertEquals("99b3b7d559e7ab08f47045fd5c3b0ab57c867b27bf57bc7e09ef74ee05f266fd", p.kernelKit.kernel.sha256);
         assertEquals("24A446", p.kernelKit.build);
-        assertEquals(3, p.kernelKit.place.size());
-        assertEquals("kernel.kc.gpuaddon", p.kernelKit.place.get(1).to);
+        assertEquals(1, p.kernelKit.place.size());
+        assertEquals("kernel.kc.gpuaddon", p.setPlaces().get(1).to);
         // the helper kit is the hook's pin alone and is never fetched
         assertFalse(p.kit.fetched());
         assertEquals(p.manifest.hookSha256, p.kit.file(p.seed.hook).sha256);
