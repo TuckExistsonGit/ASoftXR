@@ -195,7 +195,8 @@ final class HostedGate {
         boolean wantVulkan = s.ios27() && !f.devCpuDraw && (noAdreno || f.devVulkanDraw);
         String vulkan = wantVulkan ? vulkanProblem(f) : null;
         v.vulkanDraw = wantVulkan && vulkan == null;
-        v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw);
+        // (the dev word is not for visionOS: it has no CPU picture, and with gpu=2d its display server ends in a crash loop)
+        v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw && !s.vision());
         if (s.vision() && v.gpuUnusable) {
             // visionOS's compositor draws with Metal only: there is no CPU picture to fall back to
             v.reasons.add("visionOS draws only with an Adreno GPU whose driver takes the engine's memory"
