@@ -1,14 +1,21 @@
 package com.asoft.ios;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.view.Choreographer;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.TextView;
+
+import java.io.File;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -21,7 +28,7 @@ import java.util.Set;
  * so there is the cover and no fold bar. Without the drawn body (the phone's own hinge, the small window) there is the screen's
  * view alone.
  */
-final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
+final class DuoCase extends ViewGroup implements Choreographer.FrameCallback, SharedPreferences.OnSharedPreferenceChangeListener {
     interface Guest {
         /** The angle's next step, for the engine. */
         void fold(int centidegrees);
@@ -58,6 +65,11 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
     private final Guest guest;
     private final View screen, cover;
     private final DuoFoldBar bar;
+    /** "Repair screen", in the fold control's room while the screen is broken. */
+    private final TextView chip;
+    private final DuoBreak breaking = DuoBreak.GUEST;
+    private final File ready;
+    private boolean cracks = true;
     private final DuoPainter painter = new DuoPainter();
     private final DuoPainter.Picture[] pictures = {new DuoPainter.Picture(), new DuoPainter.Picture()};
     private final DuoGeometry.Room room = new DuoGeometry.Room();
@@ -87,6 +99,7 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
         density = c.getResources().getDisplayMetrics().density;
         rim = HostedTouch.RIM_MM * c.getResources().getDisplayMetrics().ydpi / 25.4f;
         fold = new HostedFoldView(foldSock, this::came);
+        ready = new File(new File(foldSock).getParentFile(), "ready");
         setWillNotDraw(false);
         setBackgroundColor(0xff000000);
         setClipChildren(false);
@@ -108,9 +121,71 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
             public void rest() {
                 run();
             }
+
+            @Override
+            public void menu() {
+                DuoRows.menu((Activity) getContext(), breaking.crack() != null, DuoCase.this::repair);
+            }
         });
         bar.setVisibility(GONE);
         addView(bar);
+        chip = chip(c);
+        addView(chip);
+        settings();
+    }
+
+    private TextView chip(Context c) {
+        TextView v = new TextView(c);
+        v.setText(DuoMenu.REPAIR);
+        v.setTextColor(0xccffffff);
+        v.setTextSize(13);
+        v.setTypeface(Ui.SEMI);
+        int x = Math.round(12 * density), y = Math.round(7 * density);
+        v.setPadding(x, y, x, y);
+        GradientDrawable back = new GradientDrawable();
+        back.setCornerRadius(16 * density);
+        back.setColor(0x14ffffff);
+        back.setStroke(Math.max(1, Math.round(density)), 0x38ffffff);
+        v.setBackground(back);
+        v.setVisibility(GONE);
+        v.setOnClickListener(w -> repair());
+        v.setOnLongClickListener(w -> {
+            DuoRows.never((Activity) getContext());
+            return true;
+        });
+        return v;
+    }
+
+    /** Whole again at once; the count starts again. */
+    private void repair() {
+        breaking.repair();
+        chipLook();
+        invalidate();
+        run();
+    }
+
+    // The two screen settings as they are kept (DuoMode), at once.
+    private void settings() {
+        painter.crease = DuoMode.crease(getContext());
+        cracks = DuoMode.cracks(getContext());
+        if (!cracks) {
+            breaking.repair();
+        }
+    }
+
+    @Override
+    public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
+        settings();
+        chipLook();
+        invalidate();
+    }
+
+    private void chipLook() {
+        int want = body() && told && breaking.crack() != null ? VISIBLE : GONE;
+        if (chip.getVisibility() != want) {
+            chip.setVisibility(want);
+            requestLayout();
+        }
     }
 
     DuoFoldBar bar() {
@@ -219,6 +294,9 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
 
     /** The screen's connection may have changed (the activity's poll). */
     void look() {
+        // (a new start of the guest writes "ready" anew: its screen is whole)
+        breaking.run(ready.lastModified());
+        chipLook();
         run();
     }
 
@@ -233,11 +311,25 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        DuoMode.listen(getContext(), this, true);
+        settings();
+        breaking.run(ready.lastModified());
+        chipLook();
         run();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        DuoMode.listen(getContext(), this, false);
+        super.onDetachedFromWindow();
     }
 
     private void layoutAgain() {
         bar.setVisibility(body() && told ? VISIBLE : GONE);
+        if (bar.getVisibility() == VISIBLE && DuoMode.hint(getContext())) {
+            bar.hint();
+        }
+        chipLook();
         requestLayout();
         invalidate();
     }
@@ -303,6 +395,12 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
             bar.measure(MeasureSpec.makeMeasureSpec(fr - fl, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fb - ft, MeasureSpec.EXACTLY));
             bar.layout(fl, ft, fr, fb);
         }
+        if (chip.getVisibility() == VISIBLE) {
+            chip.measure(MeasureSpec.makeMeasureSpec(Math.round(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(Math.round(h), MeasureSpec.AT_MOST));
+            int cw = chip.getMeasuredWidth(), ch = chip.getMeasuredHeight();
+            DuoGeometry.chip(room.fold, h >= w, cw, ch, density, seen);
+            chip.layout(Math.round(seen[0]), Math.round(seen[1]), Math.round(seen[0]) + cw, Math.round(seen[1]) + ch);
+        }
         // (whole pixels: the view's frame and the drawn one are the same rectangle)
         float x = Math.round(base[0]), y = Math.round(base[1]);
         screen.setTranslationX(x);
@@ -352,6 +450,11 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
                 movedAt = now;
                 shown = 0;
                 guest.fold(angle.centi());
+                // (only in the drawn way: on a real screen a drawn crack would look like damage)
+                if (body() && cracks && breaking.angle(angle.at(), now, System.nanoTime())) {
+                    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                    chipLook();
+                }
             }
         } else if (moved) {
             moved = false;
@@ -365,11 +468,13 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
         }
         place();
         boolean fading = fold.fading();
-        if (stepped || was != book() || book() && fading) {
+        // the crack is coming: drawn anew each frame until it stands, then never again by itself
+        boolean cracking = body() && breaking.crack() != null && now - breaking.brokeAt() <= DuoCrack.DONE_MS + 100;
+        if (stepped || was != book() || book() && fading || cracking) {
             invalidate();
         }
         // (at rest closed or flat it goes on until the screen's view has taken over and no more frames are asked for)
-        if (fold.pending() || seenNow && (angle.moving() || moved || fading || body() && atRest() && book() || wanting && endAngle())) {
+        if (fold.pending() || seenNow && (angle.moving() || moved || fading || cracking || body() && atRest() && book() || wanting && endAngle())) {
             run();
         }
     }
@@ -393,6 +498,7 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
     }
 
     private void drawBook(Canvas c) {
+        damaged();
         black.setColor(0xff000000);
         c.drawRect(room.body[0], room.body[1], room.body[2], room.body[3], black);
         for (int i = 0; i < 2; i++) {
@@ -405,11 +511,18 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
         painter.book(c, state, angle.at(), pictures[DuoGeometry.COVER], pictures[DuoGeometry.INNER], still ? panel : -1, still ? litAt() : null);
     }
 
+    // The damage as it is now, for whatever is drawn next.
+    private void damaged() {
+        painter.crack = breaking.crack();
+        painter.crackMs = painter.crack == null ? 0 : SystemClock.uptimeMillis() - breaking.brokeAt();
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         if (!body()) {
             return;
         }
+        damaged();
         if (!book()) {
             painter.book(c, state, angle.at(), null, null, -1, null);      // what shows around the screen's view
         } else if (screen.getVisibility() != VISIBLE) {
@@ -438,6 +551,7 @@ final class DuoCase extends ViewGroup implements Choreographer.FrameCallback {
     protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c);
         if (body() && (!book() || cover.getVisibility() == VISIBLE && !coverHidden())) {
+            damaged();
             painter.over(c, panel, state, litAt(), angle.at());
         }
     }

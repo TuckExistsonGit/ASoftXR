@@ -2,11 +2,13 @@ package com.asoft.ios;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
@@ -54,6 +56,9 @@ final class DuoPainter {
     private final Shader rim, rimRight, spine, dark, creaseDark, leftShade, rightShade, castShadow, hingeShadow;
     /** The crease's line on the flat inner screen; without it only the bend's own shading is drawn. */
     boolean crease = true;
+    /** The broken inner screen's damage (null: whole) and how long ago it broke (ms). */
+    DuoCrack crack;
+    long crackMs = DuoCrack.DONE_MS;
 
     DuoPainter() {
         coverBody = page(0, HINGE, OUTER);
@@ -158,6 +163,7 @@ final class DuoPainter {
             c.drawPath(pageFront, front);
             glass(c, halfGlass, at == null || lit != DuoGeometry.INNER ? inner : null, 1, -HALF, DuoGeometry.INNER_V);
             light(c, false, bent);
+            crackHalf(c, false);
             c.save();
             c.clipPath(pageBody);
             if (outer && sin > 0.01f) {
@@ -206,6 +212,7 @@ final class DuoPainter {
                     // (the page's u runs to the left here: the matrix mirrors, and the perspective mirrors it back)
                     glass(c, halfGlass, at == null || lit != DuoGeometry.INNER ? inner : null, -1, HALF, DuoGeometry.INNER_V);
                     light(c, true, bent);
+                    crackHalf(c, true);
                     fill(c, pageRim, rimRight);
                     front.setAlpha(alpha(0.62f * (1f - Math.abs(cos))));
                     c.drawPath(pageBody, front);
@@ -295,6 +302,105 @@ final class DuoPainter {
         c.restore();
     }
 
+    // The damage on one inner page, in its own pixels.
+    private void crackHalf(Canvas c, boolean left) {
+        if (crack == null) {
+            return;
+        }
+        c.save();
+        c.clipPath(halfGlass);
+        c.translate(left ? HALF : -HALF, DuoGeometry.INNER_V);
+        if (left) {
+            c.scale(-1, 1);
+        }
+        damage(c);
+        c.restore();
+    }
+
+    private final Paint broken = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path blot = new Path();
+    private DuoCrack made;
+    private Shader tint, glow, core, edge;
+    private BlurMaskFilter halo, soft;
+
+    // What is made once for a crack.
+    private void make() {
+        made = crack;
+        float b = crack.band, t = crack.thick, end = crack.right ? DuoGeometry.INNER_W : 0;
+        tint = new RadialGradient(crack.column, b, DuoGeometry.INNER_W * 0.5f, new int[] {0x6e2a5cff, 0x382050e8, 0x0c2050e8},
+                new float[] {0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        glow = new LinearGradient(0, b - 3 * t, 0, b + 3 * t, new int[] {0x001e5cff, 0x381e6cff, 0xb02a98ff, 0x381e6cff, 0x001e5cff},
+                new float[] {0f, 0.3f, 0.5f, 0.7f, 1f}, Shader.TileMode.CLAMP);
+        core = new LinearGradient(0, b - 0.62f * t, 0, b + 0.62f * t,
+                new int[] {0x0040c8ff, 0xff48ccff, 0xffd8fbff, 0xffffffff, 0xffeaffff, 0xff6adcff, 0x0030a0ff},
+                new float[] {0f, 0.14f, 0.34f, 0.46f, 0.60f, 0.84f, 1f}, Shader.TileMode.CLAMP);
+        edge = new LinearGradient(crack.x + (end - crack.x) * 0.5f, 0, end, 0, 0x0000e5ff, 0xa000e5ff, Shader.TileMode.CLAMP);
+        blot.rewind();
+        float[] p = crack.blot;
+        blot.moveTo(p[0], p[1]);
+        for (int i = 2; i < p.length; i += 2) {
+            blot.lineTo(p[i], p[i + 1]);
+        }
+        blot.close();
+        halo = new BlurMaskFilter(16, BlurMaskFilter.Blur.NORMAL);
+        soft = new BlurMaskFilter(4, BlurMaskFilter.Blur.NORMAL);
+    }
+
+    private void bar(Canvas c, float x0, float y0, float x1, float y1, int color, float strength) {
+        broken.setShader(null);
+        broken.setColor(color);
+        broken.setAlpha(Math.round((color >>> 24) * strength));
+        c.drawRect(Math.min(x0, x1), y0, Math.max(x0, x1), y1, broken);
+    }
+
+    private void shaded(Canvas c, float x0, float y0, float x1, float y1, Shader s, float strength) {
+        broken.setShader(s);
+        broken.setAlpha(alpha(strength));
+        c.drawRect(Math.min(x0, x1), y0, Math.max(x0, x1), y1, broken);
+    }
+
+    // The crack in the inner panel's seen pixels.
+    private void damage(Canvas c) {
+        if (made != crack) {
+            make();
+        }
+        DuoCrack k = crack;
+        float grown = DuoCrack.grown(crackMs), reach = DuoCrack.reach(crackMs), light = DuoCrack.light(crackMs);
+        // the crease above the blot: a hairline
+        bar(c, k.x - 2.5f, 0, k.x, k.y - k.height / 2 * grown, 0x50000000, 1f);
+        bar(c, k.x, 0, k.x + 2, k.y - k.height / 2 * grown, 0x30d8e4ff, 1f);
+        if (reach > 0f) {
+            float end = k.right ? DuoGeometry.INNER_W : 0, run = k.x + (end - k.x) * reach, b = k.band, t = k.thick;
+            float tip = k.y + k.height * 0.46f, down = tip + (DuoGeometry.INNER_H - tip) * reach;
+            shaded(c, k.column, b + t / 2, end, DuoGeometry.INNER_H, tint, light * reach);
+            float l = k.column - k.gap / 2, r = k.column + k.gap / 2;
+            bar(c, k.column - 20, tip, k.column + 20, down, 0x20a0ffe0, light);
+            bar(c, l, tip, r, down, 0xd004101c, 1f);
+            bar(c, l - k.first, tip, l, down, 0xf4dcfff0, light);
+            bar(c, r, tip, r + k.second, down, 0xd8b4f4e4, light);
+            shaded(c, k.x, b - 3 * t, run, b + 3 * t, glow, light);
+            shaded(c, k.x, b - 0.62f * t, run, b + 0.62f * t, core, light);
+            for (int i = 0; i < k.lineAt.length; i++) {
+                float y = b + k.lineAt[i], half = k.lineWidth[i] / 2;
+                bar(c, k.x, y - half, run, y + half, k.lineColor[i] & 0xffffff | 0xc8000000, light);
+            }
+            shaded(c, k.x, b - 0.55f * t, run, b + 0.55f * t, edge, light);
+        }
+        c.save();
+        c.translate(k.x, k.y);
+        c.scale(grown, grown);
+        c.translate(-k.x, -k.y);
+        broken.setShader(null);
+        broken.setColor(0xa804061a);
+        broken.setMaskFilter(halo);
+        c.drawPath(blot, broken);
+        broken.setColor(0xfa02030c);
+        broken.setMaskFilter(soft);
+        c.drawPath(blot, broken);
+        broken.setMaskFilter(null);
+        c.restore();
+    }
+
     private void folded(Canvas c, boolean left, float bent) {
         if (bent > 0.004f) {
             shade.setShader(left ? leftShade : rightShade);
@@ -324,6 +430,14 @@ final class DuoPainter {
             folded(c, true, bent);
             folded(c, false, bent);
             c.restore();
+            if (crack != null) {
+                c.save();
+                c.translate(at[0], at[1]);
+                c.scale((at[2] - at[0]) / DuoGeometry.INNER_W, (at[3] - at[1]) / DuoGeometry.INNER_H);
+                c.clipPath(whole[DuoGeometry.INNER]);
+                damage(c);
+                c.restore();
+            }
         }
         c.save();
         c.translate(at[0], at[1]);

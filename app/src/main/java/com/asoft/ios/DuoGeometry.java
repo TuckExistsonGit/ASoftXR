@@ -164,6 +164,15 @@ final class DuoGeometry {
         }
     }
 
+    /**
+     * Where the repair chip (@w x @h pixels) stands in the fold control's room, {left, top} into @to: the lower right corner
+     * upright, the bottom's middle sideways, clear of the bar's arc and its digits.
+     */
+    static void chip(float[] fold, boolean upright, float w, float h, float dp, float[] to) {
+        to[0] = upright ? fold[2] - w - 4 * dp : (fold[0] + fold[2] - w) / 2;
+        to[1] = fold[3] - h - 4 * dp;
+    }
+
     private static void set(float[] a, float l, float t, float r, float b) {
         a[0] = l;
         a[1] = t;

@@ -39,6 +39,43 @@ final class DuoMode {
 
     private static final String KEY_WAY = "duo-way", KEY_SCREEN = "duo-screen", KEY_ANGLE = "duo-angle", KEY_SENT = "duo-angle-sent";
 
+    private static final String KEY_CREASE = "duo-crease", KEY_CRACK = "duo-crack", KEY_HINTED = "duo-hinted";
+
+    /** The crease line on the flat inner screen, and whether too much folding breaks it (DuoBreak). Both on until turned off. */
+    static boolean crease(Context c) {
+        return prefs(c).getBoolean(KEY_CREASE, true);
+    }
+
+    static boolean cracks(Context c) {
+        return prefs(c).getBoolean(KEY_CRACK, true);
+    }
+
+    static void keepCrease(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_CREASE, on).apply();
+    }
+
+    static void keepCracks(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_CRACK, on).apply();
+    }
+
+    /** True once: the fold bar's long press is to be told about. */
+    static boolean hint(Context c) {
+        if (prefs(c).getBoolean(KEY_HINTED, false)) {
+            return false;
+        }
+        prefs(c).edit().putBoolean(KEY_HINTED, true).apply();
+        return true;
+    }
+
+    /** @l hears every change of these (and of the rest of the Duo's preferences); it is held weakly. */
+    static void listen(Context c, SharedPreferences.OnSharedPreferenceChangeListener l, boolean on) {
+        if (on) {
+            prefs(c).registerOnSharedPreferenceChangeListener(l);
+        } else {
+            prefs(c).unregisterOnSharedPreferenceChangeListener(l);
+        }
+    }
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(HostedSystem.DUO.prefs, Context.MODE_PRIVATE);
     }

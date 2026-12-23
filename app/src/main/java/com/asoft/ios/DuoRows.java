@@ -6,7 +6,10 @@ import android.widget.Toast;
 
 import java.util.List;
 
-/** The Duo's own rows in its Details: how it is folded, which screen when it is not, and the frame rate. All for the next start or opening. */
+/**
+ * The Duo's own rows in its Details: how it is folded, which screen when it is not, the crease and the cracked screen (those two at
+ * once) and the frame rate (the others for the next start or opening).
+ */
 final class DuoRows {
     private DuoRows() {}
 
@@ -16,6 +19,26 @@ final class DuoRows {
         if (m.way == DuoMode.Way.ONE) {
             rows.add(HomeSystem.Row.of("Screen", m.screen.label, () -> askScreen(a, changed)));
         }
+        boolean crease = DuoMode.crease(a), cracks = DuoMode.cracks(a), drawn = m.drawn();
+        rows.add(HomeSystem.Row.of(DuoMenu.CREASE, crease ? "On" : "Off", () -> {
+            DuoMode.keepCrease(a, !DuoMode.crease(a));
+            changed.run();
+        }));
+        rows.add(HomeSystem.Row.of(DuoMenu.CRACK, !drawn ? "Fold bar only" : cracks ? "On" : "Off", () -> {
+            if (!drawn) {
+                Toast.makeText(a, DuoMenu.REAL, Toast.LENGTH_LONG).show();
+                return;
+            }
+            new Ask(a)
+                    .setTitle(DuoMenu.CRACK)
+                    .setMessage(DuoMenu.PRICE)
+                    .setPositiveButton(cracks ? "Turn off" : "Turn on", (d, w) -> {
+                        DuoMode.keepCracks(a, !cracks);
+                        changed.run();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        }));
         boolean hz60 = HostedPrefs.hz60(a, HostedSystem.DUO);
         rows.add(HomeSystem.Row.of(HostedPrefs.FRAME_RATE_TITLE, hz60 ? "60 Hz" : "The panel's", () -> new Ask(a)
                 .setTitle(HostedPrefs.FRAME_RATE_TITLE)
@@ -27,6 +50,38 @@ final class DuoRows {
                 })
                 .setNegativeButton("Cancel", null)
                 .show()));
+    }
+
+    /** The long press on the fold bar: the two screen settings, and the repair while the screen is broken. */
+    static void menu(Activity a, boolean broken, Runnable repair) {
+        List<DuoMenu.Item> items = DuoMenu.items(broken);
+        boolean crease = DuoMode.crease(a), cracks = DuoMode.cracks(a);
+        String[] labels = new String[items.size()];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = DuoMenu.label(items.get(i), crease, cracks);
+        }
+        new Ask(a).setTitle("Screen").setMessage(DuoMenu.PRICE).setItems(labels, (d, which) -> {
+            d.dismiss();
+            switch (items.get(which)) {
+                case CREASE:
+                    DuoMode.keepCrease(a, !crease);
+                    break;
+                case CRACK:
+                    DuoMode.keepCracks(a, !cracks);
+                    break;
+                default:
+                    repair.run();
+                    break;
+            }
+        }).show();
+    }
+
+    /** The long press on the repair chip: no more breaking. */
+    static void never(Activity a) {
+        new Ask(a).setTitle(DuoMenu.CRACK).setItems(new String[] {DuoMenu.NEVER}, (d, which) -> {
+            d.dismiss();
+            DuoMode.keepCracks(a, false);
+        }).show();
     }
 
     private static void askWay(Activity a, Runnable changed) {
