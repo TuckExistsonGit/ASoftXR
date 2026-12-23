@@ -18,7 +18,8 @@ public class PadCoreTest {
         final List<String> said = new ArrayList<>();
         final List<double[]> finger = new ArrayList<>();
         int downs, ups, homes, recentres, looks, bars, goggles;
-        double yaw, pitch, u = 0.5, v = 0.5, moveU, moveV, across, up, x, z;
+        double yaw, pitch, u = 0.5, v = 0.5, x, z;
+        int wheel;
         double[] ahead;
         boolean shown, down;
 
@@ -37,11 +38,6 @@ public class PadCoreTest {
             }
         }
 
-        public void move(double du, double dv) {
-            moveU += du;
-            moveV += dv;
-        }
-
         public void home() {
             homes++;
         }
@@ -50,9 +46,9 @@ public class PadCoreTest {
             recentres++;
         }
 
-        public void scroll(double a, double b, double n, double m) {
-            across += n;
-            up += m;
+        @Override
+        public void wheel(double a, double b, int n) {
+            wheel += n;
         }
 
         public void look(double y, double p) {
@@ -172,25 +168,37 @@ public class PadCoreTest {
     }
 
     @Test
-    public void r2ScrollsWithTheRightStickAndPinchesNothing() {
+    public void r2DoesNothingAndTheStickStillLooksWhileItIsHeld() {
+        key(1, PadMap.R2, true);
+        triggers(1, 0, 1);
         sticks(1, 0, 0, 0, -1, 0, 0);
         run(500, 60);
-        assertTrue("alone the stick looks up", seen.pitch > 0.3 && seen.up == 0);
-        start();
-        key(1, PadMap.R2, true);
-        sticks(1, 0, 0, 0, -1, 0, 0);
-        run(1000, 60);
+        assertTrue(seen.pitch > 0.3);
         assertEquals(0, seen.downs);
-        assertEquals(0, seen.looks);
-        assertEquals(6, seen.up, 0.2);
-        assertEquals(0, seen.across, 0);
-        sticks(1, 0, 0, 1, 0.3, 0, 0);
-        run(1000, 60);
-        assertEquals("sideways: the one way further out", 6, seen.across, 0.2);
-        assertEquals(6, seen.up, 0.2);
-        key(1, PadMap.R2, false);
-        run(100, 60);
-        assertTrue("let go: it looks again", seen.yaw < 0);
+        assertTrue(seen.finger.isEmpty());
+    }
+
+    /** How one scrolls: the pinch held and the pointer's stick moved. */
+    @Test
+    public void thePinchHeldAndTheStickDragTheFinger() {
+        key(1, PadMap.BUTTON_A, true);
+        sticks(1, 0, 1, 0, 0, 0, 0);
+        run(300, 60);
+        sticks(1, 0, 0, 0, 0, 0, 0);
+        key(1, PadMap.BUTTON_A, false);
+        assertEquals(1, seen.downs);
+        assertEquals(1, seen.ups);
+        assertTrue(seen.finger.size() > 3);
+        assertTrue(seen.finger.get(seen.finger.size() - 1)[2] > 0.6);
+    }
+
+    @Test
+    public void aMousesWheelAtTheRing() {
+        core.motion(7, 0.1, 0, now);
+        core.wheel(2);
+        core.wheel(-3);
+        assertEquals(-1, seen.wheel);
+        assertEquals(0, seen.downs);
     }
 
     @Test
@@ -325,25 +333,8 @@ public class PadCoreTest {
         int looks = seen.looks;
         sticks(1, 0, 0, 0, 1, 0, 0);
         run(1000, 60);
-        assertEquals("it scrolls instead", looks, seen.looks);
-        assertTrue(seen.up < -4);
-    }
-
-    @Test
-    public void aTrembleAtTheDeadZoneStartsNoScroll() {
-        key(1, PadMap.R2, true);
-        for (int i = 0; i < 100; i++) {
-            sticks(1, 0, 0, 0, i % 2 == 0 ? 0.17 : 0.27, 0, 0);
-            run(16, 60);
-        }
-        assertEquals(0, seen.up, 0);
-        sticks(1, 0, 0, 0, 0.6, 0, 0);
-        run(200, 60);
-        double at = seen.up;
-        assertTrue(at < 0);
-        sticks(1, 0, 0, 0, 0.22, 0, 0);                      // once going it goes down to the dead zone
-        run(2000, 60);
-        assertTrue(seen.up < at);
+        assertEquals("the stick does nothing while the phone's turning is the look", looks, seen.looks);
+        assertEquals(0, seen.wheel);
     }
 
     @Test
@@ -404,29 +395,6 @@ public class PadCoreTest {
         core.mapping(1, m);
         core.key(1, 0, 0x130, true, 0, now);
         assertEquals(1, seen.downs);
-    }
-
-    @Test
-    public void theGuestsOwnPointerTakesTheStickAndTheAppDrawsNothing() {
-        core.guest(true);
-        sticks(1, 1, 0, 0, 0, 0, 0);
-        run(300, 60);
-        assertTrue(seen.moveU > 0.1);
-        assertEquals(0, seen.moveV, 0);
-        assertFalse(seen.shown);
-        key(1, PadMap.BUTTON_A, true);
-        run(200, 60);
-        key(1, PadMap.BUTTON_A, false);
-        assertEquals("down and up, no moves of a finger", 2, seen.finger.size());
-        assertTrue(core.aiming(now));
-        assertFalse(core.aiming(now + PadCore.IDLE_NS));
-        sticks(1, 0, 0, 0, 0, 0, 0);
-        core.wheel(2);
-        assertEquals(2, seen.up, 0);
-        core.guest(false);
-        sticks(1, 1, 0, 0, 0, 0, 0);
-        run(100, 60);
-        assertTrue("an older kernel: the ring", seen.shown);
     }
 
     @Test

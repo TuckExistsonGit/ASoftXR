@@ -754,7 +754,7 @@ public class HostedService extends Service {
                     sets = new java.util.ArrayList<>();
                     // a hardware keyboard types in visionOS (HostedHardware.VISION_KEYBOARD_ALWAYS says at which starts)
                     List<String> typing = HostedHardware.visionSets(HostedRun.engineHas(HostedRun.runtimeJson(this), "keyboard"),
-                            HostedRun.engineHas(HostedRun.runtimeJson(this), "mouse"), HostedPad.keyboardAttached(),
+                            HostedPad.keyboardAttached(),
                             HostedHardware.VISION_KEYBOARD_ALWAYS);
                     sets.addAll(typing);
                     visionKeyboard = typing.contains("keyboard=1");

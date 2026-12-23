@@ -149,9 +149,6 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
      */
     void setPointerReady(boolean ready) {
         if (ready != hardware.pointer()) {
-            if (!ready && guestPointer != null) {
-                guestPointer.release();
-            }
             hardware.setPointer(ready);
             setPointerIcon(ready ? PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_NULL) : null);
         }
@@ -159,10 +156,6 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     // The mouse as a pointer: its position, buttons and wheel steps (HostedHardware.point).
     private void point(MotionEvent e, int buttons) {
-        if (guestPointer != null) {
-            relative(e, buttons);
-            return;
-        }
         hardware.point(mapX(e.getX()), mapY(e.getY()), buttons, e.getActionMasked() == MotionEvent.ACTION_SCROLL
                 ? e.getAxisValue(MotionEvent.AXIS_VSCROLL) : 0);
     }
@@ -179,77 +172,12 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
                 pictureHeight());
     }
 
-    // ---- visionOS's own pointer ------------------------------------------------------------------------------------
-
-    private GuestPointer guestPointer;
-    private boolean flushWanted;
-
-    /** This screen shows visionOS: a mouse and a controller drive its own pointer where its kernel takes one. */
+    /**
+     * This screen shows visionOS: no pointer device, so a mouse's click is a touch and its wheel a short drag (ScrollDrag),
+     * and a controller's pointer is the app's drawing (HostedPad).
+     */
     void vision() {
         hardware.vision();
-        guestPointer = new GuestPointer(hardware::point);
-    }
-
-    /** visionOS's kernel takes the pointer device. */
-    boolean guestDriven() {
-        return guestPointer != null && hardware.pointer();
-    }
-
-    /** The guest's pointer moved by (@du, @dv) of the picture; sent at the display's rate. */
-    void guestMove(double du, double dv) {
-        if (guestDriven()) {
-            sized().move(du * pictureWidth(), dv * pictureHeight());
-            flushSoon();
-        }
-    }
-
-    /** The guest's wheel: notches, parts too. */
-    void guestScroll(double across, double up) {
-        if (guestDriven()) {
-            sized().scroll(across, up);
-            flushSoon();
-        }
-    }
-
-    /** The guest's left button. */
-    void guestButton(boolean down) {
-        if (guestPointer != null && (guestDriven() || !down)) {
-            sized().button(down);
-        }
-    }
-
-    private GuestPointer sized() {
-        guestPointer.size(pictureWidth(), pictureHeight());
-        return guestPointer;
-    }
-
-    private void flushSoon() {
-        if (!flushWanted && guestPointer.pending()) {
-            flushWanted = true;
-            postOnAnimation(() -> {
-                flushWanted = false;
-                guestPointer.flush();
-                flushSoon();
-            });
-        }
-    }
-
-    // A mouse on the flat picture as visionOS's own pointer: its motion (which goes on at the screen's edge), its left
-    // button and its wheel. The right button is Home (HostedPad).
-    private void relative(MotionEvent e, int held) {
-        int[] at = pictureAt();
-        double dx = e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), dy = e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
-        for (int h = 0; h < e.getHistorySize(); h++) {
-            dx += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, h);
-            dy += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, h);
-        }
-        if (at[2] > 0 && at[3] > 0) {
-            guestMove(dx / at[2], dy / at[3]);
-        }
-        if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
-            guestScroll(e.getAxisValue(MotionEvent.AXIS_HSCROLL), e.getAxisValue(MotionEvent.AXIS_VSCROLL));
-        }
-        guestButton((held & 1) != 0);
     }
 
     private int pictureWidth() {
@@ -485,7 +413,8 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
             hoverWanted = true;
             postOnAnimation(() -> {
                 hoverWanted = false;
-                if (hoverOn && hoverShown) {
+                // not beside the wheel's finger: two contacts would be two hands
+                if (hoverOn && hoverShown && !hardware.dragging()) {
                     touch.hover(PAD_SLOT, (int) Math.round(hoverU * (pictureWidth() - 1)),
                             (int) Math.round(hoverV * (pictureHeight() - 1)));
                 }
@@ -493,14 +422,10 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
         }
     }
 
-    /**
-     * A controller's scroll by touch at (@u, @v): wheel notches, parts too, @across positive to the right, @up towards the top
-     * (a finger moves the other way across, and down to go up).
-     */
-    void scrollAt(double u, double v, double across, double up) {
-        double notch = pictureHeight() / (double) HostedHardware.IOS_DRAG_PART;
-        hardware.dragScroll((int) Math.round(u * (pictureWidth() - 1)), (int) Math.round(v * (pictureHeight() - 1)), -across * notch,
-                up * notch, pictureWidth(), pictureHeight());
+    /** A captured mouse's wheel at (@u, @v), @notches positive towards the top: a short drag (a finger moves down to go up). */
+    void scrollAt(double u, double v, double notches) {
+        hardware.dragScroll((int) Math.round(u * (pictureWidth() - 1)), (int) Math.round(v * (pictureHeight() - 1)), 0,
+                notches * pictureHeight() / (double) HostedHardware.IOS_DRAG_PART, pictureWidth(), pictureHeight());
     }
 
     /** Whether the goggles' button or a finger holds the guest's first slot. */
@@ -530,9 +455,6 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     /** Releases the hardware keys the guest still holds. */
     void releaseKeys() {
-        if (guestPointer != null) {
-            guestPointer.release();
-        }
         hardware.releaseKeys();
     }
 

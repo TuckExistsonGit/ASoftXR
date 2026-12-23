@@ -110,6 +110,8 @@ public class HostedVisionTest {
         List<String> want = new java.util.ArrayList<>(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", with.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "5120M", "--display", "shm", "--no-input",
                 "--set", "input-socket=1", "--set", "cpus=8", "--set", "clusters=EEPPPPPP", "--set", "baseband=off"));
+        // no pointer device in visionOS: the word for the kernels that do not have it off by themselves
+        assertTrue(HostedRun.VISION_WORDS.contains("asoft-hid-pointer=0"));
         for (String w : HostedRun.VISION_WORDS.split(" ")) {
             want.add("--set");
             want.add("boot-args-add=" + w);

@@ -368,8 +368,7 @@ final class HostedPrefs {
     }
 
     /**
-     * The stick and a mouse drive visionOS's own pointer (a kernel with a pointer device) instead of the app's ring. Off unless
-     * chosen: that pointer can leave the picture, and nothing brings it back.
+     * visionOS's own pointer follows the app's ring (a kernel that takes a hovering contact; nothing without one).
      */
     static boolean visionOwnPointer(Context c) {
         // never chosen: on where the kernel of the last run takes a hovering contact (it follows the app's pointer then)

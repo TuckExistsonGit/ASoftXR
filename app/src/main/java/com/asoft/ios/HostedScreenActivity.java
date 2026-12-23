@@ -131,12 +131,12 @@ public class HostedScreenActivity extends Activity {
         }
     };
 
-    // session/mouse: the guest drives xnuhost's pointer device (mouse=1), so a mouse goes as a pointer
+    // session/mouse: the guest drives xnuhost's pointer device (mouse=1), so a mouse goes as a pointer. Never visionOS's.
     private void pollPointer() {
         boolean vision = HostedService.system().vision(), hover = vision && HostedService.visionHover();
         boolean own = vision && HostedPrefs.visionOwnPointer(this);     // Settings > Controller
-        // a kernel that takes a hovering contact: visionOS's pointer follows the app's; else its mouse, where asked for
-        screenView.setPointerReady(session != null && new File(session, "mouse").exists() && (!vision || own && !hover));
+        // visionOS: no mouse device. A kernel that takes a hovering contact lets its pointer follow the app's
+        screenView.setPointerReady(session != null && new File(session, "mouse").exists() && !vision);
         screenView.setHover(hover && own);
         screenView.setCrownDevice(vision && HostedService.visionCrown());
         if (vision && bar != null) {
@@ -354,9 +354,6 @@ public class HostedScreenActivity extends Activity {
         return new HostedGoggles(this, v, new HostedGoggles.Host() {
             @Override
             public void gogglesClick(boolean down) {
-                if (pad != null && pad.guestClick(down)) {
-                    return;
-                }
                 if (down) {
                     if (pad != null && pad.pinching()) {
                         return;         // the controller's finger is down: a second one would be a second hand
@@ -1044,7 +1041,7 @@ public class HostedScreenActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // the watch has no volume buttons: the phone's turn the Digital Crown a notch, and keep turning while held (key
         // repeats), when the guest has the pointer device that carries the wheel; without it they are the guest's keys as before
-        // (visionOS's drawn crown does not take them: its wheel is the pointer's, and visionOS's volume is on these keys)
+        // (visionOS's drawn crown does not take them: visionOS's volume is on these keys)
         if (watchCase != null && screenView != null && !small
                 && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
                 && watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))) {

@@ -5,7 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.view.View;
 
-/** The sensitivity page's test field, drawn under the app's ring: PadTargets, and lines that scrolling moves. */
+/** The sensitivity page's test field, drawn under the app's ring: PadTargets over a grid. */
 final class HostedPadField extends View {
     private final PadTargets targets;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -34,11 +34,10 @@ final class HostedPadField extends View {
     @Override
     protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight(), step = w / 8;
-        float dx = (float) Math.IEEEremainder(-targets.across * step / 4, step), dy = (float) Math.IEEEremainder(targets.up * step / 4, step);
-        for (float x = dx; x < w + step; x += step) {
+        for (float x = 0; x < w + step; x += step) {
             c.drawLine(x, 0, x, h, line);
         }
-        for (float y = dy; y < h + step; y += step) {
+        for (float y = 0; y < h + step; y += step) {
             c.drawLine(0, y, w, y, line);
         }
         for (int i = 0; i < PadTargets.AT.length; i++) {

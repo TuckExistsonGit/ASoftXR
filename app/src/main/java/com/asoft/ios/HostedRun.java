@@ -322,10 +322,11 @@ final class HostedRun {
     /**
      * visionOS's guest boot words, what its runs on the S25 used (2026-12-22): no Actuator audio device, the synthetic rooms
      * (kernel patch 0175), RealityEnvironment's failed opens printed, occlusion culling on the CPU's choice, the plug-in's idle GPU
-     * pool, and 16 KiB VM pages (patch 0182). A dev-args.txt word of the same name replaces one (joinBootArgsAdd).
+     * pool, 16 KiB VM pages (patch 0182), and no pointer device (asoft-hid-pointer=0: with one, visionOS made its windows follow
+     * the wearer; the newest kernels have it off by themselves). A dev-args.txt word of the same name replaces one (joinBootArgsAdd).
      */
     static final String VISION_WORDS = "oneios-actuator=0 asoft-rooms=1 oneios-sysfail=RealityEnvironment oneios-sysfail-enoent=1 "
-            + "asoft-occl=2 oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128 asoft-vm-16k=1";
+            + "asoft-occl=2 oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128 asoft-vm-16k=1 asoft-hid-pointer=0";
 
     /** visionOS's "key=value" settings: its CPUs and boot words, and gpu=2d as watchSets says (which the gate keeps from happening). */
     static List<String> visionSets(File image, boolean cpuDraw) {

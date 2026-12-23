@@ -16,7 +16,7 @@ import java.util.Map;
 final class PadMapping {
     /** What a button does. NONE is only what the settings offer to take a button's work away. */
     enum Action {
-        PINCH("Pinch"), HOME("Home"), RECENTRE("Recentre view"), SCROLL("Scroll (hold)"), PRECISE("Precise pointer (hold)"),
+        PINCH("Pinch"), HOME("Home"), RECENTRE("Recentre view"), PRECISE("Precise pointer (hold)"),
         FAST("Walk faster (hold)"), AIM("Air pointer (hold)"), SIDE_BAR("Show or hide the bar"), GOGGLES("Goggles on or off"),
         NONE("Nothing");
 
@@ -74,9 +74,9 @@ final class PadMapping {
         }
     }
 
-    /** Picture widths a second at full deflection; turns of look and scroll times the normal; the dead zone; the curve. */
+    /** Picture widths a second at full deflection; turns of look times the normal; the dead zone; the curve. */
     static final Scale SPEED = new Scale(0.2, 1.6, 0.05, PadPointer.SPEEDS[1]), LOOK_SPEED = new Scale(0.25, 2.5, 0.05, 1),
-            SCROLL_SPEED = new Scale(0.25, 3, 0.05, 1), DEAD_ZONE = new Scale(0.05, 0.45, 0.01, PadPointer.DEAD),
+            DEAD_ZONE = new Scale(0.05, 0.45, 0.01, PadPointer.DEAD),
             CURVE = new Scale(0, 1, 0.05, 0.7);
 
     /** A stick: two axes ({@link #axes}), the D-pad ({@link #DPAD}) or nothing ({@link #NO_STICK}). */
@@ -137,8 +137,8 @@ final class PadMapping {
     private final boolean[] invertX = new boolean[3], invertY = new boolean[3];
     /** The dead zone of the left stick (and the D-pad's own), and of any other stick. */
     double dead = PadPointer.DEAD, deadRight = PadPointer.DEAD;
-    /** {@link #SPEED}, {@link #LOOK_SPEED}, {@link #SCROLL_SPEED}. */
-    double speed = SPEED.normal, look = 1, scroll = 1;
+    /** {@link #SPEED}, {@link #LOOK_SPEED}. */
+    double speed = SPEED.normal, look = 1;
     /** How gently a stick starts: 0 even, 1 slow near the middle ({@link #CURVE}). */
     double curve = CURVE.normal;
 
@@ -157,7 +157,7 @@ final class PadMapping {
     void resetSensitivity() {
         dead = deadRight = PadPointer.DEAD;
         speed = SPEED.normal;
-        look = scroll = 1;
+        look = 1;
         curve = CURVE.normal;
         invert(Work.LOOK, true, false);
     }
@@ -176,7 +176,6 @@ final class PadMapping {
         for (int k : new int[] {PadMap.R1, PadMap.BUTTON_Y, PadMap.THUMBL, PadMap.THUMBR}) {
             m.buttons.put(k, Action.RECENTRE);
         }
-        m.buttons.put(PadMap.R2, Action.SCROLL);
         m.buttons.put(PadMap.L2, Action.PRECISE);
         m.buttons.put(PadMap.L1, Action.FAST);
         m.buttons.put(PadMap.BUTTON_X, Action.AIM);
@@ -288,7 +287,7 @@ final class PadMapping {
 
     String write() {
         StringBuilder b = new StringBuilder("v2;dead=").append(dead).append(";deadr=").append(deadRight).append(";speed=").append(speed)
-                .append(";look=").append(look).append(";scroll=").append(scroll).append(";curve=").append(curve).append(";b=");
+                .append(";look=").append(look).append(";curve=").append(curve).append(";b=");
         for (Map.Entry<Integer, Action> e : buttons.entrySet()) {
             b.append(e.getKey()).append(':').append(e.getValue().name()).append(',');
         }
@@ -324,8 +323,8 @@ final class PadMapping {
                 m.speed = PadPointer.SPEEDS[speed];
             } else {
                 // a number out of its bounds is brought inside them; what is no number is broken data
-                double[] n = new double[6];
-                String[] keys = {"dead", "deadr", "speed", "look", "scroll", "curve"};
+                double[] n = new double[5];
+                String[] keys = {"dead", "deadr", "speed", "look", "curve"};
                 for (int i = 0; i < n.length; i++) {
                     n[i] = Double.parseDouble(parts.get(keys[i]));
                     if (Double.isNaN(n[i]) || Double.isInfinite(n[i])) {
@@ -336,12 +335,16 @@ final class PadMapping {
                 m.deadRight = DEAD_ZONE.clamp(n[1]);
                 m.speed = SPEED.clamp(n[2]);
                 m.look = LOOK_SPEED.clamp(n[3]);
-                m.scroll = SCROLL_SPEED.clamp(n[4]);
-                m.curve = CURVE.clamp(n[5]);
+                m.curve = CURVE.clamp(n[4]);
             }
             for (String p : parts.get("b").split(",")) {
                 if (!p.isEmpty()) {
                     int at = p.indexOf(':');
+                    // "Scroll (hold)" was an action until the wheel went (a pinch held and the stick moved scrolls): a button kept
+                    // with it does nothing now, the rest of the mapping stays. So does its "scroll=" speed, which is not read.
+                    if ("SCROLL".equals(p.substring(at + 1))) {
+                        continue;
+                    }
                     Action a = Action.valueOf(p.substring(at + 1));
                     if (a != Action.NONE) {
                         m.buttons.put(Integer.parseInt(p.substring(0, at)), a);
@@ -449,7 +452,7 @@ final class PadMapping {
         Stick look = stick(Work.LOOK), walk = stick(Work.WALK);
         b.append(capital(stick(Work.POINTER).label())).append(": the pointer");
         if (!look.none()) {
-            b.append('\n').append(capital(look.label())).append(": look around (with Walking on: scroll, turning is your own)");
+            b.append('\n').append(capital(look.label())).append(": look around (not with Walking on: turning is your own)");
         }
         if (!walk.none() && walks) {
             b.append('\n').append(capital(walk.label())).append(": walk (not with Walking on)");
@@ -462,13 +465,10 @@ final class PadMapping {
             b.append('\n').append(capital(names)).append(": ");
             switch (a) {
                 case PINCH:
-                    b.append("pinch (hold to drag)");
+                    b.append("pinch (hold and move the pointer to scroll or drag)");
                     break;
                 case RECENTRE:
                     b.append("look straight ahead, back to where you stood");
-                    break;
-                case SCROLL:
-                    b.append("hold, and the ").append(look.none() ? "stick" : look.label()).append(" scrolls");
                     break;
                 case PRECISE:
                     b.append("hold for a slow, precise pointer");
@@ -493,16 +493,12 @@ final class PadMapping {
     /** The one short hint, the first time a controller is used. */
     String hint(Has has, boolean walks) {
         StringBuilder b = new StringBuilder("Controller: ").append(stick(Work.POINTER).label()).append(" moves the pointer, ")
-                .append(buttonsOf(Action.PINCH, has)).append(" pinches, ").append(buttonsOf(Action.HOME, has)).append(" is Home");
+                .append(buttonsOf(Action.PINCH, has)).append(" pinches (hold and move to scroll), ").append(buttonsOf(Action.HOME, has)).append(" is Home");
         if (!stick(Work.LOOK).none()) {
             b.append(", ").append(stick(Work.LOOK).label()).append(" looks");
         }
         if (!stick(Work.WALK).none() && walks) {
             b.append(", ").append(stick(Work.WALK).label()).append(" walks");
-        }
-        String scroll = buttonsOf(Action.SCROLL, has);
-        if (!"none".equals(scroll)) {
-            b.append(", hold ").append(scroll).append(" to scroll");
         }
         return b.append('.').toString();
     }
