@@ -75,7 +75,9 @@ def main():
             overlay.append({k: f[k] for k in ('path', 'size', 'sha256')})
     head = {k: man[k] for k in man if k not in ('files', 'tweaks')}
     head['tweaks'] = {k: man['tweaks'][k] for k in ('hook', 'hook_sha256', 'commit', 'dirty')}
-    args = '--no-awake --any-version'
+    # navd stays on: the inner screen's Maps widget looks com.apple.navigationService up without a pause while it is off, and that loop
+    # with geod and launchd behind it took three of the eight CPUs (S25, 2026-12-23)
+    args = '--no-awake --any-version --keep com.apple.navd'
 
     kernel = pin(os.path.join(a.kernel, 'kernel.kc'))
     tab = open(os.path.join(a.tables, 'kernel.kc.cachetab'), 'rb').read(2048).split(b'\n')
