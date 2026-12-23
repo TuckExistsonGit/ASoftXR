@@ -137,9 +137,11 @@ public class HostedCacheFileTest {
             HostedCacheFile.lay(pin, to, () -> Files.newInputStream(asset(t).toPath()));
             assertEquals(pin.sha256, HostedRun.sha256(to));
         }
+        // the Duo's is a file of its set (HostedDuo.cacheFile)
+        assertNull(HostedCacheFile.of(HostedSystem.DUO));
         // macOS has none: its cache files are stored compressed
         assertNull(HostedCacheFile.of(HostedSystem.MACOS));
-        assertEquals("the systems of this app", 4, HostedSystem.ALL.length);
+        assertEquals("the systems of this app", 5, HostedSystem.ALL.length);
     }
 
     @Test
@@ -295,7 +297,7 @@ public class HostedCacheFileTest {
         for (HostedSystem s : HostedSystem.ALL) {
             String t = HostedPrefs.fastMemoryExplain(s);
             assertTrue(t, t.startsWith(s.name + " uses larger memory pages") && t.endsWith("Turn it off if " + s.name + " does badly on this phone."));
-            assertEquals(t, HostedCacheFile.of(s) != null, t.contains("straight from their image"));
+            assertEquals(t, HostedCacheFile.of(s) != null || s.duo(), t.contains("straight from their image"));
             assertTrue(HostedPrefs.fastMemoryLine(s).startsWith(s.name + " starts sooner."));
         }
         assertEquals("iOS 27 uses larger memory pages and reads Apple's system files straight from their image, so it starts sooner. "

@@ -45,20 +45,21 @@ public class HostedDuoTest {
         assertFalse(d.ios27() || d.own() || d.mac() || d.watch() || d.ios16());
         assertTrue(d.duo() && d.full() && d.guest());
         assertTrue(i.ios27() && i.full() && !i.duo() && !i.guest());
-        assertFalse("not in the setup yet", Arrays.asList(HostedSystem.ALL).contains(d));
+        assertTrue("it has a setup", Arrays.asList(HostedSystem.ALL).contains(d));
     }
 
     @Test
     public void theStartReadsTheDuosFolderOnly() throws IOException {
         File root = tmp.newFolder("files", "hostedduo"), cfg = new File(root, "cfg");
         assertTrue(cfg.mkdirs());
-        for (String f : new String[] {"duo.conf", "cache-x1.dpcm", "identity.adt"}) {
+        for (String f : new String[] {"duo.conf", "cache-x1.dpcm", "identity.adt", "cache.x1islands"}) {
             assertTrue(new File(cfg, f).createNewFile());
         }
         List<String> cmd = new ArrayList<>(Arrays.asList("/engine", "--ram", "4096"));
         HostedDuo.configure(cmd, root, Collections.emptyList());
         assertEquals(Arrays.asList("/engine", "--config", new File(cfg, "duo.conf").getPath(), "--ram", "4096",
-                "--set", "depac-map=" + new File(cfg, "cache-x1.dpcm").getPath(), "--set", "identity=" + new File(cfg, "identity.adt").getPath()), cmd);
+                "--set", "depac-map=" + new File(cfg, "cache-x1.dpcm").getPath(), "--set", "identity=" + new File(cfg, "identity.adt").getPath(),
+                "--set", "x1-table=" + new File(cfg, "cache.x1islands").getPath()), cmd);
         for (String a : cmd) {
             assertFalse(a, a.contains("hosted27"));
         }
