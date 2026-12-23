@@ -187,6 +187,13 @@ ld='usr/lib/system/introspection/libdispatch.dylib'; x=t.extractfile(ld).read();
 # everyone who logs waits for syslogd). Without EV_CLEAR today's kernel arms it again while a message waits.
 lx=open('/root/ios7/launchd','rb').read(); assert struct.unpack_from('<3I',lx,0x7178)==(0x11000ae8,0x7100091f,0x54000183)
 add('sbin/launchd',lx,[(0x7178,struct.pack('<3I',0x310022ff,0x3a431ae0,0x5400018c))],'demand for a job: no EV_CLEAR on EVFILT_MACHPORT')      # cmn w23, #8 ; ccmn w23, #3, #0, ne ; b.gt
+# timed's hardware clock (rtc.s): there is no PMU to ask. What it had saved with the clock -1 is not used any more: another name for the version in its cache.
+tn='usr/libexec/timed'; tm=open('/root/ios7/timed/timed','rb').read(); rt=bytearray(text_of(open('/root/ios7/rtc.o','rb').read())); NM=b'kern.monotonicclock\0'; nm_=tm.find(NM)
+assert len(rt)<=0xd0 and tm[0x2d30:0x2d38]==bytes.fromhex('fd7bbfa9fd030091') and tm[0x2dfc:0x2e00]==bytes.fromhex('c0035fd6') and tm.count(b'TMVersionKey\0')==1 and tm.count(NM)==1
+def at_(w): k=rt.find(struct.pack('<I',w)); assert k>0 and k%4==0; return k
+k=at_(0x94000000); rt[k:k+4]=bl(0x2d30+k,0x244cc); k=at_(0x94000001); rt[k:k+4]=bl(0x2d30+k,0x244d8)
+k=at_(0x90000000); pg=(nm_>>12)-((0x2d30+k)>>12); rt[k:k+8]=struct.pack('<II',0x90000000|(pg&3)<<29|(pg>>2)<<5,0x91000000|(nm_&0xfff)<<10)
+add(tn,tm,[(0x2d30,bytes(rt)),(nm_,b'kern.bootargs\0'),(tm.find(b'TMVersionKey\0'),b'TMVersionUtc')],'timed: a hardware clock from the engine')
 # sandbox_check: may this process do that? The kernel's answer is no for assetsd's own database, although nothing refuses the write itself: it opens it read-only and dies
 # ("has no persistent stores"). iOS 7's profiles are not in the kernel and its programs run without one: nothing is refused.
 P(0x18e31ad50,struct.pack('<II',0x52800000,0xd65f03c0),'sandbox_check: no profile, nothing refused')      # mov w0, #0 ; ret

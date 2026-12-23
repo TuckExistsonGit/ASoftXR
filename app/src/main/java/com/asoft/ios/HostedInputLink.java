@@ -131,20 +131,26 @@ final class HostedInputLink implements HostedTouch.Sink {
         }
     }
 
+    /**
+     * Sends one message. A connection of an engine that has ended since fails at its first write only: that message goes out again on
+     * a new connection (nothing of it was taken: SEQPACKET). Dropped, the guest got a key's release without its press.
+     */
     private void send(byte[] message) {
-        if (socket == null && !connect()) {
-            dropped++;
-            return;
+        for (int tries = 0; tries < 2; tries++) {
+            if (socket == null && !connect()) {
+                break;
+            }
+            try {
+                out.write(message);
+                out.flush();
+                sent++;
+                return;
+            } catch (IOException e) {
+                Log.i(TAG, "input: send failed (" + e.getMessage() + "), reconnecting");
+                drop();
+            }
         }
-        try {
-            out.write(message);
-            out.flush();
-            sent++;
-        } catch (IOException e) {
-            Log.i(TAG, "input: send failed (" + e.getMessage() + "), reconnecting");
-            drop();
-            dropped++;
-        }
+        dropped++;
     }
 
     private void report() {
