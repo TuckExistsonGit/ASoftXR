@@ -11,7 +11,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 a=$here/app/src/main/assets
 rm -rf "$a/setup" "$a/helper" "$a/xnu"
 mkdir -p "$a/setup/phone/jobs"
-cp "$here"/setup/asoft-setup.json "$here"/setup/hosted27.json "$here"/setup/hostedmac.json "$here"/setup/hosted16.json "$here"/setup/hosted7.json "$here"/setup/hosted-watch.json "$here"/setup/hosted-duo.json "$a/setup/"
+cp "$here"/setup/asoft-setup.json "$here"/setup/hosted27.json "$here"/setup/hostedmac.json "$here"/setup/hosted16.json "$here"/setup/hosted7.json "$here"/setup/hosted-watch.json "$here"/setup/hosted-duo.json \
+    "$here"/setup/hosted-vision.json "$here"/setup/vision-rooms.json "$a/setup/"
 cp "$here"/setup/phone/jobs/*.sh "$a/setup/phone/jobs/"
+# visionOS: the certificate its rooms are asked through, and the one file that goes into the seed beside them
+mkdir -p "$a/setup/phone/vision"
+cp -r "$here"/setup/phone/vision/apple-root-ca.pem "$here"/setup/phone/vision/seed-extra "$a/setup/phone/vision/"
 sha256sum "$a"/setup/*.json
 echo "recipe scripts: $(ls "$a"/setup/phone/jobs | wc -l)"

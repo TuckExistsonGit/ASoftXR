@@ -22,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) or iOS 7 (HostedSystem.IOS7) on the hosted XNU engine, as a system on the home page
+ * watchOS 27 (HostedSystem.WATCHOS), iOS 16 (HostedSystem.IOS16) iOS 7 (HostedSystem.IOS7), the iPhone Duo or visionOS 27 (HostedSystem.VISIONOS: its GPU plug-in is part of its set) on the hosted XNU engine, as a system on the home page
  * (HomeSystem). Both are made on the phone by the in-app Set up (Setup page; tools/watch/put-watch-set.sh and tools/ios16/put-ios16-set.sh still put a PC-made set there) into their own
  * folder under files/, and run by the one engine without root; there is no setup and no rooted mode. The page lists the system whenever the build carries the engine
  * (shown); before its set is there it says "Not on this phone yet" and Get opens the setup page at it. Start checks the phone and Android's child process limit as iOS
@@ -38,6 +38,8 @@ final class HostedGuestPanel implements HomeSystem {
     static final int[] TINT_7 = {0xff6fd3f5, 0xff6a6be0, 0xfff2628f};
     /** watchOS: graphite into teal, the colours of its rings' ground. */
     static final int[] TINT_WATCH = {0xff49d6b8, 0xff2a8f9e, 0xff243b7a};
+    /** visionOS: its living room's dusk, graphite into blue. */
+    static final int[] TINT_VISION = {0xff8aa4d6, 0xff4a5f9e, 0xff23284a};
 
     /** The Duo: its dunes at dusk. */
     static final int[] TINT_DUO = {0xff8fa9bd, 0xff9b8a76, 0xff4a3b33};
@@ -89,7 +91,9 @@ final class HostedGuestPanel implements HomeSystem {
      * "Not on this phone yet" with its Get (HostedHomeState, through HostedSetupHome); its folder is no longer the condition.
      */
     static boolean shown(Context c, HostedSystem s) {
-        return s.guest() && HostedDevice.carried(c);
+        // visionOS: in a build without its plan only where a set was put there by hand (the manifest in files/hostedvision/image)
+        return s.guest() && HostedDevice.carried(c) && (!s.vision() || PhoneSetupHosted.hasPlan(c, s)
+                || new File(HostedRun.image(HostedRun.root(c, s)), HostedImage.MANIFEST).isFile());
     }
 
     // -- HomeSystem
@@ -101,12 +105,12 @@ final class HostedGuestPanel implements HomeSystem {
 
     @Override
     public Device device() {
-        return sys.watch() ? Device.WATCH : sys.duo() ? Device.DUO : sys.ios7() ? Device.IPHONE_HOME : Device.IPHONE_NOTCH;
+        return sys.watch() ? Device.WATCH : sys.vision() ? Device.VISION : sys.duo() ? Device.DUO : sys.ios7() ? Device.IPHONE_HOME : Device.IPHONE_NOTCH;
     }
 
     @Override
     public int[] tint() {
-        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : sys.duo() ? TINT_DUO : TINT_7;
+        return sys.ios16() ? TINT_16 : sys.watch() ? TINT_WATCH : sys.vision() ? TINT_VISION : sys.duo() ? TINT_DUO : TINT_7;
     }
 
     @Override
@@ -199,13 +203,24 @@ final class HostedGuestPanel implements HomeSystem {
         if (sys.duo()) {
             DuoRows.add(activity, rows, this::check);
         }
+        if (sys.vision()) {
+            rows.add(Row.of("Walking", HostedWalkMode.value(activity), () -> HostedWalkMode.tap(activity)));
+            rows.add(Row.of("Room", VisionCameraMode.value(activity), () -> VisionCameraMode.tap(activity)));
+            String controller = HostedPad.connected(activity);
+            if (controller != null) {
+                rows.add(Row.of("Controller", controller, () -> HostedPadSettings.show(activity, controller)));
+            }
+            if (HostedVrRemote.supported(activity)) {
+                rows.add(Row.of("Pair a VR controller", "", () -> HostedVrRemote.pair(activity)));
+            }
+        }
         if (sys.fastMemory()) {
             rows.add(HostedFastMemory.row(activity, sys, this::check));
         }
         rows.add(Row.of(HostedRam.menu(sys, HostedPrefs.ramMiB(activity, sys)), "", () -> HostedRamChoice.ask(activity, sys, this::check)));
         rows.add(Row.of(HostedBar.slimMenu(HostedBar.slim(activity)), "", () -> HostedBar.askSlim(activity, this::check)));
         if (dataThere && !erasing) {
-            rows.add(Row.danger("Erase " + thing() + "…", this::askErase));
+            rows.add(Row.danger("Erase " + thing(true) + "…", this::askErase));
         }
         return rows;
     }
@@ -434,7 +449,14 @@ final class HostedGuestPanel implements HomeSystem {
 
     /** The user's graphics choice: true (the default) is the phone's GPU through Metal. */
     private boolean metalChosen() {
-        return sys.watch() ? HostedPrefs.watchMetal(activity) : HostedPrefs.ios16Metal(activity);
+        // visionOS has no choice: the phone's GPU through the plug-in of its set, unless the gate says CPU drawing
+        return sys.vision() || (sys.watch() ? HostedPrefs.watchMetal(activity) : HostedPrefs.ios16Metal(activity));
+    }
+
+    /** What the Erase words call the system: "the watch", "iOS 16", "visionOS" (@lower: as in a sentence). */
+    private String thing(boolean lower) {
+        String t = sys.watch() ? "the watch" : sys.duo() ? "the " + sys.name : sys.name;
+        return lower || !t.startsWith("the ") ? t : "The " + t.substring(4);
     }
 
     /** The warning of a start that falls to CPU drawing for the kernel (the choice is the phone's GPU, the GPU is usable, the kernel waits), or null. */
@@ -538,18 +560,14 @@ final class HostedGuestPanel implements HomeSystem {
     // -- erase
 
     /** What the Erase words call the system, inside a sentence. */
-    private String thing() {
-        return sys.watch() ? "the watch" : sys.duo() ? "the " + sys.name : sys.name;
-    }
-
     /** Deletes the Data store (HostedData.erase): the next start makes it again from the set's seed; the image set stays. Not while it runs. */
     private void askErase() {
         if (erasing || HostedService.running(sys) || HostedService.guestAlive(activity, sys)) {
             Toast.makeText(activity, "Turn " + sys.name + " off first", Toast.LENGTH_LONG).show();
             return;
         }
-        new AlertDialog.Builder(activity).setTitle("Erase " + thing() + "?")
-                .setMessage((sys.watch() ? "The watch" : sys.duo() ? "The " + sys.name : thing()) + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
+        new AlertDialog.Builder(activity).setTitle("Erase " + thing(true) + "?")
+                .setMessage(thing(false) + "'s Data store goes (" + (dataBytes > 0 ? HostedData.size(dataBytes) : "its files")
                         + "): the next start makes it again from the set's seed. The image set stays. This cannot be undone.")
                 .setPositiveButton("Erase", (d, w) -> {
                     erasing = true;

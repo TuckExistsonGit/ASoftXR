@@ -9,7 +9,8 @@ package com.asoft.ios;
  * watch's arm reaches below the ring, so the texts go down by a share of the ring's radius that the pack says per frame.
  * {@link #mac} is the notebook: wide, the draft's own composition of 1920 x 1080 units scaled into the panel, the round ring
  * round the robot until the display widens, then a small ring in the column of texts at the right; not wide, the same
- * picture scaled to the width with the small ring and the texts under it.
+ * picture scaled to the width with the small ring and the texts under it. {@link #vision} is the notebook's composition for the
+ * headset's story: its picture (an orchard round the robot) is wider than the 1920 units and runs off the panel's edges.
  */
 final class BootLayout {
     /** The drafts' frame is 1920 x 1080 (wide) and the ring round the robot has a radius of 450 of its pixels. */
@@ -102,6 +103,24 @@ final class BootLayout {
      * notebook. {@code box} and {@code holeBox} are the pack's (1/1000 of the ring's radius from the anchor; the hole may be null).
      */
     static BootLayout mac(int width, int height, boolean small, float change, int[] box, int[] holeBox, boolean landscapeGuest) {
+        return wide(width, height, small, change, box, holeBox, landscapeGuest, 0.05f);
+    }
+
+    /** The robot with its arms, without the place round it, in 1/1000 of the ring's radius from the anchor: what must fit a panel that is not wide. */
+    private static final int[] VISION_ROBOT = {-1000, -1000, 1000, 1000};
+
+    /**
+     * visionOS: the notebook's composition and its steps ({@code change}: how far the orchard has left the round ring), whose
+     * picture is larger than the panel by design, so its box measures nothing here. {@code holeBox} is the headset's glass, round
+     * at its ends.
+     */
+    static BootLayout vision(int width, int height, boolean small, float change, int[] holeBox) {
+        return wide(width, height, small, change, VISION_ROBOT, holeBox, false, 0.45f);
+    }
+
+    /** {@code corner}: the opening's corner as a share of its height. */
+    private static BootLayout wide(int width, int height, boolean small, float change, int[] box, int[] holeBox, boolean landscapeGuest,
+            float corner) {
         BootLayout l = new BootLayout();
         float c = Math.max(0f, Math.min(1f, change));
         l.ring2 = true;
@@ -167,7 +186,7 @@ final class BootLayout {
             float r = l.anchorR / 1000f;
             l.hole = new float[] {l.anchorX + holeBox[0] * r, l.anchorY + holeBox[1] * r, l.anchorX + holeBox[2] * r,
                     l.anchorY + holeBox[3] * r};
-            l.holeCorner = 0.05f * (l.hole[3] - l.hole[1]);
+            l.holeCorner = corner * (l.hole[3] - l.hole[1]);
         }
         return l;
     }

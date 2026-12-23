@@ -139,9 +139,12 @@ public class HostedCacheFileTest {
         }
         // the Duo's is a file of its set (HostedDuo.cacheFile)
         assertNull(HostedCacheFile.of(HostedSystem.DUO));
+        // iOS 7 has 4 KiB pages only; visionOS's set says its page size itself
+        assertNull(HostedCacheFile.of(HostedSystem.IOS7));
+        assertNull(HostedCacheFile.of(HostedSystem.VISIONOS));
         // macOS has none: its cache files are stored compressed
         assertNull(HostedCacheFile.of(HostedSystem.MACOS));
-        assertEquals("the systems of this app", 5, HostedSystem.ALL.length);
+        assertEquals("the systems of this app", 7, HostedSystem.ALL.length);
     }
 
     @Test

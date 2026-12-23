@@ -14,7 +14,7 @@ import java.nio.ByteOrder;
  * the last part is the end picture, so there are {@code sum(frame counts) + 1} frames and each part's first frame
  * follows the last frame of the part before.
  *
- * <p>Version 2 (the stories of watchOS, iOS 16 and macOS) is the same with a longer head and a layout byte per frame. Its
+ * <p>Version 2 (the stories of watchOS, iOS 16, macOS and visionOS) is the same with a longer head and a layout byte per frame. Its
  * pictures are not square and carry alpha, so the ring can be drawn under them: after the int parts come an int flags
  * (1: the frames have alpha and are drawn over the ring; 2: the opening onto the guest starts from a rectangle, not a disc),
  * the picture's box and the opening's box as four ints each (left, top, right, bottom, in 1/1000 of the ring's radius from

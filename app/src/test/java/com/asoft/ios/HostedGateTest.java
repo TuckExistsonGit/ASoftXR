@@ -465,6 +465,16 @@ public class HostedGateTest {
         assertFalse(HostedGate.decide(f, HostedSystem.IOS27).vulkanDraw);
     }
 
+    /** The dev word cpu-draw is not visionOS's: it has no CPU picture (gpu=2d ends in a crash loop of its display server). */
+    @Test
+    public void theCpuDrawWordIsNotForVisionOS() {
+        HostedGate.Facts f = s25();
+        f.devCpuDraw = true;
+        assertTrue(HostedGate.decide(f, HostedSystem.IOS27).cpuDraw);
+        assertFalse(HostedGate.decide(f, HostedSystem.VISIONOS).cpuDraw);
+    }
+
+
     @Test
     public void aLayerWithTheVulkan13AdapterTakesAnOlderVulkanAndSaysSo() {
         // the pinned layer names Vulkan 1.1 as its floor (runtime.json vulkan_layer.vulkan_min)

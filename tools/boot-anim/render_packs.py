@@ -1,11 +1,12 @@
-"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,ios7,mac,mac-rooted,mac-back,duo}.pack) from the draft scenes
-(droid3d.js + common.js + watch.js / ios16.js / ios7.js / mac.js / duo.js here) in a headless Edge or Chrome, and packs them.
-   python render_packs.py watch|ios16|ios7|mac|mac-rooted|mac-back|duo|orchard [--three PATH-to-three.min.js] [--out DIR]
+"""Renders the boot screens' picture packs (assets/boot/boot-{watch,ios16,ios7,mac,mac-rooted,mac-back,duo,vision}.pack) from the draft scenes
+(droid3d.js + common.js + watch.js / ios16.js / ios7.js / mac.js / duo.js / vision.js here) in a headless Edge or Chrome, and packs them.
+   python render_packs.py watch|ios16|ios7|mac|mac-rooted|mac-back|duo|vision|orchard [--three PATH-to-three.min.js] [--out DIR]
 The duo pack: --scale 0.6667 --quality 0.95 --alpha-quality 95, then pack_video.py --crf 41 --gop 30 --preset 5.
 orchard is the first run's and the what's new screen's picture (orchard.js): it also writes boot-orchard.track (where the apples
 hang, which the app draws) and the two apple pictures orchard-apple-{green,red}.webp.
 iOS 7's pack: --scale 0.55 --quality 0.95, then pack_video.py --crf 26 --gop 30 --preset 6. Its picture is the whole screen
 (ios7.js), drawn under the ring, and has a twelfth part that plays when the guest's first picture came.
+The vision pack: --scale 0.6667 --fps 30 --quality 0.95 --alpha-quality 95, then pack_video.py --crf 37 --gop 30 --preset 6.
 Needs Python 3, Edge or Chrome, and three.min.js (r1xx build the drafts use; default: $THREE_JS or notes/rebrand/vendor).
 The frames are the 3D layer only, on a transparent ground, cropped to the picture's box; the app draws the ring and the texts
 (ring under the picture), which is why the pack format is version 2 (see BootPack.java): width, height, the picture's box and
@@ -30,8 +31,9 @@ for i, a in enumerate(sys.argv):
 os.makedirs(OUT, exist_ok=True)
 VARIANT, MODE = {'watch': ('watch', 'rootless'), 'ios16': ('ios16', 'rootless'), 'ios7': ('ios7', 'rootless'), 'mac': ('mac', 'rootless'),
                  'mac-rooted': ('mac', 'rooted'), 'mac-back': ('mac', 'back'), 'orchard': ('orchard', 'rootless'),
-                 'duo': ('duo', 'rootless')}[NAME]
-SIZE = {'mac': '[1920,1080]', 'duo': '[1920,1080]', 'orchard': '[1080,1440]', 'ios7': '[1320,2640]'}.get(VARIANT, '[1080,1920]')
+                 'duo': ('duo', 'rootless'), 'vision': ('vision', 'rootless')}[NAME]
+# visionOS: the composition of 1920 with 240 more on each side, its orchard fills a panel wider than 16:9
+SIZE = {'mac': '[1920,1080]', 'vision': '[2400,1080]', 'duo': '[1920,1080]', 'orchard': '[1080,1440]', 'ios7': '[1320,2640]'}.get(VARIANT, '[1080,1920]')
 rd = lambda p: open(p, encoding='utf-8').read().replace('</script>', '<\\/script>')
 page = ('<!doctype html><html><meta charset="utf-8"><body><script>window.KIT_SIZE=%s;window.PACK={mode:%s,scale:%s,fps:%s};window.BRAND="ASoftware"</script>' % (SIZE, json.dumps(MODE), SCALE, FPS)
         + ''.join('<script>%s</script>' % rd(p) for p in (THREE, os.path.join(HERE, 'droid3d.js'), os.path.join(HERE, 'common.js'), os.path.join(HERE, VARIANT + '.js'), os.path.join(HERE, 'pack-driver.js')))

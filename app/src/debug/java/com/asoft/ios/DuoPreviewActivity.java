@@ -129,7 +129,7 @@ public class DuoPreviewActivity extends Activity {
             @Override
             public void keyboard() {
             }
-        }, false);
+        }, false, false);
         root.addView(duo, new FrameLayout.LayoutParams(-1, -1));
         root.addView(bar.view(), new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         setContentView(root);

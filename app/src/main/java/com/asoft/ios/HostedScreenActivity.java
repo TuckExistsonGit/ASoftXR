@@ -2,6 +2,7 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -14,6 +15,7 @@ import android.util.Log;
 import android.util.Rational;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -35,6 +37,9 @@ import java.io.IOException;
  * xnuhost's frames that sends the touches and the volume
  * keys back, over the session's sockets (HostedScreenView). Only a viewer: the guest belongs to HostedService, so
  * closing this and opening it again (or the system recreating it) reconnects, and a start is never made from here.
+ *
+ * visionOS's head follows the phone (HostedHeadSensor) while this screen is resumed and not the small window, unless turned off
+ * with the bar's head button.
  *
  * iOS powers its display off by itself (the lock screen's idle sleep): xnuhost writes session/display-power ("1" / "0")
  * from the guest kernel's power line. While it is 0 a cover lies over the screen; a tap on it presses Home, which wakes
@@ -66,6 +71,22 @@ public class HostedScreenActivity extends Activity {
     /** The iPhone Duo's drawn body, its picture and its fold bar (the Duo only; null for the others), and how it is folded. */
     private DuoCase duoCase;
     private DuoMode duoMode;
+    /** visionOS's Digital Crown at the right edge of its landscape screen; null for every other system. */
+    private HostedVisionCrown visionCrown;
+    /** visionOS's head, from the phone's rotation sensor; null for every other system and on a phone without one. */
+    private HostedHeadSensor head;
+    /** visionOS in phone goggles; null for every other system. */
+    private HostedGoggles goggles;
+    /** visionOS's controllers, mice and VR remotes (HostedPad); null for every other system, whose events go as they always did. */
+    private HostedPad pad;
+    /** The goggles' click went down as a drag's finger at the controller's pointer. */
+    private boolean aimedClick;
+    /** Between onResume and onPause. */
+    private boolean resumed;
+    /** What the phone's camera sees, under visionOS's picture; null unless this run was started for it (HostedService.visionCamera). */
+    private VisionCameraView camera;
+    /** Which camera it is fed by (null with the view). */
+    private VisionCameraFeed cameraFeed;
     private HostedBar bar;
     /** The debug build's page with nothing running (onCreate): it does not close itself. */
     private boolean preview;
@@ -106,6 +127,9 @@ public class HostedScreenActivity extends Activity {
             pollOtherScreen();
             pollGuest();
             pollPointer();
+            if (goggles != null) {
+                goggles.poll();
+            }
             if (watchCase != null) {
                 watchCase.setFrame(screenView.frameWidth(), screenView.frameHeight());
             }
@@ -150,7 +174,8 @@ public class HostedScreenActivity extends Activity {
         }
         // an iPhone's picture takes its edge gestures from a finger near the edge; a Mac's and a watch's do not
         HostedSystem shown = HostedService.system();
-        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, shown.edgeGestures());
+        boolean overCamera = shown.vision() && HostedService.visionCamera();
+        screenView = new HostedScreenView(this, session, shown == HostedSystem.MACOS, shown.edgeGestures(), overCamera);
         cover = makeCover();
         frame = new FrameLayout(this);
         if (HostedService.system().watch()) {
@@ -196,13 +221,55 @@ public class HostedScreenActivity extends Activity {
         } else if (shown.duo()) {
             makeDuo();
         } else {
+            if (overCamera) {
+                cameraFeed = new VisionCameraFeed(() -> new VisionCamera2(this, VisionCameraWarp.GUEST_TAN_X), VisionWalkCamera::new);
+                camera = new VisionCameraView(this, getWindowManager().getDefaultDisplay(),
+                        new File(session, "camera-tune"), why -> Toast.makeText(this, "The camera stopped: " + why, Toast.LENGTH_LONG).show());
+                frame.addView(camera, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
             frame.addView(screenView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             frame.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        if (shown.vision()) {
+            // visionOS: the guest's frame fills the landscape window (as macOS's does: no case, no band); its Digital Crown (Home, Adjust
+            // Immersion) is a bar at the right edge, above the cover so that it works while the guest starts
+            visionCrown = new HostedVisionCrown(this, new HostedVisionCrown.Actions() {
+                @Override
+                public void crownTap() {
+                    homeAction();
+                }
+
+                @Override
+                public void crownHold(boolean down) {
+                    if (screenView != null) {
+                        screenView.sendKey(HostedInputLink.KEY_HOMEPAGE, down);
+                    }
+                }
+
+                @Override
+                public boolean crownTurn(int units) {
+                    return screenView != null && screenView.crown(units);
+                }
+            });
+            frame.addView(visionCrown, new FrameLayout.LayoutParams(Math.round(HostedVisionCrown.WIDTH_DP * getResources().getDisplayMetrics().density),
+                    Math.round(HostedVisionCrown.HEIGHT_DP * getResources().getDisplayMetrics().density), Gravity.END | Gravity.CENTER_VERTICAL));
         }
         if (HostedService.system() == HostedSystem.MACOS && engineTakesKeys()) {
             HostedScreenView v = screenView;
             keyboard = new HostedKeyboard(this, frame, v::sendKey);
             v.onLift(keyboard::clicked);
+        }
+        if (shown.vision()) {
+            HostedScreenView v = screenView;
+            head = HostedHeadSensor.create(this, getWindowManager().getDefaultDisplay(), v.headSink());
+            if (head != null) {
+                head.setWalkPicture(camera != null ? VisionWalkCamera.MIN_TEXTURE : 0);
+                head.onWalkFails(this::updateCamera);
+            }
+            goggles = makeGoggles(v);
+        }
+        if (PadMap.forSystem(shown)) {
+            pad = makePad(screenView);
         }
         // above the cover: the bar's buttons work while iOS's display is off or it is starting
         bar = new HostedBar(this, new HostedBar.Actions() {
@@ -229,7 +296,32 @@ public class HostedScreenActivity extends Activity {
                     keyboard.toggle();
                 }
             }
-        }, keyboard != null);
+
+            @Override
+            public void recentre() {
+                if (head != null) {
+                    head.recentre();
+                }
+                if (pad != null) {
+                    pad.recentred();
+                }
+            }
+
+            @Override
+            public void headTracking(boolean on) {
+                updateHead();
+                if (!on && head != null) {
+                    head.sendStill(pad == null ? 0 : pad.yaw(), pad == null ? 0 : pad.pitch());
+                }
+            }
+
+            @Override
+            public void goggles() {
+                if (goggles != null) {
+                    goggles.enter(frame, screenView);
+                }
+            }
+        }, keyboard != null, head != null);
         frame.addView(bar.view(), bar.layoutParams());
         frame.addOnLayoutChangeListener((v, l, t, r, b2, ol, ot, or, ob) -> {
             if (b2 - t != ob - ot) {
@@ -258,12 +350,135 @@ public class HostedScreenActivity extends Activity {
         }
         if (small) {
             bar.view().setVisibility(View.GONE);
+            if (visionCrown != null) {
+                visionCrown.setVisibility(View.GONE);
+            }
         }
         showPhoneFrame();
         pollCover();
         pollSmallWindow();
         ui.post(poll);
         Log.i(TAG, "screen: showing " + session.getPath());
+    }
+
+    private HostedGoggles makeGoggles(HostedScreenView v) {
+        final HostedScreenView screen = v;
+        return new HostedGoggles(this, v, new HostedGoggles.Host() {
+            @Override
+            public void gogglesClick(boolean down) {
+                if (down) {
+                    if (pad != null && pad.pinching()) {
+                        return;         // the controller's finger is down: a second one would be a second hand
+                    }
+                    double[] at = pad == null ? null : pad.aim();
+                    aimedClick = at != null;
+                    if (at != null) {
+                        v.drag(MotionEvent.ACTION_DOWN, at[0], at[1]);
+                        return;
+                    }
+                }
+                if (!down && aimedClick) {
+                    aimedClick = false;
+                    v.drag(MotionEvent.ACTION_UP, 0.5, 0.5);
+                    return;
+                }
+                v.click(down);
+            }
+
+            @Override
+            public void gogglesHome() {
+                homeAction();
+            }
+
+            @Override
+            public double[] gogglesPose() {
+                return gogglesHead() ? head.pose() : null;
+            }
+
+            @Override
+            public void gogglesDrag(int action, double u, double v) {
+                screen.drag(action, u, v);
+            }
+
+            @Override
+            public void gogglesLens(float[] params) {
+                if (camera != null) {
+                    camera.setLens(params);
+                }
+                if (pad != null) {
+                    pad.lens(params);
+                }
+            }
+
+            @Override
+            public void gogglesRecentre() {
+                if (head != null) {
+                    head.recentre();
+                }
+                if (pad != null) {
+                    pad.recentred();
+                }
+            }
+
+            @Override
+            public boolean gogglesHead() {
+                return head != null && HostedPrefs.headTracking(HostedScreenActivity.this);
+            }
+
+            @Override
+            public void gogglesShown(boolean on) {
+                int over = on || small ? View.GONE : View.VISIBLE;
+                bar.view().setVisibility(over);
+                visionCrown.setVisibility(over);
+                if (over == View.VISIBLE) {
+                    bar.view().post(bar::place);
+                }
+                // a head that leans must not turn the picture over: the way the phone lies now stays while it is in the goggles
+                setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_LOCKED : HostedOrientation.forSet(HostedService.system(),
+                        HostedRun.image(HostedRun.root(HostedScreenActivity.this, HostedService.system()))));
+                if (pad != null) {
+                    pad.goggles(on);
+                }
+            }
+        });
+    }
+
+    private HostedPad makePad(HostedScreenView v) {
+        return new HostedPad(this, frame, v, new HostedPad.Host() {
+            @Override
+            public void home() {
+                homeAction();
+            }
+
+            @Override
+            public void recentre() {
+                if (head != null) {
+                    head.recentre();
+                }
+            }
+
+            @Override
+            public boolean guestAwake() {
+                return coverState == COVER_NONE;
+            }
+
+            @Override
+            public boolean guestAsleep() {
+                return coverState == COVER_OFF;
+            }
+
+            @Override
+            public void look(double yaw, double pitch) {
+                if (head != null) {
+                    head.look(yaw);
+                }
+                // no sensor moves the head: the controller's turn is the whole pose
+                if (head == null || !HostedPrefs.headTracking(HostedScreenActivity.this)) {
+                    double[] q = PadTurn.quaternion(yaw, pitch);
+                    v.headPose(HostedHeadPose.fixed(q[0]), HostedHeadPose.fixed(q[1]), HostedHeadPose.fixed(q[2]), HostedHeadPose.fixed(q[3]));
+                }
+            }
+        });
     }
 
     private boolean engineTakesKeys() {
@@ -627,8 +842,18 @@ public class HostedScreenActivity extends Activity {
         if (inSmallWindow && keyboard != null) {
             keyboard.hide();
         }
+        if (inSmallWindow && goggles != null) {
+            goggles.leave();
+        }
+        updateHead();
         // the bar's buttons could not be touched in the small window, and would cover a third of it
         bar.view().setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
+        if (inSmallWindow) {
+            bar.closeQuestion();
+        }
+        if (visionCrown != null) {
+            visionCrown.setVisibility(inSmallWindow ? View.GONE : View.VISIBLE);
+        }
         if (!inSmallWindow) {
             bar.view().post(bar::place);
         }
@@ -713,6 +938,9 @@ public class HostedScreenActivity extends Activity {
         back = new HostedBackView(this, HostedService.system());
         frame.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bar.view().setVisibility(View.GONE);
+        if (visionCrown != null) {
+            visionCrown.setVisibility(View.GONE);
+        }
         if (keyboard != null) {
             keyboard.hide();
         }
@@ -863,6 +1091,9 @@ public class HostedScreenActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (pad != null) {
+            pad.focus(hasFocus);
+        }
         if (!hasFocus && screenView != null) {
             screenView.releaseKeys();       // a key let go while another window has the keyboard is never seen here
         }
@@ -889,20 +1120,39 @@ public class HostedScreenActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int action = event.getAction();
+        // visionOS: a controller's keys first, so that one that also reports letters is not typed
+        if (pad != null && !small && pad.key(event)) {
+            return true;
+        }
         if (screenView != null && !small && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP)
                 && HostedKeyboards.isKeyboard(event.getDevice())
                 && screenView.hardwareKey(event.getScanCode(), action == KeyEvent.ACTION_DOWN, event.getRepeatCount())) {
+            if (pad != null && action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0 && !HostedService.visionKeyboard()) {
+                Toast.makeText(this, "To type with this keyboard, turn visionOS off and start it again", Toast.LENGTH_SHORT).show();
+            }
             return true;
         }
         return super.dispatchKeyEvent(event);
     }
 
     @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        return pad != null && !small && pad.motion(event) || super.dispatchGenericMotionEvent(event);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        return pad != null && !small && pad.touched(event) || super.dispatchTouchEvent(event);
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // the watch has no volume buttons: the phone's turn the Digital Crown a notch, and keep turning while held (key
         // repeats), when the guest has the pointer device that carries the wheel; without it they are the guest's keys as before
-        if (watchCase != null && screenView != null && !small && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
-                && watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))) {
+        if ((watchCase != null || visionCrown != null) && screenView != null && !small
+                && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+                && (watchCase != null ? watchCase.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP))
+                : visionCrown.turn(HostedCrown.volumeUnits(keyCode == KeyEvent.KEYCODE_VOLUME_UP)))) {
             crownKeys |= keyCode == KeyEvent.KEYCODE_VOLUME_UP ? 1 : 2;
             return true;
         }
@@ -938,6 +1188,10 @@ public class HostedScreenActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
+        if (goggles != null && goggles.on()) {
+            goggles.leave();
+            return;
+        }
         if (screenView != null && HostedService.system().ios7()) {
             homeAction();
             return;
@@ -970,11 +1224,43 @@ public class HostedScreenActivity extends Activity {
             return;
         }
         thumbTryAt = up;
-        HostedThumb.keep(screenView, HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
+        HostedThumb.keep(screenView, HostedService.system().vision() ? HostedThumb.WIDTH_VISION : HostedThumb.WIDTH,
+                HostedThumb.file(HostedRun.root(this, HostedService.system())), () -> thumbAt = SystemClock.uptimeMillis());
+    }
+
+    /** The sensor runs only while this screen is resumed, not the small window, and head tracking is on. */
+    private void updateHead() {
+        if (head != null) {
+            head.setWalking(HostedWalkMode.on(this));       // changed in the visionOS settings only: this screen was away then
+            head.setRunning(resumed && !small && HostedPrefs.headTracking(this));
+        }
+        if (pad != null) {
+            boolean walk = HostedWalkMode.on(this);
+            pad.walking(walk);
+            pad.headTracking(head != null && HostedPrefs.headTracking(this));
+            pad.setActive(resumed && !small);
+        }
+        updateCamera();
+    }
+
+    /** The camera behind visionOS: ARCore's while Walking runs, else the phone's own; closed while the screen is away. */
+    private void updateCamera() {
+        if (camera != null) {
+            camera.setSource(cameraFeed.choose(resumed && !small && VisionCameraMode.on(this), head == null ? null : head.walkCamera()));
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        updateHead();
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
+        updateHead();
         keepThumb(true);
         if (keyboard != null) {
             keyboard.hide();
@@ -995,6 +1281,21 @@ public class HostedScreenActivity extends Activity {
         }
         if (duoCase != null) {
             duoCase.release();
+        }
+        if (pad != null) {
+            pad.setActive(false);
+        }
+        if (goggles != null) {
+            goggles.leave();
+            goggles = null;
+        }
+        if (camera != null) {
+            camera.release();
+            camera = null;
+        }
+        if (head != null) {
+            head.release();
+            head = null;
         }
         if (screenView != null) {
             screenView.release();

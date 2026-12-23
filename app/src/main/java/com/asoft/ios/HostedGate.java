@@ -195,7 +195,14 @@ final class HostedGate {
         boolean wantVulkan = s.ios27() && !f.devCpuDraw && (noAdreno || f.devVulkanDraw);
         String vulkan = wantVulkan ? vulkanProblem(f) : null;
         v.vulkanDraw = wantVulkan && vulkan == null;
-        v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw);
+        // (the dev word is not for visionOS: it has no CPU picture, and with gpu=2d its display server ends in a crash loop)
+        v.cpuDraw = !v.vulkanDraw && (noAdreno || driver != null || f.devCpuDraw && !s.vision());
+        if (s.vision() && v.gpuUnusable) {
+            // visionOS's compositor draws with Metal only: there is no CPU picture to fall back to
+            v.reasons.add("visionOS draws only with an Adreno GPU whose driver takes the engine's memory"
+                    + (noAdreno ? ": " + gpuName(f).toLowerCase(Locale.ROOT).replace("this phone's gpu", "this phone's GPU") + " has no path to it."
+                    : ". " + driver));
+        }
         if (v.ok() && v.vulkanDraw) {
             v.note = vulkanNote(s, f);
         }
@@ -355,7 +362,7 @@ final class HostedGate {
     }
 
     /**
-     * The Metal add-on line of a guest panel (watchOS, iOS 16, iOS 7): iOS 16 says it draws on the CPU; iOS 7 has no add-on, its GL draws on
+     * The Metal add-on line of a guest panel (watchOS, iOS 16, iOS 7, visionOS: its add-on is part of its set): iOS 16 says it draws on the CPU; iOS 7 has no add-on, its GL draws on
      * the GPU by itself; watchOS does when the set has no add-on
      * or when @cpuDraw (the add-on stays in the set but the engine gets gpu=2d, so the guest is not offered 3D).
      */
@@ -366,10 +373,11 @@ final class HostedGate {
         if (s.ios16() || s.ios7()) {
             return s.name + " draws on the CPU (2D).";
         }
+        String who = s.vision() ? s.name : "the watch";
         if (cpuDraw) {
-            return (addonInSet ? "The Metal add-on is in the set, but this phone's GPU cannot be used: " : "") + "the watch draws on the CPU.";
+            return (addonInSet ? "The Metal add-on is in the set, but this phone's GPU cannot be used: " : "") + who + " draws on the CPU.";
         }
-        return addonInSet ? "The Metal add-on is in the set: the watch gets the phone's GPU." : "No Metal add-on in the set: the watch draws on the CPU.";
+        return addonInSet ? "The Metal add-on is in the set: " + who + " gets the phone's GPU." : "No Metal add-on in the set: " + who + " draws on the CPU.";
     }
 
     /** The phone the mode ran on: the Galaxy S25 Ultra (SM-S938B, -S938U ...). */

@@ -4,14 +4,15 @@ package com.asoft.ios;
  * What the rootless boot screen is made of for one system: the title, the line for each stage, the picture pack and the
  * layout kind. iOS 27 is the screen as it was (its own pack and its own numbers); macOS, watchOS and iOS 16 each have a story
  * of their own (a box pack, {@link BootPack}, over {@link BootLayout}); iOS 7's picture is the whole screen, and its end
- * slides it aside; the iPhone Duo has a box pack of its own too. No Android classes. The pack's frames show only the
+ * slides it aside; the iPhone Duo and visionOS have box packs of their own too. No Android classes. The pack's frames show only the
  * picture; every word on the screen is here or in {@link RootedBootStage}.
  */
 final class BootSet {
     /** The assets of the packs; iOS 27's is {@link BootPack#ASSET}. */
     static final String PACK_MAC = "boot/boot-mac.pack", PACK_WATCH = "boot/boot-watch.pack", PACK_IOS16 = "boot/boot-ios16.pack",
             PACK_IOS7 = "boot/boot-ios7.pack",
-            PACK_DUO = "boot/boot-duo.pack";
+            PACK_DUO = "boot/boot-duo.pack",
+            PACK_VISION = "boot/boot-vision.pack";
 
     final HostedSystem system;
     final String title;
@@ -54,6 +55,9 @@ final class BootSet {
         if (s == HostedSystem.IOS7) {
             return new BootSet(s, "iOS 7", PACK_IOS7, false, true);
         }
+        if (s == HostedSystem.VISIONOS) {
+            return new BootSet(s, "visionOS 27", PACK_VISION, false, true);
+        }
         return new BootSet(HostedSystem.IOS27, BootText.TITLE, BootPack.ASSET, false, false);
     }
 
@@ -75,10 +79,17 @@ final class BootSet {
         if (pack.equals(PACK_DUO)) {
             return RootedBootStage.caption(stage);
         }
+        if (system.vision()) {
+            // backboardd draws it; its home process is SurfBoard, not SpringBoard
+            return RootedBootStage.caption(stage, "visionOS", "home view").replace("SpringBoard", "SurfBoard");
+        }
         return system.watch() ? RootedBootStage.watchCaption(stage) : RootedBootStage.caption(stage, title, "lock screen");
     }
 
-    /** The layout for a frame: watchOS and iOS 16 {@link BootLayout#story}, iOS 7 {@link BootLayout#lock}, macOS {@link BootLayout#mac}, iPhone Duo {@link BootLayout#duo}; null for iOS 27. */
+    /**
+     * The layout for a frame: watchOS and iOS 16 {@link BootLayout#story}, iOS 7 {@link BootLayout#lock}, macOS {@link BootLayout#mac},
+     * iPhone Duo {@link BootLayout#duo}, visionOS {@link BootLayout#vision}; null for iOS 27.
+     */
     BootLayout layout(int width, int height, boolean small, float value, BootPack pack, boolean landscapeGuest) {
         if (!box) {
             return null;
@@ -92,6 +103,9 @@ final class BootSet {
         }
         if (slides) {
             return BootLayout.lock(width, height, small, value);
+        }
+        if (system.vision()) {
+            return BootLayout.vision(width, height, small, value, pack == null ? null : pack.hole());
         }
         return BootLayout.story(width, height, small, value);
     }

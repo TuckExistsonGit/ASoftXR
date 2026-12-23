@@ -36,16 +36,24 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private final float rimBand;
 
     HostedScreenView(Context context, File sessionFolder, boolean mac, boolean rim) {
+        this(context, sessionFolder, mac, rim, false);
+    }
+
+    /** @overOther: the frames keep their alpha and lie over another surface of this window (VisionCameraView). */
+    HostedScreenView(Context context, File sessionFolder, boolean mac, boolean rim, boolean overOther) {
         super(context);
         rimBand = rim ? HostedTouch.RIM_MM * context.getResources().getDisplayMetrics().ydpi / 25.4f : 0f;
         sessionDir = sessionFolder.getPath();
-        screen = new HostedScreen(new File(sessionFolder, "display.sock").getPath());
+        screen = new HostedScreen(new File(sessionFolder, "display.sock").getPath(), overOther);
         input = new HostedInputLink(new File(sessionFolder, "input.sock").getPath());
         touch = new HostedTouch(input);
         hardware = new HostedHardware(touch, (step, delay) -> postDelayed(step, delay), mac);
         setFocusable(false);
-        // no alpha in the layer: the guest's X byte is not an opacity
-        getHolder().setFormat(PixelFormat.RGBX_8888);
+        // no alpha in the layer: the guest's X byte is not an opacity, unless it was told to keep it one
+        getHolder().setFormat(overOther ? PixelFormat.TRANSLUCENT : PixelFormat.RGBX_8888);
+        if (overOther) {
+            setZOrderMediaOverlay(true);
+        }
         getHolder().addCallback(this);
     }
 
@@ -354,6 +362,98 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     /** The watch's Digital Crown turned by @units of the wheel: false when the guest has no pointer device (nothing sent). */
     boolean crown(int units) {
         return hardware.crown(units);
+    }
+
+    /** visionOS's head pose in 16.16 fixed point (HostedHeadSensor); any thread. */
+    void headPose(int w, int x, int y, int z) {
+        input.postPose(w, x, y, z);
+    }
+
+    /** Where the head's poses go, with a position or without (HostedHeadSensor). */
+    HostedHeadSensor.Sink headSink() {
+        return new HostedHeadSensor.Sink() {
+            @Override
+            public void pose(int w, int x, int y, int z) {
+                headPose(w, x, y, z);
+            }
+
+            @Override
+            public void pose(int w, int x, int y, int z, int px, int py, int pz) {
+                input.postPose(w, x, y, z, px, py, pz);
+            }
+        };
+    }
+
+    /** The goggles' click: a finger on the middle of the picture, down or up, whatever the touch lock says. */
+    void click(boolean down) {
+        if (down) {
+            int[] at = HostedLens.click(pictureWidth(), pictureHeight());
+            touch.down(0, at[0], at[1]);
+        } else {
+            touch.up(0);
+        }
+    }
+
+    /** The goggles' drag: a finger (MotionEvent's action) at @u across and @v down, 0 to 1, of the picture, whatever the touch lock says. */
+    void drag(int action, double u, double v) {
+        int x = (int) Math.round(u * (pictureWidth() - 1)), y = (int) Math.round(v * (pictureHeight() - 1));
+        if (action == MotionEvent.ACTION_DOWN) {
+            touch.down(0, x, y);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (touch.move(0, x, y)) {
+                touch.endFrame();
+            }
+        } else {
+            touch.up(0);
+        }
+    }
+
+    /** The finger of a controller's pinch: its own slot, apart from real fingers (low), the gestures' two (top). */
+    static final int PAD_SLOT = 7;
+
+    /**
+     * A controller's pinch (HostedPad), MotionEvent's action at @u across and @v down of the picture, whatever the touch lock
+     * says. No second finger beside the goggles' button or a finger on the glass: visionOS would read two hands.
+     */
+    void pad(int action, double u, double v) {
+        int x = (int) Math.round(u * (pictureWidth() - 1)), y = (int) Math.round(v * (pictureHeight() - 1));
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (!touch.isDown(0)) {
+                touch.down(PAD_SLOT, x, y);
+            }
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            if (touch.move(PAD_SLOT, x, y)) {
+                touch.endFrame();
+            }
+        } else {
+            touch.up(PAD_SLOT);
+        }
+    }
+
+    /** A controller's scroll: wheel notches at (@u, @v), as the mouse's wheel goes (HostedHardware.scroll). */
+    void scrollAt(double u, double v, int notches) {
+        hardware.scroll((int) Math.round(u * (pictureWidth() - 1)), (int) Math.round(v * (pictureHeight() - 1)), notches,
+                pictureWidth(), pictureHeight());
+    }
+
+    /** Whether the goggles' button or a finger holds the guest's first slot. */
+    boolean fingerDown() {
+        return touch.isDown(0);
+    }
+
+    /** Where the picture is in this view: {x, y, width, height}. */
+    int[] pictureRect() {
+        return pictureAt();
+    }
+
+    /** A connection to the guest's display is open. */
+    boolean picture() {
+        return screen.connected();
+    }
+
+    /** The frames come in the app's own buffers (HostedScreen.fitted), which is what the goggles draw from. */
+    boolean ownBuffers() {
+        return screen.fitted();
     }
 
     /** A hardware keyboard's key by its Linux key code (HostedHardware.key): true when it is the guest's. */

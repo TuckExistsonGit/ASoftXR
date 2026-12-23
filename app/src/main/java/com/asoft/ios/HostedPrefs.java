@@ -409,6 +409,112 @@ final class HostedPrefs {
         p(c, HostedSystem.WATCHOS).edit().putBoolean(KEY_METAL, on).apply();
     }
 
+    private static final String KEY_HEAD_TRACKING = "head-tracking";
+
+    /** visionOS's head follows the phone (HostedHeadSensor): on unless turned off with the bar's head button. */
+    static boolean headTracking(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_HEAD_TRACKING, true);
+    }
+
+    static void setHeadTracking(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_HEAD_TRACKING, on).apply();
+    }
+
+    private static final String KEY_WALKING = "walking";
+
+    /** visionOS's walking mode (HostedWalkMode says whether it is on: the camera's permission counts too): off unless turned on. */
+    static boolean walking(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_WALKING, false);
+    }
+
+    static void setWalking(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_WALKING, on).apply();
+    }
+
+    private static final String KEY_GOGGLE_EYES = "goggles-eyes-mm", KEY_GOGGLE_SIZE = "goggles-size";
+
+    /** The goggles' lenses (HostedGoggles): the distance between them in mm. */
+    static int goggleEyes(Context c) {
+        return HostedLens.eyes(p(c, HostedSystem.VISIONOS).getInt(KEY_GOGGLE_EYES, HostedLens.EYES_MM));
+    }
+
+    static void setGoggleEyes(Context c, int mm) {
+        p(c, HostedSystem.VISIONOS).edit().putInt(KEY_GOGGLE_EYES, HostedLens.eyes(mm)).apply();
+    }
+
+    /** The picture's size in the goggles, in percent of its true angles. */
+    static int goggleSize(Context c) {
+        return HostedLens.size(p(c, HostedSystem.VISIONOS).getInt(KEY_GOGGLE_SIZE, HostedLens.SIZE));
+    }
+
+    static void setGoggleSize(Context c, int percent) {
+        p(c, HostedSystem.VISIONOS).edit().putInt(KEY_GOGGLE_SIZE, HostedLens.size(percent)).apply();
+    }
+
+    private static final String KEY_PAD_SPEED = "pad-speed", KEY_PAD_STEPS = "pad-turn-steps", KEY_PAD_AIR = "pad-air",
+            KEY_PAD_HINT = "pad-hint", KEY_VR_REMOTE = "vr-remote", KEY_VR_NAME = "vr-remote-name";
+
+    /** visionOS's controller (HostedPad): the pointer's speed, 0 slow to 2 fast. */
+    static int padSpeed(Context c) {
+        return Math.max(0, Math.min(2, p(c, HostedSystem.VISIONOS).getInt(KEY_PAD_SPEED, 1)));
+    }
+
+    static void setPadSpeed(Context c, int speed) {
+        p(c, HostedSystem.VISIONOS).edit().putInt(KEY_PAD_SPEED, speed).apply();
+    }
+
+    /** The right stick turns in steps of 30 degrees instead of smoothly. */
+    static boolean padSteps(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_PAD_STEPS, false);
+    }
+
+    static void setPadSteps(Context c, boolean steps) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_PAD_STEPS, steps).apply();
+    }
+
+    /** The air pointer: PadCore.AIR_OFF, AIR_HELD (while R1 is held) or AIR_ALWAYS. */
+    static int padAir(Context c) {
+        return Math.max(0, Math.min(2, p(c, HostedSystem.VISIONOS).getInt(KEY_PAD_AIR, PadCore.AIR_HELD)));
+    }
+
+    static void setPadAir(Context c, int mode) {
+        p(c, HostedSystem.VISIONOS).edit().putInt(KEY_PAD_AIR, mode).apply();
+    }
+
+    /** True once: the first time a controller is used. */
+    static boolean padHintFirstTime(Context c) {
+        android.content.SharedPreferences s = p(c, HostedSystem.VISIONOS);
+        if (s.getBoolean(KEY_PAD_HINT, false)) {
+            return false;
+        }
+        s.edit().putBoolean(KEY_PAD_HINT, true).apply();
+        return true;
+    }
+
+    /** The paired VR remote's Bluetooth address (HostedVrRemote), null: none. */
+    static String vrRemote(Context c) {
+        return p(c, HostedSystem.VISIONOS).getString(KEY_VR_REMOTE, null);
+    }
+
+    static String vrRemoteName(Context c) {
+        return p(c, HostedSystem.VISIONOS).getString(KEY_VR_NAME, "VR controller");
+    }
+
+    static void setVrRemote(Context c, String address, String name) {
+        p(c, HostedSystem.VISIONOS).edit().putString(KEY_VR_REMOTE, address).putString(KEY_VR_NAME, name).apply();
+    }
+
+    private static final String KEY_VISION_CAMERA = "camera-room";
+
+    /** visionOS stands in what the phone's camera sees, not in its living room (VisionCameraMode): off unless chosen. Read when a run starts. */
+    static boolean visionCamera(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_VISION_CAMERA, false);
+    }
+
+    static void setVisionCamera(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_VISION_CAMERA, on).apply();
+    }
+
     private static final String KEY_PACING = "pacing", KEY_VSYNC_LOCK = "vsync-lock";
 
     /** Frame pacing (HostedPacing): 0 off (the default), 1 or 2. Read when a run starts. */

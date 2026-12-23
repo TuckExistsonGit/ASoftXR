@@ -52,6 +52,7 @@ final class HostedSetupWords {
                     {"root", "Open iOS's disk image with your key"},
                     {"image", "Make the image set and the Data seed"},
                     {"kernel", "Make " + s.name + "'s kernel collection"},
+                    {"manifest", "Write the manifest and check the whole set"},
             };
         }
         if (s.duo()) {
@@ -74,7 +75,7 @@ final class HostedSetupWords {
                 {"decrypt", s.ios16() ? "Make the OS image (iOS 16's disk image into the raw volume)" : "Decrypt the OS image"},
                 {"hashes", "Chunk hashes of the image"},
                 {"verify", "Check every file against Apple's pins"},
-                {"seed", s.own() ? "Make the Data seed and the device file" : "Make the Mac's Data seed"},
+                {"seed", s.vision() ? "Fetch the rooms from Apple and make the Data seed" : s.own() ? "Make the Data seed and the device file" : "Make the Mac's Data seed"},
                 {"kernel", "Make " + s.name + "'s kernel collection"},
                 {"manifest", "Write the manifest and check the whole set"},
         };
@@ -138,7 +139,8 @@ final class HostedSetupWords {
                 double img = big == null ? 0 : plan.file(big.to).size / 1e9;
                 return Math.ceil((big != null && big.aea ? img - big.bytes / 1e9 : img) * 100) / 100;
             }
-            case "seed": return 1.5;
+            // (visionOS: the rooms' pieces and files, a copy of /private/var and a 1 GB seed)
+            case "seed": return s.vision() ? 3.0 : 1.5;
             case "kit": return 0.1;
             case "kernel": return 0.6;
             case "manifest": return 0.05;
@@ -265,6 +267,14 @@ final class HostedSetupWords {
                     + "and a kernelcache of iOS 27.0.1 (23 MB, from Apple too). If you have Apple's IPSW file already, choose it here "
                     + "instead of the download. Experimental. Keep the phone on its charger; you can use it meanwhile.";
         }
+        if (s.vision()) {
+            return "visionOS 27.2 for the hosted mode, from Apple's own servers: about 12.6 GB to download (the Vision Pro's restore "
+                    + "file, and the rooms out of Apple's visionOS Simulator Runtime). The phone decrypts the OS image itself, checks every "
+                    + "file against Apple's pins, takes the rooms and makes the Data seed; about 23 GB must be free while it works, and the "
+                    + "set it makes is about 19 GB. The last piece is the kernel collection: the phone makes it with a helper file and a "
+                    + "kernelcache of iOS 27.0.1. It needs an Adreno GPU: visionOS has no CPU drawing. Experimental: run on the Galaxy "
+                    + "S25 Ultra only. Keep the phone on its charger; you can use it meanwhile.";
+        }
         if (s.own()) {
             long own = 0;
             if (plan != null) {
@@ -323,7 +333,7 @@ final class HostedSetupWords {
     /** What the setup downloads and how long it takes, as the section's idle info says it: "11.4 GB from Apple, about an hour". */
     static String downloadLine(HostedSystem s, HostedSetupPlan plan) {
         return s.ios27() ? "11.4 GB from Apple, about an hour"
-                : (plan == null ? "From Apple" : gb(plan.downloadBytes()) + " from Apple") + ", about an hour";
+                : (plan == null ? "From Apple" : gb(plan.downloadBytes() + (plan.rooms == null ? 0 : plan.rooms.download)) + " from Apple") + ", about an hour";
     }
 
     /** "macOS is on: turn it off before the setup." */
@@ -355,6 +365,13 @@ final class HostedSetupWords {
             return HostedStoreSeed.removeText(size, storeThere, storeBytes);
         }
         String data = storeBytes > 0 ? " (" + HostedData.size(storeBytes) + " of data)" : "";
+        if (s.vision()) {
+            return "The image set (" + size + ") is deleted from this phone: its OS image, kernel, GPU plug-in and rooms, a set put here "
+                    + "from a PC too." + (storeThere ? " The visionOS data" + data + " stays." : "")
+                    + " Set up makes a set again from Apple's servers and this app's pins (about 12.6 GB to download)."
+                    + (storeThere ? " If that set is not the one the data was started from, visionOS would erase the data: the app asks "
+                    + "before such a start." : "");
+        }
         if (s.own() || s.duo()) {
             return "The image set (" + size + ") is deleted from this phone." + (storeThere ? " The " + s.name + " data" + data + " stays." : "")
                     + " Set up makes the set again from Apple's servers.";

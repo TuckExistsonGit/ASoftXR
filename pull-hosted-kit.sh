@@ -2,6 +2,8 @@
 # The hosted XNU setup's two kits into a debug build's assets (app/src/debug/assets/hosted):
 #   bash pull-hosted-kit.sh [path of hosted27-kit-24A446.tar] [path of hosted27-kernel-kit-24A446.tar]
 #   bash pull-hosted-kit.sh mac [path of hostedmac-kit-26B131.tar] [path of hostedmac-kernel-kit-26B131.tar]
+#   bash pull-hosted-kit.sh vision [ignored] [kernel kit tar]   visionOS's (setup/hosted-vision.json) kernel kit (default folder:
+#                                       tmp-vision-setup/kits/out; its helper kit is the hook's pins alone and is never fetched)
 #   bash pull-hosted-kit.sh watch|ios16 [helper kit tar] [kernel kit tar]   watchOS's (setup/hosted-watch.json) and iOS 16's (setup/hosted16.json)
 #                                       two kits, made by tools/guests-setup/mk_guest_kits.py (default folder: native-speed/guests16k/kits, where all three
 #                                       kernel kits with 16 KiB pages are until they are uploaded)
@@ -32,6 +34,10 @@ elif [ "${1:-}" = ios7 ]; then
     JSON=$HERE/setup/hosted7.json
     # the helper kit is tools/ios7/make-ios7-kit.py's; the kernel kit is iOS 16's
     DIR=/d/ios7/tmp/setup/kit
+elif [ "${1:-}" = vision ]; then
+    shift
+    JSON=$HERE/setup/hosted-vision.json
+    DIR=/d/asoft-android/tmp-vision-setup/kits/out
 elif [ "${1:-}" = ios16 ]; then
     shift
     JSON=$HERE/setup/hosted16.json

@@ -74,8 +74,17 @@ final class HostedSystem {
      */
     static final HostedSystem DUO = new HostedSystem("hostedduo", "iPhone Duo", "iOS", "iPhone", "about 250", "hostedduo", 4096);
 
+    /**
+     * visionOS 27.2 (24N120, Apple Vision Pro), 5 GiB, rootless only, a landscape screen. Set up makes its set on the
+     * phone from Apple's files (the IPSW, and the synthetic rooms out of the visionOS Simulator Runtime); a set put there by hand
+     * from a PC goes on working, and counts as there as long as it is whole. It runs on the one engine, started the lean way
+     * (own()) like the watch, with its own CPUs and boot words (HostedRun.visionSets), and it never takes the watch's add-on
+     * update (HostedAddonWatch): its plug-in is part of the set (the kernel kit places it).
+     */
+    static final HostedSystem VISIONOS = new HostedSystem("hostedvision", "visionOS", "visionOS", "Apple Vision Pro", "many", "hostedvision", 5120);
+
     /** Every system the hosted mode starts and sets up, in the home page's order. */
-    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, IOS7, DUO};
+    static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, IOS7, DUO, VISIONOS};
     /** Every system the hosted mode starts. */
     static final HostedSystem[] EVERY = ALL;
 
@@ -107,10 +116,10 @@ final class HostedSystem {
 
     /**
      * The file of its setup plan under assets/setup (and in the repository's setup/): hosted27.json, hostedmac.json, hosted-watch.json,
-     * hosted16.json, hosted-duo.json (the id is the folder under files/; the watch's and the Duo's plan files have a dash).
+     * hosted16.json, hosted-duo.json, hosted-vision.json (the id is the folder under files/; the watch's the Duo's and visionOS's plan files have a dash).
      */
     String planFile() {
-        return (watch() ? "hosted-watch" : duo() ? "hosted-duo" : id) + ".json";
+        return (watch() ? "hosted-watch" : duo() ? "hosted-duo" : vision() ? "hosted-vision" : id) + ".json";
     }
 
     boolean watch() {
@@ -127,10 +136,10 @@ final class HostedSystem {
 
     /**
      * It has "Fast memory" (16 KiB pages and the cache file) and its menu row. iOS 7 never: its programs are built for 4 KiB pages
-     * only, whatever the kernel in its set offers.
+     * only, whatever the kernel in its set offers. visionOS has no switch: its set says its page size itself (xnuhost.conf).
      */
     boolean fastMemory() {
-        return !ios7();
+        return !ios7() && !vision();
     }
 
     /** Its start has a boot screen of its own (BootSet: every system has one); without one the cover's words stand while it starts. */
@@ -143,14 +152,14 @@ final class HostedSystem {
         return ios16() || watch();
     }
 
-    /** Its Home is a key (the watch's crown, the iPhone 5s's Home button: KEY_HOMEPAGE), not a swipe up. */
+    /** Its Home is a key (the watch's and the headset's crown, the iPhone 5s's Home button: KEY_HOMEPAGE), not a swipe up. */
     boolean homeKey() {
-        return watch() || ios7();
+        return watch() || ios7() || vision();
     }
 
     /** iOS takes gestures from the screen's edges (an iPhone without a Home button). */
     boolean edgeGestures() {
-        return ios27() || ios16();
+        return ios27() || ios16() || duo();
     }
 
     boolean duo() {
@@ -167,12 +176,16 @@ final class HostedSystem {
         return own() || duo();
     }
 
+    boolean vision() {
+        return this == VISIONOS;
+    }
+
     /**
      * The lean start (no Wi-Fi, no keyboard or pointer, no render=fast, no GPU plug-in or depac of iOS 27's; the set's settings, the
-     * phone's zone and the CPU layout of the PC runs): watchOS, iOS 16 and iOS 7 (HostedRun.command, HostedService).
+     * phone's zone and the CPU layout of the PC runs): watchOS, iOS 16, iOS 7 and visionOS (HostedRun.command, HostedService).
      */
     boolean own() {
-        return watch() || ios16() || ios7();
+        return watch() || ios16() || ios7() || vision();
     }
 
     /**

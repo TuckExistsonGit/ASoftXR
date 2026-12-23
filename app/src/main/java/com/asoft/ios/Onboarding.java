@@ -65,8 +65,6 @@ final class Onboarding {
             return HostedSystem.IOS16;
         } else if (TestedPhones.WATCH.equals(guest)) {
             return HostedSystem.WATCHOS;
-        } else if (OnboardingPick.IOS7.equals(guest)) {
-            return HostedSystem.IOS7;
         }
         return null;
     }

@@ -22,7 +22,7 @@ final class HostedImage {
     static final String MANIFEST = "manifest.json";
     /** The files without which xnuhost has nothing to boot: the manifest must list one of each of these roles. */
     static final String[] REQUIRED_ROLES = {"os", "systemos", "app", "kernel", "data-seed"};
-    /** watchOS's set has one OS volume (no SystemOS, no AppOS): the roles it must list. */
+    /** watchOS's and visionOS's sets have one OS volume (no SystemOS, no AppOS): the roles they must list. */
     static final String[] WATCH_REQUIRED_ROLES = {"os", "kernel", "data-seed"};
 
     /**
@@ -32,7 +32,7 @@ final class HostedImage {
 
     /** The roles @s's manifest must list. */
     static String[] requiredRoles(HostedSystem s) {
-        return s != null && s.watch() ? WATCH_REQUIRED_ROLES : s != null && s.ios7() ? IOS7_REQUIRED_ROLES : REQUIRED_ROLES;
+        return s != null && (s.watch() || s.vision()) ? WATCH_REQUIRED_ROLES : s != null && s.ios7() ? IOS7_REQUIRED_ROLES : REQUIRED_ROLES;
     }
 
     /** What the check found. */

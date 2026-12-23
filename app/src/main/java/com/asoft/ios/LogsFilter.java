@@ -27,8 +27,8 @@ final class LogsFilter {
     private LogsFilter() {}
 
     /** The ids the marker line of a report uses, and the names the page shows, in the order of the choice. */
-    static final String[] IDS = {"ios27", "macos", "ios16", "watchos", "ios7", "duo"};
-    static final String[] NAMES = {"iOS 27", "macOS", "iOS 16", "watchOS", "iOS 7", "iPhone Duo"};
+    static final String[] IDS = {"ios27", "macos", "ios16", "watchos", "ios7", "duo", "visionos"};
+    static final String[] NAMES = {"iOS 27", "macOS", "iOS 16", "watchOS", "iOS 7", "iPhone Duo", "visionOS"};
 
     /**
      * A minute before a start: what the app wrote on the way to it (the child process limit, the display, the start command)
@@ -80,7 +80,7 @@ final class LogsFilter {
             return null;
         }
         return s == HostedSystem.IOS27 ? IDS[0] : s == HostedSystem.MACOS ? IDS[1] : s == HostedSystem.IOS16 ? IDS[2]
-                : s == HostedSystem.WATCHOS ? IDS[3] : s == HostedSystem.IOS7 ? of("iOS 7") : s == HostedSystem.DUO ? of("iPhone Duo") : null;
+                : s == HostedSystem.WATCHOS ? IDS[3] : s == HostedSystem.IOS7 ? of("iOS 7") : s == HostedSystem.DUO ? of("iPhone Duo") : s == HostedSystem.VISIONOS ? of("visionOS") : null;
     }
 
     /** The id behind @name in the list; null for none. */

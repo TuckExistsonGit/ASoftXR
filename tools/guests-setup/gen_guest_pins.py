@@ -27,6 +27,21 @@ import tomllib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rangezip import open_zip  # noqa: E402
 
+# the folders the visionOS OS volume's /private/var has already (tools/setup-native/src/seedrooms.rs THERE)
+ROOMS_BASE = ('MobileAsset/PreinstalledAssetsV2/InstallWithOs/com_apple_MobileAsset_SystemEnvironmentAsset/asoft/System/Library/'
+              'Assets/SystemEnvironments/SyntheticEnvironments')
+ROOMS_THERE = ('MobileAsset', 'MobileAsset/PreinstalledAssetsV2', 'MobileAsset/PreinstalledAssetsV2/InstallWithOs', 'preferences')
+
+
+def rooms_members(recipe, extra_dir):
+    """The folders and files seedrooms.rs adds to the seed: what the seed's entries count grows by."""
+    names = [ROOMS_BASE + '/' + f['path'] for f in recipe['files']]
+    for root, _d, fs in os.walk(extra_dir):
+        names += [os.path.relpath(os.path.join(root, n), extra_dir).replace(os.sep, '/') for n in fs]
+    dirs = {'/'.join(n.split('/')[:i]) for n in names for i in range(1, len(n.split('/')))}
+    return len(dirs - set(ROOMS_THERE)) + len(names)
+
+
 BASE = 'https://github.com/alpersamur3/asoft-ios-android/releases/download/'
 # since 0.2.0 every kit and add-on of a release goes into one pre-release, kits-<version> (pass --kits-tag for another)
 KITS_TAG = 'kits-0.2.0'
@@ -46,6 +61,12 @@ SYSTEMS = {
                'roothash-os': 'trust/os.root_hash', 'roothash-system': 'trust/system.root_hash', 'roothash-app': 'trust/app.root_hash'},
         'inputs': ['devicetree', 'buildmanifest', 'restore'], 'images': ['os', 'systemos', 'app'],
     },
+    'vision': {
+        'id': 'hostedvision', 'stem': 'hostedvision', 'title': 'visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode',
+        'hook': 'oneios/userland/image-hook-visionos', 'conf': 'vision/xnuhost.conf',
+        'to': {'os': 'os.img', 'trust-static': 'trust/static.trustcache'},
+        'inputs': ['devicetree', 'buildmanifest', 'restore'], 'images': ['os'],
+    },
 }
 
 BOOT_WORDS_ABOUT = ("The boot word that this kit's kernel reads (patch 0182: 16 KiB VM pages). The app gives it only when the set's kernel is "
@@ -63,7 +84,7 @@ def sha256(path):
 
 def kit_block(kit, kind):
     name = kit['name']
-    assert name.endswith('.tar') and kit['kind'] == kind, (name, kit['kind'], kind)
+    assert name.endswith(('.tar', '.tar.gz')) and kit['kind'] == kind, (name, kit['kind'], kind)
     tag = KITS_TAG
     return {'url': f'{BASE}{tag}/{name}', 'size': kit['size'], 'sha256': kit['sha256'],
             'files': [{'path': f['path'], 'size': f['size'], 'sha256': f['sha256']} for f in kit['files']]}
@@ -103,6 +124,8 @@ def main():
     ap.add_argument('--ref-kernel', default='', help='folder with the kernel.kc and kernel.kc.hashes the kernel job must reproduce (default: --ref-set)')
     ap.add_argument('--vm16k', action='store_true', help='the kernel has patch 0182 (16 KiB VM pages): the app gives it asoft-vm-16k=1')
     ap.add_argument('--out', default='')
+    ap.add_argument('--rooms', default='', help='visionOS: setup/vision-rooms.json (gen_vision_rooms.py)')
+    ap.add_argument('--root-ca', default='', help="visionOS: Apple's root certificate (the asset server's chain ends in it)")
     a = ap.parse_args()
     S = SYSTEMS[a.system]
     ref = json.load(open(os.path.join(a.ref_set, 'manifest.json')))
@@ -169,10 +192,20 @@ def main():
         ov.append({'path': p, 'size': refby[p]['size'], 'sha256': refby[p]['sha256']})
     assert sha256(os.path.join(sr, 'data.seed')) == seed_ref['sha256']
     scale = tw['info']['scale']
-    seed = {'epoch': prof['data']['epoch'], 'scale': scale, 'entries': seed_ref['entries'] - seed_ref['added'],
+    tree_entries = seed_ref['entries'] - seed_ref['added']
+    if a.system == 'vision':
+        recipe_bytes = open(a.rooms, 'rb').read()
+        recipe = json.loads(recipe_bytes)
+        extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup', 'phone', 'vision', 'seed-extra')
+        members_added = rooms_members(recipe, extra)
+        tree_entries -= members_added
+    seed = {'epoch': prof['data']['epoch'], 'scale': scale, 'entries': tree_entries,
             'hook': S['hook'], 'commit': tw['commit'], 'dirty': tw['dirty'],
             'expect': {'seedSha256': seed_ref['sha256'], 'seedBytes': seed_ref['size'], 'entries': seed_ref['entries'],
                        'added': seed_ref['added'], 'changed': seed_ref['changed'], 'overlay': ov}}
+    if a.system == 'vision':
+        # (the plan's reader takes the keys in this order: "rooms" after "entries")
+        seed = {k: v for k, v in (list(seed.items())[:3] + [('rooms', members_added)] + list(seed.items())[3:])}
 
     manifest = {k: ref[k] for k in ('format', 'name', 'id', 'os', 'version', 'build', 'device', 'board', 'arch', 'chip_id', 'board_id',
                                     'profile')}
@@ -190,7 +223,12 @@ def main():
     def settings(text):
         return [l for l in text.splitlines() if l and not l.startswith('#')]
     kit_conf = settings(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup', 'phone', S['conf']), encoding='ascii').read())
-    ref_conf = settings(open(os.path.join(a.ref_set, 'xnuhost.conf'), encoding='ascii').read())
+    ref_conf_path = os.path.join(a.ref_set, 'xnuhost.conf')
+    if a.system == 'vision' and not os.path.isfile(ref_conf_path):
+        # (the set's folder of the last kit does not repeat the files that did not change: the conf is the one its manifest lists)
+        ref_conf_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup', 'phone', S['conf'])
+        assert sha256(ref_conf_path) == refby['xnuhost.conf']['sha256'], "setup/phone/vision/xnuhost.conf is not the reference set's"
+    ref_conf = settings(open(ref_conf_path, encoding='ascii').read())
     assert [l for l in ref_conf if l not in kit_conf] == [], 'the reference set has settings the kit conf lacks'
     assert hashlib.sha256(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup', 'phone', S['conf']), 'rb').read()).hexdigest() == \
         {f['path']: f['sha256'] for f in kk['files']}[S['conf']], 'the kit has another conf than setup/phone/' + S['conf']
@@ -240,10 +278,19 @@ def main():
         "add-on is placed only when the kit has it: the reference set is 2D). "
         "NOTHING IS UPLOADED YET: the addresses of the kits are where they will be published, until then a debug APK carries them "
         "(pull-hosted-kit.sh " + a.system + ").")
+    if a.system == 'vision':
+        about = (
+            'visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode: what the phone fetches from Apple and the image set it '
+            'makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the PC\'s reference set (its manifest.json and '
+            "files), the PC's profile, the IPSW's own zip directory and the two kits' tables; nothing here is typed by hand. Same "
+            'layout as hosted-watch.json, with these differences: the seed also holds the six synthetic rooms and one feature flag '
+            '(seed.expect is the seed WITH them; "rooms" names the recipe that says which bytes of Apple\'s visionOS Simulator Runtime '
+            'they are, rootCa the certificate its asset server is asked through); the kit is the hook alone and is never fetched; '
+            'kernelKit places xnuhost.conf and the Metal plug-in (the set needs it: visionOS draws with Metal only). '
+            'NOTHING IS UPLOADED YET: a debug APK carries the kernel kit (pull-hosted-kit.sh vision).')
     if kkit.get('test'):
-        about += (" THE KERNEL KIT PINNED HERE IS A TEST KIT (" + kkit['test'] + "; -TESTONLY is in its name and address): the kernel in it is "
-                  "not the one to release (the watch's k6/k7 and iOS 16's next build are still coming). Run gen_guest_pins.py again with the "
-                  "real kernel's kit before this file goes into a build.")
+        about += (" THE KERNEL KIT PINNED HERE IS A TEST KIT (" + kkit['test'] + "; -TESTONLY is in its name and address): run "
+                  "gen_guest_pins.py again with the released kit's table before this file goes into a release.")
 
     doc = {
         'format': 1, 'about': about, 'id': ref['id'], 'title': S['title'], 'system': S['id'], 'os': ref['os'],
@@ -256,8 +303,16 @@ def main():
         'chunk': ref['chunk'], 'manifest': manifest, 'seed': seed,
         'kit': kit_block(kit, 'helper'), 'kernelKit': kk, 'files': files,
     }
+    if a.system == 'vision':
+        # the helper kit is the hook's pins alone: nothing of it is fetched, so it has no address
+        for k in ('url', 'size', 'sha256'):
+            del doc['kit'][k]
+        ca = open(a.root_ca, 'rb').read()
+        doc['rooms'] = {'recipe': os.path.basename(a.rooms), 'size': len(recipe_bytes), 'sha256': hashlib.sha256(recipe_bytes).hexdigest(),
+                        'download': recipe['download']['bytes'], 'bytes': recipe['roomsBytes'],
+                        'rootCa': os.path.basename(a.root_ca), 'rootCaSha256': hashlib.sha256(ca).hexdigest()}
     out = a.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'setup',
-                                'hosted-watch.json' if a.system == 'watch' else 'hosted16.json')
+                                {'watch': 'hosted-watch.json', 'ios16': 'hosted16.json', 'vision': 'hosted-vision.json'}[a.system])
     # the GPU plug-in's entry (iOS 16's gpuAddon: url, size, SHA-256 of a file that is not made here) is kept from the file being rewritten,
     # in front of files[] where it stands
     if os.path.isfile(out):
@@ -268,7 +323,7 @@ def main():
     with open(out, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(doc, f, indent=1, ensure_ascii=False)
         f.write('\n')
-    print(f'{out}: {len(members)} members, {len(files)} files, kit {doc["kit"]["sha256"][:8]}, kernelKit {kk["sha256"][:8]}, '
+    print(f'{out}: {len(members)} members, {len(files)} files, kit {len(doc["kit"]["files"])} files, kernelKit {kk["sha256"][:8]}, '
           f'kernel.kc {kk["result"]["kernel"]["size"]} {kk["result"]["kernel"]["sha256"][:16]}')
 
 

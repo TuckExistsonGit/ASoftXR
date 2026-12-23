@@ -24,7 +24,9 @@ final class HostedThumb {
     private HostedThumb() {}
 
     private static final String TAG = "hosted";
-    private static final int WIDTH = 300;
+    static final int WIDTH = 300;
+    /** visionOS's: its picture fills the headset's glass, about 900 pixels across on the card (half its 1920 frame). */
+    static final int WIDTH_VISION = 960;
     /** Below this mean of the sampled colour channels (0-255) a picture counts as black. */
     static final int DARK = 14;
 
@@ -33,9 +35,9 @@ final class HostedThumb {
         return new File(root, "thumb.jpg");
     }
 
-    /** The picture's height for a frame of @frameW x @frameH at WIDTH pixels across (at least 1; 0 for no frame). */
-    static int height(int frameW, int frameH) {
-        return frameW <= 0 || frameH <= 0 ? 0 : Math.max(1, Math.round(WIDTH * (float) frameH / frameW));
+    /** The picture's height for a frame of @frameW x @frameH at @across pixels across (at least 1; 0 for no frame). */
+    static int height(int width, int frameW, int frameH) {
+        return frameW <= 0 || frameH <= 0 ? 0 : Math.max(1, Math.round(width * (float) frameH / frameW));
     }
 
     /**
@@ -56,12 +58,13 @@ final class HostedThumb {
     }
 
     /**
-     * Keeps a small picture of @view's frame in @to when it is lit; @kept then runs on the UI thread (null: nobody waits).
-     * Returns at once: the read and the file are a thread's work.
+     * Keeps a small picture of @view's frame, @across pixels across, in @to when it is lit; @kept then runs on the UI
+     * thread (null: nobody waits). Returns at once: the read and the file are a thread's work.
      */
-    static void keep(HostedScreenView view, File to, Runnable kept) {
+    static void keep(HostedScreenView view, int across, File to, Runnable kept) {
         // a wide picture (the open Duo) is drawn over the card's whole width: it gets twice the pixels
-        final int width = view.shownWidth() > view.shownHeight() ? 2 * WIDTH : WIDTH, h = height(view.shownWidth(), view.shownHeight()) * width / WIDTH;
+        final int width = across == WIDTH && view.shownWidth() > view.shownHeight() ? 2 * WIDTH : across;
+        final int h = height(width, view.shownWidth(), view.shownHeight());
         if (h <= 0) {
             return;
         }

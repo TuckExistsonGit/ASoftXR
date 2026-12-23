@@ -80,6 +80,8 @@ public class HostedService extends Service {
     private static volatile HostedPhantom.State limitState = HostedPhantom.State.ASSUMED_ON;
     /** The start on its way came from the warning on the limit's screen ({@link #EXTRA_WARNED}); set with runThread, under LOCK. */
     private static volatile boolean warned;
+    /** This run of visionOS was told to leave its room out for the phone's camera (HostedRun.CAMERA_ROOM). */
+    private static volatile boolean visionCamera;
     /** The screen of {@link #EXTRA_SCREEN_W}, null when the start did not tell one; set with runThread, under LOCK. */
     private static volatile int[] askedScreen;
     /** MemAvailable is sampled this often while xnuhost runs, in ms: the lowest sample tells a kill for memory from one for the limit. */
@@ -147,6 +149,18 @@ public class HostedService extends Service {
     }
 
     // -- what the screens ask
+
+    /** visionOS runs with the phone's camera in place of its room: chosen when it was started. */
+    static boolean visionCamera() {
+        return visionCamera;
+    }
+
+    /** This visionOS run has a keyboard device (keyboard=1). */
+    static boolean visionKeyboard() {
+        return visionKeyboard;
+    }
+
+    private static volatile boolean visionKeyboard;
 
     /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     static boolean running() {
@@ -750,6 +764,37 @@ public class HostedService extends Service {
                     note(HostedNet.startNote(net));
                     note("ios7: time zone " + zoneId + (Zones7.of(zoneId).equals(zoneId) ? "" : " as " + Zones7.of(zoneId)) + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)")
                             + " | " + String.join(" ", HostedRun.ios7Sets(ownCpuDraw)) + " | graphics: " + (ownCpuDraw ? "CPU" : "GPU"));
+                } else if (sys.vision()) {
+                    // visionOS: the lean start of the watch (below: cpus, clusters, baseband, 2D without a plug-in) with what is the watch's
+                    // alone left out: no phone time zone (asoft-timezone is patch 0092 of the watch's kernel, and the set's dev-args.txt
+                    // carries visionOS's own boot arguments), no display-ready word (the set ran without it), no shader cap word, and no
+                    // add-on of this build: the GPU plug-in is the one in its set (kernel.kc.gpuaddon, listed in its manifest.json), never
+                    // fetched, never replaced (HostedAddonWatch is the watch's). The crown's pointer device and the screen's size are the set's
+                    // own settings (xnuhost.conf), as the watch's are
+                    sets = new java.util.ArrayList<>();
+                    // a hardware keyboard types in visionOS (HostedHardware.VISION_KEYBOARD_ALWAYS says at which starts)
+                    List<String> typing = HostedHardware.visionSets(HostedRun.engineHas(HostedRun.runtimeJson(this), "keyboard"),
+                            HostedPad.keyboardAttached(), HostedHardware.VISION_KEYBOARD_ALWAYS);
+                    sets.addAll(typing);
+                    visionKeyboard = !typing.isEmpty();
+                    note("visionOS: " + (visionKeyboard ? "a keyboard device (keyboard=1)" : "no keyboard attached: no keyboard device"));
+                    boolean addonThere = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
+                    ios16Cpu = ownCpuDraw || !addonThere;
+                    metalRun = !ios16Cpu;
+                    note("visionOS: " + String.join(" ", HostedRun.visionSets(HostedRun.image(root), ios16Cpu)) + " | graphics: "
+                            + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
+                            : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"
+                            : "CPU drawing: the set has no GPU plug-in (kernel.kc.gpuaddon): 2D only, nothing is fetched"));
+                    visionCamera = metalRun && VisionCameraMode.on(this);
+                    if (visionCamera) {
+                        sets.add(HostedRun.CAMERA_ROOM);
+                        note("visionOS: the phone's camera in place of the living room");
+                    }
+                    if (!ownCpuDraw && !addonThere) {
+                        String warning = HostedGate.cpuDrawWarning(sys, "visionOS's GPU plug-in is not in its set (kernel.kc.gpuaddon).");
+                        note(warning);
+                        ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
+                    }
                 } else {
                     // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot

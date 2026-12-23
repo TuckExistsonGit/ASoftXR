@@ -35,7 +35,7 @@ final class ForeignCrash {
     private ForeignCrash() {}
 
     /** The app's code: its own package and the libraries in its APK. */
-    private static final String[] OURS = {"com.asoft.", "org.conscrypt."};
+    private static final String[] OURS = {"com.asoft.", "org.conscrypt.", "com.google.ar.core."};
 
     /**
      * The platform's own packages (what android.jar and libcore hold, and what Zygote starts a thread in). A phone

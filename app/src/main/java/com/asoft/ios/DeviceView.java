@@ -18,16 +18,18 @@ import android.view.View;
  * Home button),
  * iOS 7 the iPhone 5s (iPhone6,1: a 4-inch 640x1136 screen between wide bezels, the Home button with its metal ring), and
  * watchOS a watch with its crown and band, the iPhone Duo its own body, a little open or, after a picture of its inner screen, unfolded
- * (DuoPainter; macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
+ * (DuoPainter), visionOS a headset seen from the front (VisorArt; macOS is MacView). Without a usable picture (none, or ScreenLook says flat) every
  * kind falls back the same way: Wallpaper, a calm wash in the system's own colours (the watch adds its rings, iOS 7 has a bright
  * one of its own with a thin number); a system that is
  * not installed is an empty, faint device with a plus.
  */
 final class DeviceView extends View implements ShotDevice {
-    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3, HOME = 4, DUO = 5;
+    static final int ISLAND = 0, NOTCH = 1, WATCH = 2, MAC = 3, HOME = 4, DUO = 5, VISION = 6;
     private final PhoneBox.Layout home = new PhoneBox.Layout();
     /** The Duo's width over its height on the stage: room for the back half that looks out, and for the open one. */
     static final float DUO_ASPECT = 1.02f;
+    /** A headset's view, width over height: the visor with its band (VisorShape.fit). */
+    static final float VISION_ASPECT = 2.05f;
     private static final int[] METAL = {0xff8a909d, 0xff3a3f4b, 0xff2a2e38, 0xff737986};
     private static final float[] METAL_AT = {0f, 0.12f, 0.88f, 1f};
     private static final int FRONT = 0xff0a0c11;
@@ -45,6 +47,8 @@ final class DeviceView extends View implements ShotDevice {
     private Bitmap checked;
     private boolean checkedFlat;
     private int[] tint;
+    /** The headset's drawing with what it keeps per size; only a VISION device makes one. */
+    private VisorArt visor;
 
     DeviceView(Context c, int kind, int[] tint) {
         super(c);
@@ -116,6 +120,8 @@ final class DeviceView extends View implements ShotDevice {
             homePhone(c, w, h);
         } else if (kind == DUO) {
             duo(c, w, h);
+        } else if (kind == VISION) {
+            vision(c, w, h);
         } else {
             phone(c, w, h);
         }
@@ -253,6 +259,14 @@ final class DeviceView extends View implements ShotDevice {
         s.set(r);
         s.inset(b, b);
         screen(c, rad - f - b);
+    }
+
+    /** A headset seen from the front: VisorArt's drawing, with the last picture seen through its glass. */
+    private void vision(Canvas c, float w, float h) {
+        if (visor == null) {
+            visor = new VisorArt();
+        }
+        visor.draw(c, w, h, present && usable() ? shot : null, present, awake, tint, d);
     }
 
     /** A notebook, its lid open: the lid's metal edge and black front with a notch, and the base below, a little wider. */

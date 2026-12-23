@@ -31,7 +31,8 @@ final class HostedRules {
      */
     static String onlyOne(HostedSystem started, HostedSystem running) {
         boolean other = started == HostedSystem.MACOS || running == HostedSystem.MACOS
-                || started == HostedSystem.WATCHOS || running == HostedSystem.WATCHOS;
+                || started == HostedSystem.WATCHOS || running == HostedSystem.WATCHOS
+                || started == HostedSystem.VISIONOS || running == HostedSystem.VISIONOS;
         return other ? "Only one system at a time" : "Only one iOS at a time";
     }
 }

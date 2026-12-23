@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     private HostedPanel hosted;
     private MacHomeSystem mac;
     /** watchOS 27 and iOS 16 on the hosted engine: a page each, from the moment their folder is on the phone (HostedGuestPanel.shown). */
-    private HostedGuestPanel hostedWatch, hosted16, hosted7, hostedDuo;
+    private HostedGuestPanel hostedWatch, hosted16, hosted7, hostedDuo, hostedVision;
     private RecordNotice recordNotice;
     private TextView footer;
     /** The home's one quiet line (QuietLine) and what it chooses from: the update, a record the user has not seen, the CPU's state. */
@@ -266,6 +266,7 @@ public class MainActivity extends Activity {
             hosted16 = new HostedGuestPanel(this, HostedSystem.IOS16);
             hosted7 = new HostedGuestPanel(this, HostedSystem.IOS7);
             hostedDuo = new HostedGuestPanel(this, HostedSystem.DUO);
+            hostedVision = new HostedGuestPanel(this, HostedSystem.VISIONOS);
         }
         homePage = new SystemPage(this, MIN_STAGE_DP, MAX_STAGE_DP);
         homePage.setOnSelected(name -> HomeChoice.keep(this, name));
@@ -383,6 +384,9 @@ public class MainActivity extends Activity {
         if (hostedDuo != null && HostedGuestPanel.shown(this, HostedSystem.DUO)) {
             l.add(hostedDuo);
         }
+        if (hostedVision != null && HostedGuestPanel.shown(this, HostedSystem.VISIONOS)) {
+            l.add(hostedVision);
+        }
         return l;
     }
 
@@ -447,6 +451,7 @@ public class MainActivity extends Activity {
             hosted16.resume();
             hosted7.resume();
             hostedDuo.resume();
+            hostedVision.resume();
         }
     }
 
@@ -462,6 +467,7 @@ public class MainActivity extends Activity {
             hosted16.pause();
             hosted7.pause();
             hostedDuo.pause();
+            hostedVision.pause();
         }
         quiet.removeCallbacks(powerRecheck);
         footer.removeCallbacks(follow);
@@ -809,6 +815,18 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == HostedWalkMode.REQ_CAMERA) {
+            HostedWalkMode.answered(this, results);
+            return;
+        }
+        if (code == VisionCameraMode.REQ_CAMERA) {
+            VisionCameraMode.answered(this, results);
+            return;
+        }
+        if (code == HostedVrRemote.REQ_BLUETOOTH) {
+            HostedVrRemote.answered(this);
+            return;
+        }
         if (code != 7) {
             return;
         }

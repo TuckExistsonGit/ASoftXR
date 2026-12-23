@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""The image build's userland hook for visionOS (hook API 1; scripts/image/build.sh picks it for a RealityDevice* profile).
+
+A first-boot minimal mode, as image-hook-watchos: the Data seed stays the OS volume's own /private/var, nothing of the iOS
+tweak set is applied. It
+
+  - checks the OS volume is the build the profile names and has the shared cache inside it (no /System/Cryptexes),
+  - checks the seed has the folders launchd and the kernel's Data mount expect,
+  - writes mobile's preference groups into the seed (binary plists, merged, 501:501, 0600; owners go to ONEIOS_OWNERS):
+      com.apple.purplebuddy ForceNoBuddy            onboarding skipped (QEMU route rootx-prefs.py, vphone-cli PR #847)
+      com.apple.userexperiencemanagerd PluginDenyList += RealityCameraUXMPlugin.plugin
+                                                    without the IR cameras UXM cannot make that plug-in's expert and stops
+      .GlobalPreferences BKNoWatchdogs, FBDisableWatchdog
+      com.apple.migration                           no DataMigration run for a seed that is already this build (unverified here)
+  - writes overlay/userland/xnuhost.conf (scale) and overlay/userland/visionos-first-boot.json, fills ONEIOS_INFO.
+
+Not done here (the QEMU route did them by editing the root, which is read-only in a set): launchd sandbox stub, the staged
+apps + libxpc lwcr, the persona step, the job disable list (rootx-churn.py), the synthetic rooms, the FeatureFlags.
+Env: the hook API's; ONEIOS_SCALE overrides the scale (default 2).
+"""
+import json
+import os
+import plistlib
+import sys
+
+NEEDED = ['mobile', 'root', 'tmp', 'db', 'run', 'log']
+MOBILE = (501, 501)
+PREFS = 'mobile/Library/Preferences'
+CACHE = 'System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e'
+LEFT_OUT = [
+    'launchd sandbox stub, staged apps + libxpc lwcr, persona step (QEMU route: edits of the root)',
+    'job disable list (rootx-churn.py), synthetic rooms, FeatureFlags RealityEnvironment/ShowEnvironmentsOnSimulator',
+    'Metal plug-in, guest helpers, MobileGestalt cache, owner trust list',
+]
+
+
+def main():
+    env = os.environ
+    if env.get('ONEIOS_HOOK_API') != '1':
+        sys.exit(f'image-hook-visionos: hook API {env.get("ONEIOS_HOOK_API")!r}, this hook speaks 1')
+    os_root, data, overlay = env['ONEIOS_OS_ROOT'], env['ONEIOS_DATA'], env['ONEIOS_OVERLAY']
+    with open(os.path.join(os_root, 'System/Library/CoreServices/SystemVersion.plist'), 'rb') as f:
+        version = plistlib.load(f)
+    build = version.get('ProductBuildVersion')
+    want = env.get('ONEIOS_BUILD')
+    if not build or (want and build != want):
+        sys.exit(f'image-hook-visionos: the OS volume is {build}, the profile says {want}')
+    if not os.path.isfile(os.path.join(os_root, CACHE)):
+        sys.exit(f'image-hook-visionos: no shared cache at {CACHE}')
+    missing = [d for d in NEEDED if not os.path.isdir(os.path.join(data, d))]
+    if missing:
+        sys.exit(f'image-hook-visionos: the seed has no private/var/{", ".join(missing)}')
+
+    owners = {}
+
+    def mkdir(path):
+        parts = path.split('/')
+        for i in range(1, len(parts) + 1):
+            sub = '/'.join(parts[:i])
+            host = os.path.join(data, *sub.split('/'))
+            if not os.path.isdir(host):
+                os.mkdir(host)
+                os.chmod(host, 0o755)
+                owners[sub] = (*MOBILE, 0o755)
+
+    def pref(domain, fn):
+        mkdir(PREFS)
+        path = f'{PREFS}/{domain}.plist'
+        host = os.path.join(data, *path.split('/'))
+        have = {}
+        if os.path.isfile(host):
+            with open(host, 'rb') as f:
+                have = plistlib.load(f)
+        keys = fn(have)
+        with open(host, 'wb') as f:
+            plistlib.dump(have, f, fmt=plistlib.FMT_BINARY)
+        os.chmod(host, 0o600)
+        owners[path] = (*MOBILE, 0o600)
+        return keys
+
+    def deny(d):
+        lst = list(d.get('PluginDenyList', []))
+        if 'RealityCameraUXMPlugin.plugin' not in lst:
+            lst.append('RealityCameraUXMPlugin.plugin')
+        d['PluginDenyList'] = lst
+        return ['PluginDenyList']
+
+    def setter(values):
+        def fn(d):
+            d.update(values)
+            return sorted(values)
+        return fn
+
+    # usermanagerd writes its persona manifest under /private/var/keybags and aborts when the folder is missing; the
+    # OS volume's own /private/var has none (v3-v5 on the PC, 2026-12-19: "Failed to load persona manifest: [2]").
+    if not os.path.isdir(os.path.join(data, 'keybags')):
+        os.mkdir(os.path.join(data, 'keybags'))
+        os.chmod(os.path.join(data, 'keybags'), 0o755)
+        owners['keybags'] = (0, 0, 0o755)
+
+    prefs = {
+        'com.apple.purplebuddy': pref('com.apple.purplebuddy', setter({'ForceNoBuddy': True})),
+        'com.apple.userexperiencemanagerd': pref('com.apple.userexperiencemanagerd', deny),
+        '.GlobalPreferences': pref('.GlobalPreferences', setter({'BKNoWatchdogs': True, 'FBDisableWatchdog': True})),
+        'com.apple.migration': pref('com.apple.migration', setter({
+            'LastSystemVersion': build, 'DMUserDataDisposition': {'SyntheticDidUpgrade': False, 'buildVersion': build}})),
+    }
+    if env.get('ONEIOS_OWNERS'):
+        with open(env['ONEIOS_OWNERS'], 'a') as f:
+            for p, (uid, gid, mode) in sorted(owners.items()):
+                f.write(f'{p}\t{uid}\t{gid}\t{mode:o}\n')
+
+    out = os.path.join(overlay, 'userland')
+    os.makedirs(out, exist_ok=True)
+    scale = env.get('ONEIOS_SCALE') or '2'
+    if scale not in ('2', '3'):
+        sys.exit(f'image-hook-visionos: ONEIOS_SCALE {scale!r} is not 2 or 3')
+    with open(os.path.join(out, 'xnuhost.conf'), 'w') as f:
+        f.write(f'# written by image-hook-visionos: the UI scale of this image\nscale={scale}\n')
+    report = {'tool': 'userland/image-hook-visionos', 'mode': 'first-boot-minimal', 'build': build,
+              'product': version.get('ProductName'), 'version': version.get('ProductVersion'), 'layout': 'single-volume',
+              'shared_cache': CACHE, 'scale': int(scale),
+              'preferences': {f'{PREFS}/{d}.plist': keys for d, keys in prefs.items()}, 'left_out': LEFT_OUT}
+    with open(os.path.join(out, 'visionos-first-boot.json'), 'w') as f:
+        json.dump(report, f, indent=2)
+        f.write('\n')
+    if env.get('ONEIOS_INFO'):
+        with open(env['ONEIOS_INFO'], 'w') as f:
+            json.dump(report, f, indent=2)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

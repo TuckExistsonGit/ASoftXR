@@ -425,7 +425,7 @@ final class PhoneSetupHosted {
     static UpdateState updateState(Context c, HostedSystem system) {
         settle(c, system);
         HostedSetupPlan plan = planOnce(c, system);
-        if (system.ios7() || system.duo()) {
+        if (system.ios7() || system.duo() || system.vision()) {
             // no update of their sets yet: nothing of them is compared or replaced
             return new UpdateState(null, plan, null, false);
         }

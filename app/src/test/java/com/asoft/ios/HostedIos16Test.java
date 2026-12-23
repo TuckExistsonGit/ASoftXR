@@ -57,7 +57,8 @@ public class HostedIos16Test {
             assertFalse(o.ios16());
         }
         // the home page's order
-        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.IOS7, HostedSystem.DUO), Arrays.asList(HostedSystem.ALL));
+        assertEquals(Arrays.asList(HostedSystem.IOS27, HostedSystem.MACOS, HostedSystem.WATCHOS, HostedSystem.IOS16, HostedSystem.IOS7, HostedSystem.DUO,
+                HostedSystem.VISIONOS), Arrays.asList(HostedSystem.ALL));
         assertNull(HostedSystem.of("hosted160"));
         assertTrue(HostedSystem.WATCHOS.own());
         assertFalse(HostedSystem.IOS27.own());

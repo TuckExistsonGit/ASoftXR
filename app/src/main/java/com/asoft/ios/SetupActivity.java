@@ -39,10 +39,16 @@ public class SetupActivity extends Activity {
     /** The iPhone Duo's. */
     static final int PICK_KERNEL_DUO = 13, PICK_KERNEL_HASHES_DUO = 14;
 
+    /** visionOS's. */
+    static final int PICK_KERNEL_VISION = 15, PICK_KERNEL_HASHES_VISION = 16;
+
     /** The request code of the kernel file picker of @system (the kernel, or its hash list). */
     static int pickCode(HostedSystem system, boolean hashes) {
         if (system.duo()) {
             return hashes ? PICK_KERNEL_HASHES_DUO : PICK_KERNEL_DUO;
+        }
+        if (system.vision()) {
+            return hashes ? PICK_KERNEL_HASHES_VISION : PICK_KERNEL_VISION;
         }
         if (system.watch()) {
             return hashes ? PICK_KERNEL_HASHES_WATCH : PICK_KERNEL_WATCH;
@@ -63,7 +69,7 @@ public class SetupActivity extends Activity {
     /** iOS 27's section (a build that carries its engine, HostedDevice.panelShown), null elsewhere. */
     private SetupHostedScreen hosted;
     /** macOS's section, under iOS 27's (same rule). */
-    private SetupHostedScreen hostedMac, hostedWatch, hosted16, hostedDuo;
+    private SetupHostedScreen hostedMac, hostedWatch, hosted16, hostedDuo, hostedVision;
     /** iOS 7's section, under iOS 16's (only in a build that carries its plan). */
     private SetupHostedScreen hosted7;
 
@@ -83,6 +89,9 @@ public class SetupActivity extends Activity {
         }
         if (HostedSystem.DUO.id.equals(target)) {
             return hostedDuo;
+        }
+        if (HostedSystem.VISIONOS.id.equals(target)) {
+            return hostedVision;
         }
         return hosted;
     }
@@ -160,7 +169,8 @@ public class SetupActivity extends Activity {
         boolean toWatch = getIntent().getBooleanExtra(EXTRA_HOSTEDWATCH, false), to16 = getIntent().getBooleanExtra(EXTRA_HOSTED16, false);
         boolean to7 = getIntent().getBooleanExtra(EXTRA_HOSTED7, false);
         boolean toDuo = getIntent().getBooleanExtra(EXTRA_HOSTEDDUO, false);
-        if (state == null && (toHosted || toMac || toWatch || to16 || to7 || toDuo)) {
+        boolean toVision = getIntent().getBooleanExtra(EXTRA_HOSTEDVISION, false);
+        if (state == null && (toHosted || toMac || toWatch || to16 || to7 || toDuo || toVision)) {
             long until = android.os.SystemClock.uptimeMillis() + 3000;
             boolean[] touched = {false};
             scroll.setOnTouchListener((v, e) -> {
@@ -177,7 +187,7 @@ public class SetupActivity extends Activity {
                     // (the section sits inside a column: its place in the page is the sum up to the page)
                     int y = 0;
                     View target = toMac && hostedMac != null ? hostedMac.section() : toWatch && hostedWatch != null ? hostedWatch.section()
-                            : to16 && hosted16 != null ? hosted16.section() : to7 && hosted7 != null ? hosted7.section() : toDuo && hostedDuo != null ? hostedDuo.section() : toHosted && hosted != null ? hosted.section() : null;
+                            : to16 && hosted16 != null ? hosted16.section() : to7 && hosted7 != null ? hosted7.section() : toDuo && hostedDuo != null ? hostedDuo.section() : toVision && hostedVision != null ? hostedVision.section() : toHosted && hosted != null ? hosted.section() : null;
                     for (View v = target; v != null && v != box && v.getParent() instanceof View; v = (View) v.getParent()) {
                         y += v.getTop();
                     }
@@ -197,11 +207,13 @@ public class SetupActivity extends Activity {
     static final String EXTRA_HOSTED7 = "hosted7";
     /** Intent extra: open at the iPhone Duo. */
     static final String EXTRA_HOSTEDDUO = "hostedduo";
+    /** Intent extra: open at visionOS. */
+    static final String EXTRA_HOSTEDVISION = "hostedvision";
 
     /** The intent that opens this page at @system's section (EXTRA_HOSTED for iOS 27, as it was). */
     static Intent openAt(Context c, HostedSystem system) {
         return new Intent(c, SetupActivity.class).putExtra(system.ios27() ? EXTRA_HOSTED : system.watch() ? EXTRA_HOSTEDWATCH
-                : system.ios16() ? EXTRA_HOSTED16 : system.ios7() ? EXTRA_HOSTED7 : system.duo() ? EXTRA_HOSTEDDUO : EXTRA_HOSTEDMAC, true);
+                : system.ios16() ? EXTRA_HOSTED16 : system.ios7() ? EXTRA_HOSTED7 : system.duo() ? EXTRA_HOSTEDDUO : system.vision() ? EXTRA_HOSTEDVISION : EXTRA_HOSTEDMAC, true);
     }
     /** Intent action of the setup notification's Cancel: this page asks the question first, as its own Cancel does. */
     static final String ACTION_ASK_CANCEL = "com.asoft.ios.ASK_CANCEL";
@@ -249,6 +261,8 @@ public class SetupActivity extends Activity {
                 hosted7.askCancel();
             } else if (HostedSystem.DUO.id.equals(target) && hostedDuo != null) {
                 hostedDuo.askCancel();
+            } else if (HostedSystem.VISIONOS.id.equals(target) && hostedVision != null) {
+                hostedVision.askCancel();
             }
             // (show() builds the screens before this runs: no screen means the page is gone, and nothing is cancelled)
         });
@@ -558,7 +572,7 @@ public class SetupActivity extends Activity {
             } else if (done != null) {
                 // (iOS 27 starts only from a whole set: the four setup steps alone leave out the Data seed and the kernel)
                 SetupHostedScreen screen = done.ios27() ? hosted : done.mac() ? hostedMac : done.watch() ? hostedWatch
-                        : done.ios7() ? hosted7 : done.duo() ? hostedDuo : hosted16;
+                        : done.ios7() ? hosted7 : done.duo() ? hostedDuo : done.vision() ? hostedVision : hosted16;
                 text = HostedSetupText.banner(done, screen != null && screen.setOk());
                 tail = "";
             }
@@ -702,6 +716,11 @@ public class SetupActivity extends Activity {
             }
             sections.addView(hostedDuo.view());
             Ui.line(this, sections, 22, 22);
+            if (hostedVision == null) {
+                hostedVision = new SetupHostedScreen(this, HostedSystem.VISIONOS);
+            }
+            sections.addView(hostedVision.view());
+            Ui.line(this, sections, 22, 22);
         }
         updateRun();
     }
@@ -724,6 +743,12 @@ public class SetupActivity extends Activity {
         if (req == PICK_KERNEL_DUO || req == PICK_KERNEL_HASHES_DUO) {
             if (hostedDuo != null && res == RESULT_OK && data != null && data.getData() != null) {
                 hostedDuo.takePicked(data.getData(), req == PICK_KERNEL_HASHES_DUO);
+            }
+            return;
+        }
+        if (req == PICK_KERNEL_VISION || req == PICK_KERNEL_HASHES_VISION) {
+            if (hostedVision != null && res == RESULT_OK && data != null && data.getData() != null) {
+                hostedVision.takePicked(data.getData(), req == PICK_KERNEL_HASHES_VISION);
             }
             return;
         }

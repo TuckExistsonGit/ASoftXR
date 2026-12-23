@@ -73,9 +73,11 @@ public class HostedCardTest {
         assertFalse(HostedThumb.lit(new int[0], 37));
         assertFalse(HostedThumb.lit(wall, 0));
         // the picture keeps the frame's shape at 300 pixels across
-        assertEquals(650, HostedThumb.height(1440, 3120));
-        assertEquals(0, HostedThumb.height(0, 3120));
-        assertEquals(1, HostedThumb.height(30000, 10));
+        assertEquals(650, HostedThumb.height(HostedThumb.WIDTH, 1440, 3120));
+        assertEquals(0, HostedThumb.height(HostedThumb.WIDTH, 0, 3120));
+        assertEquals(1, HostedThumb.height(HostedThumb.WIDTH, 30000, 10));
+        // visionOS's is half its frame
+        assertEquals(540, HostedThumb.height(HostedThumb.WIDTH_VISION, 1920, 1080));
     }
 
     @Test

@@ -14,9 +14,15 @@ target_compile_options(unpack PRIVATE -O3 -Wall -Wno-unused-variable -Wno-unused
 # own AHardwareBuffers (xhscreen.c). xhd.c / xhd.h are OneiOS's runtime/display/src as they are (SPDX: MIT);
 # xhscreen.c is adapted from the same folder's jni.c. Looks up the newer ASurfaceControl calls at run time.
 # foldview.c is the Duo's live fold view (HostedFoldView.java, fold.sock); hwbuf.c the buffers both hand to xnuhost.
-add_library(xhscreen SHARED xhscreen.c xhd.c hwbuf.c foldview.c)
+# goggles.c draws visionOS's frame for phone goggles, on the GPU.
+add_library(xhscreen SHARED xhscreen.c goggles.c xhd.c hwbuf.c foldview.c)
 target_compile_options(xhscreen PRIVATE -O2 -Wall -Wextra)
-target_link_libraries(xhscreen android nativewindow log)
+target_link_libraries(xhscreen android nativewindow log EGL GLESv3)
+
+# the phone's camera behind visionOS (VisionCameraView.java)
+add_library(visioncam SHARED visioncam.c)
+target_compile_options(visioncam PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(visioncam android nativewindow log EGL GLESv3)
 
 # the boot video's AV1 decoder (BootVideo.java): dav1d as a static library from tools/build-dav1d.sh (git-ignored, bootvideo/dav1d/arm64-v8a),
 # so this library is built only where that was run. Nothing in the app uses it yet.

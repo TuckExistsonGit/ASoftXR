@@ -9,7 +9,7 @@ import java.nio.file.Files;
 
 /**
  * The orientation the hosted screen (HostedScreenActivity) holds for a system. iOS 27, watchOS and iOS 16 are portrait, as the
- * manifest says; macOS is a notebook and draws a wide desktop, so its screen is landscape, and it follows the turn its set
+ * manifest says; visionOS is landscape (the sensor picks between the two); macOS is a notebook and draws a wide desktop, so its screen is landscape, and it follows the turn its set
  * asks for with rotate= in its xnuhost.conf (the one the rooted mode gives the display, RootedBootFrame.setTurn): 90 is Android's
  * ROTATION_90 (the phone turned a quarter counter-clockwise, its top to the left) = SCREEN_ORIENTATION_LANDSCAPE, 270 is
  * the other landscape. A set with another turn or none (0, 180) lets the sensor pick between the two landscapes. The rootless engine
@@ -27,6 +27,10 @@ final class HostedOrientation {
     static int forSystem(HostedSystem system, int setTurn) {
         if (system == HostedSystem.DUO) {
             return ActivityInfo.SCREEN_ORIENTATION_SENSOR;     // the fold bar's way; a fixed screen asks for its own (DuoMode)
+        }
+        if (system == HostedSystem.VISIONOS) {
+            // a headset's picture is wide (1920 x 1080), upright: the sensor picks between the two landscapes, whatever the set's turn
+            return ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
         }
         if (system != HostedSystem.MACOS) {
             return PORTRAIT;
@@ -50,7 +54,7 @@ final class HostedOrientation {
 
     /** The orientation for @system whose image set is @image (HostedRun.image): reads overlay/userland/xnuhost.conf, then xnuhost.conf. */
     static int forSet(HostedSystem system, File image) {
-        if (system == HostedSystem.DUO) {
+        if (system == HostedSystem.DUO || system == HostedSystem.VISIONOS) {
             return forSystem(system, 0);
         }
         if (system != HostedSystem.MACOS) {

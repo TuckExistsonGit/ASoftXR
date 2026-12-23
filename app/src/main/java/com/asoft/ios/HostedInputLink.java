@@ -17,6 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * The connection to session/input.sock (xnuhost's input-socket=1; one client at a time, a newer connection replaces
  * the older). One message = one touch frame:
  * { "XHI1", u32 count, u32 flags = 0 } then count x { u16 type, u16 code, i32 value }, little-endian.
+ * visionOS's head pose is a message of its own, 24 bytes: { "XHP1", i32 w, x, y, z (16.16), u32 0 } (HostedHeadPose says what the
+ * quaternion is). The walking mode's has the head's position too, 36 bytes: { "XHP2", i32 w, x, y, z (16.16), i32 px, py, pz (1/65536
+ * metre, x right, y up, -z ahead, within +-100 m), u32 0 }; an XHP1 means the position 0. Only the newest unsent one is kept (PoseSlot): poses never wait in line and never fill the touches' queue.
  * All socket calls run on this class's own thread; callers only post. While there is no socket, frames are dropped.
  */
 final class HostedInputLink implements HostedTouch.Sink {
@@ -38,6 +41,15 @@ final class HostedInputLink implements HostedTouch.Sink {
     private static final long RETRY_MS = 250;
     private static final long REPORT_MS = 5000;
 
+    /** A head pose message's length. */
+    static final int POSE_BYTES = 24;
+    /** One with a position. */
+    static final int POSE6_BYTES = 36;
+
+    private final PoseSlot poses = new PoseSlot();
+    private final byte[] poseMessage = new byte[POSE6_BYTES];      // the input thread's; a pose without a position fills its beginning
+    private final Runnable sendPose = this::sendPose;
+
     private final String path;
     private final HandlerThread thread = new HandlerThread("hosted-input");
     private final Handler handler;
@@ -47,7 +59,7 @@ final class HostedInputLink implements HostedTouch.Sink {
     private LocalSocket socket;
     private OutputStream out;
     private long lastAttempt = -RETRY_MS;
-    private int sent, dropped;
+    private int sent, dropped, posesSent;
     private volatile boolean closed;
 
     /** Told of the panel the engine lights (DuoLink.Panel), on the link's reader thread. */
@@ -132,6 +144,111 @@ final class HostedInputLink implements HostedTouch.Sink {
         }, "hosted-input-read");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Writes the head pose message (16.16 fixed point) into @out, POSE_BYTES long. */
+    static void encodePose(byte[] out, int w, int x, int y, int z) {
+        out[0] = 'X';
+        out[1] = 'H';
+        out[2] = 'P';
+        out[3] = '1';
+        le(out, 4, w);
+        le(out, 8, x);
+        le(out, 12, y);
+        le(out, 16, z);
+        le(out, 20, 0);
+    }
+
+    /** Writes the message of a head pose with a position (1/65536 metre) into @out, POSE6_BYTES long. */
+    static void encodePose(byte[] out, int w, int x, int y, int z, int px, int py, int pz) {
+        encodePose(out, w, x, y, z);
+        out[3] = '2';
+        le(out, 20, px);
+        le(out, 24, py);
+        le(out, 28, pz);
+        le(out, 32, 0);
+    }
+
+    private static void le(byte[] out, int at, int v) {
+        out[at] = (byte) v;
+        out[at + 1] = (byte) (v >>> 8);
+        out[at + 2] = (byte) (v >>> 16);
+        out[at + 3] = (byte) (v >>> 24);
+    }
+
+    /** The newest head pose not yet sent: a later one takes its place. */
+    static final class PoseSlot {
+        private int w, x, y, z, px, py, pz;
+        private boolean waiting, placed;
+
+        /** True when none was waiting: the caller then asks for one send. */
+        synchronized boolean put(int w, int x, int y, int z) {
+            placed = false;
+            return turned(w, x, y, z);
+        }
+
+        /** The same with a position. */
+        synchronized boolean put(int w, int x, int y, int z, int px, int py, int pz) {
+            placed = true;
+            this.px = px;
+            this.py = py;
+            this.pz = pz;
+            return turned(w, x, y, z);
+        }
+
+        private boolean turned(int w, int x, int y, int z) {
+            this.w = w;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            boolean first = !waiting;
+            waiting = true;
+            return first;
+        }
+
+        /** Writes the waiting pose's message into @out (POSE6_BYTES long) and says its length; 0 when none waits. */
+        synchronized int take(byte[] out) {
+            if (!waiting) {
+                return 0;
+            }
+            waiting = false;
+            if (placed) {
+                encodePose(out, w, x, y, z, px, py, pz);
+                return POSE6_BYTES;
+            }
+            encodePose(out, w, x, y, z);
+            return POSE_BYTES;
+        }
+    }
+
+    /** A head pose, from any thread; never blocks, and makes nothing but the thread's message. */
+    void postPose(int w, int x, int y, int z) {
+        if (!closed && poses.put(w, x, y, z)) {
+            handler.post(sendPose);
+        }
+    }
+
+    /** The same with the head's position (the walking mode). */
+    void postPose(int w, int x, int y, int z, int px, int py, int pz) {
+        if (!closed && poses.put(w, x, y, z, px, py, pz)) {
+            handler.post(sendPose);
+        }
+    }
+
+    // on the input thread; a pose with no socket is just lost (the next one comes in 10 ms), so it is not counted as a drop
+    private void sendPose() {
+        int length = poses.take(poseMessage);
+        if (length == 0 || socket == null && !connect()) {
+            return;
+        }
+        try {
+            out.write(poseMessage, 0, length);
+            out.flush();
+            posesSent++;
+        } catch (IOException e) {
+            Log.i(TAG, "input: send failed (" + e.getMessage() + "), reconnecting");
+            drop();
+        }
     }
 
     /** Called from any thread (the UI thread); never blocks. */
@@ -230,9 +347,11 @@ final class HostedInputLink implements HostedTouch.Sink {
 
     private void report() {
         int full = droppedFull.getAndSet(0);
-        if (sent != 0 || dropped != 0 || full != 0) {
-            Log.i(TAG, "input: " + sent + " frames sent, " + (dropped + full) + " dropped in 5 s");
+        if (sent != 0 || dropped != 0 || full != 0 || posesSent != 0) {
+            Log.i(TAG, "input: " + sent + " frames sent, " + (dropped + full) + " dropped in 5 s"
+                    + (posesSent != 0 ? ", " + posesSent + " head poses" : ""));
         }
+        posesSent = 0;
         sent = 0;
         dropped = 0;
         if (!closed) {

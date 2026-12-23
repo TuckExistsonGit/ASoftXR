@@ -34,6 +34,11 @@ import java.util.Collections;
  * <p>Closed, the bar is a thin line on the edge ({@link #slim}; the round handle of before is the other choice): a tap or a
  * pull away from the edge opens it, a drag along the edge moves it. The line is 5 dp wide in a strip of 24 dp that takes the
  * touches, and that strip is kept out of Android's back swipe. Open, the bar says the app's name over its handle.
+ *
+ * <p>visionOS has one button more, the head's (only on a phone with a rotation sensor): a tap recentres, a long press turns head
+ * tracking off or on (its icon is dim while off). And the goggles' (HostedGoggles): a tap puts the picture into phone goggles, a
+ * long press fits the lenses. The bar is then eight 44 dp buttons, handle included, {@link #heightDp} = 358 dp: whole on a
+ * landscape phone, whose height is 360 dp or more.
  */
 final class HostedBar {
     /** What the buttons do; the activity knows the screen and the guest. */
@@ -49,6 +54,18 @@ final class HostedBar {
 
         /** Shows or hides the on-screen keyboard (there is a button for it only where the guest takes one: macOS). */
         void keyboard();
+
+        /** visionOS: the way the phone is held now becomes straight ahead. */
+        default void recentre() {
+        }
+
+        /** visionOS: the head follows the phone, or looks straight ahead. */
+        default void headTracking(boolean on) {
+        }
+
+        /** visionOS: the picture for phone goggles. */
+        default void goggles() {
+        }
     }
 
     private static final String PREFS = "guest";
@@ -67,6 +84,8 @@ final class HostedBar {
     /** Where the line was when it opened the bar (-1: not known, or the open bar was moved): closing puts it back there. */
     private int lineTop = -1;
     private boolean touchLocked;
+    /** visionOS's head button; null where there is none. */
+    private ImageButton headButton;
     /** The running system's name (iOS 27 or macOS) for the buttons' words. */
     private final String name;
     private float downY;
@@ -79,7 +98,12 @@ final class HostedBar {
         return HostedService.system().ios27() ? activity.getString(ios27) : other;
     }
 
-    HostedBar(Activity a, Actions actions, boolean withKeyboard) {
+    /** The bar's height with @buttons buttons, the handle among them: 44 dp each and 3 dp of padding at both ends. */
+    static int heightDp(int buttons) {
+        return 44 * buttons + 6;
+    }
+
+    HostedBar(Activity a, Actions actions, boolean withKeyboard, boolean withHead) {
         this.activity = a;
         this.actions = actions;
         this.name = HostedService.system().name;
@@ -120,6 +144,27 @@ final class HostedBar {
         items.setOrientation(LinearLayout.VERTICAL);
         items.addView(button(R.drawable.ic_bar_home, activity.getString(R.string.hosted_bar_home_desc), actions::home));
         items.addView(button(R.drawable.ic_bar_power, word(R.string.hosted_bar_side_desc, "Side button: lock or wake " + name), actions::sideButton));
+        if (withHead) {
+            headButton = button(R.drawable.ic_bar_head, "Head: tap to look straight ahead, long press to turn head tracking on or off",
+                    this::tapHead);
+            headButton.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                toggleHead();
+                return true;
+            });
+            showHead(HostedPrefs.headTracking(a));
+            items.addView(headButton);
+        }
+        if (HostedService.system().vision()) {
+            ImageButton goggles = button(R.drawable.ic_bar_goggles, "Goggles: tap to put the phone into goggles, long press to fit the lenses",
+                    actions::goggles);
+            goggles.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                HostedGoggles.adjust(a);
+                return true;
+            });
+            items.addView(goggles);
+        }
         touchLockButton = button(R.drawable.ic_bar_touch, word(R.string.hosted_bar_touch_desc, "Touch lock: touches do not reach " + name),
                 this::toggleTouchLock);
         items.addView(touchLockButton);
@@ -224,10 +269,10 @@ final class HostedBar {
 
     /**
      * Mid right edge: iOS keeps nothing there on the lock screen, home screen or dock. The watch's right edge is its crown's and
-     * side button's (HostedWatchCase), so its bar is on the left.
+     * side button's (HostedWatchCase), so its bar is on the left. visionOS's Digital Crown is at the right edge (HostedVisionCrown): its bar is on the left too.
      */
     FrameLayout.LayoutParams layoutParams() {
-        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (HostedService.system().watch() ? Gravity.START : Gravity.END));
+        return new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (HostedService.system().watch() || HostedService.system().vision() ? Gravity.START : Gravity.END));
     }
 
     View view() {
@@ -431,6 +476,27 @@ final class HostedBar {
         }
     }
 
+    private void tapHead() {
+        if (HostedPrefs.headTracking(activity)) {
+            headButton.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            actions.recentre();
+        } else {
+            toast("Head tracking off: long press to turn it on");
+        }
+    }
+
+    private void toggleHead() {
+        boolean on = !HostedPrefs.headTracking(activity);
+        HostedPrefs.setHeadTracking(activity, on);
+        showHead(on);
+        actions.headTracking(on);
+        toast(on ? "Head tracking on" : "Head tracking off");
+    }
+
+    private void showHead(boolean on) {
+        headButton.setImageAlpha(on ? 255 : 90);
+    }
+
     private void toggleTouchLock() {
         touchLocked = !touchLocked;
         actions.touchLock(touchLocked);
@@ -465,13 +531,24 @@ final class HostedBar {
 
     /** iOS 27 ends the way a TERM ends it (its tasks end, the Data store is synced): behind a question. */
     private void askTurnOff() {
-        new Ask(activity)
+        closeQuestion();
+        offQuestion = new Ask(activity)
                 .setTitle(word(R.string.hosted_bar_off_title, "Turn " + name + " off?"))
                 .setMessage(word(R.string.hosted_bar_off_message, name + " is ended the way a power-off ends it: its apps close and its storage"
                         + " is synced. What is open in it is lost; the next start boots."))
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.hosted_bar_off_confirm_button, (d, w) -> HostedService.stop(activity))
                 .show();
+    }
+
+    private Ask.Shown offQuestion;
+
+    /** The small window has no room for the question (its buttons fell outside it): it is closed, the bar asks again. */
+    void closeQuestion() {
+        if (offQuestion != null && offQuestion.isShowing()) {
+            offQuestion.cancel();
+        }
+        offQuestion = null;
     }
 
     /** The touch lock and pin buttons are red while on; the closed bar's handle too, so a lock is never hidden. */

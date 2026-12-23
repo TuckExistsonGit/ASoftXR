@@ -7,7 +7,7 @@
 # The SHA-256 of each must be the one app/src/main/assets/hosted/runtime.json records (engine, audio_helper). The files are gitignored: no commit carries them, every APK does (app/build.gradle).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=${1:-/d/ios7/hosted/libxnuhost-ios7-2f91405.so}
+SRC=${1:-/c/asoft-runs/three/libxnuhost-three.so}
 HELPER=${2:-/d/asoft-android/tmp-979/engine-rgba/liboneiosaudio.so}
 OUT=$HERE/app/src/oneios/jniLibs/arm64-v8a
 JSON=$HERE/app/src/main/assets/hosted/runtime.json
@@ -23,6 +23,8 @@ check() {
 check "$SRC" engine
 check "$HELPER" audio_helper
 mkdir -p "$OUT"
+# the files here may be hard links that other worktrees share: replaced, never written into
+rm -f "$OUT/libxnuhost.so" "$OUT/liboneiosaudio.so"
 cp "$SRC" "$OUT/libxnuhost.so"
 cp "$HELPER" "$OUT/liboneiosaudio.so"
 ls -l "$OUT/libxnuhost.so" "$OUT/liboneiosaudio.so"

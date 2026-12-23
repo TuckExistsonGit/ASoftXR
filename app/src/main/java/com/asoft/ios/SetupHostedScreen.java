@@ -87,7 +87,7 @@ final class SetupHostedScreen {
     SetupHostedScreen(Activity a, HostedSystem system) {
         this.a = a;
         this.system = system;
-        sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.ios16() ? DeviceView.NOTCH
+        sec = new SetupSection(a, HostedSetupWords.sectionName(system), system.watch() ? DeviceView.WATCH : system.vision() ? DeviceView.VISION : system.ios16() ? DeviceView.NOTCH
                 : system.ios7() ? DeviceView.HOME : system.duo() ? DeviceView.DUO : system.ios27() ? DeviceView.ISLAND : DeviceView.MAC,
                 system.mac() ? MacHomeSystem.TINT : system.ios7() ? HostedGuestPanel.TINT_7 : HostedPanel.TINT);
         if (system.ios7()) {
@@ -266,6 +266,20 @@ final class SetupHostedScreen {
                             + "not whole. Set up replaces the images, the kernel, the GPU plug-in and the other files of the set with its "
                             + "own. The iPhone Duo's data stays. Cancelling the setup on the way deletes the files of the set, the ones put "
                             + "here from a PC too.")
+                    .setPositiveButton("Replace", (d, w) -> startAfterChecks())
+                    .setNegativeButton("Keep", null)
+                    .show();
+            return;
+        }
+        // visionOS: files that are there and were not made by a setup of this phone were put there from a PC
+        if (system.vision() && new File(HostedRun.image(PhoneSetupHosted.root(a, system)), HostedImage.MANIFEST).isFile()
+                && !PhoneSetupHosted.started(a, system)) {
+            new Ask(a).setTitle("Replace the visionOS files?")
+                    .setMessage("There are visionOS files on this phone that this setup did not make (put here from a PC), and they are "
+                            + "not whole. Set up replaces the OS image, the kernel, the GPU plug-in and the other files of the set with its "
+                            + "own. The visionOS data stays; if it was started from another seed than the one Set up makes, the seed is "
+                            + "not put in place and nothing of the data is erased. Cancelling the setup on the way deletes the files of "
+                            + "the set, the ones put here from a PC too.")
                     .setPositiveButton("Replace", (d, w) -> startAfterChecks())
                     .setNegativeButton("Keep", null)
                     .show();

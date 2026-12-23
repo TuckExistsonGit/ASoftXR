@@ -32,6 +32,7 @@ mod rt_tree;
 mod rt_tweaks;
 mod seedhook;
 mod seedmac;
+mod seedrooms;
 
 use clap::{Parser, Subcommand};
 
@@ -98,7 +99,7 @@ struct HookDirArgs {
 
 #[derive(clap::Args, Debug)]
 struct GuestDirArgs {
-    /// ios16, watchos or identity
+    /// ios16, watchos, visionos, identity or identity-vision
     #[arg(long)]
     kind: String,
     #[arg(long)]
@@ -128,8 +129,9 @@ struct GuestDirArgs {
 
 fn guest_dir(a: GuestDirArgs) -> i32 {
     let run = || -> Result<(), String> {
-        if a.kind == "identity" {
-            let line = hk_guests::make_identity(a.src.as_ref().ok_or("--src")?, a.out.as_ref().ok_or("--out")?)?;
+        if a.kind == "identity" || a.kind == "identity-vision" {
+            let make = if a.kind == "identity" { hk_guests::make_identity } else { hk_guests::make_identity_vision };
+            let line = make(a.src.as_ref().ok_or("--src")?, a.out.as_ref().ok_or("--out")?)?;
             println!("{line}");
             return Ok(());
         }
@@ -151,6 +153,7 @@ fn guest_dir(a: GuestDirArgs) -> i32 {
         match a.kind.as_str() {
             "ios16" => hk_guests::ios16(&root, sys.as_ref().map(|r| r as &dyn rt_tree::OsRoot), &g),
             "watchos" => hk_guests::watchos(&root, &g),
+            "visionos" => hk_guests::visionos(&root, &g),
             other => Err(format!("kind {other}")),
         }
     };

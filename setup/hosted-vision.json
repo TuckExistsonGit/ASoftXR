@@ -1,0 +1,354 @@
+{
+ "format": 1,
+ "about": "visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode: what the phone fetches from Apple and the image set it makes of it. Written by gen_guest_pins.py (tools/guests-setup) from the PC's reference set (its manifest.json and files), the PC's profile, the IPSW's own zip directory and the two kits' tables; nothing here is typed by hand. Same layout as hosted-watch.json, with these differences: the seed also holds the six synthetic rooms and one feature flag (seed.expect is the seed WITH them; \"rooms\" names the recipe that says which bytes of Apple's visionOS Simulator Runtime they are, rootCa the certificate its asset server is asked through); the kit is the hook alone and is never fetched; kernelKit places xnuhost.conf and the Metal plug-in (the set needs it: visionOS draws with Metal only). NOTHING IS UPLOADED YET: a debug APK carries the kernel kit (pull-hosted-kit.sh vision). THE KERNEL KIT PINNED HERE IS A TEST KIT (vision k17 + kit 59; -TESTONLY is in its name and address): run gen_guest_pins.py again with the released kit's table before this file goes into a release.",
+ "id": "visionos-27.2-24N120-RealityDevice14-1-phone",
+ "title": "visionOS 27.2 (RealityDevice14,1, 24N120) for the hosted XNU mode",
+ "system": "hostedvision",
+ "os": "visionOS",
+ "version": "27.2",
+ "build": "24N120",
+ "device": "RealityDevice14,1",
+ "board": "n301ap",
+ "arch": "arm64e",
+ "chip_id": 33042,
+ "board_id": 66,
+ "source": {
+  "url": "https://updates.cdn-apple.com/2026FallFCS/47477bd7-2863-41db-97fa-7a371356228f/Apple_Vision_Pro_27.2_24N120_Restore.ipsw",
+  "bytes": 13021367807,
+  "sha256": "94c28bc1cf00fb1f276b16e578c8f8926aa5f23d2254c6f98573ce0c2c8fe045",
+  "sha256-note": "of the whole IPSW (the server answers the same digest in x-amz-meta-digest-sha256); the phone never has the whole file, so it checks the members",
+  "members": [
+   {
+    "name": "141-17569-165.dmg.aea",
+    "role": "os",
+    "component": "OS",
+    "bytes": 12348030976,
+    "method": 0,
+    "crc32": "94ae24d8",
+    "aea": true,
+    "to": "os.img"
+   },
+   {
+    "name": "Firmware/141-17569-165.dmg.aea.trustcache",
+    "role": "trust-static",
+    "component": "StaticTrustCache",
+    "bytes": 75577,
+    "method": 8,
+    "zipBytes": 68442,
+    "crc32": "6b6ffba1",
+    "sha384": "099015368567c7704291664d881c6f0b4c5bf325358f04e749a0c52217b08e2ea962c9db5617cd08cbd2502fac23883d",
+    "to": "trust/static.trustcache"
+   },
+   {
+    "name": "Firmware/all_flash/DeviceTree.n301ap.im4p",
+    "role": "devicetree",
+    "component": "DeviceTree",
+    "bytes": 47079,
+    "method": 8,
+    "zipBytes": 47094,
+    "crc32": "83af47a5",
+    "sha384": "4d51eb20e1a608122052583603a76338f44485158d27d6d4e52b3c1b51dc424fb169e920f3836400f011fd57c1f2b59d",
+    "input": true
+   },
+   {
+    "name": "BuildManifest.plist",
+    "role": "buildmanifest",
+    "bytes": 522257,
+    "method": 8,
+    "zipBytes": 25523,
+    "crc32": "4d6b9e30",
+    "sha256": "2782e7d54c0b217b9b032927981999d5228a1462cf778e772c8b8c8d8780d201",
+    "input": true
+   },
+   {
+    "name": "Restore.plist",
+    "role": "restore",
+    "bytes": 1101,
+    "method": 8,
+    "zipBytes": 444,
+    "crc32": "3c8e8975",
+    "sha256": "ff0bcf2ec7adf750ae50ff95e99204075f212ab592a5132124103ecc951c4b4b",
+    "input": true
+   },
+   {
+    "name": "kernelcache.release.v54",
+    "role": "kernelcache",
+    "component": "KernelCache",
+    "bytes": 23390449,
+    "method": 8,
+    "zipBytes": 23370200,
+    "crc32": "7495bb9b",
+    "sha384": "8180aef0a22282b33a2173ec8beac7ac25331e0ba87c3827480661495be6fcc83db3c268be4d026d4214156301f86198",
+    "input": true,
+    "url": "https://updates.cdn-apple.com/2026FallFCS/3b7299da-a6a5-4bf6-82db-cd37f8c2d160/iPhone18,2_27.0.1_24A446_Restore.ipsw"
+   }
+  ]
+ },
+ "chunk": 1048576,
+ "manifest": {
+  "format": 1,
+  "name": "oneios-image",
+  "id": "visionos-27.2-24N120-RealityDevice14-1-phone",
+  "os": "visionOS",
+  "version": "27.2",
+  "build": "24N120",
+  "device": "RealityDevice14,1",
+  "board": "n301ap",
+  "arch": "arm64e",
+  "chip_id": 33042,
+  "board_id": 66,
+  "profile": {
+   "name": "visionos-27.2-24N120-RealityDevice14,1",
+   "file": "visionos-27.2-RealityDevice14,1.toml",
+   "sha256": "c1324753021787e9027c3869f8eb6be498a7571efbaa380905d14ecf069057a2"
+  },
+  "source": {
+   "ipsw_url": "https://updates.cdn-apple.com/2026FallFCS/47477bd7-2863-41db-97fa-7a371356228f/Apple_Vision_Pro_27.2_24N120_Restore.ipsw",
+   "ipsw_size": 13021367807,
+   "ipsw_sha256": "94c28bc1cf00fb1f276b16e578c8f8926aa5f23d2254c6f98573ce0c2c8fe045"
+  },
+  "stage": "/data/local/tmp/oneios/image",
+  "chunk": 1048576,
+  "data": {
+   "seed": "data.seed",
+   "volume_uuid": "9B1F4C2E-6A70-4D1B-8E55-3C0A7F2D9E14",
+   "volume_name": "Data",
+   "case_sensitive": true,
+   "store_gib": 8
+  },
+  "kernel": "kernel.kc",
+  "tweaks": {
+   "hook": "userland/image-hook-visionos",
+   "hook_sha256": "e372c258dac6c86d1e691a8a3e614d704b65e25f75efa1989ed87644ca71a38f",
+   "commit": "bd25840eaed2f6bb1457faa65f83ded74036dc06",
+   "dirty": true
+  }
+ },
+ "seed": {
+  "epoch": 1792520259,
+  "scale": 2,
+  "entries": 10633,
+  "rooms": 84,
+  "hook": "oneios/userland/image-hook-visionos",
+  "commit": "bd25840eaed2f6bb1457faa65f83ded74036dc06",
+  "dirty": true,
+  "expect": {
+   "seedSha256": "3ea47c125a3b7a22501499c98001181ec9cdcbc8364d728dd9ad2a272ae035c0",
+   "seedBytes": 991159296,
+   "entries": 10721,
+   "added": 4,
+   "changed": 1,
+   "overlay": [
+    {
+     "path": "overlay/userland/visionos-first-boot.json",
+     "size": 1044,
+     "sha256": "5c325564a3b2ae6306c80f6b5ad24df0c89b9abb45cd93652480c50a27583ad7"
+    },
+    {
+     "path": "overlay/userland/xnuhost.conf",
+     "size": 69,
+     "sha256": "012f6fe61f372ba5f4c59a69d43d97d7f3a869f7314ffaeb6c5c327fb791378d"
+    }
+   ]
+  }
+ },
+ "kit": {
+  "files": [
+   {
+    "path": "oneios/userland/image-hook-visionos",
+    "size": 6512,
+    "sha256": "e372c258dac6c86d1e691a8a3e614d704b65e25f75efa1989ed87644ca71a38f"
+   }
+  ]
+ },
+ "kernelKit": {
+  "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedvision-kernel-kit-24N120-TESTONLY.tar.gz",
+  "size": 18339996,
+  "sha256": "c71c70dfd844152e21d5d10b9404eff8d017a1f33ed931515eace4ea43766876",
+  "files": [
+   {
+    "path": "kernel/xnu.macho",
+    "size": 24563680,
+    "sha256": "ac561ae3cd60fe7951474562af0db78ce81c94e20093e80c8f07c5da87cc7b02"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_match.py",
+    "size": 56503,
+    "sha256": "d87f4f10aeb306466948719f1674f26877b71bb1c60a4d8535687d2e1ff1a007"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fileset_shape.py",
+    "size": 2261,
+    "sha256": "d256a5714846268554493de069f53b896d3d17e3afcd0ec343fb938734832ca1"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-23F84-symbols.json",
+    "size": 42240,
+    "sha256": "63ebc5b6e549baf22898a070b7c2f9ebe8aa27505cd5effd9facf2c77f9ef644"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/fixtures/fileset-24A446-symbols.json",
+    "size": 57016,
+    "sha256": "fd41d1ca584e8510b792e27454b9c213cdf8af69ac675c3f99c328cf3c1cbdc5"
+   },
+   {
+    "path": "oneios/external/XnuPrelink/kc_image.py",
+    "size": 10141,
+    "sha256": "626642c7759fd331b15adf8fe64899274d01b78b7818f2116a3b6d1f9cd307b6"
+   },
+   {
+    "path": "oneios/kernel/prelink/lead/reviewed-lead-24A446-v54.json",
+    "size": 244676,
+    "sha256": "346d54e6eaf9f19e5cbd88c04b01a019028fa820d5a567eed1151bad485829da"
+   },
+   {
+    "path": "oneios/kernel/prelink/pairs-24A446.json",
+    "size": 285777,
+    "sha256": "4dc2901e3e20bbbe6c47993c435c35a4aaa1559a52057cf0cebddf461644b3f4"
+   },
+   {
+    "path": "oneios/kernel/prelink/reviewed-24A446-v54.json",
+    "size": 568294,
+    "sha256": "1bdac0dd944c9aa6f167c58d2b75e36c95bb338bb7c2c2d25994e37e2a70a2a8"
+   },
+   {
+    "path": "oneios/kernel/prelink/stubs-24A446.json",
+    "size": 61235,
+    "sha256": "75c78ca7dabe82a26e6cd926f314d2e9f61254728d9153493d244db6cc351d7b"
+   },
+   {
+    "path": "oneios/kernel/prelink/user/reviewed-user-24A446-v54.json",
+    "size": 2553,
+    "sha256": "910c9fc37f230d6cc8539125284a3b9a05c2f70415b5c19534c6c16c75661330"
+   },
+   {
+    "path": "oneios/kernel/unixnu/profiles/os/ios-27.0.1-24A446/profile.toml",
+    "size": 5296,
+    "sha256": "47393217bd4cee084f88498f18669a7da23944295b56ab83f2e33153a3996c67"
+   },
+   {
+    "path": "vision/kernel.kc.gpuaddon",
+    "size": 10178512,
+    "sha256": "bbe3bba7c0b9c645ba481078239a2cb481ec961604806788117a8d9b117c42df"
+   },
+   {
+    "path": "vision/kernel.kc.gpuaddon.cdhashes",
+    "size": 190,
+    "sha256": "1a8e1b1df182e35ce1613f572ad7305189411cc9527b24472cf45561d0309fb0"
+   },
+   {
+    "path": "vision/xnuhost.conf",
+    "size": 1196,
+    "sha256": "fa419ba0e6ac531980e16596a900193663e29bb651f8389b02ea2a5d8a8891b8"
+   }
+  ],
+  "build": "24A446",
+  "kernelcache": {
+   "member": "kernelcache.release.v54",
+   "decodedSha256": "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3"
+  },
+  "result": {
+   "kernel": {
+    "size": 95731712,
+    "sha256": "99b3b7d559e7ab08f47045fd5c3b0ab57c867b27bf57bc7e09ef74ee05f266fd"
+   },
+   "hashes": {
+    "size": 2976,
+    "sha256": "d5acfc94e2e6e1def62b1a914b24c277b6266b88db47a4a0553aaa8b50ccba8f"
+   },
+   "summary": {
+    "size": 47,
+    "sha256": "029a631cc26728da09f43d745219970c40808acbd441d4eea846f8fb609f6a4f"
+   }
+  },
+  "place": [
+   {
+    "file": "vision/xnuhost.conf",
+    "to": "xnuhost.conf",
+    "role": "conf"
+   },
+   {
+    "file": "vision/kernel.kc.gpuaddon",
+    "to": "kernel.kc.gpuaddon",
+    "role": "gpu-addon"
+   },
+   {
+    "file": "vision/kernel.kc.gpuaddon.cdhashes",
+    "to": "kernel.kc.gpuaddon.cdhashes",
+    "role": "gpu-addon-cdhashes"
+   }
+  ]
+ },
+ "files": [
+  {
+   "path": "os.img",
+   "role": "os",
+   "size": 17827889152,
+   "sha256": "7a78764b5b76e3d37c7a2bb567e8877cf1a211c1dcaf32a3cd581bad51befa0e",
+   "hashes": {
+    "path": "os.img.hashes",
+    "size": 544096,
+    "sha256": "bad5304a7eb357ac96774feb78a81ea9fbe709e394906828d9298200ed89515f"
+   },
+   "entry": {
+    "source": {
+     "component": "OS",
+     "member": "141-17569-165.dmg.aea",
+     "decrypted": true
+    },
+    "format": "apfs-raw",
+    "read_only": true,
+    "hashes": "os.img.hashes",
+    "apfs": {
+     "container_offset": 0,
+     "block_size": 4096,
+     "block_count": 4352512,
+     "container_uuid": "A1FCBCCE-8A95-45A4-9A8C-B60C3A523261",
+     "volumes": [
+      {
+       "name": "EclipseB24N120.N301OS",
+       "uuid": "316DABD3-86C0-4D8A-9942-F778EECCB25C",
+       "role": "system",
+       "case_sensitive": true,
+       "sealed": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "trust/static.trustcache",
+   "role": "trust-static",
+   "size": 75577,
+   "sha256": "078c451bba4b38c47f6fbade1527049bee5c0ed692b3ead495f00de2b701fd45",
+   "entry": {
+    "source": {
+     "component": "StaticTrustCache",
+     "member": "Firmware/141-17569-165.dmg.aea.trustcache",
+     "decrypted": false
+    },
+    "format": "img4-payload"
+   }
+  },
+  {
+   "path": "identity.adt",
+   "role": "identity",
+   "size": 3804,
+   "sha256": "3d4d16756c99ec9818943c48a356ddfe5421bcee842c3e4dea9d47293abf5707",
+   "from": "devicetree",
+   "by": "seed",
+   "entry": {
+    "format": "adt"
+   }
+  }
+ ],
+ "rooms": {
+  "recipe": "vision-rooms.json",
+  "size": 29356,
+  "sha256": "7e09d274ad0819f1859c31148a6918fc042142cb8768ff4ef1284271d05812cd",
+  "download": 193986560,
+  "bytes": 265764799,
+  "rootCa": "apple-root-ca.pem",
+  "rootCaSha256": "f476b5c8ebe6468094981fb6a986e3d930fd020f6f379248000395a1a854c125"
+ }
+}

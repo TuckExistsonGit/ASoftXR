@@ -95,7 +95,8 @@ final class HostedSeedJob {
     static String recipe(String script, HostedSetupPlan plan) throws IOException {
         HostedSetupPlan.Kit kit = plan.needKit();
         String text = "asoft " + plan.system.id + " seed recipe 1\n" + fill(script, vars(plan)) + "\n-- kit\n" + kitSums(kit) + "-- os\n"
-                + plan.file("os.img").sha256 + "\n" + (!plan.system.ios16() ? "" : plan.file("systemos.img").sha256 + "\n");
+                + plan.file("os.img").sha256 + "\n" + (!plan.system.ios16() ? "" : plan.file("systemos.img").sha256 + "\n")
+                + (plan.rooms == null ? "" : "-- rooms\n" + plan.rooms.sha256 + "\n");
         try {
             return HostedHashList.hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
@@ -524,7 +525,8 @@ final class HostedSeedJob {
      * HostedStoreSeed's, asked at the start: null here.
      */
     static String resultRefusal(File root, HostedSetupPlan plan, String resultSha256) {
-        if (!plan.system.mac() && !plan.system.duo() || !HostedData.exists(HostedRun.data(root))) {
+        // visionOS too: a set put there by hand has a Data store of its own seed, and a seed with another hash erases it
+        if (!plan.system.mac() && !plan.system.duo() && !plan.system.vision() || !HostedData.exists(HostedRun.data(root))) {
             return null;
         }
         String recorded = HostedStoreSeed.recorded(HostedRun.data(root));
@@ -735,7 +737,7 @@ final class HostedSeedJob {
 
     /** The overlay files the hook of watchOS and iOS 16 leaves (the scripts' list). */
     static String[] guestOverlay(HostedSystem s) {
-        return new String[] {"userland/" + (s.watch() ? "watchos" : "ios16") + "-first-boot.json", "userland/xnuhost.conf"};
+        return new String[] {"userland/" + (s.watch() ? "watchos" : s.vision() ? "visionos" : "ios16") + "-first-boot.json", "userland/xnuhost.conf"};
     }
 
     /**
@@ -751,7 +753,7 @@ final class HostedSeedJob {
             g.add("--tag");
             g.add(plan.system.id);
             g.add("--kind");
-            g.add(plan.system.watch() ? "watchos" : "ios16");
+            g.add(plan.system.watch() ? "watchos" : plan.system.vision() ? "visionos" : "ios16");
             g.add("--build");
             g.add(plan.build);
             g.add("--version");
@@ -783,7 +785,7 @@ final class HostedSeedJob {
             g.add("--seed-check");
             g.add("strict");
             g.add("--require");
-            g.add(plan.system.watch() ? "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" : "private/var/mobile");
+            g.add(plan.system.watch() || plan.system.vision() ? "System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" : "private/var/mobile");
             if (deviceTree != null) {
                 g.add("--devicetree");
                 g.add(deviceTree.getPath());
@@ -848,10 +850,18 @@ final class HostedSeedJob {
                 deviceTree = new File(HostedSetupCore.inputs(e.root), plan.memberByRole("devicetree").leaf());
             }
             String[] fail = {null};
+            // visionOS: the rooms come first (0 to 40 %), then the job (40 to 88 %)
+            int from = plan.system.vision() ? 40 : 0;
+            File rooms = null, extra = null;
+            if (plan.system.vision()) {
+                rooms = roomsDir(e.root);
+                extra = seedExtra(c, jd);
+                fetchRooms(c, e, plan, rooms, step);
+            }
             NativeTool.Listener l = new NativeTool.Listener() {
                 @Override
                 public void progress(int pct, String text) {
-                    e.progress.step(step, pct * 88 / 100, text);
+                    e.progress.step(step, from + pct * (88 - from) / 100, text);
                 }
 
                 @Override
@@ -866,8 +876,15 @@ final class HostedSeedJob {
                     }
                 }
             };
-            e.progress.step(step, 0, "Starting the seed job");
-            NativeTool.Result r = NativeTool.run(NativeTool.path(c), hookToolArgs(plan, os, systemos, deviceTree, kitDir, work), jd, l, e.cancelled);
+            e.progress.step(step, from, "Starting the seed job");
+            List<String> args = hookToolArgs(plan, os, systemos, deviceTree, kitDir, work);
+            if (rooms != null) {
+                args.add("--rooms");
+                args.add(rooms.getPath());
+                args.add("--seed-extra");
+                args.add(extra.getPath());
+            }
+            NativeTool.Result r = NativeTool.run(NativeTool.path(c), args, jd, l, e.cancelled);
             if (r.rc != 0) {
                 String tail = r.killed() ? "the phone ended it (its memory killer): " + String.join(" | ", r.tail) : String.join(" | ", r.tail);
                 throw new IOException(failureText(plan.system, r.rc, fail[0], tail));
@@ -883,11 +900,64 @@ final class HostedSeedJob {
                 throw new IOException(refused);
             }
             place(unpacked, toImage, toKeep, recipe);
+            if (rooms != null) {
+                HostedSetupCore.deleteTree(rooms);
+            }
             e.progress.step(step, 100, "The seed is made");
         } finally {
             keepConsoleLines(c, e, console, job);
             HostedSetupCore.deleteTree(jd);
         }
+    }
+
+    /** visionOS's rooms, fetched and checked, until the seed that holds them is in place (so a Resume does not fetch them again). */
+    static File roomsDir(File root) {
+        return new File(root, "setup/rooms");
+    }
+
+    /** The segments of Apple's archive while the rooms are made of them. */
+    static File roomsFetch(File root) {
+        return new File(root, "setup/roomsfetch");
+    }
+
+    private static final String FLAG = "preferences/FeatureFlags/Domain/RealityEnvironment.plist";
+
+    /** The one file beside the rooms (our own: the feature flag that lists environments on a virtual headset), as a tree in @jd. */
+    private static File seedExtra(Context c, File jd) throws IOException {
+        File dir = new File(jd, "seed-extra"), f = new File(dir, FLAG);
+        f.getParentFile().mkdirs();
+        Files.write(f.toPath(), asset(c, "setup/phone/vision/seed-extra/" + FLAG).getBytes(StandardCharsets.UTF_8));
+        return dir;
+    }
+
+    /** The asset @name, which must have the SHA-256 the plan pins. */
+    private static byte[] pinned(Context c, String name, String sha256) throws IOException {
+        byte[] b;
+        try (InputStream s = c.getAssets().open(name)) {
+            b = Io.readAll(s);
+        } catch (IOException e) {
+            throw new IOException("this build has no " + name + " (pull-setup.sh): " + e.getMessage());
+        }
+        try {
+            if (!HostedHashList.hex(MessageDigest.getInstance("SHA-256").digest(b)).equals(sha256)) {
+                throw new IOException("this build's " + name + " is not the one its plan pins (pull-setup.sh)");
+            }
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        return b;
+    }
+
+    private static void fetchRooms(Context c, HostedSetupCore.Env e, HostedSetupPlan plan, File rooms, String step) throws IOException {
+        HostedSetupPlan.RoomsPin pin = plan.rooms;
+        HostedRooms.Recipe recipe = HostedRooms.parse(new String(pinned(c, "setup/" + pin.recipe, pin.sha256), StandardCharsets.UTF_8));
+        byte[] ca = pinned(c, "setup/phone/vision/" + pin.rootCa, pin.rootCaSha256);
+        e.progress.step(step, 0, "Asking Apple for the visionOS simulator runtime");
+        note(c, "setup-hosted: the rooms: " + recipe.downloadBytes / 1_000_000 + " MB of Apple's " + recipe.assetType + " " + recipe.build);
+        HostedRooms.make(recipe, HostedRooms.network(ca), HostedRooms.nativeLz(), roomsFetch(e.root), rooms, (fetching, done, total) ->
+                e.progress.step(step, (int) (fetching ? done * 35 / Math.max(1, total) : 35 + done * 5 / Math.max(1, total)),
+                        fetching ? "Fetching the rooms from Apple: " + done / 1_000_000 + " of " + total / 1_000_000 + " MB" : "Unpacking the rooms"),
+                e.cancelled);
     }
 
     /** The job's console (what the tool printed) stays in setup/phone/logs for later questions. */
