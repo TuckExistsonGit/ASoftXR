@@ -23,6 +23,7 @@ final class HostedRam {
     static final int[] WATCHOS = {1024, 2048, 3072};
     static final int[] IOS7 = {2048, 3072};
     static final int[] DUO = {4096, 6144};
+    /** 4096 by default: with 5120 the S25 (12 GB) was left 566 MB when head tracking opened the camera, and the sound froze for seconds. */
     static final int[] VISIONOS = {4096, 5120, 6144};
 
     /**
@@ -35,6 +36,7 @@ final class HostedRam {
             {HostedSystem.IOS16, 3072},
             {HostedSystem.WATCHOS, 3072},
             {HostedSystem.DUO, 4096},
+            {HostedSystem.VISIONOS, 4096},
             {HostedSystem.VISIONOS, 5120},
             {HostedSystem.VISIONOS, 6144},
     };
@@ -46,7 +48,7 @@ final class HostedRam {
      */
     private static final Object[][] OPEN_ANYWAY = {
             {HostedSystem.IOS27, 6144},
-            {HostedSystem.VISIONOS, 5120},      // what its runs on the S25 use, and 6 GB before them; a set put there by hand asks for one by
+            {HostedSystem.VISIONOS, 5120},      // the default before 4 GB, and 6 GB before that; a set put there by hand asks for one by
             {HostedSystem.VISIONOS, 6144},      // its dev-args.txt (--ram)
     };
 

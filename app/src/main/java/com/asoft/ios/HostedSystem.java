@@ -81,7 +81,7 @@ final class HostedSystem {
      * (own()) like the watch, with its own CPUs and boot words (HostedRun.visionSets), and it never takes the watch's add-on
      * update (HostedAddonWatch): its plug-in is part of the set (the kernel kit places it).
      */
-    static final HostedSystem VISIONOS = new HostedSystem("hostedvision", "visionOS", "visionOS", "Apple Vision Pro", "many", "hostedvision", 5120);
+    static final HostedSystem VISIONOS = new HostedSystem("hostedvision", "visionOS", "visionOS", "Apple Vision Pro", "many", "hostedvision", 4096);
 
     /** Every system the hosted mode starts and sets up, in the home page's order. */
     static final HostedSystem[] ALL = {IOS27, MACOS, WATCHOS, IOS16, IOS7, DUO, VISIONOS};

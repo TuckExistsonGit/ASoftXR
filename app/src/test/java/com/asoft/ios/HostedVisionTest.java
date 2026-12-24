@@ -41,7 +41,7 @@ public class HostedVisionTest {
         assertEquals("visionOS", v.shortName);
         assertEquals("Apple Vision Pro", v.device);
         assertEquals("many", v.taskProcesses);
-        assertEquals(5120, v.ramMiB);
+        assertEquals(4096, v.ramMiB);
         assertEquals("hosted_hostedvision", v.channelId());
         assertTrue(v.vision());
         assertTrue(v.own());
@@ -60,12 +60,16 @@ public class HostedVisionTest {
     public void ramChoicesAreFourFiveAndSixGb() {
         HostedSystem v = HostedSystem.VISIONOS;
         assertArrayEquals(new int[] {4096, 5120, 6144}, HostedRam.choices(v));
-        assertEquals(5120, HostedRam.defaultMiB(v));
+        assertEquals(4096, HostedRam.defaultMiB(v));
         assertEquals(6144, HostedRam.clamp(v, 6144));
-        assertEquals(5120, HostedRam.clamp(v, 3072));
+        assertEquals(4096, HostedRam.clamp(v, 3072));
         long gib = 1L << 30, s25 = 10_513L << 20;
-        assertEquals(5120, HostedRam.defaultFor(v, 15 * gib));
-        // the S25: 6 GB does not fit by the rule, but stays a choice with the warning; so does 5 GB, the one its runs use
+        assertEquals(4096, HostedRam.defaultFor(v, 15 * gib));
+        // the S25 as Android counts it (11113 MiB): 5 GB fits by the rule there, and is still not what it starts with
+        assertTrue(HostedRam.fits(11_113L << 20, 5120));
+        assertEquals(4096, HostedRam.defaultFor(v, 11_113L << 20));
+        assertEquals(5120, HostedRam.resolve(v, 5120, 11_113L << 20));      // a stored choice stays
+        // the S25: 6 GB does not fit by the rule, but stays a choice with the warning; so does 5 GB, the default before
         assertTrue(HostedRam.selectable(v, 5120, s25));
         assertTrue(HostedRam.selectable(v, 6144, s25));
         assertEquals(6144, HostedRam.resolve(v, 6144, s25));
@@ -108,7 +112,7 @@ public class HostedVisionTest {
         File without = tmp.newFolder("noaddon");
         List<String> c = HostedRun.command(HostedSystem.VISIONOS, "/lib/libxnuhost.so", with, DATA, SESSION, HostedSystem.VISIONOS.ramMiB, null);
         List<String> want = new java.util.ArrayList<>(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", with.getPath(),
-                "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "5120M", "--display", "shm", "--no-input",
+                "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "4096M", "--display", "shm", "--no-input",
                 "--set", "input-socket=1", "--set", "wifi=user", "--set", "cpus=8", "--set", "clusters=EEPPPPPP", "--set", "baseband=off"));
         // no pointer device in visionOS: the word for the kernels that do not have it off by themselves
         assertTrue(HostedRun.VISION_WORDS.contains("asoft-hid-pointer=0"));
@@ -120,7 +124,7 @@ public class HostedVisionTest {
         want.add("boot-args-add=asoft-headpose-live=1");
         assertEquals(want, c);
         assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 4096, null).contains("4096M"));
-        assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 3072, null).contains("5120M"));
+        assertTrue(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 3072, null).contains("4096M"));
         // a set without its plug-in starts on the CPU, 2D, once; the gate's CPU drawing does too
         assertEquals(1, Collections.frequency(HostedRun.command(HostedSystem.VISIONOS, "/e", without, DATA, SESSION, 6144, null), "gpu=2d"));
         assertEquals(1, Collections.frequency(HostedRun.command(HostedSystem.VISIONOS, "/e", with, DATA, SESSION, 6144, null, true), "gpu=2d"));

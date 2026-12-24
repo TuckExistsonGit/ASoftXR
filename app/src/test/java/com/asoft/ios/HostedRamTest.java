@@ -145,6 +145,7 @@ public class HostedRamTest {
         assertTrue(HostedRam.triedOnPhone(HostedSystem.MACOS, 4096));
         assertTrue(HostedRam.triedOnPhone(HostedSystem.IOS16, 3072));
         assertTrue(HostedRam.triedOnPhone(HostedSystem.WATCHOS, 3072));
+        assertTrue(HostedRam.triedOnPhone(HostedSystem.VISIONOS, 4096));
         assertTrue(HostedRam.triedOnPhone(HostedSystem.VISIONOS, 6144));
         for (HostedSystem s : HostedSystem.EVERY) {
             for (int mib : HostedRam.choices(s)) {
