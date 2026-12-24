@@ -10,11 +10,11 @@ import android.os.Bundle;
  * check and does not mark it seen, so the next start offers it again. The page is portrait and keeps itself through
  * rotation (see the manifest), so the check and the animation are never restarted by the system.
  *
- * <p>A debuggable build also takes {@code --es demo strong|some|weak} from adb: the screen then plays a scripted check
+ * <p>A debuggable build also takes {@code --es demo strong|some|weak|fold} from adb: the screen then plays a scripted check
  * ({@link OnboardingDemo}) and its buttons only close the page, so the look can be seen without the logic.
  */
 public class OnboardingActivity extends Activity implements OnboardingView.Host, OnboardingProbe.Listener {
-    /** The adb extra of the demo, and its values (strong, some, weak). */
+    /** The adb extra of the demo, and its values (strong, some, weak, fold: a phone that folds). */
     static final String EXTRA_DEMO = "demo";
 
     private OnboardingView view;
@@ -30,7 +30,7 @@ public class OnboardingActivity extends Activity implements OnboardingView.Host,
         DevNight.apply(this);
         String want = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 ? getIntent().getStringExtra(EXTRA_DEMO) : null;
-        demo = "strong".equals(want) || "some".equals(want) || "weak".equals(want);
+        demo = "strong".equals(want) || "some".equals(want) || "weak".equals(want) || "fold".equals(want);
         script = want;
         view = new OnboardingView(this, this);
         view.setFitsSystemWindows(true);

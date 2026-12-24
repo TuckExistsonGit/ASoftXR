@@ -52,6 +52,9 @@ import java.util.List;
         /** macOS, iOS 16 and watchOS, each by its guest key; a system left out counts as not in this build. */
         final List<Other> others = new ArrayList<>();
 
+        /** The phone folds like a book (PhoneFold): the iPhone Duo is checked too and gets a page before the tree. */
+        boolean folds;
+
         /** Root was seen on this phone (RootDetect.look(context).any()): an su file or a root manager app. Never asked for. */
         boolean rootSeen;
         /** This phone model has a rooted port in ports/ (RootedDevice.fits(RootedDevice.here())). */
@@ -85,7 +88,7 @@ import java.util.List;
     }
 
     /** The guest keys of the rows (TestedPhones.IOS27, IOS16 and WATCH are the app's; macOS has none there). */
-    static final String MACOS = "macos";
+    static final String MACOS = "macos", DUO = "duo";
 
     /** The four systems of the answer page, in its order: name and guest key. */
     static final String[][] SYSTEMS = {{"iOS 27", TestedPhones.IOS27}, {"macOS", MACOS}, {"iOS 16", TestedPhones.IOS16}, {"watchOS", TestedPhones.WATCH}};
@@ -110,6 +113,10 @@ import java.util.List;
         final List<String> others = new ArrayList<>();
         /** The answer page's rows, one per system (see {@link #rows}); empty for a pick the demo makes by hand. */
         final List<Row> systems = new ArrayList<>();
+        /** iPhone Duo, for a phone that folds and can run it; null: nothing is said about it. Not one of the tree's systems. */
+        Row duo;
+        /** Its setup's download in words, "" = not known. */
+        String duoDownload = "";
         /** The line under the main button ("from Apple, about an hour"), "" for none. */
         String hint = "";
 
@@ -192,6 +199,15 @@ import java.util.List;
         }
         p.hint = hintFor(p.guest);
         p.systems.addAll(rows(f, ok27, rooted));
+        if (f.folds) {
+            Row r = otherRow(f, "iPhone Duo", DUO);
+            p.duo = r.yes ? r : null;
+            for (Other o : f.others) {
+                if (DUO.equals(o.guest) && o.download != null) {
+                    p.duoDownload = o.download;
+                }
+            }
+        }
         if (p.guest.isEmpty()) {
             for (Row r : p.systems) {
                 if (r.yes && !r.guest.isEmpty()) {

@@ -26,6 +26,10 @@ abstract class OrchardScreen extends FrameLayout implements OrchardStage.Host {
     final boolean still;
     final OrchardStage stage;
     final TextView skip, button, foot;
+    private final FrameLayout picture;
+    /** The Duo in the tree's place, for a phone that folds ({@link #showDuo}); made when it is wanted. */
+    private DuoHello duo;
+    private float room = 1f;
     private final LinearLayout words;
     private final ScrollView scroll;
     private final List<View> parts = new ArrayList<>();
@@ -44,7 +48,10 @@ abstract class OrchardScreen extends FrameLayout implements OrchardStage.Host {
         stage = new OrchardStage(c, this, still);
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, 0, 1f);
         tl.topMargin = dp(20);
-        column.addView(stage, tl);
+        picture = new FrameLayout(c);
+        picture.setClipChildren(false);
+        picture.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        column.addView(picture, tl);
 
         scroll = new ScrollView(c);
         scroll.setVerticalScrollBarEnabled(false);
@@ -93,7 +100,27 @@ abstract class OrchardScreen extends FrameLayout implements OrchardStage.Host {
         return dp(Math.min(want, k.screenHeightDp * WORDS_SHARE * Math.min(more, 1.2f)));
     }
 
+    /** The Duo that bends with the phone instead of the tree, or the tree again. */
+    final void showDuo(boolean on) {
+        if (on && duo == null) {
+            duo = new DuoHello(getContext(), still);
+            picture.addView(duo, new FrameLayout.LayoutParams(-1, -1));
+        }
+        if (duo != null) {
+            duo.setVisibility(on ? VISIBLE : GONE);
+        }
+        stage.setVisibility(on ? INVISIBLE : VISIBLE);
+    }
+
+    /** A phone that folds changes its screen under this page. */
+    @Override
+    protected void onConfigurationChanged(android.content.res.Configuration now) {
+        super.onConfigurationChanged(now);
+        roomForWords(room);
+    }
+
     final void roomForWords(float more) {
+        room = more;
         int h = wordsHeight(more);
         if (scroll.getLayoutParams().height != h) {
             scroll.getLayoutParams().height = h;
@@ -120,6 +147,16 @@ abstract class OrchardScreen extends FrameLayout implements OrchardStage.Host {
         wordsAt = SystemClock.uptimeMillis();
         frame();
         postOnAnimation(tick);
+    }
+
+    /** A new step whose heading has a word over it, such as "Experiment". */
+    final void say(String over, String heading) {
+        say(heading);
+        TextView t = text(over, 14, Ui.ORANGE);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        words.addView(t, 0, new LinearLayout.LayoutParams(-1, -2));
+        parts.add(0, t);
+        frame();
     }
 
     final void sentence(String s, int topDp) {

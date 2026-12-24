@@ -188,28 +188,35 @@ final class OnboardingProbe {
         }
     }
 
-    /** The same gate for macOS, iOS 16 and watchOS (its facts are the phone's: the engine's self-test is kept, so this is quick). */
+    /** The same gate for macOS, iOS 16 and watchOS, and for the iPhone Duo on a phone that folds (its facts are the phone's: the engine's self-test is kept, so this is quick). */
     private void others(OnboardingPick.Facts f) {
         HostedSystem[] systems = {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS};
         for (int i = 0; i < systems.length; i++) {
-            HostedSystem s = systems[i];
-            OnboardingPick.Other o = new OnboardingPick.Other(OnboardingPick.SYSTEMS[i + 1][0], OnboardingPick.SYSTEMS[i + 1][1]);
-            try {
-                o.inBuild = HostedDevice.carried(app) && PhoneSetupHosted.hasPlan(app, s);
-                if (o.inBuild) {
-                    HostedGate.Verdict v = HostedDevice.check(app, s);
-                    o.ran = true;
-                    o.ok = v.ok();
-                    o.reasons.addAll(v.reasons);
-                    o.note = v.note == null ? "" : v.note;
-                    o.need = setupNeed(s);
-                    o.download = downloadWords(s);
-                }
-            } catch (RuntimeException e) {
-                AppLog.note(app, "onboarding: the check of " + s.name + " failed: " + e);
-            }
-            f.others.add(o);
+            f.others.add(other(systems[i], OnboardingPick.SYSTEMS[i + 1][0], OnboardingPick.SYSTEMS[i + 1][1]));
         }
+        f.folds = PhoneFold.book(app);
+        if (f.folds) {
+            f.others.add(other(HostedSystem.DUO, "iPhone Duo", OnboardingPick.DUO));
+        }
+    }
+
+    private OnboardingPick.Other other(HostedSystem s, String name, String guest) {
+        OnboardingPick.Other o = new OnboardingPick.Other(name, guest);
+        try {
+            o.inBuild = HostedDevice.carried(app) && PhoneSetupHosted.hasPlan(app, s);
+            if (o.inBuild) {
+                HostedGate.Verdict v = HostedDevice.check(app, s);
+                o.ran = true;
+                o.ok = v.ok();
+                o.reasons.addAll(v.reasons);
+                o.note = v.note == null ? "" : v.note;
+                o.need = setupNeed(s);
+                o.download = downloadWords(s);
+            }
+        } catch (RuntimeException e) {
+            AppLog.note(app, "onboarding: the check of " + s.name + " failed: " + e);
+        }
+        return o;
     }
 
     /** What the setup of @s needs free, as its own screen computes it (-1: not known). */

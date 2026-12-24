@@ -29,7 +29,7 @@ final class WhatsNewText {
     static final class Page {
         /** With the apple that opens on it (OrchardStage.SYSTEMS), -1 for the tree. */
         enum Art {
-            HELLO(-1), MAC(1), WATCH(2), IOS16(3), EXPERIMENTS(-1), PHONE(-1);
+            HELLO(-1), DUO(-1), MAC(1), WATCH(2), IOS16(3), EXPERIMENTS(-1), PHONE(-1);
 
             final int apple;
 
@@ -65,6 +65,8 @@ final class WhatsNewText {
     static final class Facts {
         /** The build shows macOS on the home screen; it shows watchOS and iOS 16 run the way iOS 27 does. */
         boolean mac, family;
+        /** The phone folds like a book and the iPhone Duo can run on it (PhoneFold, the engine's check). */
+        boolean duo;
         /** iOS 27 is set up on this phone; its set needs this version's update before it starts. */
         boolean ios27, ios27Update;
         /** An older version's QEMU systems still on the phone (OldQemuInstall.findAll); never null. */
@@ -89,14 +91,29 @@ final class WhatsNewText {
         return "Now on the phone's own chip too." + (emulatorOut ? " The emulator is out of the app, so the app is much smaller." : "");
     }
 
-    static final String EXPERIMENTS_HEADING = "Three experiments";
+    /** For a phone that folds, here and in the first run: the word over the heading, the heading, and what to expect. */
+    static final String EXPERIMENT = "Experiment", DUO_HEADING = "This phone folds. So does iPhone Duo.", DUO_GET = "Set up iPhone Duo";
+    private static final String DUO_LINE = "It follows your phone's hinge. Not tried on a folding phone yet";
+
+    /** @ios27: iOS 27 runs on this phone too, and is the one to pick for speed. */
+    static String duoLine(boolean ios27) {
+        return DUO_LINE + (ios27 ? "; for speed, pick iOS 27." : ".");
+    }
+
+    /** Without the Duo where it had a page of its own. */
+    static String experimentsHeading(boolean duoShown) {
+        return duoShown ? "Two more experiments" : "Three experiments";
+    }
+
     static final String EXPERIMENTS_LINE = "Tried on one phone so far. Each is on the home screen.";
 
     /** The experiments' page: each system's small device and what it is. */
-    static List<Note> experiments() {
+    static List<Note> experiments(boolean duoShown) {
         List<Note> n = new ArrayList<>();
         n.add(new Note(HomeSystem.Device.IPHONE_HOME, false, "iOS 7, as an iPhone 5s with its Home button."));
-        n.add(new Note(HomeSystem.Device.DUO, false, "iPhone Duo, with both of its screens and a fold you move by hand."));
+        if (!duoShown) {
+            n.add(new Note(HomeSystem.Device.DUO, false, "iPhone Duo, with both of its screens and a fold you move by hand."));
+        }
         n.add(new Note(HomeSystem.Device.VISION, false, "visionOS. Turn the phone to look around."));
         return n;
     }
@@ -107,13 +124,16 @@ final class WhatsNewText {
     static List<Page> pages(Facts f, String name) {
         List<Page> p = new ArrayList<>();
         p.add(new Page(Page.Art.HELLO, helloHeading(name), HELLO_LINE));
+        if (f.duo) {
+            p.add(new Page(Page.Art.DUO, DUO_HEADING, duoLine(true)));
+        }
         if (f.mac) {
             p.add(new Page(Page.Art.MAC, MAC_HEADING, MAC_LINE));
         }
         if (f.family) {
             p.add(new Page(Page.Art.WATCH, WATCH_HEADING, WATCH_LINE));
             p.add(new Page(Page.Art.IOS16, IOS16_HEADING, ios16Line(EMULATOR_OUT)));
-            p.add(new Page(Page.Art.EXPERIMENTS, EXPERIMENTS_HEADING, EXPERIMENTS_LINE));
+            p.add(new Page(Page.Art.EXPERIMENTS, experimentsHeading(f.duo), EXPERIMENTS_LINE));
         }
         p.add(new Page(Page.Art.PHONE, PHONE_HEADING, ""));
         return p;

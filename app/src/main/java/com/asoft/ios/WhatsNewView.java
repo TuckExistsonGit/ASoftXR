@@ -19,6 +19,9 @@ final class WhatsNewView extends OrchardScreen {
     interface Host {
         /** Skip, Done or Back: the screen is over. */
         void leave();
+
+        /** "Set up iPhone Duo": the screen is over and the setup opens there. */
+        void duo();
     }
 
     /** The jar is seen as it was this long before the tree outgrows it. */
@@ -28,12 +31,14 @@ final class WhatsNewView extends OrchardScreen {
     private final List<WhatsNewText.Page> pages;
     private final List<WhatsNewText.Note> notes;
     private final Runnable outgrow = () -> stage.grow(OrchardPlay.GROWN);
+    private final boolean duo;
     private int page;
 
     WhatsNewView(Context c, Host host, WhatsNewText.Facts facts, int startPage, boolean stillForced) {
         super(c, stillForced);
         this.host = host;
         this.pages = WhatsNewText.pages(facts, Brand.NAME);
+        this.duo = facts.duo;
         this.notes = WhatsNewText.notes(facts);
         setContentDescription(WhatsNewText.TITLE);
         skip.setText(WhatsNewText.SKIP);
@@ -75,10 +80,16 @@ final class WhatsNewView extends OrchardScreen {
         page = to;
         WhatsNewText.Page p = pages.get(to);
         boolean last = to == pages.size() - 1;
-        List<WhatsNewText.Note> rows = last ? notes : p.art == WhatsNewText.Page.Art.EXPERIMENTS ? WhatsNewText.experiments() : null;
+        List<WhatsNewText.Note> rows = last ? notes : p.art == WhatsNewText.Page.Art.EXPERIMENTS ? WhatsNewText.experiments(duo) : null;
         roomForWords(rows != null ? WhatsNewLayout.lastPageRoom(rows.size()) : 1f);
         stage.open(p.art.apple);
-        say(p.heading);
+        boolean folds = p.art == WhatsNewText.Page.Art.DUO;
+        showDuo(folds);
+        if (folds) {
+            say(WhatsNewText.EXPERIMENT, p.heading);
+        } else {
+            say(p.heading);
+        }
         if (!p.line.isEmpty()) {
             sentence(p.line, 10);
         }
@@ -87,7 +98,7 @@ final class WhatsNewView extends OrchardScreen {
                 part(note(getContext(), rows.get(i)), i == 0 ? 8 : 0);
             }
         }
-        buttons(last ? WhatsNewText.DONE : WhatsNewText.NEXT, "", false);
+        buttons(last ? WhatsNewText.DONE : WhatsNewText.NEXT, folds ? WhatsNewText.DUO_GET : "", folds);
         skip.setVisibility(last ? INVISIBLE : VISIBLE);
     }
 
@@ -113,7 +124,9 @@ final class WhatsNewView extends OrchardScreen {
     }
 
     @Override
-    void foot() {}
+    void foot() {
+        host.duo();
+    }
 
     @Override
     void skip() {

@@ -57,6 +57,10 @@ final class OnboardingDemo {
                 p.systems.add(new OnboardingPick.Row(name, true, "yes", "Not emulated: it runs on the phone's own chip.", OnboardingPick.SYSTEMS[i][1], info[i]));
             }
         }
+        if ("fold".equals(script)) {
+            p.duo = new OnboardingPick.Row("iPhone Duo", true, "yes", "", OnboardingPick.DUO);
+            p.duoDownload = "12.5 GB from Apple, about an hour";
+        }
         return p;
     }
 }

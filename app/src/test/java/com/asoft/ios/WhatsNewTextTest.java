@@ -36,9 +36,24 @@ public class WhatsNewTextTest {
         assertEquals("Now on the phone's own chip too. The emulator is out of the app, so the app is much smaller.", p.get(3).line);
         assertEquals("Three experiments", p.get(4).heading);
         assertEquals("Tried on one phone so far. Each is on the home screen.", p.get(4).line);
-        assertEquals(3, WhatsNewText.experiments().size());
+        assertEquals(3, WhatsNewText.experiments(false).size());
         assertEquals("On this phone", p.get(5).heading);
         assertEquals("Now on the phone's own chip too.", WhatsNewText.ios16Line(false));
+    }
+
+    @Test
+    public void aPhoneThatFoldsSeesTheDuoRightAfterTheName() {
+        WhatsNewText.Facts f = all();
+        f.duo = true;
+        List<WhatsNewText.Page> p = WhatsNewText.pages(f, "Name");
+        assertEquals(7, p.size());
+        assertEquals(WhatsNewText.Page.Art.DUO, p.get(1).art);
+        assertEquals("This phone folds. So does iPhone Duo.", p.get(1).heading);
+        assertEquals("It follows your phone's hinge. Not tried on a folding phone yet; for speed, pick iOS 27.", p.get(1).line);
+        assertEquals("It follows your phone's hinge. Not tried on a folding phone yet.", WhatsNewText.duoLine(false));
+        // it is not told twice
+        assertEquals("Two more experiments", p.get(5).heading);
+        assertEquals(2, WhatsNewText.experiments(true).size());
     }
 
     @Test
@@ -111,7 +126,7 @@ public class WhatsNewTextTest {
         for (WhatsNewText.Page p : WhatsNewText.pages(f, Brand.NAME)) {
             all.append(p.heading).append(' ').append(p.line).append(' ');
         }
-        for (WhatsNewText.Note n : WhatsNewText.experiments()) {
+        for (WhatsNewText.Note n : WhatsNewText.experiments(false)) {
             all.append(n.line).append(' ');
         }
         for (WhatsNewText.Note n : WhatsNewText.notes(f)) {

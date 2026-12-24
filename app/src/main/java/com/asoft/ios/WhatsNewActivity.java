@@ -12,8 +12,8 @@ import java.util.List;
  * also records it as seen. What it says about this phone (iOS 27's set, an older version's systems) is read off the UI
  * thread first; the screen comes up when that is known, a moment after the black page.
  * <p>
- * A debuggable build also takes from adb: {@code --es demo full|plain} (made-up facts: everything an update can leave, or
- * nothing), {@code --ei page N} (start on that page) and {@code --ez still true} (as with the system's animations off), so
+ * A debuggable build also takes from adb: {@code --es demo full|plain|fold} (made-up facts: everything an update can leave,
+ * nothing, or a phone that folds), {@code --ei page N} (start on that page) and {@code --ez still true} (as with the system's animations off), so
  * the look can be seen on any phone. A demo records nothing.
  */
 public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
@@ -22,7 +22,7 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
     static final String EXTRA_DEMO = "demo", EXTRA_PAGE = "page", EXTRA_STILL = "still";
 
     private WhatsNewView view;
-    private boolean record;
+    private boolean record, made;
     private boolean gone;
 
     @Override
@@ -33,10 +33,13 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
         String demo = debug ? getIntent().getStringExtra(EXTRA_DEMO) : null;
         int page = debug ? getIntent().getIntExtra(EXTRA_PAGE, 0) : 0;
         boolean still = debug && getIntent().getBooleanExtra(EXTRA_STILL, false);
+        made = demo != null;
         record = demo == null && !getIntent().getBooleanExtra(EXTRA_AGAIN, false);
         getWindow().getDecorView().setBackgroundColor(Ui.BG);
         if (demo != null) {
-            open(demo(demo.equals("full")), page, still);
+            WhatsNewText.Facts f = demo(demo.equals("full"));
+            f.duo = demo.equals("fold");
+            open(f, page, still);
             return;
         }
         new Thread(() -> {
@@ -62,6 +65,8 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
         f.mac = HostedDevice.panelShown(this) && Brand.MACOS_ON_HOME;
         f.family = HostedDevice.carried(this);
         try {
+            f.duo = PhoneFold.book(this) && f.family && PhoneSetupHosted.hasPlan(this, HostedSystem.DUO)
+                    && HostedDevice.check(this, HostedSystem.DUO).ok();
             f.ios27 = PhoneSetupHosted.installed(this);
             f.ios27Update = f.ios27 && PhoneSetupHosted.updateState(this).needed();
             f.old = OldQemuInstall.findAll(getFilesDir());
@@ -94,6 +99,15 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
             WhatsNew.markSeen(this);
         }
         finish();
+    }
+
+    @Override
+    public void duo() {
+        boolean first = !gone;
+        leave();
+        if (first && !made) {
+            startActivity(SetupActivity.openAt(this, HostedSystem.DUO));
+        }
     }
 
     @Override

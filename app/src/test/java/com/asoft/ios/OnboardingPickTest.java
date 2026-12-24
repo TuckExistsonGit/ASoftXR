@@ -231,4 +231,36 @@ public class OnboardingPickTest {
         assertFalse(p.systems.get(0).yes);
         assertTrue(p.systems.get(2).yes);
     }
+
+    private static OnboardingPick.Facts folding(boolean ok) {
+        OnboardingPick.Facts f = strong();
+        f.folds = true;
+        OnboardingPick.Other o = new OnboardingPick.Other("iPhone Duo", OnboardingPick.DUO);
+        o.inBuild = o.ran = true;
+        o.ok = ok;
+        o.download = "12.5 GB from Apple";
+        f.others.add(o);
+        return f;
+    }
+
+    @Test
+    public void aPhoneThatFoldsIsToldAboutTheDuoWhereItRuns() {
+        OnboardingPick.Pick p = OnboardingPick.decide(folding(true));
+        assertEquals(OnboardingPick.DUO, p.duo.guest);
+        assertEquals("12.5 GB from Apple", p.duoDownload);
+        // iOS 27 stays the proposed one, and the tree keeps its four
+        assertEquals(TestedPhones.IOS27, p.guest);
+        assertEquals(4, p.systems.size());
+        assertEquals(HostedSystem.DUO, Onboarding.systemOf(p.duo.guest));
+    }
+
+    @Test
+    public void nothingIsSaidAboutTheDuoElsewhere() {
+        org.junit.Assert.assertNull(OnboardingPick.decide(strong()).duo);
+        org.junit.Assert.assertNull(OnboardingPick.decide(folding(false)).duo);
+        OnboardingPick.Facts f = folding(true);
+        f.others.get(0).need = 40_000_000_000L;
+        f.freeBytes = 5_000_000_000L;
+        org.junit.Assert.assertNull(OnboardingPick.decide(f).duo);
+    }
 }

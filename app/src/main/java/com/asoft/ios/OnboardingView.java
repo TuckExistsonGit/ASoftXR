@@ -33,9 +33,9 @@ final class OnboardingView extends OrchardScreen {
 
     static final String PLANT = "Plant the seed", PLANT_LINE = "This checks the phone. Nothing is downloaded yet.",
             CHECKING = "Looking at this phone", TAP = "Tap an apple to open it.", TAP_WHY = "Tap an apple to see why.",
-            DONE = "Done", CLOSE = "Close", SKIP = "Skip", BACK = "Back to the tree";
+            DONE = "Done", CLOSE = "Close", SKIP = "Skip", BACK = "Back to the tree", ALL = "See the other systems";
 
-    private static final int HELLO = 0, CHECK = 1, ANSWER = 2;
+    private static final int HELLO = 0, CHECK = 1, ANSWER = 2, DUO = 3;
     /** The apples redden this long after the tree stands, each a little after the one before. */
     private static final long RIPE_AFTER_MS = 1100, RIPE_NEXT_MS = 260;
 
@@ -59,6 +59,8 @@ final class OnboardingView extends OrchardScreen {
     void press() {
         if (page == HELLO) {
             plant();
+        } else if (page == DUO) {
+            host.get(answered.duo.guest);
         } else if (page == ANSWER) {
             OnboardingPick.Row r = stage.opened() < 0 ? null : system[stage.opened()];
             if (r == null) {
@@ -73,6 +75,10 @@ final class OnboardingView extends OrchardScreen {
 
     @Override
     void foot() {
+        if (page == DUO) {
+            tree();
+            return;
+        }
         back();
     }
 
@@ -174,9 +180,35 @@ final class OnboardingView extends OrchardScreen {
 
     @Override
     public void grown() {
-        page = ANSWER;
         skip.setVisibility(INVISIBLE);
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        if (answered.duo != null) {
+            duo();
+        } else {
+            page = ANSWER;
+            answer();
+        }
+    }
+
+    /** A phone that folds sees the Duo fold with it first; iOS 27 is named as the one for speed. */
+    private void duo() {
+        page = DUO;
+        showDuo(true);
+        boolean ios27 = false;
+        for (OnboardingPick.Row r : answered.systems) {
+            ios27 |= r.yes && TestedPhones.IOS27.equals(r.guest);
+        }
+        say(WhatsNewText.EXPERIMENT, WhatsNewText.DUO_HEADING);
+        sentence(WhatsNewText.duoLine(ios27), 10);
+        if (!answered.duoDownload.isEmpty()) {
+            sentence(answered.duoDownload, 6);
+        }
+        buttons(WhatsNewText.DUO_GET, ALL, true);
+    }
+
+    private void tree() {
+        page = ANSWER;
+        showDuo(false);
         answer();
     }
 
