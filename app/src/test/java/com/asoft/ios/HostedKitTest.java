@@ -274,7 +274,7 @@ public class HostedKitTest {
     public void aTarWithAnotherSha256IsNotUsedAndLeavesNothing() throws Exception {
         Map<String, Object> t = HostedK2Fixture.tree();
         HostedK2Fixture.useKit(t, kit, "https://example.invalid/kit.tar");
-        HostedK2Fixture.block(t, "kit").put("sha256", "00" + kit.tarSha.substring(2));
+        HostedK2Fixture.block(t, "kit").put("sha256", (kit.tarSha.startsWith("00") ? "11" : "00") + kit.tarSha.substring(2));
         IOException e = assertThrows(IOException.class, () -> HostedKit.run(env(HostedK2Fixture.plan(t), kit.tar.getPath(), () -> false)));
         // a file of the user's that is not the pinned one is not a dead end (it is said and not used), and with no download either, both are said
         assertTrue(e.getMessage(), e.getMessage().contains("is not the iOS 27 helper files this build expects"));
