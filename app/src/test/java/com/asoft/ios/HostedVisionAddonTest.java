@@ -159,13 +159,13 @@ public class HostedVisionAddonTest {
         HostedSetupPlan.GpuAddon g = p.gpuAddon();
         assertNotNull(g);
         assertNull(g.pins.problem);
-        assertEquals(10232888L, g.pins.size);
-        assertEquals("0662a5eab4a105f32e7a664bfa098bc8a51fead1e51489ba3add77c30e9e17af", g.pins.sha256);
+        assertEquals(10237720L, g.pins.size);
+        assertEquals("60e662f6b46f004029636dadc2563242b1e3b6f802f8a776d5fbb678b7dc3151", g.pins.sha256);
         assertEquals(p.kernelKit.kernel.sha256, g.kernel);
         assertTrue(g.pack.url, g.pack.url.endsWith("/hostedvision-gpu-addon-24N120.tar.gz"));
         assertEquals(HostedSetupPlan.PLUGIN_TEXTS.length + 1, g.pack.files.size());
         // the list written from the pins is the reference set's file
-        assertEquals("c807cfdbd113fc98bb6a7fb576204846bd0fb4a7f977fc89953fba09157c8719",
+        assertEquals("ac8f9a5204f5cf32cdd57672ef4faa7514d0e0bbffbd3e363fbf6c4d4038954a",
                 HostedK2Fixture.sha256(HostedAddon.listText(g.pins).getBytes(StandardCharsets.UTF_8)));
         for (HostedSetupPlan.KitFile f : p.kernelKit.kit.files) {
             assertFalse(f.path, f.path.contains("gpuaddon"));
