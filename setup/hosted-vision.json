@@ -163,13 +163,13 @@
  },
  "kernelKit": {
   "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedvision-kernel-kit-24N120.tar.gz",
-  "size": 8254180,
-  "sha256": "15e3ecf41edf29bea9bf41612efb2bff84ab1c808081075cf7a8382ff8e3b555",
+  "size": 8262137,
+  "sha256": "7376c258ece21a1303acc823978ac93a8e6065bad2f72fdcc062998b8ce42275",
   "files": [
    {
     "path": "kernel/xnu.macho",
-    "size": 24596984,
-    "sha256": "7270a4f0fe7fcbb2bf06accafe482ef95f4287cf6430147915c81e6ca863f44c"
+    "size": 24606408,
+    "sha256": "a747e48a0f5bf86e063156431faa7ebff157991bdd458b3c50853dd9745542b2"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -240,11 +240,11 @@
   "result": {
    "kernel": {
     "size": 95748096,
-    "sha256": "41d2b0981bfd461a3cd4f7639a779e66078b72a16d1de169a882c32ddb94fb4e"
+    "sha256": "574edacb65f7e84f02d4f807e88939ee43dc7aeb3b3d7c66143c3b9e41dd3969"
    },
    "hashes": {
     "size": 2976,
-    "sha256": "f7bebb29374f5353be28120de1d1f426fbd5f148fc6282e85c0e20b968806ca3"
+    "sha256": "aea05e8d2e670fa04f4e29c4e58c029092c5d950c7063662e0cbf74c37bb75bd"
    },
    "summary": {
     "size": 47,
@@ -271,12 +271,12 @@
  "gpuAddon": {
   "about": "visionOS's GPU plug-in (the Metal add-on), laid beside the kernel as kernel.kc.gpuaddon with its CDHash list (HostedAddonVision). Downloaded apart from the kernel kit (it holds GPL-2.0+ / LGPL-3.0+ code) as \"package\", a .tar.gz of the plug-in file and its notices and licence texts; watchOS's and iOS 16's are bare files. No release APK carries it. REQUIRED: visionOS has no CPU drawing. \"kernel\" is the kernel collection it was tested with (kernelKit.result.kernel); the two change together (mk_vision_pair.py). A debug build carries the package as an asset (pull-gpuaddonvision.sh). NOTHING IS UPLOADED YET: the url answers 404 until the owner publishes the file.",
   "file": "kernel.kc.gpuaddon",
-  "size": 10232888,
-  "sha256": "0662a5eab4a105f32e7a664bfa098bc8a51fead1e51489ba3add77c30e9e17af",
-  "kernel": "41d2b0981bfd461a3cd4f7639a779e66078b72a16d1de169a882c32ddb94fb4e",
+  "size": 10237720,
+  "sha256": "60e662f6b46f004029636dadc2563242b1e3b6f802f8a776d5fbb678b7dc3151",
+  "kernel": "574edacb65f7e84f02d4f807e88939ee43dc7aeb3b3d7c66143c3b9e41dd3969",
   "cdhashes": [
    {
-    "cdhash": "b53166b37c8dedf90aa64ddf03daa8a281821c08",
+    "cdhash": "af125ef53da8c4c280270efc872e96d28bfbad24",
     "name": "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal"
    },
    {
@@ -286,8 +286,8 @@
   ],
   "package": {
    "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedvision-gpu-addon-24N120.tar.gz",
-   "size": 10195724,
-   "sha256": "6169e93913c1bca1f223789b9af6a239c8e819bc1194d4da9762207618280c20",
+   "size": 10200603,
+   "sha256": "7803715b2987b8344d7b8c8fefb552a765e558c0ba7eb5bd38a17b9b48aabc7b",
    "files": [
     {
      "path": "LICENSE-GPL-2.0",
@@ -307,12 +307,12 @@
     {
      "path": "NOTICES-visionos-metal.txt",
      "size": 109887,
-     "sha256": "5b59018d258789e72d6ca468cefae55e780f75c660d890c4a6a4c502eb132d91"
+     "sha256": "664f47388d1fc4f1cc635a125992aae5cce5ba46bd691418262a972f5845a771"
     },
     {
      "path": "kernel.kc.gpuaddon",
-     "size": 10232888,
-     "sha256": "0662a5eab4a105f32e7a664bfa098bc8a51fead1e51489ba3add77c30e9e17af"
+     "size": 10237720,
+     "sha256": "60e662f6b46f004029636dadc2563242b1e3b6f802f8a776d5fbb678b7dc3151"
     }
    ]
   }
