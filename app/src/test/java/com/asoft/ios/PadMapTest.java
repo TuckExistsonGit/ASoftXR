@@ -102,9 +102,10 @@ public class PadMapTest {
 
     @Test
     public void visionOsGetsAKeyboardAndThePointerDevice() {
-        assertEquals(Arrays.asList("keyboard=1", "mouse=1"), HostedHardware.visionSets(true, true, true, false));
-        assertEquals(Collections.singletonList("mouse=1"), HostedHardware.visionSets(true, true, false, false));
-        assertEquals(Collections.singletonList("keyboard=1"), HostedHardware.visionSets(true, false, false, true));
-        assertEquals(Collections.emptyList(), HostedHardware.visionSets(false, false, true, true));
+        // visionOS: never the mouse device
+        assertEquals(Collections.singletonList("keyboard=1"), HostedHardware.visionSets(true, true, false));
+        assertEquals(Collections.emptyList(), HostedHardware.visionSets(true, false, false));
+        assertEquals(Collections.singletonList("keyboard=1"), HostedHardware.visionSets(true, false, true));
+        assertEquals(Collections.emptyList(), HostedHardware.visionSets(false, true, true));
     }
 }

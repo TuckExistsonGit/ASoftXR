@@ -27,8 +27,5 @@ public class PadTargetsTest {
             assertTrue(t.pinch(at[0], at[1], 1.6));
         }
         assertEquals(0, t.count());
-        t.scroll(1.5, -2);
-        assertEquals(1.5, t.across, 0);
-        assertEquals(-2, t.up, 0);
     }
 }

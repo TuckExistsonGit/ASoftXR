@@ -1,7 +1,7 @@
 package com.asoft.ios;
 
 /**
- * The sensitivity page's test field: a few targets to hit with the ring, and what scrolling and looking do. Places are {u, v}
+ * The sensitivity page's test field: a few targets to hit with the ring, and what looking does. Places are {u, v}
  * of the field, 0 to 1. No Android in here (PadTargetsTest).
  */
 final class PadTargets {
@@ -11,9 +11,6 @@ final class PadTargets {
     static final double RADIUS = 0.045;
 
     private final boolean[] hit = new boolean[AT.length];
-    /** How far the field was scrolled, in wheel notches. */
-    double across, up;
-
     /** A pinch at (@u, @v) of a field @aspect wide over high. True when it hit a target not hit before; all hit: they are
      * there again. */
     boolean pinch(double u, double v, double aspect) {
@@ -41,10 +38,5 @@ final class PadTargets {
             n += h ? 1 : 0;
         }
         return n;
-    }
-
-    void scroll(double a, double u) {
-        across += a;
-        up += u;
     }
 }

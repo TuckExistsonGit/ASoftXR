@@ -20,6 +20,21 @@ final class HostedTouch {
     private final boolean[] hover = new boolean[SLOTS];
     private static final int HOVERING = -1;
     private final int[] lastX = new int[SLOTS], lastY = new int[SLOTS];
+    /**
+     * How long a finger that stays in its place touches at least (visionOS: a tap of 150 ms only moved its pointer onto the
+     * icon, 450 ms opened the app; the QEMU runs needed 250 ms, and fingers tap in 60 to 120 ms).
+     */
+    static final long TAP_HOLD_MS = 250;
+    /** A finger that went this far (frame pixels) from where it came down drags: its lift is not held back. */
+    static final int TAP_SLOP = 24;
+    private final int[] fromX = new int[SLOTS], fromY = new int[SLOTS];
+    private final long[] downAt = new long[SLOTS];
+    private final boolean[] moved = new boolean[SLOTS];
+    /** The finger is gone and its contact still touches, until the hold is over; then it lifts, or hovers on. */
+    private final boolean[] lifting = new boolean[SLOTS], hoversOn = new boolean[SLOTS];
+    private final int[] lift = new int[SLOTS];              // which lift a posted step is for
+    private HostedHardware.Later later;                    // null: no hold, every lift goes at once
+    private java.util.function.LongSupplier clockMs;
     private int downCount;
     private int trackingCounter;                        // 1..65535
     private final int[] ev = new int[3 * HostedInputLink.MAX_EVENTS];
@@ -29,13 +44,19 @@ final class HostedTouch {
         this.sink = sink;
     }
 
+    /** From now on a tap is held {@link #TAP_HOLD_MS} (visionOS). Drags and long presses are as they are. */
+    void holdTaps(HostedHardware.Later later, java.util.function.LongSupplier clockMs) {
+        this.later = later;
+        this.clockMs = clockMs;
+    }
+
     static boolean slotOk(int id) {
         return id >= 0 && id < SLOTS;
     }
 
     /** A finger touches on this slot. */
     boolean isDown(int id) {
-        return slotOk(id) && down[id] && !hover[id];
+        return slotOk(id) && down[id] && !hover[id] && !lifting[id];
     }
 
     boolean isHovering(int id) {
@@ -70,6 +91,9 @@ final class HostedTouch {
         if (!slotOk(id) || isDown(id)) {
             return;
         }
+        if (lifting[id]) {
+            finishLift(id);     // the last tap on this slot ends first
+        }
         if (down[id]) {
             up(id);             // a hovering contact gives its slot up to the finger
         }
@@ -87,10 +111,52 @@ final class HostedTouch {
         down[id] = true;
         lastX[id] = x;
         lastY[id] = y;
+        touches(id, x, y);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_TRACKING_ID, trackingCounter);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_X, x);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_Y, y);
+    }
+
+    /** A touch begins at (x, y): what the hold measures from. */
+    private void touches(int id, int x, int y) {
+        fromX[id] = x;
+        fromY[id] = y;
+        moved[id] = false;
+        downAt[id] = clockMs == null ? 0 : clockMs.getAsLong();
+    }
+
+    /** True when the lift of this finger is put off: a tap shorter than the hold. @thenHover: it hovers on afterwards. */
+    private boolean holds(int id, boolean thenHover) {
+        if (lifting[id]) {
+            hoversOn[id] &= thenHover;      // a contact that is to go stays going
+            return true;
+        }
+        if (later == null || moved[id]) {
+            return false;
+        }
+        long left = TAP_HOLD_MS - (clockMs.getAsLong() - downAt[id]);
+        if (left <= 0) {
+            return false;
+        }
+        lifting[id] = true;
+        hoversOn[id] = thenHover;
+        int of = ++lift[id];
+        later.post(() -> {
+            if (lifting[id] && lift[id] == of) {
+                finishLift(id);
+            }
+        }, left);
+        return true;
+    }
+
+    private void finishLift(int id) {
+        lifting[id] = false;
+        if (hoversOn[id]) {
+            hoverAgain(id);
+        } else {
+            gone(id);
+        }
     }
 
     private void place(int id, int x, int y) {
@@ -105,7 +171,7 @@ final class HostedTouch {
 
     /** A contact hovers at (x, y): it comes, or it moves; its own frame. Nothing while the slot touches. */
     void hover(int id, int x, int y) {
-        if (!slotOk(id) || isDown(id)) {
+        if (!slotOk(id) || isDown(id) || lifting[id]) {
             return;
         }
         if (!down[id]) {
@@ -124,6 +190,7 @@ final class HostedTouch {
             return false;
         }
         hover[id] = false;
+        touches(id, x, y);
         place(id, x, y);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_PRESSURE, 0);
         if (downCount++ == 0) {
@@ -135,9 +202,13 @@ final class HostedTouch {
 
     /** A touching contact lifts and stays as a hovering one. */
     void release(int id) {
-        if (!isDown(id)) {
+        if (!slotOk(id) || !down[id] || hover[id] || holds(id, true)) {
             return;
         }
+        hoverAgain(id);
+    }
+
+    private void hoverAgain(int id) {
         hover[id] = true;
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_PRESSURE, HOVERING);
@@ -157,6 +228,7 @@ final class HostedTouch {
         }
         lastX[id] = x;
         lastY[id] = y;
+        moved[id] |= Math.hypot(x - fromX[id], y - fromY[id]) > TAP_SLOP;
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_X, x);
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_POSITION_Y, y);
@@ -165,9 +237,13 @@ final class HostedTouch {
 
     /** A finger up (ACTION_UP / ACTION_POINTER_UP), or a hovering contact gone: its own frame. */
     void up(int id) {
-        if (!slotOk(id) || !down[id]) {
+        if (!slotOk(id) || !down[id] || !hover[id] && holds(id, false)) {
             return;
         }
+        gone(id);
+    }
+
+    private void gone(int id) {
         boolean touched = !hover[id];
         down[id] = hover[id] = false;
         add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
@@ -184,7 +260,7 @@ final class HostedTouch {
             if (!down[id]) {
                 continue;
             }
-            down[id] = hover[id] = false;
+            down[id] = hover[id] = lifting[id] = false;
             add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_SLOT, id);
             add(HostedInputLink.EV_ABS, HostedInputLink.ABS_MT_TRACKING_ID, -1);
         }
@@ -199,6 +275,14 @@ final class HostedTouch {
     void key(int code, boolean press) {
         add(HostedInputLink.EV_KEY, code, press ? 1 : 0);
         endFrame();
+    }
+
+    /** visionOS's Digital Crown turned by @steps (positive: more immersion): one frame. */
+    void crown(int steps) {
+        if (steps != 0) {
+            add(HostedInputLink.EV_KEY, HostedInputLink.KEY_CROWN, steps);
+            endFrame();
+        }
     }
 
     /**

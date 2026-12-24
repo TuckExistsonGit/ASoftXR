@@ -22,7 +22,7 @@ import java.util.function.Supplier;
  */
 final class HostedPadSettings {
     static final String NOTE = "Meta Quest Touch controllers pair with a headset only; PS VR2 Sense controllers are not expected to work.";
-    static final String REMOTES = "Mouse: move, click to pinch, right click for Home\nR1 (held) on a VR remote: its own trigger and touchpad pinch";
+    static final String REMOTES = "Mouse: move, click to pinch, wheel to scroll, right click for Home\nR1 (held) on a VR remote: its own trigger and touchpad pinch";
     static final String[] AIR = {"Off", "While its button is held", "Always"};
 
     private HostedPadSettings() {
@@ -37,10 +37,10 @@ final class HostedPadSettings {
             row(a, col, () -> "Buttons\u2026", () -> buttons(a, name, HostedPad.model(d), d));
             row(a, col, () -> "Sensitivity\u2026", () -> HostedSensitivity.show(a, d, 0));
         }
-        row(a, col, () -> HostedPrefs.visionHoverKernel(a)
-                        ? "visionOS's pointer follows the ring: " + (HostedPrefs.visionOwnPointer(a) ? "On" : "Off")
-                        : "visionOS's own pointer: " + (HostedPrefs.visionOwnPointer(a) ? "On (it can get lost)" : "Off"),
-                () -> HostedPrefs.setVisionOwnPointer(a, !HostedPrefs.visionOwnPointer(a)));
+        if (HostedPrefs.visionHoverKernel(a)) {
+            row(a, col, () -> "visionOS's pointer follows the ring: " + (HostedPrefs.visionOwnPointer(a) ? "On" : "Off"),
+                    () -> HostedPrefs.setVisionOwnPointer(a, !HostedPrefs.visionOwnPointer(a)));
+        }
         row(a, col, () -> "Turning: " + (HostedPrefs.padSteps(a) ? "30\u00b0 steps" : "Smooth"),
                 () -> HostedPrefs.setPadSteps(a, !HostedPrefs.padSteps(a)));
         row(a, col, () -> "Air pointer: " + AIR[HostedPrefs.padAir(a)],

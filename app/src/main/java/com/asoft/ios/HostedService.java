@@ -164,6 +164,15 @@ public class HostedService extends Service {
         return visionHover;
     }
 
+    /** What a kernel with visionOS's Digital Crown device prints (not with asoft-crown=0). */
+    static final String CROWN_ON = "oneios-hid: crown: on";
+    private static volatile boolean visionCrown;
+
+    /** This visionOS run's kernel takes the crown's turns (EV_KEY 0x2e7). */
+    static boolean visionCrown() {
+        return visionCrown;
+    }
+
     /** This visionOS run has a keyboard device (keyboard=1). */
     static boolean visionKeyboard() {
         return visionKeyboard;
@@ -798,7 +807,7 @@ public class HostedService extends Service {
                     sets = new java.util.ArrayList<>();
                     // a hardware keyboard types in visionOS (HostedHardware.VISION_KEYBOARD_ALWAYS says at which starts)
                     List<String> typing = HostedHardware.visionSets(HostedRun.engineHas(HostedRun.runtimeJson(this), "keyboard"),
-                            HostedRun.engineHas(HostedRun.runtimeJson(this), "mouse"), HostedPad.keyboardAttached(),
+                            HostedPad.keyboardAttached(),
                             HostedHardware.VISION_KEYBOARD_ALWAYS);
                     sets.addAll(typing);
                     visionKeyboard = typing.contains("keyboard=1");
@@ -810,6 +819,9 @@ public class HostedService extends Service {
                             + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
                             : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"
                             : "CPU drawing: the set has no GPU plug-in (kernel.kc.gpuaddon): 2D only, nothing is fetched"));
+                    // the network as iOS 27 has it: the phone's nameservers for xnuhost's wifi=user (HostedRun.command)
+                    sets.addAll(HostedNet.sets(this));
+                    note(HostedNet.startNote(sets));
                     visionCamera = metalRun && VisionCameraMode.on(this);
                     if (visionCamera) {
                         sets.add(HostedRun.CAMERA_ROOM);
@@ -1018,6 +1030,8 @@ public class HostedService extends Service {
         Ipa27.Follower ipaLog = new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG));
         // whether this kernel takes a hovering contact (OneiOSHidInput.cpp's line): then visionOS's pointer can follow the app's
         visionHover = false;
+        visionCrown = false;
+        Ipa27.Follower crownLog = sys.vision() ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG), CROWN_ON) : null;
         Ipa27.Follower hidLog = sys.vision() ? new Ipa27.Follower(new File(HostedRun.out(root), HostedRun.LOG), HOVER_ON) : null;
         if (hidLog != null) {
             HostedPrefs.setVisionHoverKernel(this, false);
@@ -1041,6 +1055,14 @@ public class HostedService extends Service {
                         visionHover = true;
                         HostedPrefs.setVisionHoverKernel(this, true);
                         note("visionOS: the kernel takes a hovering pointer");
+                    }
+                }
+            }
+            if (crownLog != null && !visionCrown) {
+                for (String line : crownLog.poll()) {
+                    if (line.contains(CROWN_ON)) {
+                        visionCrown = true;
+                        note("visionOS: the kernel takes the Digital Crown's turns");
                     }
                 }
             }

@@ -36,7 +36,7 @@ final class HostedHardware {
     private boolean gesture;
     private float scrollRest;
     private int scrollX, scrollY, frameW, frameH;
-    private boolean pointer;
+    private boolean pointer, crownDevice;
     private int pointerButtons, pointerX, pointerY;
     private float wheelRest;
     /** visionOS: a scroll by touch is a drag that cannot be taken for a tap; null for the others. */
@@ -53,10 +53,23 @@ final class HostedHardware {
         drag = new ScrollDrag(touch, later, SLOT_A);
     }
 
+    /** A scroll's drag has its finger down (visionOS). */
+    boolean dragging() {
+        return drag != null && drag.down();
+    }
+
     /** visionOS without a pointer device: a finger at (x, y) is to travel (dx, dy) frame pixels. */
     void dragScroll(int x, int y, double dx, double dy, int width, int height) {
         if (drag != null) {
+            liftHover();
             drag.travel(x, y, dx, dy, width, height);
+        }
+    }
+
+    /** The contact that hovers for visionOS's pointer goes before the wheel's finger comes: two contacts would be two hands. */
+    private void liftHover() {
+        if (touch.isHovering(HostedScreenView.PAD_SLOT)) {
+            touch.up(HostedScreenView.PAD_SLOT);
         }
     }
 
@@ -125,11 +138,21 @@ final class HostedHardware {
         touch.pointer(x, y, pointerButtons, changed, wheel);
     }
 
+    /** visionOS's kernel has the crown's own HID device (HostedService.CROWN_ON). */
+    void setCrownDevice(boolean there) {
+        crownDevice = there;
+    }
+
     /**
-     * The Digital Crown turned by @units of the wheel (watchOS: positive moves the list on down), the wheel alone. Only when the
-     * guest drives the pointer device (mouse=1): a set without it takes nothing, and false says so (nothing sent).
+     * The Digital Crown turned by @units of the wheel. Where the kernel has visionOS's crown device: its steps, with or without
+     * a pointer device. Else the wheel alone (watchOS: positive moves the list on down), only when the guest drives the pointer
+     * device (mouse=1): a set without it takes nothing, and false says so (nothing sent).
      */
     boolean crown(int units) {
+        if (crownDevice) {
+            touch.crown(HostedCrown.steps(units));
+            return true;
+        }
         if (!pointer) {
             return false;
         }
@@ -194,6 +217,7 @@ final class HostedHardware {
      */
     void scroll(int x, int y, float notches, int width, int height) {
         if (drag != null) {
+            liftHover();
             drag.travel(x, y, 0, notches * (height / IOS_DRAG_PART), width, height);
             return;
         }
@@ -270,16 +294,13 @@ final class HostedHardware {
     static final boolean VISION_KEYBOARD_ALWAYS = true;
 
     /**
-     * visionOS's part of {@link #sets}: the keyboard device, and the pointer device where the engine has it. A kernel that
-     * takes it (k19 on) lets visionOS's own pointer follow; an older one leaves it alone, and session/mouse does not appear.
+     * visionOS's part of {@link #sets}: the keyboard device. No pointer device: with one, visionOS made its windows follow
+     * the wearer (HostedRun.VISION_WORDS turns it off in the kernel too).
      */
-    static List<String> visionSets(boolean engineHasKeyboard, boolean engineHasMouse, boolean keyboardAttached, boolean always) {
+    static List<String> visionSets(boolean engineHasKeyboard, boolean keyboardAttached, boolean always) {
         List<String> sets = new ArrayList<>();
         if (engineHasKeyboard && (always || keyboardAttached)) {
             sets.add("keyboard=1");
-        }
-        if (engineHasMouse) {
-            sets.add("mouse=1");
         }
         return sets;
     }

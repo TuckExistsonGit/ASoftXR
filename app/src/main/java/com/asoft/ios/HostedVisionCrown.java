@@ -15,8 +15,9 @@ import android.view.ViewConfiguration;
  * visionOS's Digital Crown on the landscape screen: a knurled aluminium wheel in its collar at the
  * right edge in the middle of the picture. visionOS uses the crown for Home (a press), for "Adjust Immersion" (a turn) and for
  * recentring. The touches are the watch's (HostedWatchCase): a tap is the crown's press (the home key), a hold holds the home key
- * down, a vertical drag turns it by notches (HostedCrown: 18 dp of travel is a notch of 30 wheel units, the finger moving up is a
- * positive turn), which needs the pointer device (xnuhost's mouse=1) and does nothing without it.
+ * down, a vertical drag turns it by notches (HostedCrown: 18 dp of travel is a notch, the finger moving up is a positive turn,
+ * more immersion). A kernel with the crown's device gets STEPS_PER_NOTCH crown steps a notch; an older one takes no turn
+ * (visionOS has no pointer device whose wheel could carry it).
  */
 final class HostedVisionCrown extends View {
     /** What the crown does (the activity knows the guest): the watch's three crown actions. */
@@ -25,7 +26,7 @@ final class HostedVisionCrown extends View {
 
         void crownHold(boolean down);
 
-        /** False when the guest has no pointer device: nothing was sent. */
+        /** False when the guest takes no turn: nothing was sent. */
         boolean crownTurn(int units);
     }
 

@@ -27,7 +27,7 @@ import java.util.Map;
 
 /**
  * visionOS's controllers on the screen: Android's events and sensors into PadCore, what comes out to the guest
- * (HostedScreenView), the head (HostedHeadSensor) and, for a kernel without a pointer device, the drawn pointer (HostedPadView). HostedScreenActivity makes one for
+ * (HostedScreenView), the head (HostedHeadSensor) and the drawn pointer (HostedPadView). HostedScreenActivity makes one for
  * visionOS only and hands it the events first; nothing of it runs for another system. It runs a frame callback only while a
  * stick is out. UI thread only.
  */
@@ -35,10 +35,8 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private static final String TAG = "hosted";
     /** The id of the Bluetooth LE remote, which Android has no id for. */
     private static final int VR_ID = -2;
-    /** The goggles' button as the guest's pointer's. */
-    private static final int GLASS_ID = -3;
     private int triggersLogged;
-    private long scrolled;
+    private long wheeled;
     /** A captured mouse: so many of its counts are the picture's width at the normal speed. */
     private static final double MOUSE_WIDTH = 1200;
 
@@ -82,7 +80,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private final Map<Integer, Gyro> gyros = new HashMap<>();
     private HostedVrRemote remote;
     private float[] lens;
-    private boolean active, goggles, captured, frameWanted, pinching, glassDown;
+    private boolean active, goggles, captured, frameWanted, pinching;
     private long vrAt;
     private float wheelRest;
     /** A captured touchpad's last place (absolute), per device. */
@@ -188,25 +186,6 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
 
     double walkZ() {
         return core.walk.z;
-    }
-
-    /**
-     * The goggles' button with visionOS's own pointer: its click while a controller was at the pointer, else (false) a tap
-     * in the middle as ever.
-     */
-    boolean guestClick(boolean down) {
-        long now = System.nanoTime();
-        if (down) {
-            core.guest(screen.guestDriven());
-            if (!core.aiming(now)) {
-                return false;
-            }
-        } else if (!glassDown) {
-            return false;
-        }
-        glassDown = down;
-        core.button(GLASS_ID, down, now);
-        return true;
     }
 
     void goggles(boolean on) {
@@ -321,7 +300,6 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
                 && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_CENTER))) {
             return false;
         }
-        core.guest(screen.guestDriven());
         if (kind == PadMap.Kind.CONTROLLER) {
             core.mapping(e.getDeviceId(), mapping(d));
         }
@@ -426,10 +404,9 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         return true;
     }
 
-    /** A mouse in the goggles: moved by (@dx, @dy) counts; its left button pinches, its right is Home, its wheel scrolls. */
+    /** A mouse in the goggles: moved by (@dx, @dy) counts; its left button pinches, its right is Home, its wheel is a short drag. */
     private void mouse(MotionEvent e, float dx, float dy) {
         long now = System.nanoTime();
-        core.guest(screen.guestDriven());
         double k = PadPointer.SPEEDS[HostedPrefs.padSpeed(activity)] / PadPointer.SPEEDS[1] / MOUSE_WIDTH;
         core.motion(e.getDeviceId(), dx * k, dy * k * core.pointer.aspect, now);
         switch (e.getActionMasked()) {
@@ -470,7 +447,6 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
             triggersLogged = pulled;
             Log.i(TAG, "pad: trigger axes " + triggers[0] + " " + triggers[1] + ", device " + e.getDeviceId());
         }
-        core.guest(screen.guestDriven());
         core.mapping(e.getDeviceId(), mapping(d));
         core.axes(e.getDeviceId(), values, triggers[0], triggers[1], System.nanoTime());
         if (core.needsTick() || triggers[0] > 0.5f || triggers[1] > 0.5f) {
@@ -572,8 +548,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     private void frame() {
         frameWanted = false;
         if (active) {
-            core.guest(screen.guestDriven());
-            core.tick(System.nanoTime());
+                core.tick(System.nanoTime());
             run();
         }
     }
@@ -686,9 +661,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
         if (action == PadCore.DOWN && host.guestAsleep()) {
             host.home();
         }
-        if (core.guest()) {
-            screen.guestButton(action != PadCore.UP && host.guestAwake());
-        } else if (action != PadCore.DOWN || host.guestAwake()) {
+        if (action != PadCore.DOWN || host.guestAwake()) {
             screen.pad(action, u, v);
         }
         pinching = action != PadCore.UP;
@@ -698,13 +671,6 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     @Override
     public void home() {
         host.home();
-    }
-
-    @Override
-    public void move(double du, double dv) {
-        if (host.guestAwake()) {
-            screen.guestMove(du, dv);
-        }
     }
 
     @Override
@@ -733,20 +699,16 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     }
 
     @Override
-    public void scroll(double u, double v, double across, double up) {
+    public void wheel(double u, double v, int notches) {
         if (!host.guestAwake()) {
             return;
         }
         long now = System.nanoTime();
-        if (now - scrolled > 1_000_000_000L) {
-            Log.i(TAG, "pad: scroll by " + (core.guest() ? "wheel" : "finger") + " at " + u + " " + v + ", across " + across + " up " + up);
+        if (now - wheeled > 1_000_000_000L) {
+            Log.i(TAG, "pad: a mouse's wheel as a drag at " + u + " " + v + ", up " + notches);
         }
-        scrolled = now;
-        if (core.guest()) {
-            screen.guestScroll(across, up);
-        } else {
-            screen.scrollAt(u, v, across, up);
-        }
+        wheeled = now;
+        screen.scrollAt(u, v, notches);
     }
 
     @Override
@@ -757,7 +719,7 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
     @Override
     public void pointer(double u, double v, boolean shown) {
         view.show(u, v, shown, pinching, screen.pictureRect(), goggles ? lens : null);
-        screen.hoverAt(u, v, shown && !core.guest() && host.guestAwake());
+        screen.hoverAt(u, v, shown && host.guestAwake());
     }
 
     private void draw() {
@@ -777,7 +739,6 @@ final class HostedPad implements PadCore.Out, InputManager.InputDeviceListener, 
             return;
         }
         long now = System.nanoTime();
-        core.guest(screen.guestDriven());
         double dt = vrAt == 0 ? 0 : Math.min(0.1, (now - vrAt) / 1e9);
         vrAt = now;
         core.remote(VR_ID, p, dt, now);

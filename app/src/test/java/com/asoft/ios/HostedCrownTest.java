@@ -11,7 +11,7 @@ import java.util.List;
 
 import org.junit.Test;
 
-/** The Digital Crown turned by a drag (HostedCrown) and the wheel frames it becomes (HostedHardware.crown). */
+/** The Digital Crown turned by a drag (HostedCrown) and the frames it becomes (HostedHardware.crown). */
 public class HostedCrownTest {
     private static final float NOTCH = 18 * 3;      // 18 dp at a density of 3
 
@@ -92,6 +92,29 @@ public class HostedCrownTest {
         assertTrue(h.crown(30));
         assertTrue(h.crown(-30));
         assertEquals(java.util.Arrays.asList("2/8=30", "0/0=0", "2/8=-30", "0/0=0"), sent);
+    }
+
+    @Test
+    public void aCrownDeviceGetsStepsOfItsOwnAndNeedsNoPointer() {
+        HostedHardware h = new HostedHardware(touch, (step, delay) -> { }, false);
+        h.setCrownDevice(true);
+        assertTrue(h.crown(HostedCrown.units(1)));       // the finger moving up: more immersion
+        assertTrue(h.crown(HostedCrown.units(-1)));
+        h.setPointer(true);                              // a pointer device changes nothing: no wheel
+        assertTrue(h.crown(30));
+        assertEquals(java.util.Arrays.asList("1/743=12", "0/0=0", "1/743=-12", "0/0=0", "1/743=12", "0/0=0"), sent);
+        sent.clear();
+        h.setCrownDevice(false);
+        assertTrue(h.crown(30));
+        assertEquals(java.util.Arrays.asList("2/8=30", "0/0=0"), sent);
+    }
+
+    @Test
+    public void aNotchIsTwelveCrownSteps() {
+        assertEquals(0x2e7, HostedInputLink.KEY_CROWN);
+        assertEquals(12, HostedCrown.steps(30));
+        assertEquals(-12, HostedCrown.steps(-30));
+        assertEquals(36, HostedCrown.steps(HostedCrown.units(3)));
     }
 
     @Test

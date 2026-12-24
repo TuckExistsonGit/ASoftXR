@@ -9,10 +9,9 @@ import java.util.Set;
  * Everything a controller does to visionOS, as one state: any number of devices in; one pointer, one pinch, one turned view and
  * one walked place out. What each button and stick does is its model's PadMapping.
  *
- * Two kinds of guest. One whose kernel takes a pointer device ({@link #guest}): the sticks move visionOS's own pointer, the
- * pinch is its button, the scroll its wheel, and the app draws nothing. One without: the pointer is the app's own drawing and
- * the guest hears of it only as a finger, down when the pinch begins, moved while it is held, up when it ends. No Android in
- * here (PadCoreTest). UI thread only; times are nanoseconds of one clock.
+ * The pointer is the app's own drawing and the guest hears of it only as a finger, down when the pinch begins, moved while it is
+ * held (which is how one scrolls), up when it ends. No Android in here (PadCoreTest). UI thread only; times are nanoseconds of one
+ * clock.
  */
 final class PadCore {
     /** MotionEvent's ACTION_DOWN, ACTION_UP and ACTION_MOVE. */
@@ -22,9 +21,7 @@ final class PadCore {
     static final long IDLE_NS = 5_000_000_000L;
     /** A second Home within this is the same press (a remote that sends a key and a mouse button). */
     static final long HOME_AGAIN_NS = 250_000_000L;
-    static final double TRIGGER_ON = 0.55, TRIGGER_OFF = 0.3, SCROLL_PER_S = 6;
-    /** A scroll starts so much past the dead zone and ends inside it, so that a stick trembling at its edge starts none. */
-    static final double SCROLL_START = 0.12;
+    static final double TRIGGER_ON = 0.55, TRIGGER_OFF = 0.3;
     /** The precise pointer's share of the speed. */
     static final double PRECISE = 0.3;
 
@@ -32,16 +29,14 @@ final class PadCore {
         /** The pinch: {@link #DOWN}, {@link #MOVE} or {@link #UP}; (@u, @v) of the picture where the app draws the pointer. */
         void pinch(int action, double u, double v);
 
-        /** The guest's own pointer moved by (@du, @dv) of the picture. */
-        void move(double du, double dv);
-
         void home();
 
         /** Straight ahead again (the head's recentre; the view's own turn and the walked place are already 0). */
         void recentre();
 
-        /** Wheel notches, parts too, at (@u, @v): @across positive to the right, @up positive towards the top. */
-        void scroll(double u, double v, double across, double up);
+        /** A mouse's wheel at (@u, @v): notches, positive towards the top. */
+        default void wheel(double u, double v, int notches) {
+        }
 
         /** The view's own turn is now this. */
         void look(double yaw, double pitch);
@@ -72,7 +67,7 @@ final class PadCore {
         PadMapping map = PadMapping.defaults(true, PadMap.Z_RZ);
         final float[] axes = new float[PadMapping.AXES];
         final Set<Integer> arrows = new HashSet<>();
-        boolean leftTrigger, rightTrigger, scrolling;
+        boolean leftTrigger, rightTrigger;
         final PadAir air = new PadAir();
         /** A VR remote's last packet: its buttons, and where the finger was. */
         int buttons;
@@ -91,7 +86,7 @@ final class PadCore {
     final PadWalk walk = new PadWalk();
     private final Map<Integer, Device> devices = new HashMap<>();
     private final Map<Long, PadMapping.Action> holds = new HashMap<>();
-    private boolean walking, canWalk, goggles, shown, guest;
+    private boolean walking, canWalk, goggles, shown;
     private int airMode = AIR_HELD;
     private double fingerU, fingerV;
     private long last, active, homeAt = Long.MIN_VALUE / 2;
@@ -122,23 +117,6 @@ final class PadCore {
     /** The engine takes a head position (runtime.json, head_position): without it nothing walks. */
     void canWalk(boolean can) {
         canWalk = can;
-    }
-
-    /** The guest's kernel takes a pointer device (session/mouse), or no longer. */
-    void guest(boolean on) {
-        if (guest == on) {
-            return;
-        }
-        releaseAll();
-        guest = on;
-        if (shown) {
-            shown = false;
-            out.pointer(pointer.u, pointer.v, false);
-        }
-    }
-
-    boolean guest() {
-        return guest;
     }
 
     void goggles(boolean on) {
@@ -174,11 +152,6 @@ final class PadCore {
 
     boolean pinching() {
         return fingerDown;
-    }
-
-    /** With the guest's own pointer: a controller was at it a moment ago (the goggles' button then clicks it). */
-    boolean aiming(long now) {
-        return guest && active != 0 && now - active < IDLE_NS;
     }
 
     /** The screen was touched: in the flat picture the drawn pointer is in the way until a controller moves again. */
@@ -293,9 +266,6 @@ final class PadCore {
     private void by(Device d, double du, double dv) {
         show();
         double over = pointer.move(du, dv);
-        if (guest) {
-            out.move(du, dv);
-        }
         if (d.map.stick(PadMapping.Work.LOOK).none() && !walking && turn.push(over)) {
             out.look(turn.yaw, turn.pitch);
         }
@@ -304,9 +274,6 @@ final class PadCore {
 
     /** The mouse's own cursor is at (@u, @v) of the flat picture, and its click is a touch already: the pointer goes along. */
     void mouseAt(double u, double v) {
-        if (guest) {
-            return;
-        }
         pointer.at(u, v);
         if (shown && !fingerDown) {
             shown = false;          // Android draws its own cursor there
@@ -314,7 +281,7 @@ final class PadCore {
         }
     }
 
-    /** A captured mouse's button that pinches, or the goggles' button at the guest's pointer. */
+    /** A captured mouse's button that pinches. */
     void button(int id, boolean press, long now) {
         device(id);
         hold(id, BY_BUTTON, PadMapping.Action.PINCH, press, now);
@@ -345,7 +312,7 @@ final class PadCore {
     /** A wheel's notches at the pointer. */
     void wheel(int notches) {
         if (notches != 0 && !fingerDown) {
-            out.scroll(pointer.u, pointer.v, 0, notches);
+            out.wheel(pointer.u, pointer.v, notches);
         }
     }
 
@@ -544,9 +511,6 @@ final class PadCore {
 
     /** The pointer may have moved: the drawing and, while pinching, the finger follow. */
     private void moved() {
-        if (guest) {
-            return;
-        }
         out.pointer(pointer.u, pointer.v, shown);
         if (fingerDown && (fingerU != pointer.u || fingerV != pointer.v)) {
             fingerU = pointer.u;
@@ -556,7 +520,7 @@ final class PadCore {
     }
 
     private void show() {
-        if (!shown && !guest) {
+        if (!shown) {
             shown = true;
             out.pointer(pointer.u, pointer.v, true);
         }
@@ -628,30 +592,11 @@ final class PadCore {
         double dt = moving ? Math.max(0, (now - last) / 1e9) : 0;
         last = now;
         double step = Math.min(dt, PadPointer.MAX_STEP_S);
-        boolean scrollHeld = held(PadMapping.Action.SCROLL), precise = held(PadMapping.Action.PRECISE);
+        boolean precise = held(PadMapping.Action.PRECISE);
 
         double[] p = new double[2], l = new double[2], w = new double[2];
         Device pd = strongest(PadMapping.Work.POINTER, p), ld = strongest(PadMapping.Work.LOOK, l);
         strongest(PadMapping.Work.WALK, w);
-        boolean lookStick = false;
-        for (Device d : devices.values()) {
-            lookStick |= !d.map.stick(PadMapping.Work.LOOK).none();
-        }
-
-        // what scrolls: the look stick while Scroll is held or ARCore walks; where there is none, the pointer's while held
-        double[] s = new double[2];
-        Device sd = null;
-        PadMapping.Work scrolls = lookStick ? PadMapping.Work.LOOK : PadMapping.Work.POINTER;
-        if (lookStick && (scrollHeld || walking)) {
-            s = l;
-            sd = ld;
-            ld = null;
-        } else if (!lookStick && scrollHeld) {
-            s = p;
-            sd = pd;
-            pd = null;
-        }
-
         if (pd != null) {
             if (pd.map.stick(PadMapping.Work.POINTER).dpad()) {
                 p[0] *= ARROW;
@@ -680,8 +625,6 @@ final class PadCore {
             turn.stick(0, dt);              // a step's push is over
         }
 
-        scroll(sd, sd == null ? 0 : sd.map.dead(sd.map.stick(scrolls)), s, dt);
-
         if (walking) {
             if (walk.fade(dt)) {
                 out.walk(walk.x, walk.z);
@@ -706,27 +649,5 @@ final class PadCore {
         return 0.3 * t + 0.7 * t * t * t;
     }
 
-    /** The scroll of the stick at @s, with its dead zone @dead: one of its two ways at a time, not while pinching. */
-    private void scroll(Device d, double dead, double[] s, double dt) {
-        for (Device o : devices.values()) {
-            if (o != d) {
-                o.scrolling = false;
-            }
-        }
-        if (d == null) {
-            return;
-        }
-        boolean across = Math.abs(s[0]) > Math.abs(s[1]);
-        double v = across ? s[0] : s[1];
-        if (fingerDown || Math.abs(v) <= dead + (d.scrolling ? 0 : SCROLL_START)) {
-            d.scrolling = d.scrolling && !fingerDown && Math.abs(v) > dead;
-            return;
-        }
-        d.scrolling = true;
-        double n = d.map.share(Math.abs(v), dead) * d.map.scroll * SCROLL_PER_S * Math.min(dt, PadPointer.MAX_STEP_S);
-        if (n > 0) {
-            show();
-            out.scroll(pointer.u, pointer.v, across ? Math.signum(v) * n : 0, across ? 0 : -Math.signum(v) * n);
-        }
-    }
+
 }

@@ -38,7 +38,7 @@ public class PadMappingTest {
         assertEquals(HOME, m.action(PadMap.BUTTON_B));
         assertEquals(RECENTRE, m.action(PadMap.R1));
         assertEquals(RECENTRE, m.action(PadMap.BUTTON_Y));
-        assertEquals(SCROLL, m.action(PadMap.R2));
+        assertNull(m.action(PadMap.R2));
         assertEquals(PRECISE, m.action(PadMap.L2));
         assertEquals(FAST, m.action(PadMap.L1));
         assertEquals(AIM, m.action(PadMap.BUTTON_X));
@@ -135,9 +135,27 @@ public class PadMappingTest {
         }
     }
 
+    /** A mapping saved while "Scroll (hold)" was an action: its button does nothing now, everything else stays. */
+    @Test
+    public void aMappingKeptWithScrollStillLoads() {
+        PadMapping m = PadMapping.read("v2;dead=0.1;deadr=0.3;speed=1.2;look=2.0;scroll=2.5;curve=0.5;b=96:PINCH,"
+                + PadMap.R2 + ":SCROLL,97:HOME;POINTER=0,1,0,0;LOOK=11,14,0,0;WALK=-1,-1,0,0");
+        assertEquals(PINCH, m.action(96));
+        assertEquals(HOME, m.action(97));
+        assertNull(m.action(PadMap.R2));
+        assertEquals(1.2, m.speed, 0);
+        assertEquals(2.0, m.look, 0);
+        assertEquals(0.5, m.curve, 0);
+        assertEquals(m.write(), PadMapping.read(m.write()).write());
+        assertEquals(false, m.write().contains("scroll"));
+        assertEquals(false, m.write().contains("SCROLL"));
+        m = PadMapping.read("v1;dead=0.25;speed=1;b=96:PINCH," + PadMap.R2 + ":SCROLL;POINTER=0,1,0,0;LOOK=11,14,0,1;WALK=-1,-1,0,0");
+        assertNull(m.action(PadMap.R2));
+    }
+
     @Test
     public void theScalesKeepTheirBounds() {
-        for (PadMapping.Scale sc : new PadMapping.Scale[] {PadMapping.SPEED, PadMapping.LOOK_SPEED, PadMapping.SCROLL_SPEED,
+        for (PadMapping.Scale sc : new PadMapping.Scale[] {PadMapping.SPEED, PadMapping.LOOK_SPEED,
                 PadMapping.DEAD_ZONE, PadMapping.CURVE}) {
             assertEquals(sc.min, sc.at(-3), 1e-9);
             assertEquals(sc.min, sc.at(0), 1e-9);
@@ -159,7 +177,6 @@ public class PadMappingTest {
             assertEquals(0.25, m.dead, 0);
             assertEquals(0.25, m.deadRight, 0);
             assertEquals(1, m.look, 0);
-            assertEquals(1, m.scroll, 0);
             assertEquals(PadMapping.CURVE.normal, m.curve, 0);
             assertEquals(m.write(), PadMapping.read(m.write()).write());
         }
@@ -172,19 +189,17 @@ public class PadMappingTest {
         assertEquals(0.3, m.deadRight, 0);
         assertEquals(1.2, m.speed, 0);
         assertEquals(2.0, m.look, 0);
-        assertEquals(0.5, m.scroll, 0);
         assertEquals(0.5, m.share(0.55, 0.1), 1e-9);            // even: half the way out is half the speed
         m = PadMapping.read("v2;dead=9;deadr=-1;speed=50;look=0;scroll=1e9;curve=7" + rest);
         assertEquals(PadMapping.DEAD_ZONE.max, m.dead, 0);
         assertEquals(PadMapping.DEAD_ZONE.min, m.deadRight, 0);
         assertEquals(PadMapping.SPEED.max, m.speed, 0);
         assertEquals(PadMapping.LOOK_SPEED.min, m.look, 0);
-        assertEquals(PadMapping.SCROLL_SPEED.max, m.scroll, 0);
         assertEquals(PadMapping.CURVE.max, m.curve, 0);
-        for (String s : new String[] {"v2;dead=NaN;deadr=0.2;speed=1;look=1;scroll=1;curve=0.5" + rest,
-                "v2;dead=0.2;deadr=0.2;speed=fast;look=1;scroll=1;curve=0.5" + rest,
-                "v2;dead=0.2;speed=1;look=1;scroll=1;curve=0.5" + rest,
-                "v2;dead=0.2;deadr=0.2;speed=Infinity;look=1;scroll=1;curve=0.5" + rest, "v3;" + rest}) {
+        for (String s : new String[] {"v2;dead=NaN;deadr=0.2;speed=1;look=1;curve=0.5" + rest,
+                "v2;dead=0.2;deadr=0.2;speed=fast;look=1;curve=0.5" + rest,
+                "v2;dead=0.2;speed=1;look=1;curve=0.5" + rest,
+                "v2;dead=0.2;deadr=0.2;speed=Infinity;look=1;curve=0.5" + rest, "v3;" + rest}) {
             assertNull(s, PadMapping.read(s));
         }
     }
@@ -195,7 +210,6 @@ public class PadMappingTest {
         String was = m.write();
         m.speed = 1.5;
         m.look = 2;
-        m.scroll = 2;
         m.curve = 0;
         m.dead = m.deadRight = 0.4;
         m.invert(PadMapping.Work.LOOK, true, true);
@@ -251,13 +265,13 @@ public class PadMappingTest {
         PadMapping m = full();
         PadMapping.Has pad = i -> i == PadMap.BUTTON_A || i == PadMap.BUTTON_B || i == PadMap.R1 || i == PadMap.R2
                 || i == PadMap.BUTTON_Y;
-        assertEquals("Controller: left stick moves the pointer, A pinches, B is Home, right stick looks, D-pad walks, hold R2 to scroll.",
+        assertEquals("Controller: left stick moves the pointer, A pinches (hold and move to scroll), B is Home, right stick looks, D-pad walks.",
                 m.hint(pad, true));
         String list = m.list(pad, true);
         assertTrue(list, list.contains("Y, R1: look straight ahead") || list.contains("R1, Y: look straight ahead"));
         assertTrue(list, list.contains("D-pad: walk"));
         m.assign(PINCH, PadMap.R1);
-        assertTrue(m.hint(pad, false), m.hint(pad, false).contains("R1 pinches"));
+        assertTrue(m.hint(pad, false), m.hint(pad, false).contains("R1 pinches ("));
         assertEquals(false, m.hint(pad, false).contains("walks"));
         assertEquals("Key 304", PadMapping.name(PadMapping.SCAN + 304));
         assertEquals("Button 3", PadMapping.name(PadMap.BUTTON_1 + 2));
@@ -266,14 +280,14 @@ public class PadMappingTest {
     @Test
     public void theTestLineSaysWhatAControllerSends() {
         PadSeen s = new PadSeen();
-        s.key(31, "KEYCODE_BUTTON_R2", 313, true, PadMapping.Action.SCROLL);
+        s.key(31, "KEYCODE_BUTTON_R2", 313, true, PadMapping.Action.PINCH);
         float[] v = new float[PadMapping.AXES];
         v[PadMapping.AXIS_GAS] = 1;
         v[PadMapping.AXIS_RZ] = -0.5f;
         v[PadMapping.AXIS_X] = 0.05f;
         s.axes(32, v);
         String t = s.text();
-        org.junit.Assert.assertTrue(t, t.startsWith("BUTTON_R2 (scan 313) down, device 31: " + PadMapping.Action.SCROLL.label));
+        org.junit.Assert.assertTrue(t, t.startsWith("BUTTON_R2 (scan 313) down, device 31: " + PadMapping.Action.PINCH.label));
         org.junit.Assert.assertTrue(t, t.endsWith("RZ -0.5  GAS 1.0, device 32"));
     }
 }

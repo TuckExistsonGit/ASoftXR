@@ -349,10 +349,11 @@ final class HostedRun {
     /**
      * visionOS's guest boot words, what its runs on the S25 used (2026-12-22): no Actuator audio device, the synthetic rooms
      * (kernel patch 0175), RealityEnvironment's failed opens printed, occlusion culling on the CPU's choice, the plug-in's idle GPU
-     * pool, and 16 KiB VM pages (patch 0182). A dev-args.txt word of the same name replaces one (joinBootArgsAdd).
+     * pool held small (96 MiB and 48 MiB of buffer cache, what the phone ran with), 16 KiB VM pages (patch 0182), and no pointer device (asoft-hid-pointer=0: with one, visionOS made its windows follow
+     * the wearer; the newest kernels have it off by themselves). A dev-args.txt word of the same name replaces one (joinBootArgsAdd).
      */
     static final String VISION_WORDS = "oneios-actuator=0 asoft-rooms=1 oneios-sysfail=RealityEnvironment oneios-sysfail-enoent=1 "
-            + "asoft-occl=2 oneios-bb-idle-max-mib=320 oneios-bb-bo-cache-mb=128 asoft-vm-16k=1";
+            + "asoft-occl=2 oneios-bb-idle-max-mib=96 oneios-bb-bo-cache-mb=48 asoft-vm-16k=1 asoft-hid-pointer=0";
 
     /** visionOS's "key=value" settings: its CPUs and boot words, and gpu=2d as watchSets says (which the gate keeps from happening). */
     static List<String> visionSets(File image, boolean cpuDraw) {
@@ -529,8 +530,8 @@ final class HostedRun {
     /**
      * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS, iOS 16 and iOS 7: the same start
      * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) without
-     * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image), for visionOS
-     * HEADPOSE_LIVE, and @extraSets.
+     * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image), and
+     * @extraSets. visionOS has its own: wifi=user as iOS 27 (its nameservers come in @extraSets), visionSets and HEADPOSE_LIVE.
      */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
         return command(s, engine, image, data, session, ramMiB, extraSets, false);
@@ -564,6 +565,10 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
+        if (s.vision()) {
+            a.add("--set");
+            a.add("wifi=user");
+        }
         List<String> sets = new ArrayList<>(s.vision() ? visionSets(image, cpuDraw) : s.ios7() ? ios7Sets(cpuDraw) : watchSets(image, cpuDraw));
         if (s.vision()) {
             sets.add(HEADPOSE_LIVE);

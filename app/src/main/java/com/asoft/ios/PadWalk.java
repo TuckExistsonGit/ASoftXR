@@ -3,16 +3,25 @@ package com.asoft.ios;
 /**
  * Walking with a controller: how far the head has walked from where it started, in metres over the floor (x right, -z ahead, as
  * the head pose's position). Time decides the way, in steps of a millisecond, so the frame rate does not. It starts and stops
- * softly and ends {@link #LIMIT} from the start: nothing in visionOS stops a head at the room's walls. No Android in here
- * (PadWalkTest).
+ * softly and ends {@link #MARGIN} short of the room's walls, along which it slides: nothing in visionOS stops a head at them.
+ * The furniture is not looked at. No Android in here (PadWalkTest).
  */
 final class PadWalk {
     /** Metres a second. */
     static final double SPEED = 1.2, FAST = 2.4;
     /** How fast the speed changes, metres a second each second: full speed after a quarter of a second. */
     static final double ACCEL = SPEED / 0.25;
-    /** The radius walked at most. The synthetic rooms' sizes are not read: one number for all six. */
-    static final double LIMIT = 3.0;
+    /** How near a wall the head comes, metres. */
+    static final double MARGIN = 0.3;
+    /**
+     * The floor's outline of visionOS's default synthetic room, the living room (by day and by night the same), {x, z} in
+     * metres from where the head starts: read from the walls of LivingRoomDay's USDC scene at 20, 100 and 160 cm height. The
+     * head starts at its origin looking -z: the television's wall 5.4 m ahead, the wall behind 0.66 m. The app does not choose
+     * the room and cannot read which one is on, so this outline holds for all. It also holds with an immersive environment.
+     */
+    static final double[][] ROOM = {
+            {-2.14, -5.42}, {2.12, -5.42}, {2.12, -0.63}, {0.86, -0.63}, {0.79, -0.56}, {0.79, 0.66}, {-2.13, 0.66},
+            {-2.13, 0.11}, {-2.23, 0.04}, {-2.23, -0.75}, {-2.14, -0.82}};
     /** With ARCore's Walking on, the walked way goes back to nothing this fast, metres a second. */
     static final double FADE = 1.5;
 
@@ -48,21 +57,38 @@ final class PadWalk {
             vz += dz * k;
             x += vx * h;
             z += vz * h;
-            double r = Math.hypot(x, z);
-            if (r > LIMIT) {
-                x *= LIMIT / r;
-                z *= LIMIT / r;
-                double out = (vx * x + vz * z) / LIMIT;
-                if (out > 0) {              // what pushes outwards stops; along the edge one slides
-                    vx -= out * x / LIMIT;
-                    vz -= out * z / LIMIT;
-                }
-            }
+            keepInRoom();
         }
         return x != was || z != wasZ;
     }
 
-    /** ARCore walks: the controller's way goes back to nothing over @dt seconds. True when the place changed. */
+    /**
+     * Pushes the head out to MARGIN from every wall it came nearer to, and stops what goes on into that wall, so that along it
+     * one slides. A step is a few millimetres, so the head never gets through one. Twice, for a corner of two walls.
+     */
+    private void keepInRoom() {
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < ROOM.length; i++) {
+                double[] a = ROOM[i], b = ROOM[(i + 1) % ROOM.length];
+                double ex = b[0] - a[0], ez = b[1] - a[1];
+                double t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez)));
+                double cx = a[0] + t * ex, cz = a[1] + t * ez;
+                double d = Math.hypot(x - cx, z - cz);
+                if (d >= MARGIN || d < 1e-9) {
+                    continue;
+                }
+                double nx = (x - cx) / d, nz = (z - cz) / d;
+                x = cx + nx * MARGIN;
+                z = cz + nz * MARGIN;
+                double into = vx * nx + vz * nz;
+                if (into < 0) {
+                    vx -= into * nx;
+                    vz -= into * nz;
+                }
+            }
+        }
+    }
+
     boolean fade(double dt) {
         vx = vz = 0;
         double r = Math.hypot(x, z);

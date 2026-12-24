@@ -19,8 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Settings > Controller > Sensitivity, per model of controller like its buttons: how fast the pointer, the look and the
- * scroll go, the two dead zones and the curve, tried at once in a field with the app's ring (the same PadCore as over
+ * Settings > Controller > Sensitivity, per model of controller like its buttons: how fast the pointer and the look
+ * go, the two dead zones and the curve, tried at once in a field with the app's ring (the same PadCore as over
  * visionOS, the same drawing). By touch, or by the controller itself: its D-pad chooses a row and changes a slider, A
  * takes the chosen row, B leaves; a stick or a button puts the controller back at the ring.
  */
@@ -180,7 +180,6 @@ final class HostedSensitivity implements PadCore.Out {
         List<Row> l = new ArrayList<>();
         l.add(row("Pointer speed", PadMapping.SPEED, m -> m.speed, (m, v) -> m.speed = v, v -> percent(v / PadMapping.SPEED.normal)));
         l.add(row("Look speed", PadMapping.LOOK_SPEED, m -> m.look, (m, v) -> m.look = v, HostedSensitivity::percent));
-        l.add(row("Scroll speed", PadMapping.SCROLL_SPEED, m -> m.scroll, (m, v) -> m.scroll = v, HostedSensitivity::percent));
         l.add(row("Dead zone, left stick", PadMapping.DEAD_ZONE, m -> m.dead, (m, v) -> m.dead = v, HostedSensitivity::percent));
         l.add(row("Dead zone, right stick", PadMapping.DEAD_ZONE, m -> m.deadRight, (m, v) -> m.deadRight = v,
                 HostedSensitivity::percent));
@@ -375,22 +374,12 @@ final class HostedSensitivity implements PadCore.Out {
     }
 
     @Override
-    public void move(double du, double dv) {
-    }
-
-    @Override
     public void home() {
     }
 
     @Override
     public void recentre() {
         field.looks(0, 0);
-    }
-
-    @Override
-    public void scroll(double u, double v, double across, double up) {
-        targets.scroll(across, up);
-        field.invalidate();
     }
 
     @Override
