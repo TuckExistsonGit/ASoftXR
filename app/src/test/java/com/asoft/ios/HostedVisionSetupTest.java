@@ -50,7 +50,7 @@ public class HostedVisionSetupTest {
         assertEquals(991159296L, p.seed.expectFor("").seedBytes);
         assertEquals(10721, p.seed.expectFor("").entries);
         assertEquals(10633, p.seed.entries);
-        assertEquals("574edacb65f7e84f02d4f807e88939ee43dc7aeb3b3d7c66143c3b9e41dd3969", p.kernelKit.kernel.sha256);
+        assertEquals("bf4aea35b785355ada809570e15e3ec18284d13f3618fa75b3359c82bb997eff", p.kernelKit.kernel.sha256);
         assertEquals("24A446", p.kernelKit.build);
         assertEquals(1, p.kernelKit.place.size());
         assertEquals("kernel.kc.gpuaddon", p.setPlaces().get(1).to);
