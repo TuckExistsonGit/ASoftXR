@@ -163,13 +163,13 @@
  },
  "kernelKit": {
   "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedvision-kernel-kit-24N120.tar.gz",
-  "size": 8262137,
-  "sha256": "7376c258ece21a1303acc823978ac93a8e6065bad2f72fdcc062998b8ce42275",
+  "size": 8262658,
+  "sha256": "7551491e3aeebb438a0039c6b78a8453d3fcea4414ab4343a5fc676e492354e1",
   "files": [
    {
     "path": "kernel/xnu.macho",
-    "size": 24606408,
-    "sha256": "a747e48a0f5bf86e063156431faa7ebff157991bdd458b3c50853dd9745542b2"
+    "size": 24606520,
+    "sha256": "37439ad4c008ae0a10c0cbd9486aa4176b0544461d348c1cdadc3ebd0ddac69a"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -240,11 +240,11 @@
   "result": {
    "kernel": {
     "size": 95748096,
-    "sha256": "574edacb65f7e84f02d4f807e88939ee43dc7aeb3b3d7c66143c3b9e41dd3969"
+    "sha256": "bf4aea35b785355ada809570e15e3ec18284d13f3618fa75b3359c82bb997eff"
    },
    "hashes": {
     "size": 2976,
-    "sha256": "aea05e8d2e670fa04f4e29c4e58c029092c5d950c7063662e0cbf74c37bb75bd"
+    "sha256": "4b57ef26c5eebfa90fef4dd85068671ccbcd8abc57cc75446fe2f6e35555fd56"
    },
    "summary": {
     "size": 47,
@@ -273,7 +273,7 @@
   "file": "kernel.kc.gpuaddon",
   "size": 10237720,
   "sha256": "60e662f6b46f004029636dadc2563242b1e3b6f802f8a776d5fbb678b7dc3151",
-  "kernel": "574edacb65f7e84f02d4f807e88939ee43dc7aeb3b3d7c66143c3b9e41dd3969",
+  "kernel": "bf4aea35b785355ada809570e15e3ec18284d13f3618fa75b3359c82bb997eff",
   "cdhashes": [
    {
     "cdhash": "af125ef53da8c4c280270efc872e96d28bfbad24",

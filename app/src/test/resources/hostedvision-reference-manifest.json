@@ -82,7 +82,7 @@
   {
    "path": "kernel.kc",
    "size": 95748096,
-   "sha256": "574edacb65f7e84f02d4f807e88939ee43dc7aeb3b3d7c66143c3b9e41dd3969",
+   "sha256": "bf4aea35b785355ada809570e15e3ec18284d13f3618fa75b3359c82bb997eff",
    "role": "kernel",
    "format": "kernel-collection",
    "read_only": true,
@@ -91,7 +91,7 @@
   {
    "path": "kernel.kc.hashes",
    "size": 2976,
-   "sha256": "aea05e8d2e670fa04f4e29c4e58c029092c5d950c7063662e0cbf74c37bb75bd",
+   "sha256": "4b57ef26c5eebfa90fef4dd85068671ccbcd8abc57cc75446fe2f6e35555fd56",
    "role": "hashes",
    "format": "oneios-hash-list-1"
   },
