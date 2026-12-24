@@ -26,7 +26,7 @@ public class HostedBootWordsTest {
     private static final String WORDS = "asoft-jobs-cache=1 launchd_unsecure_cache=1 asoft-vm-16k=1";
     private static final String KIT_KERNEL = "8405eafbdfc0ff44d86700e4a5697387bec687714a5e551af5fa5f140f367d68";
     private static final String OLD_KERNEL = "ce25df67668dc0f51ec3142ab428df209279f7b892f7b4f13620693a2eacf3b6";
-    private static final String ADDON = "3f2046ae7bb8012ee03a2d3857f1cc0981c5d405764e1c914e395ffd8b5d46f9";
+    private static final String ADDON = "d153eb155378e7eeaf73e27477711a396157d197e75c615e1ac29144a69a5b23";
     private static final String OTHER_ADDON = "9062a8d315b23af7fbab5eeccf7f5c19a021a9a61f8f39f8e72c5eec1c50161c";
 
     private static HostedSetupPlan real() throws IOException {

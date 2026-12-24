@@ -26,8 +26,9 @@ import org.junit.Test;
 public class HostedAddonTest {
     private static final String H1 = "788d93b89ab87778b76d1158c10e2c95df02c0b6";
     private static final String H2 = "145e6281bba6734340098f3a9be580022503f9df";
-    /** The Turnip file's CDHash in add-on 3f2046ae (turnip-darwin-wait-any.patch); H2 is the one of 08cefd43 and before. */
-    private static final String H2_WAIT_ANY = "263946eccae9edd417887cf30b909d970a726a55";
+    /** The two plug-in files' CDHashes in add-on d153eb15 (YCbCr 4:2:0 surfaces, the app switcher's cards); H1 and H2 are those of 08cefd43. */
+    private static final String H1_NOW = "c9296c6fc8c0f17c95b307e12517046b87159424";
+    private static final String H2_NOW = "261a3cbe4fc01b8680e22cb9b370ff613eb85309";
     private static final String N1 = "addons/NativeAdrenoMetal.bundle/NativeAdrenoMetal";
     private static final String N2 = "addons/NativeAdrenoMetal.bundle/libvulkan_freedreno.dylib";
     /** The plug-in's two lines: the first two of D:\asoft-android\tmp-ram\addon-020-720\kernel.kc.gpuaddon.cdhashes. */
@@ -182,11 +183,11 @@ public class HostedAddonTest {
         HostedAddon.Pins p = HostedAddon.parse(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
         assertNotNull(p);
         assertNull(p.problem);
-        // 3f2046ae: 08cefd43 (9062a8d3's records and list, then reims-graphics.bundle: drawing through the phone's own Vulkan driver)
+        // d153eb15: 3f2046ae with the Metal plug-in's two files built again (YCbCr 4:2:0 surfaces). 3f2046ae: 08cefd43 (9062a8d3's records and list, then reims-graphics.bundle: drawing through the phone's own Vulkan driver)
         // with two records changed: the Turnip file (waits for any of several semaphores through the kernel's ops 12 and 13) and sapd-ios (retry cap)
-        assertEquals(12783016L, p.size);
-        assertEquals("3f2046ae7bb8012ee03a2d3857f1cc0981c5d405764e1c914e395ffd8b5d46f9", p.sha256);
-        assertEquals(CAND0_LIST.replace(H2, H2_WAIT_ANY) + "c2a1dac78da72fe8d45bd54af7f434fe167fd719 oneios/sapd/sapd-ios\n"
+        assertEquals(12782856L, p.size);
+        assertEquals("d153eb155378e7eeaf73e27477711a396157d197e75c615e1ac29144a69a5b23", p.sha256);
+        assertEquals(CAND0_LIST.replace(H1, H1_NOW).replace(H2, H2_NOW) + "c2a1dac78da72fe8d45bd54af7f434fe167fd719 oneios/sapd/sapd-ios\n"
                 + "716f33888167b2745fc577c77c34a1139623a64b oneios/sapd/lib/libhakios-mescal.dylib\n"
                 + "ea0b7c63618650800d1f282fda2daa2cbff9f8ae oneios/sapd/lib/libhakios-store.dylib\n"
                 + "28d3ef4f373ea583ff3c21065489e788f55b383e " + HostedAddon.VULKAN_DRIVER + "\n", HostedAddon.listText(p));
