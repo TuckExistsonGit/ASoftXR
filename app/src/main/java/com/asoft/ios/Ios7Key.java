@@ -25,10 +25,12 @@ final class Ios7Key {
     static final String WRONG = "That is not the key of iOS 7.1.2's disk image. Check it, then tap Set up and fill it in again. "
             + "What was downloaded is kept.";
     static final String FORM = "The key is 72 characters, 0 to 9 and A to F.";
+    /** The wiki's page of keys for this build, for the user's browser. The app itself never reads it: the user copies the key. */
+    static final String PAGE = "https://theapplewiki.com/wiki/Keys:Sochi_11D257_(iPhone6,1)";
 
-    /** @entered without its blanks, in lower case; null when that is not 72 hex digits. */
+    /** @entered without its blanks and the "Key:" the wiki's line starts with, in lower case; null when that is not 72 hex digits. */
     static String clean(String entered) {
-        String s = entered == null ? "" : entered.replaceAll("[\\s\\uFEFF]", "").toLowerCase(Locale.ROOT);
+        String s = entered == null ? "" : entered.replaceAll("[\\s\\uFEFF]", "").toLowerCase(Locale.ROOT).replaceFirst("^key:", "");
         return s.matches("[0-9a-f]{72}") ? s : null;
     }
 

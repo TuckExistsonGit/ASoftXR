@@ -134,6 +134,7 @@ public class HostedIos7SetupTest {
     public void aKeyIs72HexDigits() {
         assertEquals(KEY, Ios7Key.clean("  " + KEY.toUpperCase(java.util.Locale.ROOT) + "\r\n"));
         assertEquals(KEY, Ios7Key.clean(KEY.substring(0, 32) + " " + KEY.substring(32)));
+        assertEquals("the wiki's whole line", KEY, Ios7Key.clean("Key: " + KEY));
         for (String bad : new String[] {null, "", KEY.substring(1), KEY + "0", KEY.substring(1) + "g", "RootFSKey = " + KEY}) {
             assertNull(Ios7Key.clean(bad));
         }
@@ -152,6 +153,13 @@ public class HostedIos7SetupTest {
         assertFalse(given.exists());
         assertFalse(Ios7Key.there(root));
         assertThrows(IOException.class, () -> Ios7Key.store(root, "1234"));
+    }
+
+    @Test
+    public void thePageIsThisBuildsAndTheAddressHoldsNoKey() {
+        assertTrue(Ios7Key.PAGE.startsWith("https://theapplewiki.com/"));
+        assertTrue(Ios7Key.PAGE.contains("11D257_(iPhone6,1)"));
+        assertFalse(Ios7Key.PAGE.matches(".*[0-9a-fA-F]{32}.*"));
     }
 
     @Test

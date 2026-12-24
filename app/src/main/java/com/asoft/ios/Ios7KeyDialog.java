@@ -2,7 +2,10 @@ package com.asoft.ios;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowManager;
@@ -24,7 +27,8 @@ final class Ios7KeyDialog {
         col.setPadding(pad, Ui.dp(a, 8), pad, 0);
         col.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         Ui.text(a, col, "Apple's disk image of iOS 7.1.2 is encrypted, and the app has no key for it. Type or paste the key of its root "
-                + "file system (build 11D257, iPhone6,1). " + Ios7Key.FORM + " It is deleted once the image is open.", 13.5f, Ui.DIM);
+                + "file system (build 11D257, iPhone6,1). " + Ios7Key.FORM + " It is deleted once the image is open.\n\n"
+                + "Find the key opens The Apple Wiki in your browser: copy the Key under Root Filesystem and come back here.", 13.5f, Ui.DIM);
         EditText key = new EditText(a);
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -37,23 +41,34 @@ final class Ios7KeyDialog {
                 .setView(col)
                 .setPositiveButton("Set up", null)
                 .setNegativeButton("Cancel", null)
+                .setNeutralButton("Find the key", null)
                 .create();
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        d.setOnShowListener(x -> d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (Ios7Key.clean(key.getText().toString()) == null) {
-                error.setText(Ios7Key.FORM);
-                return;
-            }
-            try {
-                Ios7Key.store(root, key.getText().toString());
-            } catch (IOException e) {
-                error.setText(e.getMessage());
-                return;
-            }
-            key.setText("");
-            d.dismiss();
-            saved.run();
-        }));
+        d.setOnShowListener(x -> {
+            // (set here, not in the builder: the dialog must still be there when the user comes back with the key)
+            d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                try {
+                    a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Ios7Key.PAGE)));
+                } catch (ActivityNotFoundException e) {
+                    error.setText("No browser opened. The page is " + Ios7Key.PAGE);
+                }
+            });
+            d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (Ios7Key.clean(key.getText().toString()) == null) {
+                    error.setText(Ios7Key.FORM);
+                    return;
+                }
+                try {
+                    Ios7Key.store(root, key.getText().toString());
+                } catch (IOException e) {
+                    error.setText(e.getMessage());
+                    return;
+                }
+                key.setText("");
+                d.dismiss();
+                saved.run();
+            });
+        });
         d.show();
     }
 }
