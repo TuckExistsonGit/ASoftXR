@@ -2833,6 +2833,8 @@ mode_inner() {
   else
     say "no cgroup v2 controllers here: the return will end the session through its mount namespace"
   fi
+  STEP=cores
+  every_core
   STEP=pidfile
   printf '%s\n' "$$" > "$(cover_path /data/session/xnuhost.pid)" || die "could not write session/xnuhost.pid"
   STEP=oom
@@ -2944,6 +2946,30 @@ mode_inner() {
     PATH=/system/bin:/system/xbin -- \
     "/data/runtime/$in_xnu" --session-abi 1 --mode takeover --runtime /data/runtime --image /data/image \
     --data /data/data --session /data/session $in_set ${in_boot:+--set} ${in_boot:+"boot-args-add=$in_boot"}
+}
+
+# every_core: the guest leaves the scheduling groups of Android it was born in. The start is the app's child and has the
+# app's groups of that moment: with the app in front those are top-app (every core); on 2026-12-24 (S25) Android counted
+# the app as "foreground", whose cpuset is cores 0-5 there. Three of iOS's eight CPUs then shared one core and nothing moved.
+# top-app is what a good start always had; the root group where it cannot be had. No step may stop the start.
+every_core() {
+  ec_was=$(cores_of_self)
+  for ec_d in /dev/cpuset /dev/cpuctl; do
+    for ec_g in /top-app ''; do
+      if [ -w "$TR$ec_d$ec_g/cgroup.procs" ] && a_write "$ec_d$ec_g/cgroup.procs" "$$"; then break; fi
+    done
+  done
+  say "cores: the guest may run on $(cores_of_self) (the app's group had $ec_was)"
+  return 0
+}
+
+# cores_of_self: the cores this shell may run on, "?" when unreadable
+cores_of_self() {
+  cs_l='?'
+  while read -r cs_k cs_v; do
+    if [ "$cs_k" = Cpus_allowed_list: ]; then cs_l=$cs_v; break; fi
+  done 2> /dev/null < "/proc/$$/status"
+  printf '%s' "$cs_l"
 }
 
 # HELPERS-BEGIN

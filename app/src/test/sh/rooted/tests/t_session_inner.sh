@@ -308,6 +308,34 @@ test_T55() {
 }
 reg T-55 inner_without_cgroup_controllers
 
+# T-55c: before the engine starts, the inner leaves the scheduling groups of the app (2026-12-24: Android had counted the
+# app as "foreground", which has no fast cores on the S25, and iOS hung): top-app, else the root group; never a stop.
+test_T55c() {
+  inner_phone
+  mkdir -p "$T/dev/cpuset/top-app" "$T/dev/cpuctl/top-app"
+  for _g in cpuset cpuset/top-app cpuctl cpuctl/top-app; do true > "$T/dev/$_g/cgroup.procs"; done
+  run_inner
+  assert_rc 0
+  assert_trace_order '^WRITE /dev/cpuset/top-app/cgroup.procs SELF$' '^WRITE /dev/cpuctl/top-app/cgroup.procs SELF$' '^EXEC '
+  assert_no_trace '^WRITE /dev/cpuset/cgroup.procs'
+  assert_contains "$OUT" "cores: the guest may run on"
+  # top-app refuses: the root group
+  inner_phone
+  mkdir -p "$T/dev/cpuset/top-app"
+  true > "$T/dev/cpuset/cgroup.procs"
+  true > "$T/dev/cpuset/top-app/cgroup.procs"
+  printf '%s\n' /dev/cpuset/top-app/cgroup.procs >> "$TD/write_fail"
+  run_inner
+  assert_rc 0
+  assert_trace_order '^WRITE /dev/cpuset/top-app/cgroup.procs SELF$' '^WRITE /dev/cpuset/cgroup.procs SELF$' '^EXEC '
+  # neither is there: the start goes on
+  inner_phone
+  run_inner
+  assert_rc 0
+  assert_trace_count '^EXEC ' 1
+}
+reg T-55c inner_leaves_the_apps_groups
+
 # T-55a: the set is looked at again through the view, after the binds and before the cover (R-6.31 step 7a). A hook
 # on a --bind line changes the set (or, for the last case, the view itself); the inner must stop with status 70 in
 # step "recheck", say the set changed, and start no engine. Hooks run before the layer's effect of their own line, and
