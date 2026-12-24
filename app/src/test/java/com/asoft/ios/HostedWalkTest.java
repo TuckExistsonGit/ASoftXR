@@ -428,6 +428,6 @@ public class HostedWalkTest {
         String pinned = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/assets/hosted/runtime.json")),
                 java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(HostedWalkMode.engineTakesPosition(pinned));
-        assertTrue("that is vision-crown-eng", pinned.contains("\"sha256\": \"6ffd6c5c022993feebf447de1fb995145927a00ec7015ac6f8b9fa6a3bb1b725\""));
+        assertTrue("that is vision-k25-eng", pinned.contains("\"sha256\": \"f95d811ad8056562383dcf02b8662f27eee203cf682a6b2dd0674d998e0077ba\""));
     }
 }
