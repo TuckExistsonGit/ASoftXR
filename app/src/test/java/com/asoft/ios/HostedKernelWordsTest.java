@@ -47,7 +47,7 @@ public class HostedKernelWordsTest {
     public void theNeededTextNamesTheKitAndTheTwoWaysAndStillStartsAsItAlwaysDid() throws IOException {
         String t = HostedKernelImport.neededText(DIR, real());
         assertTrue(t, t.startsWith(HostedKernelImport.NEEDED));
-        assertTrue(t, t.contains("hosted27-kernel-kit-24A446-exectext.tar.gz"));
+        assertTrue(t, t.contains("hosted27-kernel-kit-24A446-exectext-stamp.tar.gz"));
         assertTrue(t, t.contains("8 MB"));
         assertTrue(t, t.contains(DIR.getPath()));
         assertTrue(t, t.contains("built on a PC"));
@@ -78,7 +78,7 @@ public class HostedKernelWordsTest {
     public void theSetUpLineSaysThePhoneMakesTheKernelWhenThePlanCanAndAskForOneWhenItCannot() throws IOException {
         String with = HostedSetupText.kernelNext(DIR, real());
         assertTrue(with, with.startsWith("Next the setup makes iOS 27's kernel on this phone"));
-        assertTrue(with, with.contains("hosted27-kernel-kit-24A446-exectext.tar.gz"));
+        assertTrue(with, with.contains("hosted27-kernel-kit-24A446-exectext-stamp.tar.gz"));
         assertTrue(with, with.contains("about 8 MB"));
         assertTrue(with, with.contains(DIR.getPath()));
         assertTrue(with, with.contains("choose it below"));
