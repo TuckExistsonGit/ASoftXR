@@ -89,6 +89,10 @@ abstract class OrchardScreen extends FrameLayout implements OrchardStage.Host {
 
     abstract void skip();
 
+    /** The phone was shaken: the same as the button, where the button shakes the tree. */
+    @Override
+    public void shaken() {}
+
     final int dp(float v) {
         return Ui.dp(getContext(), v);
     }

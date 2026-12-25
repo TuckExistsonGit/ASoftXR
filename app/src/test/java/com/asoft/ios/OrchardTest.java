@@ -160,6 +160,18 @@ public class OrchardTest {
     }
 
     @Test
+    public void theButtonGetsTheProposedSystemOnlyWhereItsRowSaysYes() {
+        OnboardingPick.Pick p = pick(true, true, false, false);
+        p.guest = TestedPhones.IOS27;
+        assertEquals("iOS 27", p.first().name);
+        // it fits the phone, but not its free storage
+        p = pick(false, true, true, false);
+        p.guest = TestedPhones.IOS27;
+        assertEquals("macOS", p.first().name);
+        assertNull(pick(false, false, false, false).first());
+    }
+
+    @Test
     public void anOpenedAppleSaysTheReasonWithoutItsNameTwice() {
         assertEquals("Needs more.", OnboardingPick.opened(pick(false).systems.get(0)));
         assertEquals("11 GB", OnboardingPick.opened(new OnboardingPick.Row("iOS 27", true, "yes", "long", "ios27", "11 GB")));
@@ -167,7 +179,8 @@ public class OrchardTest {
 
     @Test
     public void everyAppleIsASystemOfTheAnswer() {
-        for (HostedSystem s : OrchardStage.SYSTEMS) {
+        for (int i = 0; i < OrchardStage.HANGING; i++) {
+            HostedSystem s = OrchardStage.SYSTEMS[i];
             boolean found = false;
             for (String[] row : OnboardingPick.SYSTEMS) {
                 found |= row[0].equals(s.name);

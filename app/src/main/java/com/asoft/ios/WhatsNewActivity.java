@@ -39,6 +39,9 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
         if (demo != null) {
             WhatsNewText.Facts f = demo(demo.equals("full"));
             f.duo = demo.equals("fold");
+            for (HostedSystem s : HostedSystem.ALL) {
+                f.offer.add(s);
+            }
             open(f, page, still);
             return;
         }
@@ -70,6 +73,11 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
             f.ios27 = PhoneSetupHosted.installed(this);
             f.ios27Update = f.ios27 && PhoneSetupHosted.updateState(this).needed();
             f.old = OldQemuInstall.findAll(getFilesDir());
+            for (HostedSystem s : HostedSystem.ALL) {
+                if (PhoneSetupHosted.hasPlan(this, s) && !PhoneSetupHosted.installed(this, s) && HostedDevice.check(this, s).ok()) {
+                    f.offer.add(s);
+                }
+            }
         } catch (RuntimeException e) {
             AppLog.note(this, "whats-new: this phone's state could not be read: " + e);
         }
@@ -102,11 +110,11 @@ public class WhatsNewActivity extends Activity implements WhatsNewView.Host {
     }
 
     @Override
-    public void duo() {
+    public void setUp(HostedSystem s) {
         boolean first = !gone;
         leave();
         if (first && !made) {
-            startActivity(SetupActivity.openAt(this, HostedSystem.DUO));
+            startActivity(SetupActivity.openAt(this, s));
         }
     }
 

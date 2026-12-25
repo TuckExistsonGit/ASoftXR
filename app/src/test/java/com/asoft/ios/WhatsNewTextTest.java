@@ -25,19 +25,17 @@ public class WhatsNewTextTest {
     @Test
     public void thePagesAndTheirWords() {
         List<WhatsNewText.Page> p = WhatsNewText.pages(all(), "Name");
-        assertEquals(6, p.size());
+        assertEquals(4, p.size());
         assertEquals("Name 0.2.0", p.get(0).heading);
         assertEquals("A new name, a new look, and more than one system.", p.get(0).line);
-        assertEquals("macOS", p.get(1).heading);
-        assertEquals("A Mac desktop on this phone, beside iOS 27.", p.get(1).line);
-        assertEquals("watchOS", p.get(2).heading);
-        assertEquals("An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.", p.get(2).line);
-        assertEquals("iOS 16", p.get(3).heading);
-        assertEquals("Now on the phone's own chip too. The emulator is out of the app, so the app is much smaller.", p.get(3).line);
-        assertEquals("Three experiments", p.get(4).heading);
-        assertEquals("Tried on one phone so far. Each is on the home screen.", p.get(4).line);
-        assertEquals(3, WhatsNewText.experiments(false).size());
-        assertEquals("On this phone", p.get(5).heading);
+        assertEquals("Three new systems", p.get(1).heading);
+        assertEquals("Tap an apple to open it. Something is still up there.", p.get(1).line);
+        assertEquals("Three experiments", p.get(2).heading);
+        assertEquals("The golden ones. Tried on one phone so far.", p.get(2).line);
+        assertEquals("On this phone", p.get(3).heading);
+        assertEquals("A Mac desktop on this phone, beside iOS 27.", WhatsNewText.about(HostedSystem.MACOS));
+        assertEquals("An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.", WhatsNewText.about(HostedSystem.WATCHOS));
+        assertEquals("Now on the phone's own chip too. The emulator is out of the app, so the app is much smaller.", WhatsNewText.about(HostedSystem.IOS16));
         assertEquals("Now on the phone's own chip too.", WhatsNewText.ios16Line(false));
     }
 
@@ -46,22 +44,37 @@ public class WhatsNewTextTest {
         WhatsNewText.Facts f = all();
         f.duo = true;
         List<WhatsNewText.Page> p = WhatsNewText.pages(f, "Name");
-        assertEquals(7, p.size());
+        assertEquals(5, p.size());
         assertEquals(WhatsNewText.Page.Art.DUO, p.get(1).art);
         assertEquals("This phone folds. So does iPhone Duo.", p.get(1).heading);
         assertEquals("It follows your phone's hinge. Not tried on a folding phone yet; for speed, pick iOS 27.", p.get(1).line);
         assertEquals("It follows your phone's hinge. Not tried on a folding phone yet.", WhatsNewText.duoLine(false));
         // it is not told twice
-        assertEquals("Two more experiments", p.get(5).heading);
-        assertEquals(2, WhatsNewText.experiments(true).size());
+        assertEquals("Two more experiments", p.get(3).heading);
+        assertEquals(2, WhatsNewText.golden(true).length);
     }
 
     @Test
-    public void aPageAboutASystemOpensThatSystemsApple() {
-        for (WhatsNewText.Page p : WhatsNewText.pages(all(), "Name")) {
-            if (p.art.apple >= 0) {
-                assertEquals(p.heading, OrchardStage.SYSTEMS[p.art.apple].name);
-            }
+    public void whatFallsIsWhatTheBuildHas() {
+        HostedSystem[] tree = OrchardStage.SYSTEMS;
+        for (int i : WhatsNewText.fruit(all())) {
+            assertTrue(i > 0 && i < OrchardStage.HANGING);
+        }
+        for (int i : WhatsNewText.golden(false)) {
+            assertTrue(i >= OrchardStage.HANGING && i < tree.length);
+        }
+        for (int i : WhatsNewText.golden(true)) {
+            assertFalse(tree[i].duo());
+        }
+        WhatsNewText.Facts f = new WhatsNewText.Facts();
+        f.mac = true;
+        assertEquals("One new system", WhatsNewText.pages(f, "Name").get(1).heading);
+        assertEquals("Tap an apple to open it.", WhatsNewText.pages(f, "Name").get(1).line);
+        assertTrue(tree[WhatsNewText.fruit(f)[0]].mac());
+        // every apple has its own words
+        java.util.Set<String> said = new java.util.HashSet<>();
+        for (HostedSystem s : tree) {
+            assertTrue(s.name, said.add(WhatsNewText.about(s)));
         }
     }
 
@@ -126,8 +139,8 @@ public class WhatsNewTextTest {
         for (WhatsNewText.Page p : WhatsNewText.pages(f, Brand.NAME)) {
             all.append(p.heading).append(' ').append(p.line).append(' ');
         }
-        for (WhatsNewText.Note n : WhatsNewText.experiments(false)) {
-            all.append(n.line).append(' ');
+        for (HostedSystem h : OrchardStage.SYSTEMS) {
+            all.append(WhatsNewText.about(h)).append(' ');
         }
         for (WhatsNewText.Note n : WhatsNewText.notes(f)) {
             all.append(n.line).append(' ');

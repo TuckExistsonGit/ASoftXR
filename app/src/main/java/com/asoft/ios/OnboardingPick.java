@@ -120,6 +120,17 @@ import java.util.List;
         /** The line under the main button ("from Apple, about an hour"), "" for none. */
         String hint = "";
 
+        /** The row the answer's button gets: the proposed system where its row says yes, else the first that does; null for none. */
+        Row first() {
+            Row found = null;
+            for (Row r : systems) {
+                if (r.yes && !r.guest.isEmpty() && (found == null || r.guest.equals(guest))) {
+                    found = r;
+                }
+            }
+            return found;
+        }
+
         /** Something can be set up: a row says yes (a pick the demo makes by hand has no rows: its guest says). */
         boolean any() {
             for (Row r : systems) {

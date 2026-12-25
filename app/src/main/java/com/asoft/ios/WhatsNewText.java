@@ -5,8 +5,9 @@ import java.util.List;
 
 /**
  * The words of the "what's new" screen (WhatsNewView), in one place so that a release changes them here and nowhere else
- * (WhatsNewTextTest pins them). Each page is a heading and one plain sentence; the last page is about this phone: a line per
- * thing an update left for the user to know or do, and nothing that is not true of this phone.
+ * (WhatsNewTextTest pins them). The steps are few: the name, then what falls from the tree when it is shaken once and once
+ * more, then this phone: a line per thing an update left for the user to know or do, and nothing that is not true of this phone.
+ * What a system is stands under its own apple, for whoever opens it.
  */
 final class WhatsNewText {
     private WhatsNewText() {}
@@ -25,18 +26,10 @@ final class WhatsNewText {
     /** The menu's row, and the screen's name for a screen reader. */
     static final String TITLE = "What's new";
 
-    /** One page: what of the tree shows, its heading, its sentence. */
+    /** One step: what the picture does, its heading, its sentence. */
     static final class Page {
-        /** With the apple that opens on it (OrchardStage.SYSTEMS), -1 for the tree. */
-        enum Art {
-            HELLO(-1), DUO(-1), MAC(1), WATCH(2), IOS16(3), EXPERIMENTS(-1), PHONE(-1);
-
-            final int apple;
-
-            Art(int apple) {
-                this.apple = apple;
-            }
-        }
+        /** HELLO the tree outgrows its jar, DUO the folding iPhone, FRUIT the new systems fall, EXPERIMENTS the golden ones do. */
+        enum Art { HELLO, DUO, FRUIT, EXPERIMENTS, PHONE }
 
         final Art art;
         final String heading, line;
@@ -71,6 +64,8 @@ final class WhatsNewText {
         boolean ios27, ios27Update;
         /** An older version's QEMU systems still on the phone (OldQemuInstall.findAll); never null. */
         List<OldQemuInstall.Found> old = new ArrayList<>();
+        /** The systems this build can set up here and that are not on the phone yet: their apples offer it. */
+        final java.util.Set<HostedSystem> offer = new java.util.HashSet<>();
     }
 
     static String helloHeading(String name) {
@@ -79,17 +74,53 @@ final class WhatsNewText {
 
     static final String HELLO_LINE = "A new name, a new look, and more than one system.";
 
-    static final String MAC_HEADING = "macOS";
-    static final String MAC_LINE = "A Mac desktop on this phone, beside iOS 27.";
+    static final String SHAKE_LINE = "Shake the phone and see what falls.", SHAKE = "Shake the tree", SHAKE_AGAIN = "Shake it again";
 
-    static final String WATCH_HEADING = "watchOS";
-    static final String WATCH_LINE = "An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.";
+    static final String BACK = "Back to the tree";
 
-    static final String IOS16_HEADING = "iOS 16";
+    /** Under an opened apple: what the system is. */
+    static String about(HostedSystem s) {
+        if (s.mac()) {
+            return "A Mac desktop on this phone, beside iOS 27.";
+        } else if (s.watch()) {
+            return "An Apple Watch on this phone. It now runs like iOS 27, on the phone's own chip.";
+        } else if (s.ios16()) {
+            return ios16Line(EMULATOR_OUT);
+        } else if (s.ios7()) {
+            return "The iPhone 5s, with its Home button.";
+        } else if (s.duo()) {
+            return "Two screens, and a fold you move by hand.";
+        } else if (s.vision()) {
+            return "Turn the phone to look around.";
+        }
+        return "It was here before, and it stays.";
+    }
 
     static String ios16Line(boolean emulatorOut) {
         return "Now on the phone's own chip too." + (emulatorOut ? " The emulator is out of the app, so the app is much smaller." : "");
     }
+
+    static String setUp(HostedSystem s) {
+        return "Set up " + s.name;
+    }
+
+    private static final String[] COUNTS = {"No", "One", "Two", "Three", "Four"};
+
+    /** The new systems that hang in sight, by their place on the tree (OrchardStage.SYSTEMS). */
+    static int[] fruit(Facts f) {
+        return f.mac && f.family ? new int[] {1, 2, 3} : f.mac ? new int[] {1} : f.family ? new int[] {2, 3} : new int[0];
+    }
+
+    /** The golden ones in the leaves. */
+    static int[] golden(boolean duoShown) {
+        return duoShown ? new int[] {4, 6} : new int[] {4, 5, 6};
+    }
+
+    static String fruitHeading(int n) {
+        return COUNTS[n] + (n == 1 ? " new system" : " new systems");
+    }
+
+    static final String FRUIT_LINE = "Tap an apple to open it.", MORE_LINE = "Tap an apple to open it. Something is still up there.";
 
     /** For a phone that folds, here and in the first run: the word over the heading, the heading, and what to expect. */
     static final String EXPERIMENT = "Experiment", DUO_HEADING = "This phone folds. So does iPhone Duo.", DUO_GET = "Set up iPhone Duo";
@@ -105,18 +136,7 @@ final class WhatsNewText {
         return duoShown ? "Two more experiments" : "Three experiments";
     }
 
-    static final String EXPERIMENTS_LINE = "Tried on one phone so far. Each is on the home screen.";
-
-    /** The experiments' page: each system's small device and what it is. */
-    static List<Note> experiments(boolean duoShown) {
-        List<Note> n = new ArrayList<>();
-        n.add(new Note(HomeSystem.Device.IPHONE_HOME, false, "iOS 7, as an iPhone 5s with its Home button."));
-        if (!duoShown) {
-            n.add(new Note(HomeSystem.Device.DUO, false, "iPhone Duo, with both of its screens and a fold you move by hand."));
-        }
-        n.add(new Note(HomeSystem.Device.VISION, false, "visionOS. Turn the phone to look around."));
-        return n;
-    }
+    static final String EXPERIMENTS_LINE = "The golden ones. Tried on one phone so far.";
 
     static final String PHONE_HEADING = "On this phone";
 
@@ -127,12 +147,11 @@ final class WhatsNewText {
         if (f.duo) {
             p.add(new Page(Page.Art.DUO, DUO_HEADING, duoLine(true)));
         }
-        if (f.mac) {
-            p.add(new Page(Page.Art.MAC, MAC_HEADING, MAC_LINE));
+        int n = fruit(f).length;
+        if (n > 0) {
+            p.add(new Page(Page.Art.FRUIT, fruitHeading(n), f.family ? MORE_LINE : FRUIT_LINE));
         }
         if (f.family) {
-            p.add(new Page(Page.Art.WATCH, WATCH_HEADING, WATCH_LINE));
-            p.add(new Page(Page.Art.IOS16, IOS16_HEADING, ios16Line(EMULATOR_OUT)));
             p.add(new Page(Page.Art.EXPERIMENTS, experimentsHeading(f.duo), EXPERIMENTS_LINE));
         }
         p.add(new Page(Page.Art.PHONE, PHONE_HEADING, ""));

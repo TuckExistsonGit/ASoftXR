@@ -11,17 +11,18 @@ import java.util.List;
 
 /**
  * The "what's new" screen for someone who had an older version: the tree they know from the boot screen, with iOS 27's apple,
- * outgrows its jar, and the new systems' apples come out and redden. Next opens them one after another, each into its device;
- * a tap on an apple goes straight to it. The last page is about this phone (what stays, what the update left to do). Nothing
- * goes on by itself but the tree. With the system's animations off it stands grown from the start.
+ * outgrows its jar and bears more. Shaken (the phone, or the button) it drops the new systems; shaken again, the golden ones
+ * nobody saw in the leaves, the experiments. A tap opens an apple into its device, which stays on the ground where it lay.
+ * iOS 27's stays on its bough: it was there before. The last step is about this phone (what stays, what the update left to do).
+ * With the system's animations off the tree stands grown from the start and the apples lie in a row.
  */
 final class WhatsNewView extends OrchardScreen {
     interface Host {
         /** Skip, Done or Back: the screen is over. */
         void leave();
 
-        /** "Set up iPhone Duo": the screen is over and the setup opens there. */
-        void duo();
+        /** "Set up ...": the screen is over and the setup opens at @s. */
+        void setUp(HostedSystem s);
     }
 
     /** The jar is seen as it was this long before the tree outgrows it. */
@@ -31,23 +32,27 @@ final class WhatsNewView extends OrchardScreen {
     private final List<WhatsNewText.Page> pages;
     private final List<WhatsNewText.Note> notes;
     private final Runnable outgrow = () -> stage.grow(OrchardPlay.GROWN);
-    private final boolean duo;
+    private final WhatsNewText.Facts facts;
     private int page;
 
     WhatsNewView(Context c, Host host, WhatsNewText.Facts facts, int startPage, boolean stillForced) {
         super(c, stillForced);
         this.host = host;
         this.pages = WhatsNewText.pages(facts, Brand.NAME);
-        this.duo = facts.duo;
+        this.facts = facts;
         this.notes = WhatsNewText.notes(facts);
         setContentDescription(WhatsNewText.TITLE);
         skip.setText(WhatsNewText.SKIP);
         // iOS 27's apple was there before; the others are what is new
         stage.ripen(0, -1);
         for (int i = 1; i < OrchardStage.SYSTEMS.length; i++) {
-            stage.bears(i, pageOf(i) >= 0);
-            stage.describe(i, OrchardStage.SYSTEMS[i].name + ", new");
-            stage.ripen(i, 700 + i * 260);
+            boolean hangs = i < OrchardStage.HANGING;
+            stage.bears(i, false);
+            stage.describe(i, OrchardStage.SYSTEMS[i].name + (hangs ? ", new" : ", an experiment"));
+            stage.ripen(i, hangs ? 500 + i * 200 : -1);
+        }
+        for (int i : WhatsNewText.fruit(facts)) {
+            stage.bears(i, true);
         }
         int first = Math.max(0, Math.min(pages.size() - 1, startPage));
         stage.stand(first > 0 || still ? OrchardPlay.GROWN : OrchardPlay.JAR);
@@ -66,25 +71,30 @@ final class WhatsNewView extends OrchardScreen {
         super.onDetachedFromWindow();
     }
 
-    /** The page about apple @i, -1 for none. */
-    private int pageOf(int i) {
-        for (int k = 0; k < pages.size(); k++) {
-            if (pages.get(k).art.apple == i) {
-                return k;
-            }
-        }
-        return -1;
+    private boolean at(int k, WhatsNewText.Page.Art art) {
+        return k >= 0 && k < pages.size() && pages.get(k).art == art;
+    }
+
+    /** The step after this one begins with the tree being shaken. */
+    private boolean shakeNext() {
+        return at(page + 1, WhatsNewText.Page.Art.FRUIT) || at(page + 1, WhatsNewText.Page.Art.EXPERIMENTS);
     }
 
     private void show(int to) {
         page = to;
         WhatsNewText.Page p = pages.get(to);
-        boolean last = to == pages.size() - 1;
-        List<WhatsNewText.Note> rows = last ? notes : p.art == WhatsNewText.Page.Art.EXPERIMENTS ? WhatsNewText.experiments(duo) : null;
-        roomForWords(rows != null ? WhatsNewLayout.lastPageRoom(rows.size()) : 1f);
-        stage.open(p.art.apple);
-        boolean folds = p.art == WhatsNewText.Page.Art.DUO;
+        boolean last = to == pages.size() - 1, folds = p.art == WhatsNewText.Page.Art.DUO;
+        roomForWords(last ? WhatsNewLayout.lastPageRoom(notes.size()) : 1f);
+        stage.open(-1);
         showDuo(folds);
+        // a step that was jumped to has its apples on the ground too
+        for (int k = 0; k <= to; k++) {
+            if (at(k, WhatsNewText.Page.Art.FRUIT)) {
+                stage.shake(WhatsNewText.fruit(facts));
+            } else if (at(k, WhatsNewText.Page.Art.EXPERIMENTS)) {
+                stage.shake(WhatsNewText.golden(facts.duo));
+            }
+        }
         if (folds) {
             say(WhatsNewText.EXPERIMENT, p.heading);
         } else {
@@ -93,39 +103,52 @@ final class WhatsNewView extends OrchardScreen {
         if (!p.line.isEmpty()) {
             sentence(p.line, 10);
         }
-        if (rows != null) {
-            for (int i = 0; i < rows.size(); i++) {
-                part(note(getContext(), rows.get(i)), i == 0 ? 8 : 0);
+        if (shakeNext() && p.art == WhatsNewText.Page.Art.HELLO) {
+            sentence(WhatsNewText.SHAKE_LINE, 6);
+        }
+        if (last) {
+            for (int i = 0; i < notes.size(); i++) {
+                part(note(getContext(), notes.get(i)), i == 0 ? 8 : 0);
             }
         }
-        buttons(last ? WhatsNewText.DONE : WhatsNewText.NEXT, folds ? WhatsNewText.DUO_GET : "", folds);
+        buttons(last ? WhatsNewText.DONE : !shakeNext() ? WhatsNewText.NEXT
+                : at(to, WhatsNewText.Page.Art.FRUIT) ? WhatsNewText.SHAKE_AGAIN : WhatsNewText.SHAKE, folds ? WhatsNewText.DUO_GET : "", folds);
         skip.setVisibility(last ? INVISIBLE : VISIBLE);
     }
 
-    /** Back: from an opened apple to the page before; false on the first page. */
+    /** Back: from an opened apple to the tree, else to the step before; false on the first one. */
     boolean back() {
-        if (page == 0) {
+        if (stage.opened() < 0 && page == 0) {
             return false;
         }
-        show(page - 1);
+        show(stage.opened() >= 0 ? page : page - 1);
         return true;
     }
 
     @Override
     void press() {
-        if (page >= pages.size() - 1) {
+        if (stage.opened() >= 0) {
+            show(page);
+        } else if (page >= pages.size() - 1) {
             host.leave();
         } else {
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-            // a quick Next does not wait for the tree
+            // a quick tap does not wait for the tree
             outgrow.run();
             show(page + 1);
         }
     }
 
     @Override
+    public void shaken() {
+        if (shakeNext()) {
+            press();
+        }
+    }
+
+    @Override
     void foot() {
-        host.duo();
+        host.setUp(stage.opened() >= 0 ? OrchardStage.SYSTEMS[stage.opened()] : HostedSystem.DUO);
     }
 
     @Override
@@ -137,15 +160,26 @@ final class WhatsNewView extends OrchardScreen {
     public void grown() {}
 
     @Override
-    public void elsewhere() {}
+    public void elsewhere() {
+        if (stage.opened() >= 0) {
+            show(page);
+        }
+    }
 
     @Override
     public void apple(int i) {
-        int to = pageOf(i);
-        if (to >= 0) {
-            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-            show(to);
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        HostedSystem s = OrchardStage.SYSTEMS[i];
+        roomForWords(1f);
+        stage.open(i);
+        if (i >= OrchardStage.HANGING) {
+            say(WhatsNewText.EXPERIMENT, s.name);
+        } else {
+            say(s.name);
         }
+        sentence(WhatsNewText.about(s), 10);
+        boolean offer = facts.offer.contains(s);
+        buttons(WhatsNewText.BACK, offer ? WhatsNewText.setUp(s) : "", offer);
     }
 
     /** One line about this phone: the system's small device (the strip's), then the sentence. No frame. */

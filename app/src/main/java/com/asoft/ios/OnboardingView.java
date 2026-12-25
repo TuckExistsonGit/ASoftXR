@@ -11,9 +11,9 @@ import android.widget.TextView;
  * The first-run screen (DESIGN.md "First run"): one picture from start to end. A seed waits in the open robot; the button (or a
  * tap on the picture) plants it and starts the phone check. The tree grows with the check, a part per row, as the rows'
  * results come in; when the check is over it outgrows the jar and bears four apples, one per system: red where this phone can
- * run it, green where not. An apple opens: the system's device, its size, time and note and its own "Get ...", or the reason
- * why not. The checks, the pick and what the buttons do are the activity's. With the system's animations off nothing moves:
- * the tree stands where the check has got to.
+ * run it, green where not. Shaken (the phone, or the button), the red ones fall and the green ones hold on. An apple opens: the
+ * system's device, its size, time and note and its own "Get ...", or the reason why not. The checks, the pick and what the
+ * buttons do are the activity's. With the system's animations off nothing moves: the tree stands where the check has got to.
  */
 final class OnboardingView extends OrchardScreen {
     /** What the screen asks of its activity. */
@@ -32,7 +32,9 @@ final class OnboardingView extends OrchardScreen {
     }
 
     static final String PLANT = "Plant the seed", PLANT_LINE = "This checks the phone. Nothing is downloaded yet.",
-            CHECKING = "Looking at this phone", TAP = "Tap an apple to open it.", TAP_WHY = "Tap an apple to see why.",
+            CHECKING = "Looking at this phone", SHAKE_LINE = "Shake the phone: what runs here falls.", SHAKE = "Shake the tree",
+            TAP = "Tap an apple to open it.", TAP_GREEN = "Tap an apple to open it. Green ones do not run here.", LATER = "Not now",
+            TAP_WHY = "Tap an apple to see why.",
             DONE = "Done", CLOSE = "Close", SKIP = "Skip", BACK = "Back to the tree", ALL = "See the other systems";
 
     private static final int HELLO = 0, CHECK = 1, ANSWER = 2, DUO = 3;
@@ -42,9 +44,10 @@ final class OnboardingView extends OrchardScreen {
     private final Host host;
     private final LinearLayout[] rowBox = new LinearLayout[OnboardingProbe.ROWS];
     private final TextView[] rowValue = new TextView[OnboardingProbe.ROWS];
-    private final OnboardingPick.Row[] system = new OnboardingPick.Row[OrchardStage.SYSTEMS.length];
+    private final OnboardingPick.Row[] system = new OnboardingPick.Row[OrchardStage.HANGING];
     private int page = HELLO;
     private OnboardingPick.Pick answered;
+    private boolean shook;
 
     OnboardingView(Context c, Host host) {
         super(c, false);
@@ -63,7 +66,11 @@ final class OnboardingView extends OrchardScreen {
             host.get(answered.duo.guest);
         } else if (page == ANSWER) {
             OnboardingPick.Row r = stage.opened() < 0 ? null : system[stage.opened()];
-            if (r == null) {
+            if (r == null && shakes()) {
+                shakeIt();
+            } else if (r == null && shook && answered.first() != null) {
+                host.get(answered.first().guest);
+            } else if (r == null) {
                 host.main(answered);
             } else if (r.yes && !r.guest.isEmpty()) {
                 host.get(r.guest);
@@ -79,7 +86,32 @@ final class OnboardingView extends OrchardScreen {
             tree();
             return;
         }
-        back();
+        if (!back()) {
+            host.main(answered);
+        }
+    }
+
+    /** The answer waits for the tree to be shaken: something runs here and there is a picture. */
+    private boolean shakes() {
+        return page == ANSWER && !shook && answered.any() && !answered.systems.isEmpty() && !stage.missing();
+    }
+
+    private void shakeIt() {
+        shook = true;
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        int[] all = new int[system.length];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = i;
+        }
+        stage.shake(all);
+        answer();
+    }
+
+    @Override
+    public void shaken() {
+        if (shakes()) {
+            shakeIt();
+        }
     }
 
     @Override
@@ -224,9 +256,20 @@ final class OnboardingView extends OrchardScreen {
                 }
             }
         } else {
-            sentence(answered.systems.isEmpty() ? "" : any ? TAP : TAP_WHY, 10);
+            boolean green = false;
+            for (OnboardingPick.Row r : system) {
+                green |= r != null && !r.yes;
+            }
+            sentence(answered.systems.isEmpty() ? "" : !any ? TAP_WHY : shakes() ? SHAKE_LINE : green ? TAP_GREEN : TAP, 10);
         }
-        buttons(any ? DONE : CLOSE, "", false);
+        if (shakes()) {
+            buttons(SHAKE, "", false);
+        } else if (any && shook && answered.first() != null) {
+            // the one to begin with; the others have theirs under their apples
+            buttons("Get " + answered.first().name, LATER, true);
+        } else {
+            buttons(any ? DONE : CLOSE, "", false);
+        }
     }
 
     @Override
