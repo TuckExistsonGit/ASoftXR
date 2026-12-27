@@ -23,7 +23,8 @@ version ([asoft-ios](https://github.com/alpersamur3/asoft-ios)). The licenses ar
 | OneiOS's sapd and [ipatool](https://github.com/majd/ipatool) | akshaynexus, majd | The App Store's signing service in iOS 27's boot add-on: OneiOS's Rust port of ipatool v2.7.0's SAP code (both MIT). It signs the App Store's requests on the phone with Apple's own CoreFP, which it fetches from Apple; no Apple file is shipped. |
 | [Unicorn](https://github.com/unicorn-engine/unicorn) | the Unicorn project | The CPU emulator sapd runs Apple's CoreFP in (2.1.4, GPL v2, linked into sapd). |
 | [hakios-xnu-kernel](https://github.com/oosexgang/hakios-xnu-kernel) | oosexgang | Its two hook libraries (inject_mescal, inject_store) send the App Store's signing to sapd. In ours inject_store reads its switch file from the add-on, and inject_mescal reports to sapd and waits for AppleMediaServices. MIT. |
-| [iDroid](https://github.com/tiann/iDroid) | tiann | Its metal2vulkan patches (gpu/patches, 37 of them, dual licensed GPL-2.0-or-later or LGPL-3.0-or-later, as metal2vulkan is) are in the GPU plug-ins of iOS 27, iOS 16, watchOS, visionOS and macOS; the authors are named in each commit. None of its code is in the app. |
+| HakiOS and [iOSPlus10](https://github.com/akshaynexus/iOSPlus10) | the HakiOS authors, akshaynexus | The capture device behind the iPhone Duo's camera, in OneiOS's version with our changes. MIT. |
+| [iDroid](https://github.com/tiann/iDroid) | tiann | Its metal2vulkan patches (gpu/patches, 37 of them, dual licensed GPL-2.0-or-later or LGPL-3.0-or-later, as metal2vulkan is) are in the GPU plug-ins of iOS 27, the iPhone Duo, iOS 16, watchOS, visionOS and macOS; the authors are named in each commit. None of its code is in the app. |
 
 ### Earlier versions (0.1.x)
 
