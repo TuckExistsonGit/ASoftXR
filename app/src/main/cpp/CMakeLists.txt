@@ -15,8 +15,10 @@ target_compile_options(unpack PRIVATE -O3 -Wall -Wno-unused-variable -Wno-unused
 # xhscreen.c is adapted from the same folder's jni.c. Looks up the newer ASurfaceControl calls at run time.
 # foldview.c is the Duo's live fold view (HostedFoldView.java, fold.sock); hwbuf.c the buffers both hand to xnuhost.
 # goggles.c draws visionOS's frame for phone goggles, on the GPU.
-add_library(xhscreen SHARED xhscreen.c goggles.c xhd.c hwbuf.c foldview.c)
+# camera/ is the app's half of iOS's camera (HostedCamera.java): camlink.c on OneiOS's frame ring.
+add_library(xhscreen SHARED xhscreen.c goggles.c xhd.c hwbuf.c foldview.c camera/ring.c camera/camlink.c)
 target_compile_options(xhscreen PRIVATE -O2 -Wall -Wextra)
+set_source_files_properties(camera/ring.c PROPERTIES COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/camera/memfd.h")
 target_link_libraries(xhscreen android nativewindow log EGL GLESv3)
 
 # the phone's camera behind visionOS (VisionCameraView.java)

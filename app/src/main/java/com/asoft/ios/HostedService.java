@@ -76,6 +76,8 @@ public class HostedService extends Service {
     static volatile long lastEndAt;
     /** The pid of xnuhost as this service spawned it (its child); 0 when none. */
     private static volatile int childPid;
+    /** The run was started with the camera's socket. */
+    private static volatile boolean camera;
     /** What the start found out about Android's child process limit (HostedPhantom), for how a SIGKILL of this run is told. */
     private static volatile HostedPhantom.State limitState = HostedPhantom.State.ASSUMED_ON;
     /** The start on its way came from the warning on the limit's screen ({@link #EXTRA_WARNED}); set with runThread, under LOCK. */
@@ -180,6 +182,11 @@ public class HostedService extends Service {
 
     private static volatile boolean visionKeyboard;
 
+    /** This run's engine takes the phone's cameras from the screen (HostedCamera). */
+    static boolean hasCamera() {
+        return camera && childPid != 0;
+    }
+
     /** The guest is up or on its way (or going down): this app's one hosted system is taken. */
     static boolean running() {
         return !IDLE.equals(state);
@@ -209,6 +216,11 @@ public class HostedService extends Service {
     static String startError(HostedSystem s) {
         String e = startError;
         return errorOf == s ? e : null;
+    }
+
+    /** When the run on its way or going began (elapsedRealtime), as a name for it; 0 when none does. */
+    static long runBeganAt() {
+        return beganAt;
     }
 
     /** How long this run has been going, in ms; 0 before any. */
@@ -897,6 +909,17 @@ public class HostedService extends Service {
                 boolean knowsPacing = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_PACING),
                         knowsLock = sys.ios27() && HostedRun.engineKnows(runtime, HostedPacing.KEY_LOCK);
                 sets.addAll(HostedPacing.sets(HostedPrefs.pacing(this), HostedPrefs.vsyncLock(this), knowsPacing, knowsLock));
+                // the phone's cameras for iOS (HostedCamera), when the set brings iOS's plug-in for them
+                List<String> cameraSets = !sys.full() ? java.util.Collections.<String>emptyList() : HostedCameraWire.sets(
+                        HostedRun.engineKnows(runtime, HostedCameraWire.KEY),
+                        getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY),
+                        new File(HostedRun.image(root), HostedAddon.ADDON));
+                sets.addAll(cameraSets);
+                camera = !cameraSets.isEmpty();
+                if (sys.full()) {
+                    note("camera: " + (camera ? "the phone's, opened only while an iOS app uses it and this screen is in front"
+                            : "none (the set's add-on has no " + HostedCameraWire.PLUGIN + ", the engine does not know it, or the phone has none)"));
+                }
                 // macOS's and iOS 27's frame rate (HostedPrefs.hz60): 60 Hz unless the user chose the panel's
                 List<String> rate = HostedRun.frameRateSets(sys, HostedPrefs.hz60(this, sys));
                 sets.addAll(rate);
@@ -942,6 +965,9 @@ public class HostedService extends Service {
                 // the phone's time zone, region and clock as boot words: the boot add-on's installer sets iOS's zone from the first
                 String words = HostedRun.localeWords(java.util.TimeZone.getDefault().getID(), Locale.getDefault().getCountry(),
                         android.text.format.DateFormat.is24HourFormat(this));
+                if (sys.duo()) {
+                    words = HostedRun.withZoneLink(words, java.util.TimeZone.getDefault().getID());
+                }
                 note("boot words: " + words);
                 // the words of the kernel kit and the Metal add-on that go together (HostedBootWords): only when the set's kernel is the
                 // kit's and the add-on beside it is the pinned one
@@ -1302,6 +1328,7 @@ public class HostedService extends Service {
     /** The run is over, however it went: the state goes back to idle and the service lets go of its notification and wake lock. */
     private void finishRun() {
         childPid = 0;
+        camera = false;
         AppExit.end(this, AppExit.HOSTED);
         // the .ipa inbox is no disk of a run any more (a start that failed after its sets were made included)
         if (!system.duo()) {

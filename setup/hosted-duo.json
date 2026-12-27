@@ -384,8 +384,8 @@
  },
  "kernelKit": {
   "url": "https://github.com/alpersamur3/asoft-ios-android/releases/download/kits-0.2.0/hostedduo-kernel-kit-24C69-TESTONLY.tar.gz",
-  "size": 20057913,
-  "sha256": "6b088d32ade4a6cfe0fbbd5c0a79172f538291f127b342cb0c4a430df0183853",
+  "size": 20147500,
+  "sha256": "061437bfa44288b4bba0a74d79a428c03381b225933444422098cdde833220b1",
   "files": [
    {
     "path": "device/cache-x1.dpcm",
@@ -409,13 +409,13 @@
    },
    {
     "path": "device/kernel.kc.gpuaddon",
-    "size": 9906232,
-    "sha256": "9b186614464e5844ca0165a9ead91696fd63760e5375ecf121672ebd6dd6a149"
+    "size": 9975648,
+    "sha256": "259768308dff5ef2bfd392315374c6b6ceed273743d66d1627f15c094929748f"
    },
    {
     "path": "device/kernel.kc.gpuaddon.cdhashes",
-    "size": 190,
-    "sha256": "17a25e9586a88d929095be4b401a325bd62e8acb61d43b9e9605a5451df8e8e1"
+    "size": 257,
+    "sha256": "ff86b5b4d23ba15411cbed5ddf2eb85baf329dcd4a525beabf8dbc47ae3ff487"
    },
    {
     "path": "device/on-demand-24A446.txt",
@@ -424,8 +424,8 @@
    },
    {
     "path": "kernel/xnu.macho",
-    "size": 25328296,
-    "sha256": "24c2e427bba91da3bae1b5d836d3f2073f93c4ac2b703f05836407c0b40508e7"
+    "size": 25386304,
+    "sha256": "fd7796b1b3d0aba473db9e65312aee9aaa8ff7440813ddae2bea95670a57f293"
    },
    {
     "path": "oneios/external/XnuPrelink/fileset_match.py",
@@ -459,8 +459,8 @@
    },
    {
     "path": "oneios/kernel/prelink/pairs-24C69.json",
-    "size": 490901,
-    "sha256": "2e36362375ffe52dc7f0ef420c48828968bd73a3ad961ddb6dca962cb7a06bf1"
+    "size": 491542,
+    "sha256": "cd73c1aabf596c031e8488ec4f9b5dd44569aa70103fb28023049299b50077f4"
    },
    {
     "path": "oneios/kernel/prelink/reviewed-24C69-v54.json",
@@ -469,8 +469,8 @@
    },
    {
     "path": "oneios/kernel/prelink/stubs-24C69.json",
-    "size": 80443,
-    "sha256": "a55d70d5b02e316775a54fd0568a4b23756959dd2d9912fc59ea72a159cf3d09"
+    "size": 78998,
+    "sha256": "97981ebcd33d487224941ccd6bef77035446853cf1c8a71693d1466d3bfa9ced"
    },
    {
     "path": "oneios/kernel/prelink/user/reviewed-user-24C69-v54.json",
@@ -489,16 +489,16 @@
   },
   "result": {
    "kernel": {
-    "size": 96780288,
-    "sha256": "0d700b397d6dce1eaaf6a359c6195301973aa644d58d986f2797e57a2a9ddb46"
+    "size": 96829440,
+    "sha256": "cd65d2b752b8d9a4bd4fd32da602aa680f525bb4a04e639c65dbce09d4863be9"
    },
    "hashes": {
     "size": 3008,
-    "sha256": "dfb70761a594be7447b83ee0212960b854826f6298ba337f61ee1cbf9f51de6a"
+    "sha256": "7cc82b922f0d8bff78492ac6c4b16c8839e6415c266ae465eb6f0f7851758a92"
    },
    "summary": {
-    "size": 48,
-    "sha256": "8f2b3eee76b0fe05deaee23110428db14dd33d8b3bb5f67ffc3982f804f00ebd"
+    "size": 47,
+    "sha256": "6c0b87a97530a9eec082d682f680413521ad4e1e30a44f4aeb7297730b6ef391"
    }
   },
   "bootWords": {
@@ -514,7 +514,7 @@
    "hashes": "ee49d736902229bfb64c8d2244a1ff9be7e50d6b4f1e1c7d70230697e754b4e2",
    "cacheUuid": "35b15eeb00c53d1db44db6ec1505d5df",
    "fixup": "a1f9388be661a68f",
-   "kernel": "0d700b397d6dce1eaaf6a359c6195301973aa644d58d986f2797e57a2a9ddb46"
+   "kernel": "cd65d2b752b8d9a4bd4fd32da602aa680f525bb4a04e639c65dbce09d4863be9"
   },
   "files": [
    {
@@ -563,8 +563,8 @@
     "sha256": "3c0064bc633b7f2e6d3deafe979d21bfe93d9bab87e5ee1bfec3eed5b7d49c9e"
    },
    "reference": {
-    "size": 10425288,
-    "sha256": "1ce4a01490ca067491e9be3d9611c4a8e80e010ee8014de60ec512712d37f196"
+    "size": 10447000,
+    "sha256": "30ec8610d3f043670ca756e1b467bb1b51c6e4bb10b8dac1599e5b2c553e7eb3"
    }
   }
  },

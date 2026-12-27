@@ -28,6 +28,7 @@ import java.nio.channels.FileChannel;
  * The boot screen of the rootless iOS 27 (the hosted XNU mode): drawn over HostedScreenView from the app's start of the
  * guest until its first frame, then a round opening grows from the ring's middle and shows iOS, and the view is gone
  * (iOS 7: the picture's robot slides a line aside and the whole screen slides out, as to unlock).
+ * On a first start it stays over Apple's logo until iOS has made its app database (BootFirstRun); a tap opens it at once.
  * The mode's other cover (iOS's display is off) is not this: it stays a text.
  *
  * <p>What it shows is {@link BootPainter}'s picture, as on the rooted mode's screen: the ten-part ring, a title, one
@@ -87,6 +88,16 @@ final class BootView extends View {
     private BootStory story;
     private boolean snapped, snapPlay, reopened, storyRefused;
     private long firstDrawAt, openedAt;
+    /** When iOS drew its first frame; the opening begins then, or later on a first start. */
+    private long frameAt;
+    private String pictureLine;
+    /** The run whose boot screen left the window before it opened (its age's zero, HostedService.runBeganAt); 0 for none. */
+    private static long leftRun;
+    /** This long after the first frame without a look at the log, and the screen opens. */
+    private static final long UNREAD_MS = 3000;
+    /** When the log last showed lsd at work, and the count it was seen by (the tail's thread writes). */
+    private volatile long busyAt;
+    private int busyReports;
     private boolean small;
     private float cornerRadius = -1f;
     private int cornerSide;
@@ -119,14 +130,39 @@ final class BootView extends View {
 
     /** iOS drew its first frame: the opening begins (after its short delay) and the view is gone when it is done. */
     void open() {
+        if (openedAt != 0 || frameAt != 0 || finished) {
+            return;
+        }
+        frameAt = SystemClock.elapsedRealtime();
+        boolean holds = !tailRead || tail.firstRun.holds(0);
+        Log.i(TAG, "boot: iOS drew its first frame " + (HostedService.runAgeMs() / 1000) + " s after the start"
+                + (holds ? "; held while iOS makes its app database (a first start)" : ""));
+        if (!holds) {
+            reveal("the first frame");
+        }
+        invalidate();
+    }
+
+    /** Whether the first frame is there and the screen is kept over it (a first start). */
+    private boolean held() {
+        return frameAt != 0 && openedAt == 0;
+    }
+
+    /** Whether this run's boot screen went with its window before it opened: a screen opened again looks whether it is still needed. */
+    static boolean leftUnopened() {
+        return leftRun != 0 && leftRun == HostedService.runBeganAt();
+    }
+
+    private void reveal(String why) {
         if (openedAt != 0 || finished) {
             return;
         }
         openedAt = SystemClock.elapsedRealtime();
+        leftRun = 0;
         if (bg != null) {
             bg.removeMessages(MSG_TAIL);
         }
-        Log.i(TAG, "boot: iOS drew its first frame " + (HostedService.runAgeMs() / 1000) + " s after the start, opening");
+        Log.i(TAG, "boot: opening " + (HostedService.runAgeMs() / 1000) + " s after the start: " + why);
         invalidate();
     }
 
@@ -149,6 +185,9 @@ final class BootView extends View {
             return;
         }
         finished = true;
+        if (openedAt == 0) {
+            leftRun = HostedService.runBeganAt();
+        }
         removeCallbacks(redraw);
         removeCallbacks(finishNow);
         stopFrames();
@@ -200,6 +239,7 @@ final class BootView extends View {
     /** Reading the log and drawing begin (again). */
     private void startWork() {
         if (bg != null && openedAt == 0) {
+            tailRead = tail.finished();      // what was read before the view was hidden is old
             bg.removeMessages(MSG_TAIL);
             bg.sendEmptyMessage(MSG_TAIL);
         }
@@ -260,6 +300,10 @@ final class BootView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (held() && e.getActionMasked() == MotionEvent.ACTION_UP) {
+            reveal("a tap");
+            return true;
+        }
         // Taken while the screen is up; from the moment the round opening shows, iOS gets them
         return openedAt == 0 || SystemClock.elapsedRealtime() - openedAt < (set.slides ? RootedBootMotion.SLIDE_AT_MS
                 : RootedBootMotion.REVEAL_DELAY_MS);
@@ -305,6 +349,9 @@ final class BootView extends View {
             reopened = HostedService.runAgeMs() > REOPENED_MS;
         }
         int stage = tail.stage();
+        if (held() && (tailRead ? !tail.firstRun.holds(now - Math.max(frameAt, busyAt)) : now - frameAt > UNREAD_MS)) {
+            reveal(tail.firstRun.building() ? "the log is silent" : "no app database is being made");
+        }
         if (reopened && !snapped && tailRead) {
             // opened again mid-boot: the ring and the picture stand where the boot is, no replay from zero
             motion.jumpTo(now, stage);
@@ -375,8 +422,10 @@ final class BootView extends View {
 
     private RootedBootFrame.Picture pictureFor(int stage, long now) {
         long seconds = HostedService.runAgeMs() / 1000;
-        if (picture == null || stage != pictureStage || seconds != pictureSeconds) {
-            picture = RootedBootFrame.picture(set.title, set.caption(stage), stage, seconds);
+        String line = tail.firstRun.caption(stage, set.caption(stage), held());
+        if (picture == null || stage != pictureStage || seconds != pictureSeconds || !line.equals(pictureLine)) {
+            picture = RootedBootFrame.picture(set.title, line, stage, seconds);
+            pictureLine = line;
             pictureStage = stage;
             pictureSeconds = seconds;
         }
@@ -413,6 +462,10 @@ final class BootView extends View {
             return;
         }
         boolean changed = tail.poll(HostedService.logIsThisRuns());
+        if (tail.firstRun.reports() != busyReports) {
+            busyReports = tail.firstRun.reports();
+            busyAt = SystemClock.elapsedRealtime();
+        }
         if (HostedService.logIsThisRuns()) {
             tailRead = true;
         }

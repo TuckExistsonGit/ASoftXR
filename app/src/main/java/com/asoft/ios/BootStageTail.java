@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * Reads how far iOS's boot has got from the engine's log (xnuhost.log) as it grows, for the rootless boot screen. One
  * per screen, used from one thread (not the UI's). It reads only what is new, in bounded pieces, keeps an unfinished
- * last line for the next time, and stops reading once the guest's first picture is in the log.
+ * last line for the next time, and stops reading once the guest's first picture is in the log; on a first start it reads on until
+ * iOS has made its app database ({@link BootFirstRun}).
  *
  * <p>Before a run's spawn the file can still be the run before's log, a whole boot in it: the caller says whether the
  * log is this run's ({@code current}, HostedService.logCurrent) and nothing is read, and the position is put back to
@@ -23,6 +24,8 @@ final class BootStageTail {
     private long position;
     private volatile int stage;
     private boolean done;
+    /** What the log says of a first start. */
+    final BootFirstRun firstRun = new BootFirstRun();
 
     BootStageTail(File log) {
         this(log, false);
@@ -45,7 +48,7 @@ final class BootStageTail {
         return stage;
     }
 
-    /** True once the first picture is in the log: nothing more is read. */
+    /** True once the first picture is in the log and no first start is being followed: nothing more is read. */
     boolean finished() {
         return done;
     }
@@ -71,9 +74,8 @@ final class BootStageTail {
             if (!lines.isEmpty()) {
                 // (a new boot inside the same log lowers the stage: the engine's "session ABI" line starts it again)
                 now = RootedBootStage.follow(lines, now, mac, watch).stage;
-                if (now >= RootedBootStage.TOP) {
-                    done = true;
-                }
+                firstRun.follow(lines);
+                done = now >= RootedBootStage.TOP && !firstRun.building();
             }
             if (!moved) {
                 break;
