@@ -724,7 +724,8 @@ final class HostedRun {
     /**
      * The engine's cpu-pin (main.c, config.c): 2 = vCPU i and the thread of the guest's program it runs both stay on host CPU i. The
      * mode without root has no CPU plan (it needs root), so without this the kernel thread and the program's thread sit on two cores,
-     * and every system call and page fault of the guest wakes the other core.
+     * and every system call and page fault of the guest wakes the other core. While Android gives the app fewer than
+     * eight CPUs (its "foreground" cpuset is cpu0-5 on the S25) the engine leaves the vCPUs unpinned on the ones there are.
      */
     static final String CPU_PIN = "cpu-pin=2";
 
