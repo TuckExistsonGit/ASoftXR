@@ -94,8 +94,8 @@ def main():
                  'set it makes of it. Written by tools/duo-setup/gen_duo_plan.py from the PC\'s reference set (its manifest.json), the PC\'s '
                  'profile, the two IPSWs\' own zip directories and the kernel kit\'s pins. Same layout as hosted27.json, with these differences: '
                  'the kernelcache comes from the iPhone18,2 IPSW of the same build (the hosted kernel is prelinked against v54), and "duo" '
-                 'names what iOS 27 does not have (HostedDuoPlan). NOTHING IS UPLOADED: a debug APK carries the kernel kit (pull-hosted-kit.sh '
-                 'duo). -TESTONLY is in its name; whether tables with offsets and hashes of Apple\'s images may be published is not decided.',
+                 'names what iOS 27 does not have (HostedDuoPlan). The kernel kit is published at kits-0.2.0; a debug APK can carry it (pull-hosted-kit.sh '
+                 'duo). It holds nothing of Apple\'s: its tables are offsets and hashes of Apple\'s images.',
         'id': man['id'], 'title': 'iPhone Duo (iPhone19,4, iOS 27.3, 24C69) for the hosted XNU mode', 'system': 'hostedduo',
         'os': man['os'], 'version': man['version'], 'build': man['build'], 'device': man['device'], 'board': man['board'], 'arch': man['arch'],
         'chip_id': man['chip_id'], 'board_id': man['board_id'],

@@ -23,7 +23,7 @@ import sys
 import tarfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NAME = 'hostedduo-kernel-kit-24C69-TESTONLY.tar.gz'
+NAME = 'hostedduo-kernel-kit-24C69.tar.gz'
 EPOCH = 1790621655
 
 
