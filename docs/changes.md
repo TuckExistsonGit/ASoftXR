@@ -44,6 +44,10 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
   **iOS 7.1.2** (11D257, as an iPhone 5s; Set up asks for the file's key, which the app does not have),
   the **iPhone Duo** (iOS 27.3, 24C69, with both of its screens and a fold bar) and **visionOS 27.2** (24N120:
   the phone's motion turns the view; it needs an Adreno GPU).
+  Known gap: **the iPhone Duo has no face unlock**. With a passcode set, its Settings may still offer
+  "Unlock with Front Camera", but a face cannot be enrolled.
+- **On a phone that folds like a book** the first run and What's new show the iPhone Duo first, bending with
+  the phone's own hinge. It has not been tried on a folding phone yet.
 - **Smoother iOS 27 on Adreno phones.** The GPU driver iOS 27 brings waits for any of its frames at once
   instead of asking for each in turn (new kernel kit and GPU plug-in: an iOS 27 set from an earlier 0.2.0 build
   or from 0.1.x says **Update needed** once). On the Galaxy S25 Ultra, without root, scrolling the home screen's
