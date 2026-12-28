@@ -11,7 +11,8 @@ import android.widget.TextView;
  * The first-run screen (DESIGN.md "First run"): one picture from start to end. A seed waits in the open robot; the button (or a
  * tap on the picture) plants it and starts the phone check. The tree grows with the check, a part per row, as the rows'
  * results come in; when the check is over it outgrows the jar and bears four apples, one per system: red where this phone can
- * run it, green where not. Shaken (the phone, or the button), the red ones fall and the green ones hold on. An apple opens: the
+ * run it, green where not. Shaken (the phone, or the button), the red ones fall and the green ones hold on;
+ * shaken again, the golden ones hidden in the leaves do: the experiments that run here. An apple opens: the
  * system's device, its size, time and note and its own "Get ...", or the reason why not. The checks, the pick and what the
  * buttons do are the activity's. With the system's animations off nothing moves: the tree stands where the check has got to.
  */
@@ -44,10 +45,11 @@ final class OnboardingView extends OrchardScreen {
     private final Host host;
     private final LinearLayout[] rowBox = new LinearLayout[OnboardingProbe.ROWS];
     private final TextView[] rowValue = new TextView[OnboardingProbe.ROWS];
-    private final OnboardingPick.Row[] system = new OnboardingPick.Row[OrchardStage.HANGING];
+    private final OnboardingPick.Row[] system = new OnboardingPick.Row[OrchardStage.SYSTEMS.length];
     private int page = HELLO;
     private OnboardingPick.Pick answered;
-    private boolean shook;
+    /** Shaken once: the red ones are down; and shaken out: the golden ones too. */
+    private boolean shook, shookOut;
 
     OnboardingView(Context c, Host host) {
         super(c, false);
@@ -91,20 +93,48 @@ final class OnboardingView extends OrchardScreen {
         }
     }
 
-    /** The answer waits for the tree to be shaken: something runs here and there is a picture. */
+    /** The answer waits for the tree to be shaken: something that runs here still hangs, and there is a picture. */
     private boolean shakes() {
-        return page == ANSWER && !shook && answered.any() && !answered.systems.isEmpty() && !stage.missing();
+        return page == ANSWER && !answered.systems.isEmpty() && !stage.missing() && (!shook && runs(true) || !shookOut && runs(false));
+    }
+
+    /** One of the apples in sight (@hanging), or of the golden ones in the leaves, runs here. */
+    private boolean runs(boolean hanging) {
+        for (int i = 0; i < system.length; i++) {
+            if (i < OrchardStage.HANGING == hanging && system[i] != null && system[i].yes) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void shakeIt() {
+        // where none of the four runs, the golden ones come at once
+        boolean golden = shook || !runs(true);
         shook = true;
+        shookOut = golden;
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        int[] all = new int[system.length];
-        for (int i = 0; i < all.length; i++) {
+        int[] all = new int[OrchardStage.HANGING];
+        for (int i = 0; i < OrchardStage.HANGING; i++) {
             all[i] = i;
         }
         stage.shake(all);
+        if (golden) {
+            stage.shake(golden());
+        }
         answer();
+    }
+
+    /** The places of the golden ones that run here: the others stay hidden, and the words say why. */
+    private int[] golden() {
+        int n = 0;
+        int[] k = new int[system.length];
+        for (int i = OrchardStage.HANGING; i < system.length; i++) {
+            if (system[i] != null && system[i].yes) {
+                k[n++] = i;
+            }
+        }
+        return java.util.Arrays.copyOf(k, n);
     }
 
     @Override
@@ -197,6 +227,18 @@ final class OnboardingView extends OrchardScreen {
                     system[i] = r;
                 }
             }
+            if (i >= OrchardStage.HANGING) {
+                for (OnboardingPick.Row r : pick.golden) {
+                    if (r.name.equals(OrchardStage.SYSTEMS[i].name)) {
+                        system[i] = r;
+                    }
+                }
+                if (system[i] != null && system[i].yes) {
+                    stage.describe(i, system[i].name + ", an experiment");
+                    stage.ripen(i, -1);
+                }
+                continue;
+            }
             stage.bears(i, system[i] != null);
             if (system[i] != null) {
                 stage.describe(i, system[i].name + ", " + (system[i].yes ? "runs on this phone" : system[i].value));
@@ -257,13 +299,18 @@ final class OnboardingView extends OrchardScreen {
             }
         } else {
             boolean green = false;
-            for (OnboardingPick.Row r : system) {
-                green |= r != null && !r.yes;
+            for (int i = 0; i < OrchardStage.HANGING; i++) {
+                green |= system[i] != null && !system[i].yes;
             }
-            sentence(answered.systems.isEmpty() ? "" : !any ? TAP_WHY : shakes() ? SHAKE_LINE : green ? TAP_GREEN : TAP, 10);
+            sentence(answered.systems.isEmpty() ? "" : !any ? TAP_WHY : shakes() ? shook ? WhatsNewText.MORE_LINE : SHAKE_LINE
+                    : green ? TAP_GREEN : TAP, 10);
+            String no = OnboardingPick.missing(answered);
+            if (!shakes() && !no.isEmpty()) {
+                sentence(no, 6);
+            }
         }
         if (shakes()) {
-            buttons(SHAKE, "", false);
+            buttons(shook ? WhatsNewText.SHAKE_AGAIN : SHAKE, shook ? LATER : "", shook);
         } else if (any && shook && answered.first() != null) {
             // the one to begin with; the others have theirs under their apples
             buttons("Get " + answered.first().name, LATER, true);
@@ -281,7 +328,11 @@ final class OnboardingView extends OrchardScreen {
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         stage.open(i);
         boolean get = r.yes && !r.guest.isEmpty();
-        say(r.name);
+        if (i >= OrchardStage.HANGING) {
+            say(WhatsNewText.EXPERIMENT, r.name);
+        } else {
+            say(r.name);
+        }
         sentence(OnboardingPick.opened(r), 10);
         buttons(get ? "Get " + r.name : BACK, get ? BACK : "", get);
         if (!get && getContext() instanceof Activity) {

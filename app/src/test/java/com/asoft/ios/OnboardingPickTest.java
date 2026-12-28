@@ -232,6 +232,71 @@ public class OnboardingPickTest {
         assertTrue(p.systems.get(2).yes);
     }
 
+    private static OnboardingPick.Facts seven() {
+        OnboardingPick.Facts f = all(true);
+        for (String[] s : OnboardingPick.EXPERIMENTS) {
+            other(f, s[0], s[1], true);
+        }
+        return f;
+    }
+
+    @Test
+    public void theExperimentsHaveRowsOfTheirOwn() {
+        OnboardingPick.Pick p = OnboardingPick.decide(seven());
+        assertEquals(4, p.systems.size());
+        assertEquals(3, p.golden.size());
+        for (int i = 0; i < 3; i++) {
+            OnboardingPick.Row r = p.golden.get(i);
+            assertTrue(r.yes);
+            assertEquals(OrchardStage.SYSTEMS[OrchardStage.HANGING + i], Onboarding.systemOf(r.guest));
+            assertEquals(OrchardStage.SYSTEMS[OrchardStage.HANGING + i].name, r.name);
+        }
+        assertEquals("This phone can run all seven", OnboardingPick.heading(p));
+        assertEquals("", OnboardingPick.missing(p));
+        assertEquals(TestedPhones.IOS27, p.first().guest);
+    }
+
+    @Test
+    public void anExperimentThatDoesNotRunSaysWhy() {
+        OnboardingPick.Facts f = seven();
+        OnboardingPick.Other vision = f.others.get(5);
+        vision.ok = false;
+        vision.reasons.add("visionOS needs an Adreno GPU. This phone has another.");
+        OnboardingPick.Pick p = OnboardingPick.decide(f);
+        assertEquals("This phone can run six of the seven", OnboardingPick.heading(p));
+        assertEquals("visionOS needs an Adreno GPU", OnboardingPick.missing(p));
+        // one that is not in the build is not spoken of
+        vision.inBuild = false;
+        p = OnboardingPick.decide(f);
+        assertEquals("This phone can run all six", OnboardingPick.heading(p));
+        assertEquals("", OnboardingPick.missing(p));
+    }
+
+    @Test
+    public void anExperimentAloneCanBeWhatRuns() {
+        OnboardingPick.Facts f = all(false);
+        other(f, "iOS 7", OnboardingPick.IOS7, true);
+        OnboardingPick.Pick p = OnboardingPick.decide(f);
+        assertTrue(p.any());
+        assertEquals(OnboardingPick.IOS7, p.guest);
+        assertEquals("iOS 7", p.first().name);
+        assertEquals("This phone can run iOS 7", OnboardingPick.heading(p));
+    }
+
+    @Test
+    public void theDuoIsNotShownTwiceOnAPhoneThatFolds() {
+        OnboardingPick.Facts f = seven();
+        f.folds = true;
+        OnboardingPick.Pick p = OnboardingPick.decide(f);
+        assertEquals(OnboardingPick.DUO, p.duo.guest);
+        assertEquals(2, p.golden.size());
+        // it does not run: no page, and its reason under the tree
+        f.others.get(4).ok = false;
+        p = OnboardingPick.decide(f);
+        org.junit.Assert.assertNull(p.duo);
+        assertEquals("iPhone Duo: not on this phone", OnboardingPick.missing(p));
+    }
+
     private static OnboardingPick.Facts folding(boolean ok) {
         OnboardingPick.Facts f = strong();
         f.folds = true;

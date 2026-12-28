@@ -67,6 +67,10 @@ final class Onboarding {
             return HostedSystem.WATCHOS;
         } else if (OnboardingPick.DUO.equals(guest)) {
             return HostedSystem.DUO;
+        } else if (OnboardingPick.IOS7.equals(guest)) {
+            return HostedSystem.IOS7;
+        } else if (OnboardingPick.VISION.equals(guest)) {
+            return HostedSystem.VISIONOS;
         }
         return null;
     }

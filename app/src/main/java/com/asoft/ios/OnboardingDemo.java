@@ -57,6 +57,14 @@ final class OnboardingDemo {
                 p.systems.add(new OnboardingPick.Row(name, true, "yes", "Not emulated: it runs on the phone's own chip.", OnboardingPick.SYSTEMS[i][1], info[i]));
             }
         }
+        for (String[] s : OnboardingPick.EXPERIMENTS) {
+            if ("fold".equals(script) && OnboardingPick.DUO.equals(s[1])) {
+                continue;
+            }
+            boolean no = weak || some && OnboardingPick.VISION.equals(s[1]);
+            p.golden.add(no ? new OnboardingPick.Row(s[0], false, "needs an Adreno GPU", s[0] + ": needs an Adreno GPU; this phone has another.", "")
+                    : new OnboardingPick.Row(s[0], true, "yes", "Not emulated: it runs on the phone's own chip.", s[1], "12.5 GB from Apple, about an hour"));
+        }
         if ("fold".equals(script)) {
             p.duo = new OnboardingPick.Row("iPhone Duo", true, "yes", "", OnboardingPick.DUO);
             p.duoDownload = "12.5 GB from Apple, about an hour";

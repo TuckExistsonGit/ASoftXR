@@ -9,7 +9,7 @@ import java.util.List;
  * <p>
  * The app runs its systems on the phone's own chip (the hosted engine). The answer page lists four rows, iOS 27, macOS, iOS 16
  * and watchOS, each a yes or a no with a reason, from the same engine check (HostedGate); {@link #rows} makes them. iOS 27 is
- * also the proposed one (the fields of {@link Pick} below):
+ * also the proposed one, and the experiments ({@link #EXPERIMENTS}) have rows of their own, {@link Pick#golden} (the fields of {@link Pick} below):
  * <ul>
  * <li>iOS 27 when its panel is in this build and the gate (HostedGate) passed, or when the rooted mode fits: root was
  * seen on the phone, this phone model has a rooted port, and the rooted mode is in this build. Root is only looked for
@@ -49,7 +49,7 @@ import java.util.List;
         long hostedNeed = -1;
         /** The setup's download in words, "11.4 GB from Apple, about an hour" (HostedSetupWords.downloadLine); "" = not known. */
         String hostedDownload = "";
-        /** macOS, iOS 16 and watchOS, each by its guest key; a system left out counts as not in this build. */
+        /** macOS, iOS 16, watchOS and the experiments, each by its guest key; a system left out counts as not in this build. */
         final List<Other> others = new ArrayList<>();
 
         /** The phone folds like a book (PhoneFold): the iPhone Duo is checked too and gets a page before the tree. */
@@ -88,10 +88,13 @@ import java.util.List;
     }
 
     /** The guest keys of the rows (TestedPhones.IOS27, IOS16 and WATCH are the app's; macOS has none there). */
-    static final String MACOS = "macos", DUO = "duo";
+    static final String MACOS = "macos", DUO = "duo", IOS7 = "ios7", VISION = "visionos";
 
     /** The four systems of the answer page, in its order: name and guest key. */
     static final String[][] SYSTEMS = {{"iOS 27", TestedPhones.IOS27}, {"macOS", MACOS}, {"iOS 16", TestedPhones.IOS16}, {"watchOS", TestedPhones.WATCH}};
+
+    /** The experiments, the golden apples in the leaves: name and guest key, in the tree's order (OrchardStage.SYSTEMS). */
+    static final String[][] EXPERIMENTS = {{"iOS 7", IOS7}, {"iPhone Duo", DUO}, {"visionOS", VISION}};
 
     /** The screen's answer; exactly these fields are read by OnboardingActivity. */
     static final class Pick {
@@ -113,7 +116,9 @@ import java.util.List;
         final List<String> others = new ArrayList<>();
         /** The answer page's rows, one per system (see {@link #rows}); empty for a pick the demo makes by hand. */
         final List<Row> systems = new ArrayList<>();
-        /** iPhone Duo, for a phone that folds and can run it; null: nothing is said about it. Not one of the tree's systems. */
+        /** The experiments in this build, each a yes or a no (the iPhone Duo not, when {@link #duo} has its own page). */
+        final List<Row> golden = new ArrayList<>();
+        /** iPhone Duo, for a phone that folds and can run it; null: it has no page of its own. */
         Row duo;
         /** Its setup's download in words, "" = not known. */
         String duoDownload = "";
@@ -128,15 +133,18 @@ import java.util.List;
                     found = r;
                 }
             }
+            for (Row r : golden) {
+                if (r.yes && found == null) {
+                    found = r;
+                }
+            }
             return found;
         }
 
         /** Something can be set up: a row says yes (a pick the demo makes by hand has no rows: its guest says). */
         boolean any() {
-            for (Row r : systems) {
-                if (r.yes && !r.guest.isEmpty()) {
-                    return true;
-                }
+            if (first() != null) {
+                return true;
             }
             return systems.isEmpty() && !guest.isEmpty();
         }
@@ -219,22 +227,30 @@ import java.util.List;
                 }
             }
         }
-        if (p.guest.isEmpty()) {
-            for (Row r : p.systems) {
-                if (r.yes && !r.guest.isEmpty()) {
-                    p.guest = r.guest;
-                    break;
-                }
+        for (String[] s : EXPERIMENTS) {
+            boolean carried = false;
+            for (Other o : f.others) {
+                carried |= o.guest.equals(s[1]) && o.inBuild;
             }
+            if (carried && !(p.duo != null && DUO.equals(s[1]))) {
+                p.golden.add(otherRow(f, s[0], s[1]));
+            }
+        }
+        if (p.guest.isEmpty() && p.first() != null) {
+            p.guest = p.first().guest;
         }
         return p;
     }
     // -- the answer's words on the tree
 
+    private static final String[] COUNTS = {"none", "one", "two", "three", "four", "five", "six", "seven"};
+
     /** The answer's heading: which systems this phone can run. */
     static String heading(Pick p) {
         List<String> yes = new ArrayList<>();
-        for (Row r : p.systems) {
+        List<Row> rows = new ArrayList<>(p.systems);
+        rows.addAll(p.golden);
+        for (Row r : rows) {
             if (r.yes) {
                 yes.add(r.name);
             }
@@ -242,11 +258,26 @@ import java.util.List;
         if (yes.isEmpty()) {
             return p.any() ? "This phone can run iOS 27" : p.systems.size() > 1 || p.title.isEmpty() ? "None of them fits this phone" : p.title;
         }
-        if (yes.size() == SYSTEMS.length) {
-            return "This phone can run all four";
+        if (yes.size() == rows.size() && yes.size() >= SYSTEMS.length) {
+            return "This phone can run all " + COUNTS[yes.size()];
+        }
+        if (yes.size() > SYSTEMS.length) {
+            // more names than a heading holds
+            return "This phone can run " + COUNTS[yes.size()] + " of the " + COUNTS[rows.size()];
         }
         String last = yes.remove(yes.size() - 1);
         return "This phone can run " + (yes.isEmpty() ? last : String.join(", ", yes) + " and " + last);
+    }
+
+    /** Under the tree once it is shaken out: the experiments that do not run here, each with its reason in a few words; "" for none. */
+    static String missing(Pick p) {
+        StringBuilder b = new StringBuilder();
+        for (Row r : p.golden) {
+            if (!r.yes) {
+                b.append(b.length() == 0 ? "" : "\n").append(r.value.startsWith(r.name) ? r.value : r.name + ": " + r.value);
+            }
+        }
+        return b.toString();
     }
 
     /** Under an opened apple: size, time and note of a system that runs here, the whole reason of one that does not. */
@@ -309,7 +340,7 @@ import java.util.List;
         return out;
     }
 
-    /** macOS, iOS 16 or watchOS: the gate's answer for it, then the room its setup needs. */
+    /** One of the systems after iOS 27: the gate's answer for it, then the room its setup needs. */
     private static Row otherRow(Facts f, String name, String guest) {
         Other o = null;
         for (Other x : f.others) {

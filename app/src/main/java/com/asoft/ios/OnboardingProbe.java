@@ -188,16 +188,16 @@ final class OnboardingProbe {
         }
     }
 
-    /** The same gate for macOS, iOS 16 and watchOS, and for the iPhone Duo on a phone that folds (its facts are the phone's: the engine's self-test is kept, so this is quick). */
+    /** The same gate for macOS, iOS 16 and watchOS, and for the experiments (its facts are the phone's: the engine's self-test is kept, so this is quick). */
     private void others(OnboardingPick.Facts f) {
         HostedSystem[] systems = {HostedSystem.MACOS, HostedSystem.IOS16, HostedSystem.WATCHOS};
         for (int i = 0; i < systems.length; i++) {
             f.others.add(other(systems[i], OnboardingPick.SYSTEMS[i + 1][0], OnboardingPick.SYSTEMS[i + 1][1]));
         }
-        f.folds = PhoneFold.book(app);
-        if (f.folds) {
-            f.others.add(other(HostedSystem.DUO, "iPhone Duo", OnboardingPick.DUO));
+        for (String[] s : OnboardingPick.EXPERIMENTS) {
+            f.others.add(other(Onboarding.systemOf(s[1]), s[0], s[1]));
         }
+        f.folds = PhoneFold.book(app);
     }
 
     private OnboardingPick.Other other(HostedSystem s, String name, String guest) {
