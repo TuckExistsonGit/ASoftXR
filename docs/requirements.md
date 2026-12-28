@@ -18,6 +18,9 @@ The app and this repository contain no Apple files.
 | **macOS** (experimental) | the same as iOS 27. The Mac gets 4 GB of memory. A phone with less than about 10 GB of memory gets a note, as for iOS 27; that was not tried. | about 25 GB at the start, about 14 GB of it the download | the app shows the image set's size and the Mac's data |
 | **watchOS** (preview) | the same check as iOS 27. The watch gets 3 GB of memory. | about 13 GB, about 5 GB of it the download | about 9 GB, and the watch's own data |
 | **iOS 16** | the same check as iOS 27. The iPhone gets 3 GB of memory. | about 17 GB, about 6 GB of it the download | about 8.5 GB, and iOS's own data |
+| **iOS 7** (experiment) | the same check as iOS 27, and the key of Apple's file, which you fill in. | about 6 GB, about 1.5 GB of it the download | about 2 GB, and iOS's own data |
+| **iPhone Duo** (experiment) | the same as iOS 27. | about 24 GB, about 12.6 GB of it the download | about 18 GB, and iOS's own data |
+| **visionOS** (experiment) | an Adreno GPU: it has no CPU drawing. It gets 4 GB of memory. | about 24 GB, about 12.6 GB of it the download | about 19 GB, and its own data |
 
 - The phone check runs before anything is downloaded. It lists every reason a phone is out, not only
   the first: a CPU or kernel the engine cannot work with, for macOS a GPU that is not an Adreno, an Android
@@ -34,4 +37,4 @@ The app and this repository contain no Apple files.
 - Newer CPUs are much faster. The engine's check wants LSE atomics and the crypto extension on a phone
   without PAC.
 - [DEVICES.md](../DEVICES.md) lists the phones people have run it on, with what they saw. Only the
-  Galaxy S25 Ultra has run macOS, watchOS and iOS 16; on another model the app says "Not tested on this phone model yet".
+  Galaxy S25 Ultra has run macOS, watchOS, iOS 16 and the three experiments; on another model the app says "Not tested on this phone model yet".

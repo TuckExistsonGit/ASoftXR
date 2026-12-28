@@ -109,3 +109,40 @@ Known in 0.2.0:
 iOS 16.7.16 (20H392, as an iPhone X). Like iOS 27 and macOS it runs as a program of the app, with no QEMU,
 and the phone sets it up from Apple's own file: about 6 GB to download, about 17 GB free while it installs.
 It draws on the phone's GPU and gets 3 GB of memory. It has run on a Galaxy S25 Ultra only.
+
+## The experiments
+
+Three more systems, which run the same way: as a program of the app, set up on the phone from Apple's own file.
+All three have run on a Galaxy S25 Ultra only, and less than the others.
+
+### iOS 7
+
+iOS 7.1.2 (11D257, as an iPhone 5s): about 1.5 GB to download, about 6 GB free while it installs. The drawn
+phone has its Home button. It draws on the phone's GPU, and Safari has opened a page.
+
+- Apple's disk image is encrypted and the app has no key for it. Set up asks for the key; **Find the key** opens
+  The Apple Wiki's page in your browser, where you copy the Key under Root Filesystem. The app reads nothing from
+  that page itself, and deletes the key once the image is open.
+- It has no sound yet.
+
+### iPhone Duo
+
+iOS 27.3 (24C69, as an iPhone19,4) with both of its screens: about 12.6 GB to download, about 24 GB free while it
+installs. A bar on the screen folds it. On a phone that folds like a book it follows the phone's own hinge; that was
+not tried on such a phone yet. For speed, pick iOS 27.
+
+- It draws at two thirds of its size, which is lighter on the phone; **Sharper picture** in its settings draws it full size.
+- It has no face unlock. With a passcode set, its Settings may still offer "Unlock with Front Camera", but a face
+  cannot be enrolled.
+
+### visionOS
+
+visionOS 27.2 (24N120, as an Apple Vision Pro): about 12.6 GB to download, about 24 GB free while it installs. The
+phone is a window into the room: turn it to look around, or use a game controller. The drawn Digital Crown turns, and
+the rooms come from Apple too. It needs an Adreno GPU (it has no CPU drawing) and gets 4 GB of memory; 5 and 6 GB are
+in its menu.
+
+- On mobile data Safari's pages can stay blank. Use Wi-Fi.
+- With 4 GB, opening Safari first and then White Sands can turn the picture black. Open White Sands first,
+  then Safari: that order worked.
+- The sound can stutter while a room loads.

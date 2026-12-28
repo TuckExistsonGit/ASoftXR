@@ -30,7 +30,7 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
 - **A memory bridge** in the engine lets a system give memory back to Android when the phone is short. On the
   Galaxy S25 Ultra iOS 27 was seen to hand back about 250 MB this way.
 - **The new home**: one stage per system, one state line, one button, details in a sheet; a first run
-  where the phone check grows a tree with an apple for each system; setup as a ring; the name is **ASoftware** everywhere, with a new icon,
+  where the phone check grows a tree with an apple for each system (shaken twice, the three experiments fall too); setup as a ring; the name is **ASoftware** everywhere, with a new icon,
   boot screens and notification mark; the rooted pages restyled the same way.
 - The rooted mode's ports may name a Bluetooth service as `aidl` or `auto`; the Galaxy S25 Ultra's port
   names `aidl`; the Galaxy S24 Ultra, S25, S26 Ultra and Phone (3a) Pro say `auto` (AIDL first, then HIDL).
@@ -41,9 +41,10 @@ before you update ([Updating from 0.1.x](systems.md#updating-from-01x)).
 - **iOS 16.7.16** (20H392, as an iPhone X) runs as a program of the app like the others, set up on the phone
   from Apple's own file. It draws on the phone's GPU.
 - **Three experiments**, each set up on the phone from Apple's own file and tried on a Galaxy S25 Ultra only:
-  **iOS 7.1.2** (11D257, as an iPhone 5s; Set up asks for the file's key, which the app does not have),
+  **iOS 7.1.2** (11D257, as an iPhone 5s; Set up asks for the file's key, which the app does not have; **Find the key**
+  opens the page it is on; no sound yet),
   the **iPhone Duo** (iOS 27.3, 24C69, with both of its screens and a fold bar) and **visionOS 27.2** (24N120:
-  the phone's motion turns the view; it needs an Adreno GPU).
+  the phone's motion turns the view; it needs an Adreno GPU; on mobile data Safari's pages can stay blank).
   Known gap: **the iPhone Duo has no face unlock**. With a passcode set, its Settings may still offer
   "Unlock with Front Camera", but a face cannot be enrolled.
 - **On a phone that folds like a book** the first run and What's new show the iPhone Duo first, bending with

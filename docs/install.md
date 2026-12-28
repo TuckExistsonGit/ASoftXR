@@ -5,8 +5,8 @@
 1. Download `ASoftware-iOS-Android-<version>.apk` from
    [Releases](https://github.com/alpersamur3/asoft-ios-android/releases/latest) and install it. Android
    asks once to allow installs from your browser or file manager.
-2. Open the app, tap **Set up** on iOS 27 or macOS. macOS asks first for the name and password of its
-   account.
+2. Open the app, pick a system and tap **Set up**. macOS asks first for the name and password of its
+   account, iOS 7 for the key of Apple's file (**Find the key** opens the page it is on).
 3. Leave the phone on its charger and on Wi-Fi, with the app open. If it waits for you, tap **Resume**:
    what is done stays done.
 4. When it is done, tap the system on the home screen to start it.
