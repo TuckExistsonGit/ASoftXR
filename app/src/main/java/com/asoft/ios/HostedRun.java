@@ -538,9 +538,9 @@ final class HostedRun {
 
     /**
      * @s's argument list. iOS 27 and macOS: {@link #command(String, File, File, File, int, List)} as it is. watchOS, iOS 16 and iOS 7: the same start
-     * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) without
-     * wifi=user and without the Actuator boot argument (the PC runs that boot it had neither), then watchSets(@image), and
-     * @extraSets. visionOS has its own: wifi=user as iOS 27 (its nameservers come in @extraSets), visionSets and HEADPOSE_LIVE.
+     * (session ABI 1, overlay, image, data, session, RAM, display in a memfd, no evdev reader, the touches over input.sock) with
+     * wifi=user, as iOS 27, and without the Actuator boot argument (the PC runs that boot it had none), then watchSets(@image), and
+     * @extraSets. The phone's nameservers come in @extraSets (HostedNet). visionOS has its own: visionSets and HEADPOSE_LIVE.
      */
     static List<String> command(HostedSystem s, String engine, File image, File data, File session, int ramMiB, List<String> extraSets) {
         return command(s, engine, image, data, session, ramMiB, extraSets, false);
@@ -574,7 +574,7 @@ final class HostedRun {
         a.add("--no-input");
         a.add("--set");
         a.add("input-socket=1");
-        if (s.vision()) {
+        if (!s.ios7()) {             // iOS 7 has it in ios7Sets
             a.add("--set");
             a.add("wifi=user");
         }

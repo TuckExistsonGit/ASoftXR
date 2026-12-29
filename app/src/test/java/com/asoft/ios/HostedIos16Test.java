@@ -76,18 +76,18 @@ public class HostedIos16Test {
         List<String> cmd = HostedRun.command(HostedSystem.IOS16, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.IOS16.ramMiB, sets);
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "input-socket=1", "--set", "wifi=user", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul", "--set", "boot-args-add=asoft-exec-log=1",
                 "--set", "boot-args-add=asoft-exit-log=1", "--set", "boot-args-add=asoft-display-ppi=458"), cmd);
         // the engine keeps the last of a repeated key: the service joins them into the one setting
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
+                "--set", "input-socket=1", "--set", "wifi=user", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d",
                 "--set", "boot-args-add=asoft-timezone=Europe/Istanbul asoft-exec-log=1 asoft-exit-log=1 asoft-display-ppi=458"),
                 HostedRun.joinBootArgsAdd(cmd));
-        // no Wi-Fi, no keyboard, no pointer, no Actuator argument, no render=fast
+        // the network of iOS 27; no keyboard, no pointer, no Actuator argument, no render=fast
         for (String x : cmd) {
-            assertFalse(x, x.startsWith("wifi") || x.contains("actuator") || x.startsWith("render") || x.startsWith("keyboard") || x.startsWith("mouse"));
+            assertFalse(x, x.contains("actuator") || x.startsWith("render") || x.startsWith("keyboard") || x.startsWith("mouse"));
         }
     }
 
@@ -223,7 +223,7 @@ public class HostedIos16Test {
             assertEquals(HostedRun.command("/e", image, DATA, SESSION, 4096, null), HostedRun.command(s, "/e", image, DATA, SESSION, 4096, null));
         }
         assertEquals(Arrays.asList("/e", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(), "--data", DATA.getPath(),
-                "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1", "--set", "cpus=4",
+                "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input", "--set", "input-socket=1", "--set", "wifi=user", "--set", "cpus=4",
                 "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
                 HostedRun.command(HostedSystem.WATCHOS, "/e", image, DATA, SESSION, 3072, null));
     }

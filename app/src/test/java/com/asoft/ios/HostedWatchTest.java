@@ -73,7 +73,7 @@ public class HostedWatchTest {
         File image = tmp.newFolder("image2d");
         assertEquals(Arrays.asList("/lib/libxnuhost.so", "--session-abi", "1", "--mode", "overlay", "--image", image.getPath(),
                 "--data", DATA.getPath(), "--session", SESSION.getPath(), "--ram", "3072M", "--display", "shm", "--no-input",
-                "--set", "input-socket=1", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
+                "--set", "input-socket=1", "--set", "wifi=user", "--set", "cpus=4", "--set", "clusters=EEPPPP", "--set", "baseband=off", "--set", "gpu=2d"),
                 HostedRun.command(HostedSystem.WATCHOS, "/lib/libxnuhost.so", image, DATA, SESSION, HostedSystem.WATCHOS.ramMiB, null));
     }
 
@@ -85,9 +85,9 @@ public class HostedWatchTest {
         assertFalse(c.contains("gpu=2d"));
         assertFalse(c.contains("asoft-pressure=0"));
         assertTrue(c.containsAll(Arrays.asList("cpus=4", "clusters=EEPPPP", "baseband=off", "input-socket=1")));
-        // no Wi-Fi and no Actuator argument: the PC runs that boot the watch had neither
+        // no Actuator argument: the PC runs that boot the watch had none
         for (String x : c) {
-            assertFalse(x, x.startsWith("wifi") || x.contains("actuator"));
+            assertFalse(x, x.contains("actuator"));
         }
     }
 

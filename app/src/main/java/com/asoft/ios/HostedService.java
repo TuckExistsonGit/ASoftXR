@@ -770,13 +770,17 @@ public class HostedService extends Service {
                 List<String> sets;
                 boolean ios16Cpu = ownCpuDraw;
                 if (sys.watch()) {
-                    // watchOS: the set's own settings (xnuhost.conf, HostedRun.watchSets); no Wi-Fi, no keyboard, no pointer, no render=fast
+                    // watchOS: the set's own settings (xnuhost.conf, HostedRun.watchSets); no keyboard, no pointer, no render=fast
                     sets = new java.util.ArrayList<>();
                     // the phone's time zone, at every start (a seed's own is US Pacific)
                     String zone = HostedRun.watchZoneSet(java.util.TimeZone.getDefault().getID());
                     if (zone != null) {
                         sets.add(zone);
                     }
+                    // the network as iOS 27 has it: the phone's nameservers for xnuhost's wifi=user (HostedRun.command)
+                    List<String> net = HostedNet.sets(this);
+                    sets.addAll(net);
+                    note(HostedNet.startNote(net));
                     note("watch: time zone " + java.util.TimeZone.getDefault().getID() + (zone == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
                     // The phone's GPU is the default (HostedPrefs.watchMetal), as iOS 16's. CPU drawing for the user's choice, for a phone
                     // whose GPU cannot be used (ownCpuDraw, HostedGate), or, with its own warning and words, for a kernel older than the Metal
@@ -845,11 +849,15 @@ public class HostedService extends Service {
                         ui.post(() -> Toast.makeText(this, warning, Toast.LENGTH_LONG).show());
                     }
                 } else {
-                    // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no Wi-Fi, no keyboard,
+                    // iOS 16: the set's own settings too (xnuhost.conf: panel size, boot arguments of the PC run i10); no keyboard,
                     // no pointer, no render=fast, 2D while the set has no Metal add-on (HostedRun.watchSets: gpu=2d; with the add-on gpu stays auto: 3D, and the engine words the boot arguments for Metal). What the conf cannot
                     // carry goes as boot-args-add: the phone's zone, the test set's diagnostic switches, the panel's density
                     String zoneId = java.util.TimeZone.getDefault().getID();
                     sets = new java.util.ArrayList<>(HostedRun.ios16BootArgsAdd(zoneId));
+                    // the network as iOS 27 has it: the phone's nameservers for xnuhost's wifi=user (HostedRun.command)
+                    List<String> net = HostedNet.sets(this);
+                    sets.addAll(net);
+                    note(HostedNet.startNote(net));
                     note("ios16: time zone " + zoneId + (HostedRun.watchZoneSet(zoneId) == null ? " (not a plain zone id: the seed's zone stays)" : " (asoft-timezone)"));
                     // The phone's GPU is the default (HostedPrefs.ios16Metal). CPU drawing for the user's choice, for a phone whose GPU cannot be
                     // used (ownCpuDraw, HostedGate), or, with its own warning and words, for a kernel older than the Metal path needs or an
