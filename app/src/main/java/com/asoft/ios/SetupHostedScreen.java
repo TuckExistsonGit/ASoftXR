@@ -254,6 +254,12 @@ final class SetupHostedScreen {
             tell(no);
             return;
         }
+        // an update that stopped (no room, no network) is what Try again goes on with: a setup of the finished set would find every step
+        // done and say the set is made, with the old kernel still in it
+        if (mine && s.error != null && SetupService.hostedUpdate()) {
+            SetupService.startHostedUpdate(a, system);
+            return;
+        }
         if (system.ios27()) {
             Battery.askOnce(a, "The setup takes about an hour", true, () -> SetupService.startHosted(a, system));
             return;
