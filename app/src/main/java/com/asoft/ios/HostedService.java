@@ -628,7 +628,7 @@ public class HostedService extends Service {
         // a CPU without pointer authentication: iOS 27 runs only with the code map made for this set and plug-in, else it would
         // panic in its FIPS self-test: say so here, in words, not by a crash
         HostedSelftest.Result self = HostedDevice.selftest(this);
-        if (!system.duo() && self != null && self.runsWithoutPac()) {
+        if (!system.duo() && !system.vision() && self != null && self.runsWithoutPac()) {
             String noMap = HostedDepac.mismatchForInstalled(this);
             if (noMap != null) {
                 return HostedDepac.refusal(noMap);
@@ -844,6 +844,18 @@ public class HostedService extends Service {
                     // the network as iOS 27 has it: the phone's nameservers for xnuhost's wifi=user (HostedRun.command)
                     sets.addAll(HostedNet.sets(this));
                     note(HostedNet.startNote(sets));
+                    HostedSelftest.Result vSelf = HostedDevice.selftest(this);
+                    if (vSelf != null && vSelf.runsWithoutPac()) {
+                        sets.add("depac=on");
+                        File vMap = HostedDepac.mapFile(root);
+                        if (vMap.isFile()) {
+                            sets.add("depac-map=" + vMap.getPath());
+                            note("depac: visionOS without hardware PAC: depac=on with code map " + vMap.getPath());
+                        } else {
+                            note("depac: visionOS without hardware PAC: depac=on (no depac.map in " + vMap.getPath()
+                                    + "; experimental: data in __TEXT pages is not guarded)");
+                        }
+                    }
                     visionCamera = metalRun && VisionCameraMode.on(this);
                     if (visionCamera) {
                         sets.add(HostedRun.CAMERA_ROOM);
