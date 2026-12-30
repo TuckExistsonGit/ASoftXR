@@ -367,7 +367,7 @@ final class HostedRun {
     /** visionOS's "key=value" settings: its CPUs and boot words, and gpu=2d as watchSets says (which the gate keeps from happening). */
     static List<String> visionSets(File image, boolean cpuDraw) {
         List<String> sets = new ArrayList<>();
-        sets.add(VISION_CPUS);
+        sets.add(QuestProfile.isQuest() ? QuestProfile.QUEST_VISION_CPUS : VISION_CPUS);
         sets.add(VISION_CLUSTERS);
         sets.add(WATCH_BASEBAND);
         if (cpuDraw || !new File(image, WATCH_ADDON).isFile()) {

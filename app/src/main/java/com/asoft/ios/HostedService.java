@@ -396,7 +396,7 @@ public class HostedService extends Service {
         // a channel for each system: iOS 27's keeps the one it had ("hosted", named "iOS 27"), macOS has its own
         String channel = system.channelId();
         nm.createNotificationChannel(new NotificationChannel(channel, name, NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, HostedScreenActivity.class),
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, QuestProfile.screenActivity(this, system)),
                 PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, HostedService.class).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE);
@@ -831,6 +831,12 @@ public class HostedService extends Service {
                     boolean addonThere = new File(HostedRun.image(root), HostedRun.WATCH_ADDON).isFile();
                     ios16Cpu = ownCpuDraw || !addonThere;
                     metalRun = !ios16Cpu;
+                    String ramFloor = HostedPrefs.ramHostFloor(this);
+                    if (!ramFloor.isEmpty()) {
+                        sets.add("ram-host-floor=" + ramFloor);
+                    }
+                    note("visionOS RAM picked: " + ramMiB + " MiB, ram-host-floor=" + (ramFloor.isEmpty() ? "default" : ramFloor)
+                            + ", MemAvailable " + PhoneMemory.available(this) / 1_000_000 + " MB");
                     note("visionOS: " + String.join(" ", HostedRun.visionSets(HostedRun.image(root), ios16Cpu)) + " | graphics: "
                             + (ownCpuDraw ? "CPU drawing: this phone's GPU cannot be used (HostedGate): 2D only"
                             : addonThere ? "the phone's GPU through the plug-in in the set (kernel.kc.gpuaddon, not checked against a pin)"

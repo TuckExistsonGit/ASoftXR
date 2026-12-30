@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+name: Build Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - 'g/**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ASOFT_RELEASE_TAG: v0.2.0
+  ASOFT_RELEASE_REPO: alpersamur3/asoft-ios-android
+  ASOFT_APK_NAME: ASoftware-iOS-Android-0.2.0.apk
+  NDK_VERSION: 29.0.13846066
+  CMAKE_VERSION: 3.22.1
+  COMPILE_SDK: 36
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK, NDK, and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-${{ env.COMPILE_SDK }}
+            build-tools;36.0.0
+            ndk;${{ env.NDK_VERSION }}
+            cmake;${{ env.CMAKE_VERSION }}
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Download and verify v0.2.0 engine binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          TMP_DL="$RUNNER_TEMP/asoft-v020"
+          mkdir -p "$TMP_DL" app/src/oneios/jniLibs/arm64-v8a
+
+          BASE_URL="https://github.com/${ASOFT_RELEASE_REPO}/releases/download/${ASOFT_RELEASE_TAG}"
+          curl -fSL -o "$TMP_DL/${ASOFT_APK_NAME}" "${BASE_URL}/${ASOFT_APK_NAME}"
+          curl -fSL -o "$TMP_DL/SHA256SUMS.txt" "${BASE_URL}/SHA256SUMS.txt"
+
+          echo "Verifying APK against SHA256SUMS.txt..."
+          EXPECTED_SHA=$(awk -v f="${ASOFT_APK_NAME}" '$2 == f || $2 == "*"f {print $1}' "$TMP_DL/SHA256SUMS.txt" | head -n1)
+          if [ -z "$EXPECTED_SHA" ]; then
+            echo "ERROR: ${ASOFT_APK_NAME} not found in SHA256SUMS.txt" >&2
+            cat "$TMP_DL/SHA256SUMS.txt" >&2
+            exit 1
+          fi
+          ACTUAL_SHA=$(sha256sum "$TMP_DL/${ASOFT_APK_NAME}" | awk '{print $1}')
+          if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+            echo "ERROR: SHA-256 mismatch for ${ASOFT_APK_NAME}" >&2
+            echo "  expected: $EXPECTED_SHA" >&2
+            echo "  actual:   $ACTUAL_SHA" >&2
+            exit 1
+          fi
+          echo "Verified ${ASOFT_APK_NAME}: $ACTUAL_SHA"
+
+          for so in libxnuhost.so liboneiosaudio.so libioslog.so libasoftsetup.so; do
+            unzip -j -o "$TMP_DL/${ASOFT_APK_NAME}" "lib/arm64-v8a/${so}" -d app/src/oneios/jniLibs/arm64-v8a
+          done
+          ls -lh app/src/oneios/jniLibs/arm64-v8a
+
+          # Optional: extract kernel.kc.gpuaddon only if SHA matches runtime.json gpu_addon
+          WANT_ADDON=$(python3 -c 'import json; print(json.load(open("app/src/main/assets/hosted/runtime.json"))["gpu_addon"]["sha256"])')
+          if unzip -l "$TMP_DL/${ASOFT_APK_NAME}" "assets/hosted/kernel.kc.gpuaddon" >/dev/null 2>&1; then
+            mkdir -p "$TMP_DL/addon"
+            unzip -j -o "$TMP_DL/${ASOFT_APK_NAME}" "assets/hosted/kernel.kc.gpuaddon" -d "$TMP_DL/addon"
+            GOT_ADDON=$(sha256sum "$TMP_DL/addon/kernel.kc.gpuaddon" | awk '{print $1}')
+            if [ "$GOT_ADDON" = "$WANT_ADDON" ]; then
+              mkdir -p app/src/debug/assets/hosted
+              cp "$TMP_DL/addon/kernel.kc.gpuaddon" app/src/debug/assets/hosted/kernel.kc.gpuaddon
+              echo "Extracted matching kernel.kc.gpuaddon ($GOT_ADDON)"
+            else
+              echo "NOTE: assets/hosted/kernel.kc.gpuaddon SHA mismatch (got $GOT_ADDON, want $WANT_ADDON); skipping."
+            fi
+          else
+            echo "NOTE: assets/hosted/kernel.kc.gpuaddon is not present in ${ASOFT_APK_NAME}; skipping (release APK does not bundle it)."
+          fi
+
+      - name: Pull setup assets
+        run: bash pull-setup.sh
+
+      - name: Build dav1d static library for bootvideo
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq meson ninja-build
+          export NDK="$ANDROID_HOME/ndk/${NDK_VERSION}"
+          export WORK="$RUNNER_TEMP/dav1d"
+          export ASOFT_BUILD_LOCKED=1
+          bash tools/build-dav1d.sh
+
+      - name: Assemble debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Compute short SHA
+        id: sha
+        run: echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ASoftXR-debug-${{ steps.sha.outputs.short }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

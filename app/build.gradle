@@ -67,6 +67,9 @@ android {
     lint {
         fatal 'NewApi'
     }
+    buildFeatures {
+        prefab true
+    }
     externalNativeBuild {
         cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' }
     }
@@ -293,6 +296,8 @@ dependencies {
     // Terms of Service (developers.google.com/ar/develop/terms). Optional in the manifest; nothing calls it before the user turns
     // Walking on. Its one dependency (androidx.annotation) is only for the compiler's checks: left out.
     implementation('com.google.ar:core:1.58.0') { transitive = false }
+    // OpenXR loader for Meta Quest 3 / 3S (VisionVrActivity, app/src/main/cpp/xr)
+    implementation 'org.khronos.openxr:openxr_loader_for_android:1.1.65'
     // the JVM tests of what has no Android in it (CrashTextTest)
     testImplementation 'junit:junit:4.13.2'
 }

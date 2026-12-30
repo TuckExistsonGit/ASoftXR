@@ -204,6 +204,12 @@ final class HostedGuestPanel implements HomeSystem {
             DuoRows.add(activity, rows, this::check);
         }
         if (sys.vision()) {
+            rows.add(Row.of("Quest VR mode", HostedPrefs.questVrMode(activity) ? "On" : "Off", () -> {
+                boolean next = !HostedPrefs.questVrMode(activity);
+                HostedPrefs.setQuestVrMode(activity, next);
+                check();
+            }));
+            rows.add(Row.of("Guest RAM floor", QuestProfile.ramFloorLabel(activity), () -> QuestProfile.askRamFloor(activity, this::check)));
             rows.add(Row.of("Walking", HostedWalkMode.value(activity), () -> HostedWalkMode.tap(activity)));
             rows.add(Row.of("Room", VisionCameraMode.value(activity), () -> VisionCameraMode.tap(activity)));
             String controller = HostedPad.connected(activity);
@@ -373,7 +379,7 @@ final class HostedGuestPanel implements HomeSystem {
             return;
         }
         if (action == HostedHomeState.Action.OPEN_SCREEN || HostedService.running(sys)) {
-            activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+            activity.startActivity(new Intent(activity, QuestProfile.screenActivity(activity, sys)));
             return;
         }
         if (action == HostedHomeState.Action.OPEN_SETUP) {
@@ -423,15 +429,15 @@ final class HostedGuestPanel implements HomeSystem {
                     return;
                 }
                 // (a set made anew over kept data: asked here, where the user can answer; the start itself would only refuse)
-                final Runnable next = () -> HostedSeedAsk.before(activity, sys, () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, sys)), () -> {
+                final Runnable next = () -> QuestProfile.showPhantomNoticeIfNeeded(activity, () -> HostedSeedAsk.before(activity, sys, () -> HostedCpuDraw.askThen(activity, sys, () -> LowMemory.askBeforeStart(activity, sys.name, HostedPrefs.needBytes(HostedPrefs.ramMiB(activity, sys)), () -> {
                     try {
                         HostedService.start(activity, sys, false);
-                        activity.startActivity(new Intent(activity, HostedScreenActivity.class));
+                        activity.startActivity(new Intent(activity, QuestProfile.screenActivity(activity, sys)));
                     } catch (RuntimeException e) {
                         Toast.makeText(activity, sys.name + " could not be started: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
                     check();
-                })));
+                }))));
                 // iOS 16 on the phone's GPU with a kernel older than that needs: it would start on the CPU, so the warning of CPU drawing
                 // (HostedGate.cpuDrawWarning) comes first, with the way out; asked at every start until the kernel is updated
                 String older = kernelWarning();
