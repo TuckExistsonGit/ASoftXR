@@ -28,6 +28,10 @@
     <!-- also iOS's camera (HostedCamera): asked for when an iOS app first opens it, never at the app's start -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <!-- Meta Quest 3 / 3S OpenXR (VisionVrActivity, opt-in via "Quest VR mode") -->
+    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
+    <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
 
     <queries>
         <!-- the root managers' apps (RootDetect): whether root is on the phone, found without asking for it -->
@@ -47,6 +51,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <provider android:authorities="org.khronos.openxr.runtime_broker" />
     </queries>
 
     <application
@@ -60,6 +65,7 @@
 
         <!-- Google Play Services for AR is optional: only visionOS's walking mode uses it -->
         <meta-data android:name="com.google.ar.core" android:value="optional" />
+        <meta-data android:name="com.oculus.supportedDevices" android:value="quest3|quest3s" />
 
         <activity
             android:name=".MainActivity"
@@ -156,6 +162,21 @@
             android:name=".Ipa27Activity"
             android:exported="${testExported}"
             android:screenOrientation="portrait" />
+
+        <!-- OpenXR VR activity for Meta Quest 3 / 3S (opt-in via "Quest VR mode"); 2D stays the default -->
+        <activity
+            android:name=".VisionVrActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="com.oculus.intent.category.VR" />
+                <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".HostedDisplayActivity"

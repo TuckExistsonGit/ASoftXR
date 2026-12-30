@@ -422,6 +422,36 @@ final class HostedPrefs {
         p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_HEAD_TRACKING, on).apply();
     }
 
+    private static final String KEY_QUEST_VR_MODE = "quest-vr-mode";
+    private static final String KEY_RAM_HOST_FLOOR = "ram-host-floor";
+    private static final String KEY_QUEST_PHANTOM_SHOWN = "quest-phantom-shown";
+
+    /** Opt-in Meta Quest OpenXR VR display mode; off by default so phone 2D mode is unchanged. */
+    static boolean questVrMode(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_QUEST_VR_MODE, false);
+    }
+
+    static void setQuestVrMode(Context c, boolean on) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_QUEST_VR_MODE, on).apply();
+    }
+
+    /** Optional ram-host-floor override for xnuhost (empty string = engine default 1.5 GiB). */
+    static String ramHostFloor(Context c) {
+        return p(c, HostedSystem.VISIONOS).getString(KEY_RAM_HOST_FLOOR, "");
+    }
+
+    static void setRamHostFloor(Context c, String value) {
+        p(c, HostedSystem.VISIONOS).edit().putString(KEY_RAM_HOST_FLOOR, value == null ? "" : value.trim()).apply();
+    }
+
+    static boolean questPhantomShown(Context c) {
+        return p(c, HostedSystem.VISIONOS).getBoolean(KEY_QUEST_PHANTOM_SHOWN, false);
+    }
+
+    static void setQuestPhantomShown(Context c, boolean shown) {
+        p(c, HostedSystem.VISIONOS).edit().putBoolean(KEY_QUEST_PHANTOM_SHOWN, shown).apply();
+    }
+
     private static final String KEY_WALKING = "walking";
 
     /** visionOS's walking mode (HostedWalkMode says whether it is on: the camera's permission counts too): off unless turned on. */
