@@ -38,12 +38,7 @@ jobs:
       - name: Set up Android SDK, NDK, and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-${{ env.COMPILE_SDK }}
-            build-tools;36.0.0
-            ndk;${{ env.NDK_VERSION }}
-            cmake;${{ env.CMAKE_VERSION }}
+          packages: platform-tools platforms;android-${{ env.COMPILE_SDK }} build-tools;36.0.0 ndk;${{ env.NDK_VERSION }} cmake;${{ env.CMAKE_VERSION }}
 
       - name: Cache Gradle
         uses: actions/cache@v4
