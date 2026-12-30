@@ -116,6 +116,8 @@ jobs:
       - name: Assemble debug APK
         run: |
           chmod +x gradlew
+          # gradle.properties pins org.gradle.java.home to a Windows Android Studio JBR; drop it on the runner only.
+          sed -i '/^org\.gradle\.java\.home=/d' gradle.properties
           ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Compute short SHA
