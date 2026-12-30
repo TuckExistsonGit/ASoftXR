@@ -28,6 +28,8 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     private final HostedTouch touch;
     private final HostedHardware hardware;
     private boolean touchLocked;
+    /** True in native OpenXR mode (VisionVrActivity): native xr_host.c owns display.sock. */
+    private boolean noDisplay;
     /** Told when the last finger left the picture (the on-screen keyboard's latched modifiers end with the click). */
     private Runnable lifted;
     /** The mouse's right button is down: its events are not touches (HostedHardware made the right click). */
@@ -98,6 +100,13 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
     }
 
     /** Ends the display thread and the input thread; the view is not used afterwards. */
+    /** Disables display.sock attachment so native OpenXR (xr_host.c) can own it without a second reader. */
+    void disableDisplay() {
+        noDisplay = true;
+        getHolder().removeCallback(this);
+        screen.stop();
+    }
+
     void release() {
         getHolder().removeCallback(this);
         screen.stop();
@@ -122,6 +131,9 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
+        if (noDisplay) {
+            return;
+        }
         SurfaceControl control = null;
         try {
             control = getSurfaceControl();
@@ -133,11 +145,17 @@ final class HostedScreenView extends SurfaceView implements SurfaceHolder.Callba
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (noDisplay) {
+            return;
+        }
         screen.setViewSize(width, height);
     }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
+        if (noDisplay) {
+            return;
+        }
         screen.stop();
     }
 
