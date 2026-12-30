@@ -173,8 +173,10 @@ final class HostedGate {
             String why = f.selftest.problem(s);
             if (why != null) {
                 v.reasons.add(why);
-            } else if (f.selftest.runsWithoutPac() && f.depacMapProblem != null) {
-                // no PAC: the engine makes iOS's code plain, and that needs a code map made for this very set and plug-in
+            } else if (f.selftest.runsWithoutPac() && !s.vision() && f.depacMapProblem != null) {
+                // no PAC: the engine makes iOS's code plain, and that needs a code map made for this very set and plug-in.
+                // visionOS uses its own set/build (24N120), not iOS 27's pinned setup/hosted27.json map; let it proceed
+                // to experimental depac testing (HostedService passes depac=on and an optional files/hostedvision/depac/depac.map).
                 v.reasons.add(HostedDepac.refusal(f.depacMapProblem));
             }
         } else if ("arm64-v8a".equals(f.abi) && f.sdk >= MIN_SDK) {
