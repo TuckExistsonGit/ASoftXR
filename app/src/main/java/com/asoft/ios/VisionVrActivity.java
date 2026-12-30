@@ -6,7 +6,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 import java.io.File;
 
@@ -15,6 +17,9 @@ import java.io.File;
  * Runs the native xrWaitFrame / xrBeginFrame / xrEndFrame loop (libasoftxr.so),
  * sends head pose as XHP2 when runtime.json reports engine.head_position else XHP1,
  * and maps /interaction_profiles/oculus/touch_controller through HostedPad.
+ *
+ * Uses HostedScreenView with disableDisplay() so native xr_host.c owns display.sock
+ * exclusively while input.sock has a single HostedInputLink client.
  *
  * Logging rule: NEVER log head, hand, or controller positions/orientations.
  */
@@ -37,7 +42,8 @@ public class VisionVrActivity extends Activity {
     private native void nStop();
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private HostedInputLink input;
+    private HostedScreenView screenView;
+    private HostedHeadSensor.Sink headSink;
     private HostedPad pad;
     private boolean takesPosition;
     private boolean started;
@@ -118,13 +124,19 @@ public class VisionVrActivity extends Activity {
         File root = HostedRun.root(this, sys);
         File session = HostedRun.session(root);
         String displaySock = new File(session, "display.sock").getPath();
-        String inputSock = new File(session, "input.sock").getPath();
 
         takesPosition = HostedWalkMode.engineTakesPosition(HostedRun.runtimeJson(this));
-        input = new HostedInputLink(inputSock);
 
-        HostedScreenView dummyView = new HostedScreenView(this);
-        pad = new HostedPad(this, dummyView, padHost);
+        // Minimal FrameLayout hosting HostedScreenView (display.sock disabled) + HostedPad.
+        FrameLayout frame = new FrameLayout(this);
+        screenView = new HostedScreenView(this, session, false, false, false);
+        screenView.disableDisplay();
+        headSink = screenView.headSink();
+        frame.addView(screenView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(frame);
+
+        pad = new HostedPad(this, frame, screenView, padHost);
 
         Log.i(TAG, "starting OpenXR session (head_position=" + takesPosition + ")");
         started = nStart(this, displaySock);
@@ -135,38 +147,54 @@ public class VisionVrActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (pad != null) {
+            pad.setActive(true);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (pad != null) {
+            pad.setActive(false);
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
+        if (pad != null) {
+            pad.setActive(false);
+            pad = null;
+        }
         if (started) {
             nStop();
             started = false;
         }
-        if (input != null) {
-            input.close();
-            input = null;
+        if (screenView != null) {
+            screenView.release();
+            screenView = null;
         }
+        headSink = null;
         super.onDestroy();
     }
 
     private void sendKey(int keyCode) {
-        if (input == null) {
+        if (screenView == null) {
             return;
         }
-        int[] down = { HostedInputLink.EV_KEY, keyCode, 1, HostedInputLink.EV_SYN, HostedInputLink.SYN_REPORT, 0 };
-        int[] up = { HostedInputLink.EV_KEY, keyCode, 0, HostedInputLink.EV_SYN, HostedInputLink.SYN_REPORT, 0 };
-        input.post(HostedInputLink.encode(down, 2));
-        input.post(HostedInputLink.encode(up, 2));
+        screenView.sendKey(keyCode, true);
+        screenView.sendKey(keyCode, false);
     }
 
     // ---- Callbacks from native xr_host.c (NO positions/orientations logged) ----
 
     void onXrPose(int w, int x, int y, int z, int px, int py, int pz) {
-        if (input == null) {
-            return;
-        }
-        if (takesPosition) {
-            input.postPose(w, x, y, z, px, py, pz);
-        } else {
-            input.postPose(w, x, y, z);
+        if (takesPosition && headSink != null) {
+            headSink.pose(w, x, y, z, px, py, pz);
+        } else if (screenView != null) {
+            screenView.headPose(w, x, y, z);
         }
     }
 
