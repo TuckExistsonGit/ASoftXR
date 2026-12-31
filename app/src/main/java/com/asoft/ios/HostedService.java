@@ -82,7 +82,11 @@ public class HostedService extends Service {
     private static volatile HostedPhantom.State limitState = HostedPhantom.State.ASSUMED_ON;
     /** The start on its way came from the warning on the limit's screen ({@link #EXTRA_WARNED}); set with runThread, under LOCK. */
     private static volatile boolean warned;
-    /** This run of visionOS was told to leave its room out for the phone's camera (HostedRun.CAMERA_ROOM). */
+    /**
+     * This run of visionOS is told to leave its room out for the phone's camera (HostedRun.CAMERA_ROOM). Decided when the start is asked
+     * for, with the state: the guest's screen is opened right behind it and builds the camera's layer once, before the run's own thread
+     * has read any setting.
+     */
     private static volatile boolean visionCamera;
     /** The screen of {@link #EXTRA_SCREEN_W}, null when the start did not tell one; set with runThread, under LOCK. */
     private static volatile int[] askedScreen;
@@ -155,6 +159,12 @@ public class HostedService extends Service {
     /** visionOS runs with the phone's camera in place of its room: chosen when it was started. */
     static boolean visionCamera() {
         return visionCamera;
+    }
+
+    /** Whether a start of @s now would have the phone's camera in place of the room: chosen and allowed, and the GPU plug-in that does it draws. */
+    private static boolean cameraRoom(Context c, HostedSystem s) {
+        return s.vision() && VisionCameraMode.on(c) && !HostedDevice.cpuDraw(s)
+                && new File(HostedRun.image(HostedRun.root(c, s)), HostedRun.WATCH_ADDON).isFile();
     }
 
     /** What a kernel with asoft-hid-hover prints when a contact can hover. */
@@ -357,6 +367,7 @@ public class HostedService extends Service {
                 beganAt = SystemClock.elapsedRealtime();
                 prepared = false;
                 logIsThisRuns = false;
+                visionCamera = cameraRoom(c, s);
                 state = STARTING;
                 fresh = true;
             }
@@ -538,6 +549,7 @@ public class HostedService extends Service {
             if (!STARTING.equals(state)) {
                 // not asked for by start(): the run begins here
                 beganAt = SystemClock.elapsedRealtime();
+                visionCamera = cameraRoom(this, asked);
             }
             prepared = false;
             logIsThisRuns = false;
@@ -625,13 +637,14 @@ public class HostedService extends Service {
             }
             note("duo: the set in " + root.getPath() + " starts as it is");
         }
-        // a CPU without pointer authentication: iOS 27 runs only with the code map made for this set and plug-in, else it would
-        // panic in its FIPS self-test: say so here, in words, not by a crash
+        // a CPU without pointer authentication: iOS 27 runs only with the code map made for its set and plug-in, else it would
+        // panic in its FIPS self-test: say so here, in words, not by a crash. The map on the phone is asked about for iOS 27 only:
+        // 0.2.0 asked about it for every system and refused iOS 16 and iOS 7 where iOS 27 was not installed.
         HostedSelftest.Result self = HostedDevice.selftest(this);
-        if (!system.duo() && !system.vision() && self != null && self.runsWithoutPac()) {
-            String noMap = HostedDepac.mismatchForInstalled(this);
-            if (noMap != null) {
-                return HostedDepac.refusal(noMap);
+        if (self != null && self.runsWithoutPac()) {
+            String noPac = HostedDepac.problem(system, system.ios27() ? HostedDepac.mismatchForInstalled(this) : null);
+            if (noPac != null) {
+                return noPac;
             }
         }
         long free = getFilesDir().getUsableSpace();
@@ -856,7 +869,8 @@ public class HostedService extends Service {
                                     + "; experimental: data in __TEXT pages is not guarded)");
                         }
                     }
-                    visionCamera = metalRun && VisionCameraMode.on(this);
+                    // as decided with the start (cameraRoom): the screen that is open already was built for it
+                    visionCamera &= metalRun;
                     if (visionCamera) {
                         sets.add(HostedRun.CAMERA_ROOM);
                         note("visionOS: the phone's camera in place of the living room");
