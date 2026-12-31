@@ -782,6 +782,9 @@ public class HostedScreenActivity extends Activity {
             duoCase.asleep(want == COVER_OFF);
         }
         coverSince = SystemClock.uptimeMillis();
+        if (want == COVER_NONE) {
+            homeGuard.shown(coverSince);
+        }
         showCover();
         showBoot(before);
         keepDisplay();
@@ -1114,6 +1117,11 @@ public class HostedScreenActivity extends Activity {
         if (coverState == COVER_OFF) {
             wakeGuest();
         } else if (coverState == COVER_NONE && HostedService.system().homeKey()) {
+            if (HostedService.system().vision() && !homeGuard.press(SystemClock.uptimeMillis(), screenView.covered())) {
+                Log.i(TAG, "screen: Home: not sent, visionOS has not answered the press before yet");
+                Toast.makeText(this, "Home is opening", Toast.LENGTH_SHORT).show();
+                return;
+            }
             // no swipe up: the watch's Home is the Digital Crown's press, iOS 7's the Home button; both are the home key
             pressKey(HostedInputLink.KEY_HOMEPAGE);
             Log.i(TAG, "screen: Home: home key sent (" + HostedService.system().name + ")");
@@ -1350,6 +1358,7 @@ public class HostedScreenActivity extends Activity {
     }
 
     /** Uptime (ms) of the last picture kept for the home card, of the last try, and of the cover's last change. */
+    private final VisionHomeGuard homeGuard = new VisionHomeGuard();
     private long thumbAt, thumbTryAt, coverSince;
 
     /**
