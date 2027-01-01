@@ -860,6 +860,7 @@ public class HostedService extends Service {
                     HostedSelftest.Result vSelf = HostedDevice.selftest(this);
                     if (vSelf != null && vSelf.runsWithoutPac()) {
                         sets.add("depac=on");
+                        HostedDepac.prepareVisionAsset(this, root);
                         File vMap = HostedDepac.mapFile(root);
                         if (vMap.isFile()) {
                             sets.add("depac-map=" + vMap.getPath());
