@@ -32,6 +32,8 @@ final class HostedDepac {
     /** The map's name where the app puts it, and its asset. */
     static final String FILE = "depac.map";
     static final String ASSET = "hosted/depac.map";
+    /** Optional ephemeral visionOS code map bundled by CI (never touches iOS 27's depac.map). */
+    static final String VISION_ASSET = "hosted/depac-visionos.map";
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
@@ -323,6 +325,31 @@ final class HostedDepac {
     static String fact(Context c) {
         String why = mismatchForSetup(c);
         return why == null ? "ok" : "no: " + why;
+    }
+
+    /**
+     * If this build bundles an ephemeral visionOS code map (assets/hosted/depac-visionos.map),
+     * copies it atomically into files/hostedvision/depac/depac.map when missing or size-changed.
+     * Leaves iOS 27's depac.map and asset completely untouched. Returns true if a map is ready.
+     */
+    static boolean prepareVisionAsset(Context c, File hostedRoot) {
+        File to = mapFile(hostedRoot);
+        try (InputStream in = c.getAssets().open(VISION_ASSET)) {
+            File dir = to.getParentFile();
+            if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+                return to.isFile();
+            }
+            File tmp = new File(dir, FILE + ".tmp");
+            long copied = Files.copy(in, tmp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (copied > 0 && (!to.isFile() || to.length() != copied)) {
+                Files.move(tmp.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } else {
+                tmp.delete();
+            }
+            return to.isFile();
+        } catch (IOException e) {
+            return to.isFile();
+        }
     }
 
     /** Puts the pinned map in its place for this run (the asset, checked); the --set values for the engine. */

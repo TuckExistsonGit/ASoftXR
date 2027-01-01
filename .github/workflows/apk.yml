@@ -8,6 +8,12 @@ on:
       - 'g/**'
   pull_request:
   workflow_dispatch:
+    inputs:
+      build_visionos_depac_map:
+        description: Build ephemeral visionOS 24N120 depac-visionos.map on runner and bundle in debug APK
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -16,14 +22,120 @@ env:
   ASOFT_RELEASE_TAG: v0.2.3
   ASOFT_RELEASE_REPO: alpersamur3/asoft-ios-android
   ASOFT_APK_NAME: ASoftware-iOS-Android-0.2.3.apk
+  HOSTED_ENGINE_REF: 0.2.3/engine
+  IPSW_VERSION: 3.1.576
   NDK_VERSION: 29.0.13846066
   CMAKE_VERSION: 3.22.1
   COMPILE_SDK: 36
 
 jobs:
+  build-visionos-depac-map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Continue on error so a transient Apple CDN or AEA key issue never blocks a normal debug APK build.
+    continue-on-error: true
+    if: github.event_name != 'workflow_dispatch' || inputs.build_visionos_depac_map != false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute depac-visionos.map cache key inputs
+        id: key
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          cfg = json.load(open("setup/hosted-vision.json", "r", encoding="utf-8"))
+          print(f"build={cfg['build']}")
+          print(f"ipsw_sha={cfg['source']['sha256'][:16]}")
+          print(f"addon_sha={cfg.get('gpuAddon', {}).get('sha256', 'none')[:16]}")
+          PY
+
+      - name: Restore cached depac-visionos.map
+        id: cache-depac
+        uses: actions/cache@v4
+        with:
+          path: depac-visionos.map
+          key: depac-visionos-${{ steps.key.outputs.build }}-${{ env.HOSTED_ENGINE_REF }}-${{ steps.key.outputs.ipsw_sha }}-${{ steps.key.outputs.addon_sha }}
+
+      - name: Free disk space on ubuntu-latest
+        if: steps.cache-depac.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Disk before cleanup ==="
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android \
+            /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/.ghcup || true
+          docker image prune -af >/dev/null 2>&1 || true
+          echo "=== Disk after cleanup ==="
+          df -h /
+
+      - name: Install pacscan, ipsw, and apfs-fuse dependencies
+        if: steps.cache-depac.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang cmake git curl unzip tar jq libfuse3-dev zlib1g-dev libbz2-dev pkg-config
+
+          # Install blacktop/ipsw for AEA decryption & optional remote member extraction.
+          IPSW_TAR="$RUNNER_TEMP/ipsw.tar.gz"
+          curl -fSL -o "$IPSW_TAR" \
+            "https://github.com/blacktop/ipsw/releases/download/v${IPSW_VERSION}/ipsw_${IPSW_VERSION}_linux_x86_64.tar.gz"
+          tar -xzf "$IPSW_TAR" -C "$RUNNER_TEMP" ipsw
+          sudo install -m 0755 "$RUNNER_TEMP/ipsw" /usr/local/bin/ipsw
+          rm -f "$IPSW_TAR" "$RUNNER_TEMP/ipsw"
+
+          # Build apfs-fuse for read-only APFS mounting on Linux.
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/sgan81/apfs-fuse.git "$RUNNER_TEMP/apfs-fuse"
+          cmake -S "$RUNNER_TEMP/apfs-fuse" -B "$RUNNER_TEMP/apfs-fuse/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_CXX_FLAGS="-include cstdint"
+          cmake --build "$RUNNER_TEMP/apfs-fuse/build" -j"$(nproc)"
+          sudo install -m 0755 "$RUNNER_TEMP/apfs-fuse/build/apfs-fuse" /usr/local/bin/apfs-fuse
+          rm -rf "$RUNNER_TEMP/apfs-fuse"
+
+      - name: Build pacscan from alpersamur3/asoft-hosted (${{ env.HOSTED_ENGINE_REF }})
+        if: steps.cache-depac.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${HOSTED_ENGINE_REF}" \
+            https://github.com/alpersamur3/asoft-hosted.git "$RUNNER_TEMP/asoft-hosted"
+          CC=clang bash "$RUNNER_TEMP/asoft-hosted/runtime/xnuhost/tools/depac/build.sh" "$RUNNER_TEMP/pacscan"
+          rm -rf "$RUNNER_TEMP/asoft-hosted"
+          ls -lh "$RUNNER_TEMP/pacscan"
+
+      - name: Generate depac-visionos.map ephemerally (deletes all Apple firmware on exit)
+        if: steps.cache-depac.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build-visionos-depac-map.sh
+          bash tools/build-visionos-depac-map.sh \
+            --pacscan "$RUNNER_TEMP/pacscan" \
+            --config setup/hosted-vision.json \
+            --work "$RUNNER_TEMP/visionos-depac" \
+            --out depac-visionos.map
+          rm -f "$RUNNER_TEMP/pacscan"
+          test -s depac-visionos.map
+          sha256sum depac-visionos.map
+
+      - name: Upload short-lived depac-visionos.map artifact
+        if: hashFiles('depac-visionos.map') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: depac-visionos-map
+          path: depac-visionos.map
+          retention-days: 1
+          if-no-files-found: warn
+
   build-debug:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    needs: build-visionos-depac-map
+    if: always() && (needs.build-visionos-depac-map.result == 'success' || needs.build-visionos-depac-map.result == 'skipped')
 
     steps:
       - name: Checkout repository
@@ -49,6 +161,23 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+
+      - name: Bundle ephemeral depac-visionos.map into debug APK assets (gitignored)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: depac-visionos-map
+          path: app/src/main/assets/hosted
+
+      - name: Log bundled depac-visionos.map status
+        shell: bash
+        run: |
+          if [ -s app/src/main/assets/hosted/depac-visionos.map ]; then
+            ls -lh app/src/main/assets/hosted/depac-visionos.map
+            sha256sum app/src/main/assets/hosted/depac-visionos.map
+          else
+            echo "::warning::depac-visionos.map not present; debug APK will build without a visionOS code map (expected FIPS failure without hardware PAC)."
+          fi
 
       - name: Download and verify v0.2.3 engine binaries
         shell: bash
