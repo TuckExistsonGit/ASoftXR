@@ -91,7 +91,7 @@ jobs:
 
           # Build apfs-fuse for read-only APFS mounting on Linux.
           git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/sgan81/apfs-fuse.git "$RUNNER_TEMP/apfs-fuse"
-          cmake -S "$RUNNER_TEMP/apfs-fuse" -B "$RUNNER_TEMP/apfs-fuse/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake -S "$RUNNER_TEMP/apfs-fuse" -B "$RUNNER_TEMP/apfs-fuse/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_CXX_FLAGS="-include cstdint"
           cmake --build "$RUNNER_TEMP/apfs-fuse/build" -j"$(nproc)"
           sudo install -m 0755 "$RUNNER_TEMP/apfs-fuse/build/apfs-fuse" /usr/local/bin/apfs-fuse
           rm -rf "$RUNNER_TEMP/apfs-fuse"
