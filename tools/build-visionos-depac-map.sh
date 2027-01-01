@@ -189,8 +189,11 @@ MAPS+=("$WORK/maps/rootfs.map")
 # 5. Optionally scan kernel.kc.gpuaddon (provided via --gpu-addon or fetched from hosted-vision.json URL).
 if [ -n "$GPU_ADDON_PATH" ] && [ -f "$GPU_ADDON_PATH" ]; then
   echo "Scanning provided GPU add-on: $GPU_ADDON_PATH"
-  "$PACSCAN" --codemap "$WORK/maps/addon.map" "$GPU_ADDON_PATH"
-  MAPS+=("$WORK/maps/addon.map")
+  if "$PACSCAN" --codemap "$WORK/maps/addon.map" "$GPU_ADDON_PATH"; then
+    MAPS+=("$WORK/maps/addon.map")
+  else
+    echo "WARNING: pacscan could not read the GPU add-on (kernel collection, not a plain Mach-O); continuing with OS + dyld cache map only." >&2
+  fi
 elif [ -n "$ADDON_URL" ]; then
   echo "Attempting opportunistic download of GPU add-on: $ADDON_URL"
   if curl -fSL -o "$WORK/dl/gpuaddon.tar.gz" "$ADDON_URL" 2>/dev/null; then
@@ -203,8 +206,11 @@ elif [ -n "$ADDON_URL" ]; then
         GOT_BIN_SHA="$(sha256sum "$ADDON_BIN" 2>/dev/null | awk '{print $1}' || shasum -a 256 "$ADDON_BIN" | awk '{print $1}')"
         if [ -z "$ADDON_FILE_SHA256" ] || [ "$GOT_BIN_SHA" = "$ADDON_FILE_SHA256" ]; then
           echo "Scanning GPU add-on: $ADDON_BIN"
-          "$PACSCAN" --codemap "$WORK/maps/addon.map" "$ADDON_BIN"
-          MAPS+=("$WORK/maps/addon.map")
+          if "$PACSCAN" --codemap "$WORK/maps/addon.map" "$ADDON_BIN"; then
+            MAPS+=("$WORK/maps/addon.map")
+          else
+            echo "WARNING: pacscan could not read the GPU add-on (kernel collection, not a plain Mach-O); continuing with OS + dyld cache map only." >&2
+          fi
         else
           echo "WARNING: kernel.kc.gpuaddon SHA mismatch (got $GOT_BIN_SHA, want $ADDON_FILE_SHA256); skipping." >&2
         fi
